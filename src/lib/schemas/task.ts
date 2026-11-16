@@ -1,0 +1,116 @@
+import { z } from "zod";
+import { featurePrioritySchema } from "./structure";
+
+export const TASK_KEY_REGEX = /^T-\d{3}$/;
+
+export const taskStatusSchema = z.enum([
+  "todo",
+  "in_progress",
+  "done",
+  "failed",
+]);
+
+export const taskItemInputSchema = z.object({
+  key: z
+    .string()
+    .trim()
+    .regex(TASK_KEY_REGEX, "Key task harus berformat T-001 (T- diikuti 3 digit)."),
+  title: z
+    .string()
+    .trim()
+    .min(5, "Judul task minimal 5 karakter.")
+    .max(120, "Judul task maksimal 120 karakter."),
+  description: z
+    .string()
+    .trim()
+    .min(10, "Deskripsi task minimal 10 karakter.")
+    .max(2000, "Deskripsi task maksimal 2000 karakter."),
+  feature_key: z.string().trim().min(1, "feature_key wajib diisi."),
+  sub_feature_key: z.string().trim().min(1).nullable().optional(),
+  phase: z.number().int().min(1).max(4),
+  priority: featurePrioritySchema.default("medium"),
+  acceptance_criteria: z
+    .array(
+      z
+        .string()
+        .trim()
+        .min(5, "Setiap kriteria penerimaan minimal 5 karakter.")
+        .max(200, "Setiap kriteria penerimaan maksimal 200 karakter."),
+    )
+    .min(1, "Minimal 1 kriteria penerimaan.")
+    .max(8, "Maksimal 8 kriteria penerimaan."),
+  depends_on: z
+    .array(z.string().trim().regex(TASK_KEY_REGEX))
+    .max(20)
+    .optional()
+    .default([]),
+});
+
+export const createTasksSchema = z.object({
+  project_id: z.string().uuid("project_id harus berupa UUID yang valid."),
+  mode: z.enum(["append", "replace"]).optional().default("append"),
+  tasks: z
+    .array(taskItemInputSchema)
+    .min(1, "Minimal 1 task.")
+    .max(100, "Maksimal 100 task per panggilan."),
+});
+
+export const listTasksSchema = z.object({
+  project_id: z.string().uuid("project_id harus berupa UUID yang valid."),
+  status: taskStatusSchema.optional(),
+});
+
+export const completeTaskSchema = z.object({
+  project_id: z.string().uuid("project_id harus berupa UUID yang valid."),
+  task_key: z.string().trim().regex(TASK_KEY_REGEX, "Format task_key harus T-001."),
+  summary: z
+    .string()
+    .trim()
+    .min(10, "Ringkasan hasil minimal 10 karakter.")
+    .max(1500, "Ringkasan hasil maksimal 1500 karakter."),
+  files_changed: z
+    .array(z.string().trim().min(1).max(300))
+    .max(50, "Maksimal 50 file.")
+    .optional()
+    .default([]),
+});
+
+export const failTaskSchema = z.object({
+  project_id: z.string().uuid("project_id harus berupa UUID yang valid."),
+  task_key: z.string().trim().regex(TASK_KEY_REGEX, "Format task_key harus T-001."),
+  reason: z
+    .string()
+    .trim()
+    .min(10, "Alasan kegagalan minimal 10 karakter.")
+    .max(1500, "Alasan kegagalan maksimal 1500 karakter."),
+  retryable: z.boolean().optional().default(true),
+});
+
+export const dashboardCreateTaskSchema = taskItemInputSchema.omit({ key: true }).extend({
+  key: z.string().trim().regex(TASK_KEY_REGEX).optional(),
+});
+
+export const dashboardUpdateTaskSchema = z.object({
+  title: z.string().trim().min(5).max(120).optional(),
+  description: z.string().trim().min(10).max(2000).optional(),
+  status: taskStatusSchema.optional(),
+  phase: z.number().int().min(1).max(4).optional(),
+  priority: featurePrioritySchema.optional(),
+  acceptance_criteria: z
+    .array(z.string().trim().min(5).max(200))
+    .min(1)
+    .max(8)
+    .optional(),
+  depends_on: z.array(z.string().trim().regex(TASK_KEY_REGEX)).max(20).optional(),
+  retryable: z.boolean().optional(),
+});
+
+export const dashboardBulkTasksSchema = z.object({
+  keys: z.array(z.string().trim().regex(TASK_KEY_REGEX)).min(1).max(100),
+  status: taskStatusSchema,
+});
+
+export type TaskStatus = z.infer<typeof taskStatusSchema>;
+export type TaskItemInput = z.infer<typeof taskItemInputSchema>;
+export type CreateTasksInput = z.infer<typeof createTasksSchema>;
+
