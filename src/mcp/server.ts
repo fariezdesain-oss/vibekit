@@ -6,11 +6,16 @@ import {
   ListToolsRequestSchema,
 } from "@modelcontextprotocol/sdk/types.js";
 import { formatMcpError, formatZodMcpError } from "@/mcp/format";
+import { completeTaskTool } from "@/mcp/tools/complete-task";
+import { createTasksTool } from "@/mcp/tools/create-tasks";
+import { failTaskTool } from "@/mcp/tools/fail-task";
 import { getAnswersTool } from "@/mcp/tools/get-answers";
+import { getNextTaskTool } from "@/mcp/tools/get-next-task";
 import { getPrdTool } from "@/mcp/tools/get-prd";
 import { getProjectStatusTool } from "@/mcp/tools/get-project-status";
 import { getStructureTool } from "@/mcp/tools/get-structure";
 import { listProjectsTool } from "@/mcp/tools/list-projects";
+import { listTasksTool } from "@/mcp/tools/list-tasks";
 import { pingTool } from "@/mcp/tools/ping";
 import { savePrdSectionTool } from "@/mcp/tools/save-prd-section";
 import { saveQuestionsTool } from "@/mcp/tools/save-questions";
@@ -29,6 +34,11 @@ const REGISTERED_TOOLS: McpToolDefinition[] = [
   getStructureTool as unknown as McpToolDefinition,
   savePrdSectionTool as unknown as McpToolDefinition,
   getPrdTool as unknown as McpToolDefinition,
+  createTasksTool as unknown as McpToolDefinition,
+  listTasksTool as unknown as McpToolDefinition,
+  getNextTaskTool as unknown as McpToolDefinition,
+  completeTaskTool as unknown as McpToolDefinition,
+  failTaskTool as unknown as McpToolDefinition,
 ];
 
 export function createVibeKitMcpServer(ctx: McpToolExecutionContext): Server {

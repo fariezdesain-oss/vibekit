@@ -40,6 +40,13 @@ export const featurePriorityEnum = pgEnum("feature_priority", [
 
 export const contentActorEnum = pgEnum("content_actor", ["agent", "user"]);
 
+export const taskStatusEnum = pgEnum("task_status", [
+  "todo",
+  "in_progress",
+  "done",
+  "failed",
+]);
+
 export interface TemplateStack {
   frontend?: string;
   backend?: string;
@@ -239,5 +246,42 @@ export const prdRevisions = pgTable(
       table.projectId,
       table.section,
     ),
+  ],
+);
+
+export const tasks = pgTable(
+  "tasks",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    projectId: uuid("project_id")
+      .notNull()
+      .references(() => projects.id, { onDelete: "cascade" }),
+    key: text("key").notNull(),
+    title: text("title").notNull(),
+    description: text("description").notNull(),
+    featureKey: text("feature_key").notNull(),
+    subFeatureKey: text("sub_feature_key"),
+    phase: integer("phase").notNull(),
+    priority: featurePriorityEnum("priority").notNull().default("medium"),
+    acceptanceCriteria: jsonb("acceptance_criteria")
+      .$type<string[]>()
+      .notNull(),
+    dependsOn: jsonb("depends_on").$type<string[]>().notNull().default([]),
+    status: taskStatusEnum("status").notNull().default("todo"),
+    claimedAt: timestamp("claimed_at", { withTimezone: true }),
+    completedAt: timestamp("completed_at", { withTimezone: true }),
+    resultSummary: text("result_summary"),
+    filesChanged: jsonb("files_changed").$type<string[] | null>(),
+    failReason: text("fail_reason"),
+    retryable: boolean("retryable").notNull().default(true),
+    attempts: integer("attempts").notNull().default(0),
+    position: integer("position").notNull().default(0),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+  },
+  (table) => [
+    uniqueIndex("tasks_project_key_uq").on(table.projectId, table.key),
+    index("tasks_project_status_idx").on(table.projectId, table.status),
   ],
 );

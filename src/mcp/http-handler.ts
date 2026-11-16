@@ -1,6 +1,7 @@
 import { WebStandardStreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/webStandardStreamableHttp.js";
 import { NextResponse } from "next/server";
 import { listProjectsForUser } from "@/db/repositories/projects-repo";
+import { getTaskCountsMap } from "@/db/repositories/tasks-repo";
 import { authenticateBearerToken } from "@/db/repositories/tokens-repo";
 import { createVibeKitMcpServer } from "@/mcp/server";
 import type { McpRuntimeDeps } from "@/mcp/types";
@@ -39,11 +40,17 @@ const defaultDeps: McpRuntimeDeps = {
   authenticate: authenticateBearerToken,
   async listProjects(userId: string) {
     const rows = await listProjectsForUser(userId, 20);
+    const countsMap = await getTaskCountsMap(rows.map((r) => r.id));
     return rows.map((p) => ({
       id: p.id,
       title: p.title,
       stage: p.stage,
-      progress: { todo: 0, in_progress: 0, done: 0, failed: 0 },
+      progress: countsMap.get(p.id) ?? {
+        todo: 0,
+        in_progress: 0,
+        done: 0,
+        failed: 0,
+      },
     }));
   },
 };

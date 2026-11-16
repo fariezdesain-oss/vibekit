@@ -1,6 +1,7 @@
 import { listPrdForProject } from "@/db/repositories/prd-repo";
 import { getProjectForUser } from "@/db/repositories/projects-repo";
 import { listQuestionsWithAnswers } from "@/db/repositories/questions-repo";
+import { getTaskCountsMap } from "@/db/repositories/tasks-repo";
 import { projectIdInputSchema } from "@/lib/schemas/project";
 import { formatMcpError, formatMcpSuccess } from "@/mcp/format";
 import { getStatusNextSteps } from "@/mcp/instructions";
@@ -32,7 +33,13 @@ export const getProjectStatusTool: McpToolDefinition<
     const prdData = await listPrdForProject(ctx.auth.userId, project.id);
     const prdDone = prdData?.completeness.done ?? [];
     const prdMissing = prdData?.completeness.missing ?? [];
-    const counts = { todo: 0, in_progress: 0, done: 0, failed: 0 };
+    const countsMap = await getTaskCountsMap([project.id]);
+    const counts = countsMap.get(project.id) ?? {
+      todo: 0,
+      in_progress: 0,
+      done: 0,
+      failed: 0,
+    };
 
     return formatMcpSuccess({
       summary: `Status project "${project.title}": tahap ${project.stage}.`,
