@@ -476,16 +476,16 @@ export function QuestionForm({
       <div className="flex items-center justify-between pt-4 border-t border-border">
         <Link
           href="/app"
-          className={buttonVariants({ variant: "ghost", size: "md" })}
+          className={buttonVariants({ variant: "ghost", size: "sm" })}
         >
-          <ArrowLeft className="h-4 w-4" />
+          <ArrowLeft className="h-3.5 w-3.5" />
           Kembali
         </Link>
 
         <Button
           onClick={handleSubmit}
           disabled={!canSubmit || submitting}
-          size="lg"
+          size="sm"
         >
           {submitting
             ? "Menyimpan..."

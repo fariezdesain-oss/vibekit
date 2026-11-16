@@ -193,17 +193,6 @@ export function MindMapCanvas({
           description={bannerState.description}
           compact
           showPrompt={false}
-          action={
-            prdDoneCount > 0 ? (
-              <Link
-                href={`/app/p/${projectId}/prd`}
-                className={buttonVariants({ variant: "primary", size: "sm" })}
-              >
-                Lanjut ke PRD
-                <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
-              </Link>
-            ) : undefined
-          }
           isDisconnected={isDisconnected}
         />
       </div>
@@ -233,7 +222,7 @@ export function MindMapCanvas({
         </div>
 
         <div className="flex items-center gap-2">
-          {stage !== "structure" ? (
+          {stage !== "structure" || prdDoneCount > 0 ? (
             <Link
               href={`/app/p/${projectId}/prd`}
               className={buttonVariants({ variant: "primary", size: "sm" })}
