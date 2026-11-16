@@ -15,6 +15,13 @@
       "when": 1794830810792,
       "tag": "0001_keen_cassandra_nova",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1794831196354,
+      "tag": "0002_modern_gunslinger",
+      "breakpoints": true
     }
   ]
 }

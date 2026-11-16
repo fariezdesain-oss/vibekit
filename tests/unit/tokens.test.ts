@@ -43,3 +43,4 @@ describe("API tokens module", () => {
     expect(extractBearerToken(null)).toBeNull();
   });
 });
+

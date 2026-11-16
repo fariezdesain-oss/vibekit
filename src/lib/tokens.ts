@@ -55,3 +55,4 @@ export function extractBearerToken(
   );
   return match?.[1] ?? null;
 }
+
