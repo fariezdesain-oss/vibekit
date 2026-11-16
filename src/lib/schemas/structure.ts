@@ -1,0 +1,80 @@
+import { z } from "zod";
+import { KEBAB_KEY_REGEX } from "./questions";
+
+export const featurePrioritySchema = z.enum(["high", "medium", "low"]);
+
+export const subFeatureInputSchema = z.object({
+  key: z
+    .string()
+    .trim()
+    .min(1, "Key sub-fitur wajib diisi.")
+    .max(60, "Key sub-fitur maksimal 60 karakter.")
+    .regex(KEBAB_KEY_REGEX, "Key sub-fitur harus kebab-case huruf kecil & angka."),
+  title: z
+    .string()
+    .trim()
+    .min(2, "Judul sub-fitur minimal 2 karakter.")
+    .max(60, "Judul sub-fitur maksimal 60 karakter."),
+  description: z
+    .string()
+    .trim()
+    .max(300, "Deskripsi sub-fitur maksimal 300 karakter.")
+    .default(""),
+});
+
+export const featureInputSchema = z.object({
+  key: z
+    .string()
+    .trim()
+    .min(1, "Key fitur wajib diisi.")
+    .max(60, "Key fitur maksimal 60 karakter.")
+    .regex(KEBAB_KEY_REGEX, "Key fitur harus kebab-case huruf kecil & angka."),
+  title: z
+    .string()
+    .trim()
+    .min(2, "Judul fitur minimal 2 karakter.")
+    .max(60, "Judul fitur maksimal 60 karakter."),
+  description: z
+    .string()
+    .trim()
+    .max(300, "Deskripsi fitur maksimal 300 karakter.")
+    .default(""),
+  phase: z
+    .number()
+    .int("Fase harus bilangan bulat.")
+    .min(1, "Fase minimal 1.")
+    .max(4, "Fase maksimal 4."),
+  priority: featurePrioritySchema.default("medium"),
+  sub_features: z
+    .array(subFeatureInputSchema)
+    .min(1, "Setiap fitur minimal memiliki 1 sub-fitur.")
+    .max(8, "Setiap fitur maksimal memiliki 8 sub-fitur."),
+});
+
+export const saveStructureSchema = z.object({
+  project_id: z.string().uuid("project_id harus berupa UUID yang valid."),
+  summary: z
+    .string()
+    .trim()
+    .max(1000, "Ringkasan maksimal 1000 karakter.")
+    .optional(),
+  features: z
+    .array(featureInputSchema)
+    .min(3, "Minimal harus ada 3 fitur utama.")
+    .max(12, "Maksimal 12 fitur utama."),
+});
+
+export const dashboardStructureSchema = z.object({
+  summary: z.string().trim().max(1000).optional(),
+  features: z
+    .array(featureInputSchema)
+    .min(1, "Minimal harus ada 1 fitur utama.")
+    .max(20, "Maksimal 20 fitur utama."),
+});
+
+export type FeaturePriority = z.infer<typeof featurePrioritySchema>;
+export type SubFeatureInput = z.infer<typeof subFeatureInputSchema>;
+export type FeatureInput = z.infer<typeof featureInputSchema>;
+export type SaveStructureInput = z.infer<typeof saveStructureSchema>;
+export type DashboardStructureInput = z.infer<typeof dashboardStructureSchema>;
+
