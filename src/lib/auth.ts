@@ -47,8 +47,9 @@ export function getAuth() {
 }
 
 export async function getOptionalSession() {
+  const reqHeaders = await headers();
   return getAuth().api.getSession({
-    headers: await headers(),
+    headers: reqHeaders,
   });
 }
 

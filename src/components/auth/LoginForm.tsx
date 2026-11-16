@@ -1,0 +1,114 @@
+"use client";
+
+import Link from "next/link";
+import { useRouter } from "next/navigation";
+import { useState, type FormEvent } from "react";
+import { Button } from "@/components/ui/button";
+import { Card } from "@/components/ui/card";
+import { Input } from "@/components/ui/input";
+import { authClient } from "@/lib/auth-client";
+import { loginSchema } from "@/lib/schemas/auth";
+
+export function LoginForm({ nextUrl }: { nextUrl: string }) {
+  const router = useRouter();
+  const [email, setEmail] = useState("");
+  const [password, setPassword] = useState("");
+  const [error, setError] = useState<string | null>(null);
+  const [loading, setLoading] = useState(false);
+
+  async function handleSubmit(e: FormEvent<HTMLFormElement>) {
+    e.preventDefault();
+    setError(null);
+
+    const parsed = loginSchema.safeParse({ email, password });
+    if (!parsed.success) {
+      setError(parsed.error.issues[0]?.message ?? "Periksa kembali data masuk Anda.");
+      return;
+    }
+
+    setLoading(true);
+    try {
+      const res = await authClient.signIn.email({
+        email: parsed.data.email,
+        password: parsed.data.password,
+      });
+
+      if (res.error) {
+        setError(res.error.message ?? "Email atau kata sandi salah.");
+        return;
+      }
+
+      const safeNext = nextUrl.startsWith("/app") ? nextUrl : "/app";
+      router.push(safeNext);
+      router.refresh();
+    } catch {
+      setError("Gagal terhubung ke server. Coba lagi sesaat.");
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  return (
+    <Card className="w-full max-w-md p-6">
+      <div className="mb-6">
+        <h1 className="text-xl font-semibold">Masuk ke VibeKit</h1>
+        <p className="mt-1 text-sm text-muted">
+          Lanjutkan proyek vibecoding dan pantau progres agent kamu.
+        </p>
+      </div>
+
+      <form onSubmit={handleSubmit} className="space-y-4">
+        <div>
+          <label htmlFor="email" className="mb-1.5 block text-sm font-medium">
+            Email
+          </label>
+          <Input
+            id="email"
+            type="email"
+            autoComplete="email"
+            placeholder="nama@contoh.com"
+            value={email}
+            onChange={(e) => setEmail(e.target.value)}
+            required
+          />
+        </div>
+
+        <div>
+          <label htmlFor="password" className="mb-1.5 block text-sm font-medium">
+            Kata sandi
+          </label>
+          <Input
+            id="password"
+            type="password"
+            autoComplete="current-password"
+            placeholder="Minimal 8 karakter"
+            value={password}
+            onChange={(e) => setPassword(e.target.value)}
+            required
+          />
+        </div>
+
+        {error && (
+          <div
+            role="alert"
+            className="rounded-[10px] border border-danger/40 bg-danger/10 px-3.5 py-2.5 text-sm text-danger"
+          >
+            {error}
+          </div>
+        )}
+
+        <Button type="submit" className="w-full" disabled={loading}>
+          {loading ? "Memproses..." : "Masuk"}
+        </Button>
+      </form>
+
+      <p className="mt-5 text-center text-sm text-muted">
+        Belum punya akun?{" "}
+        <Link href="/register" className="text-accent hover:underline">
+          Daftar sekarang
+        </Link>
+      </p>
+    </Card>
+  );
+}
+

@@ -1,0 +1,106 @@
+"use client";
+
+import { LogOut, Trash2 } from "lucide-react";
+import { useRouter } from "next/navigation";
+import { useState } from "react";
+import { Button } from "@/components/ui/button";
+import { Card } from "@/components/ui/card";
+import { Input } from "@/components/ui/input";
+import { authClient } from "@/lib/auth-client";
+
+interface SettingsPanelProps {
+  name: string;
+  email: string;
+}
+
+export function SettingsPanel({ name, email }: SettingsPanelProps) {
+  const router = useRouter();
+  const [confirmText, setConfirmText] = useState("");
+  const [deleting, setDeleting] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  async function handleSignOut() {
+    await authClient.signOut();
+    router.push("/login");
+    router.refresh();
+  }
+
+  async function handleDeleteAccount() {
+    if (confirmText !== "HAPUS") {
+      setError('Ketik "HAPUS" untuk mengonfirmasi penghapusan akun.');
+      return;
+    }
+
+    setDeleting(true);
+    setError(null);
+    try {
+      const res = await fetch("/api/app/account", { method: "DELETE" });
+      if (!res.ok) {
+        setError("Gagal menghapus akun. Silakan coba lagi.");
+        return;
+      }
+      await authClient.signOut();
+      router.push("/");
+      router.refresh();
+    } catch {
+      setError("Terjadi kesalahan jaringan saat menghapus akun.");
+    } finally {
+      setDeleting(false);
+    }
+  }
+
+  return (
+    <div className="space-y-6">
+      <Card>
+        <h2 className="text-base font-semibold">Profil Akun</h2>
+        <div className="mt-4 grid gap-3 sm:grid-cols-2 text-sm">
+          <div>
+            <p className="text-muted">Nama</p>
+            <p className="mt-0.5 font-medium">{name}</p>
+          </div>
+          <div>
+            <p className="text-muted">Email</p>
+            <p className="mt-0.5 font-medium">{email}</p>
+          </div>
+        </div>
+        <div className="mt-5">
+          <Button variant="secondary" onClick={handleSignOut}>
+            <LogOut className="h-4 w-4" />
+            Keluar dari Akun
+          </Button>
+        </div>
+      </Card>
+
+      <Card className="border-danger/30">
+        <h2 className="text-base font-semibold text-danger">Hapus Akun</h2>
+        <p className="mt-1 text-sm text-muted">
+          Menghapus akun akan menghapus seluruh project, pertanyaan, PRD, task,
+          dan token API secara permanen. Tindakan ini tidak dapat dibatalkan.
+        </p>
+        <div className="mt-4 flex flex-col gap-3 sm:flex-row sm:items-center">
+          <Input
+            aria-label="Konfirmasi hapus akun"
+            placeholder='Ketik "HAPUS" untuk konfirmasi'
+            value={confirmText}
+            onChange={(e) => setConfirmText(e.target.value)}
+            className="sm:max-w-xs"
+          />
+          <Button
+            variant="danger"
+            onClick={handleDeleteAccount}
+            disabled={deleting || confirmText !== "HAPUS"}
+          >
+            <Trash2 className="h-4 w-4" />
+            {deleting ? "Menghapus..." : "Hapus Akun Permanen"}
+          </Button>
+        </div>
+        {error && (
+          <p role="alert" className="mt-3 text-sm text-danger">
+            {error}
+          </p>
+        )}
+      </Card>
+    </div>
+  );
+}
+
