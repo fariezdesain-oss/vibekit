@@ -1,5 +1,6 @@
 import { assertAllowedStageForTool } from "@/core/state-machine";
 import { getProjectStructure } from "@/db/repositories/features-repo";
+import { resolveTemplateDetail } from "@/db/repositories/templates-repo";
 import { projectIdInputSchema } from "@/lib/schemas/project";
 import { formatMcpError, formatMcpSuccess } from "@/mcp/format";
 import type { McpToolDefinition } from "@/mcp/types";
@@ -34,10 +35,15 @@ export const getStructureTool: McpToolDefinition<typeof projectIdInputSchema> =
         });
       }
 
+      const templateDetail = await resolveTemplateDetail(
+        data.project.templateSlug,
+      );
+
       return formatMcpSuccess({
         summary: `Ditemukan ${data.features.length} fitur utama pada "${data.project.title}".`,
         data: {
           summary: data.summary,
+          template_detail: templateDetail,
           features: data.features,
         },
         nextSteps: [

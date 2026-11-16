@@ -116,3 +116,28 @@ export async function getTemplateBySlug(
   return DEFAULT_STARTER_TEMPLATES.find((t) => t.slug === slug) ?? null;
 }
 
+export interface McpTemplateDetail {
+  slug: string;
+  name: string;
+  stack: TemplateStack;
+  repo_url: string;
+}
+
+export async function resolveTemplateDetail(
+  templateSlug: string | null | undefined,
+): Promise<McpTemplateDetail | null> {
+  if (!templateSlug) {
+    return null;
+  }
+  const tpl = await getTemplateBySlug(templateSlug);
+  if (!tpl) {
+    return null;
+  }
+  return {
+    slug: tpl.slug,
+    name: tpl.name,
+    stack: tpl.stack,
+    repo_url: tpl.repoUrl,
+  };
+}
+
