@@ -2,6 +2,7 @@
 
 import {
   ArrowUp,
+  Box,
   Clock,
   FolderKanban,
   Globe,
@@ -12,12 +13,16 @@ import {
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState, type FormEvent } from "react";
+import { TemplatePickerModal } from "@/components/templates/TemplatePickerModal";
+import { TemplateSelectedCard } from "@/components/templates/TemplateSelectedCard";
+import { EmptyState } from "@/components/ui/EmptyState";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import type { ProjectStage } from "@/core/state-machine";
+import type { StarterTemplateItem } from "@/db/repositories/templates-repo";
 
 export interface DashboardProjectItem {
   id: string;
@@ -41,13 +46,18 @@ const STAGE_LABEL: Record<ProjectStage, string> = {
 
 export function IdeaHomeClient({
   initialProjects,
+  templates,
 }: {
   initialProjects: DashboardProjectItem[];
+  templates: StarterTemplateItem[];
 }) {
   const router = useRouter();
   const [projects, setProjects] = useState(initialProjects);
   const [idea, setIdea] = useState("");
   const [language, setLanguage] = useState<"id" | "en">("id");
+  const [selectedTemplate, setSelectedTemplate] =
+    useState<StarterTemplateItem | null>(null);
+  const [showTemplateModal, setShowTemplateModal] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [editingId, setEditingId] = useState<string | null>(null);
@@ -67,7 +77,11 @@ export function IdeaHomeClient({
       const res = await fetch("/api/app/projects", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ idea: trimmed, language }),
+        body: JSON.stringify({
+          idea: trimmed,
+          language,
+          ...(selectedTemplate ? { template_slug: selectedTemplate.slug } : {}),
+        }),
       });
 
       const json = (await res.json()) as {
@@ -146,7 +160,7 @@ export function IdeaHomeClient({
             />
 
             <div className="mt-2 flex flex-wrap items-center justify-between gap-2 border-t border-border/60 pt-2.5">
-              <div className="flex items-center gap-2">
+              <div className="flex flex-wrap items-center gap-2">
                 <label className="inline-flex items-center gap-1.5 rounded-[10px] border border-border bg-surface-elevated px-2.5 py-1.5 text-xs text-foreground">
                   <Globe className="h-3.5 w-3.5 text-muted" />
                   <select
@@ -165,6 +179,16 @@ export function IdeaHomeClient({
                     </option>
                   </select>
                 </label>
+
+                <Button
+                  variant="secondary"
+                  size="sm"
+                  onClick={() => setShowTemplateModal(true)}
+                  className="h-8 text-xs"
+                >
+                  <Box className="h-3.5 w-3.5 text-accent" />
+                  {selectedTemplate ? selectedTemplate.name : "Template"}
+                </Button>
               </div>
 
               <div className="flex items-center gap-2">
@@ -183,6 +207,13 @@ export function IdeaHomeClient({
               </div>
             </div>
           </div>
+
+          {selectedTemplate && (
+            <TemplateSelectedCard
+              template={selectedTemplate}
+              onClear={() => setSelectedTemplate(null)}
+            />
+          )}
 
           {error && (
             <p role="alert" className="mt-2.5 text-sm text-danger">
@@ -207,13 +238,11 @@ export function IdeaHomeClient({
         </div>
 
         {projects.length === 0 ? (
-          <Card className="py-10 text-center">
-            <FolderKanban className="mx-auto h-8 w-8 text-muted/60" />
-            <p className="mt-3 text-sm text-muted">
-              Belum ada project. Tulis idemu di atas atau mulai langsung dari AI
-              agent via MCP.
-            </p>
-          </Card>
+          <EmptyState
+            icon={FolderKanban}
+            title="Belum ada project"
+            description="Tulis idemu di atas atau mulai langsung dari AI agent via MCP."
+          />
         ) : (
           <div className="grid gap-3 sm:grid-cols-2">
             {projects.map((proj) => (
@@ -291,7 +320,15 @@ export function IdeaHomeClient({
           </div>
         )}
       </section>
+
+      {showTemplateModal && (
+        <TemplatePickerModal
+          templates={templates}
+          selectedSlug={selectedTemplate?.slug ?? null}
+          onSelect={(tpl) => setSelectedTemplate(tpl)}
+          onClose={() => setShowTemplateModal(false)}
+        />
+      )}
     </div>
   );
 }
-
