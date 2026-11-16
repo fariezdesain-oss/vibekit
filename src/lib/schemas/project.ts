@@ -1,6 +1,9 @@
 import { z } from "zod";
+import { normalizePlatforms } from "@/core/templates";
 
 export const projectLanguageSchema = z.enum(["id", "en"]);
+export const targetPlatformSchema = z.enum(["web", "desktop", "mobile"]);
+export const storageModeSchema = z.enum(["local", "non_local"]);
 
 export const startProjectSchema = z.object({
   idea: z
@@ -9,6 +12,13 @@ export const startProjectSchema = z.object({
     .min(10, "Ide aplikasi minimal 10 karakter.")
     .max(2000, "Ide aplikasi maksimal 2000 karakter."),
   language: projectLanguageSchema.optional().default("id"),
+  platforms: z
+    .array(targetPlatformSchema)
+    .max(3)
+    .optional()
+    .default([])
+    .transform((items) => normalizePlatforms(items)),
+  storage_mode: storageModeSchema.optional().nullable().default(null),
   template_slug: z.string().trim().min(1).max(80).optional(),
 });
 
@@ -20,6 +30,13 @@ export const createWebProjectSchema = z.object({
     .max(2000, "Ide aplikasi maksimal 2000 karakter."),
   title: z.string().trim().min(1).max(120).optional(),
   language: projectLanguageSchema.optional().default("id"),
+  platforms: z
+    .array(targetPlatformSchema)
+    .max(3)
+    .optional()
+    .default([])
+    .transform((items) => normalizePlatforms(items)),
+  storage_mode: storageModeSchema.optional().nullable().default(null),
   template_slug: z.string().trim().min(1).max(80).optional(),
 });
 
@@ -36,6 +53,8 @@ export const projectIdInputSchema = z.object({
 });
 
 export type ProjectLanguage = z.infer<typeof projectLanguageSchema>;
+export type TargetPlatformInput = z.infer<typeof targetPlatformSchema>;
+export type StorageModeInput = z.infer<typeof storageModeSchema>;
 export type StartProjectInput = z.infer<typeof startProjectSchema>;
 export type CreateWebProjectInput = z.infer<typeof createWebProjectSchema>;
 

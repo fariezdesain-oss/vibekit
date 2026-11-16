@@ -1,5 +1,10 @@
 import { and, count, desc, eq } from "drizzle-orm";
 import { deriveProjectTitle, type ProjectStage } from "@/core/state-machine";
+import {
+  normalizePlatforms,
+  type StorageMode,
+  type TargetPlatform,
+} from "@/core/templates";
 import { getDb, withTransaction } from "@/db/client";
 import { recordEventInTx } from "@/db/repositories/events-repo";
 import { projects } from "@/db/schema";
@@ -12,6 +17,8 @@ export interface CreateProjectParams {
   title?: string;
   language?: "id" | "en";
   stage?: ProjectStage;
+  platforms?: TargetPlatform[];
+  storageMode?: StorageMode | null;
   templateSlug?: string | null;
 }
 
@@ -35,6 +42,8 @@ export async function createProjectTx(params: CreateProjectParams) {
     }
 
     const title = deriveProjectTitle(params.title, params.idea);
+    const platforms = normalizePlatforms(params.platforms);
+    const storageMode = params.storageMode ?? null;
     const [created] = await tx
       .insert(projects)
       .values({
@@ -43,6 +52,8 @@ export async function createProjectTx(params: CreateProjectParams) {
         idea: params.idea,
         language: params.language ?? "id",
         stage: params.stage ?? "idea",
+        platforms,
+        storageMode,
         templateSlug: params.templateSlug ?? null,
       })
       .returning();
@@ -50,6 +61,8 @@ export async function createProjectTx(params: CreateProjectParams) {
     await recordEventInTx(tx, created.id, "project.created", {
       stage: created.stage,
       title: created.title,
+      platforms: created.platforms,
+      storageMode: created.storageMode,
     });
 
     return { ok: true as const, project: created };

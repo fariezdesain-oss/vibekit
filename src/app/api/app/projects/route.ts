@@ -43,6 +43,8 @@ export async function POST(request: Request) {
     title: parsed.data.title,
     language: parsed.data.language,
     stage: "idea",
+    platforms: parsed.data.platforms,
+    storageMode: parsed.data.storage_mode ?? null,
     templateSlug: parsed.data.template_slug ?? null,
   });
 

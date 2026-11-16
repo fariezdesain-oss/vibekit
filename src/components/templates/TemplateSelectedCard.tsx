@@ -1,16 +1,21 @@
 "use client";
 
-import { Box, Check, X } from "lucide-react";
+import { AlertTriangle, Box, Check, X } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
+import { formatTemplateScopeLabel } from "@/core/templates";
 import type { StarterTemplateItem } from "@/db/repositories/templates-repo";
 
 export function TemplateSelectedCard({
   template,
+  isCompatible = true,
+  onChangeTemplate,
   onClear,
 }: {
   template: StarterTemplateItem;
+  isCompatible?: boolean;
+  onChangeTemplate?: () => void;
   onClear: () => void;
 }) {
   return (
@@ -21,11 +26,14 @@ export function TemplateSelectedCard({
             <Box className="h-4 w-4" />
           </span>
           <div>
-            <div className="flex items-center gap-2">
+            <div className="flex flex-wrap items-center gap-2">
               <Badge variant="accent">
                 <Check className="h-3 w-3" />
                 Template terpilih
               </Badge>
+              <span className="text-[11px] font-medium text-muted">
+                {formatTemplateScopeLabel(template)}
+              </span>
               <span className="font-mono text-[11px] text-muted">
                 v{template.version}
               </span>
@@ -41,6 +49,24 @@ export function TemplateSelectedCard({
           Lepas template
         </Button>
       </div>
+
+      {!isCompatible && (
+        <div className="flex flex-wrap items-center justify-between gap-2 rounded-[10px] border border-warning/40 bg-warning/10 px-3 py-2 text-xs text-warning">
+          <span className="inline-flex items-center gap-1.5 font-medium">
+            <AlertTriangle className="h-3.5 w-3.5 shrink-0" />
+            Template ini berbeda dengan pilihan platform/penyimpanan terbaru.
+          </span>
+          {onChangeTemplate && (
+            <button
+              type="button"
+              onClick={onChangeTemplate}
+              className="font-semibold underline hover:opacity-80 cursor-pointer"
+            >
+              Ganti template
+            </button>
+          )}
+        </div>
+      )}
 
       <div className="grid grid-cols-2 gap-2 rounded-[10px] border border-border bg-background p-3 text-xs">
         {template.stack.frontend && (
@@ -84,4 +110,3 @@ export function TemplateSelectedCard({
     </Card>
   );
 }
-

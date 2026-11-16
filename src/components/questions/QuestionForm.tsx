@@ -9,6 +9,12 @@ import { Button, buttonVariants } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import type { ProjectStage } from "@/core/state-machine";
+import {
+  getPlatformLabel,
+  getStorageLabel,
+  type StorageMode,
+  type TargetPlatform,
+} from "@/core/templates";
 import { useProjectEvents } from "@/hooks/useProjectEvents";
 import { deriveQuestionsBannerState } from "@/lib/agent-progress";
 import {
@@ -54,12 +60,16 @@ export function QuestionForm({
   initialStage,
   initialSubmittedAt,
   structureReady = false,
+  platforms = [],
+  storageMode = null,
   questions,
 }: {
   projectId: string;
   initialStage: ProjectStage;
   initialSubmittedAt: string | null;
   structureReady?: boolean;
+  platforms?: TargetPlatform[];
+  storageMode?: StorageMode | null;
   questions: QuestionWithAnswerItem[];
 }) {
   const router = useRouter();
@@ -152,9 +162,30 @@ export function QuestionForm({
     return answered > 0 || allSkipped;
   }, [questions, answersMap]);
 
+  const preferenceChips =
+    platforms.length > 0 || storageMode ? (
+      <div className="flex flex-wrap items-center gap-1.5 text-xs">
+        <span className="text-muted">Preferensi awal:</span>
+        {platforms.map((plat) => (
+          <span
+            key={plat}
+            className="rounded-md border border-border bg-surface-elevated px-2 py-0.5 font-medium text-foreground"
+          >
+            {getPlatformLabel(plat)}
+          </span>
+        ))}
+        {storageMode && (
+          <span className="rounded-md border border-border bg-surface-elevated px-2 py-0.5 font-medium text-foreground">
+            Database {getStorageLabel(storageMode)}
+          </span>
+        )}
+      </div>
+    ) : null;
+
   if (questions.length === 0) {
     return (
       <div className="mx-auto w-full max-w-3xl px-4 py-10 space-y-6">
+        {preferenceChips}
         <WaitingAgentBanner
           projectId={projectId}
           status={bannerState.status}
@@ -330,6 +361,8 @@ export function QuestionForm({
           </span>
         </div>
       </div>
+
+      {preferenceChips}
 
       <div className="space-y-7">
         {questions.map((q, index) => {

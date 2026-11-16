@@ -62,10 +62,23 @@ describe("Dashboard /api/app/projects routes", () => {
         body: JSON.stringify({
           idea: "Aplikasi kasir warung dengan stok otomatis",
           language: "id",
+          platforms: ["desktop", "mobile", "desktop"],
+          storage_mode: "local",
+          template_slug: "tauri-react-sqlite",
         }),
       }),
     );
     expect(res.status).toBe(201);
+    expect(createProjectTxMock).toHaveBeenCalledWith({
+      userId: "u-1",
+      idea: "Aplikasi kasir warung dengan stok otomatis",
+      title: undefined,
+      language: "id",
+      stage: "idea",
+      platforms: ["desktop", "mobile"],
+      storageMode: "local",
+      templateSlug: "tauri-react-sqlite",
+    });
   });
 });
 

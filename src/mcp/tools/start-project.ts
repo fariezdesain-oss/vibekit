@@ -21,6 +21,8 @@ export const startProjectTool: McpToolDefinition<typeof startProjectSchema> = {
       idea: input.idea,
       language: input.language,
       stage: "questions",
+      platforms: input.platforms,
+      storageMode: input.storage_mode ?? null,
       templateSlug: input.template_slug ?? null,
     });
 

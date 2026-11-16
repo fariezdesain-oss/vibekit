@@ -49,6 +49,8 @@ export default async function ProjectQuestionsPage({
             : null
         }
         structureReady={structureReady}
+        platforms={data.project.platforms ?? []}
+        storageMode={data.project.storageMode ?? null}
         questions={data.items}
       />
     </div>

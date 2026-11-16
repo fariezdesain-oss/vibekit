@@ -4,10 +4,14 @@ import {
   ArrowUp,
   Box,
   Clock,
+  Cloud,
   FolderKanban,
   Globe,
+  HardDrive,
   Layers,
+  Monitor,
   Pencil,
+  Smartphone,
   Trash2,
 } from "lucide-react";
 import Link from "next/link";
@@ -22,8 +26,18 @@ import { Card } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import type { ProjectStage } from "@/core/state-machine";
+import {
+  filterAndSortTemplates,
+  getPlatformLabel,
+  getStorageLabel,
+  isTemplateCompatibleWithCriteria,
+  normalizePlatforms,
+  type StorageMode,
+  type TargetPlatform,
+} from "@/core/templates";
 import type { StarterTemplateItem } from "@/db/repositories/templates-repo";
 import { reconcileProjectsOnRefresh } from "@/lib/live-sync";
+import { cn } from "@/lib/utils";
 
 export interface DashboardProjectItem {
   id: string;
@@ -31,6 +45,8 @@ export interface DashboardProjectItem {
   idea: string;
   language: string;
   stage: ProjectStage;
+  platforms?: TargetPlatform[];
+  storageMode?: StorageMode | null;
   templateSlug: string | null;
   updatedAt: string;
   taskProgress?: {
@@ -38,6 +54,36 @@ export interface DashboardProjectItem {
     total: number;
   };
 }
+
+const PLATFORM_OPTIONS: {
+  id: TargetPlatform;
+  label: string;
+  icon: typeof Globe;
+}[] = [
+  { id: "web", label: "Website", icon: Globe },
+  { id: "desktop", label: "Desktop App", icon: Monitor },
+  { id: "mobile", label: "Mobile", icon: Smartphone },
+];
+
+const STORAGE_OPTIONS: {
+  id: StorageMode;
+  label: string;
+  hint: string;
+  icon: typeof HardDrive;
+}[] = [
+  {
+    id: "local",
+    label: "Lokal",
+    hint: "Data tersimpan di perangkat (SQLite / IndexedDB)",
+    icon: HardDrive,
+  },
+  {
+    id: "non_local",
+    label: "Non-Lokal",
+    hint: "Data terpusat di cloud / server (PostgreSQL / Supabase)",
+    icon: Cloud,
+  },
+];
 
 const STAGE_LABEL: Record<ProjectStage, string> = {
   idea: "Ide",
@@ -66,6 +112,8 @@ export function IdeaHomeClient({
   }
   const [idea, setIdea] = useState("");
   const [language, setLanguage] = useState<"id" | "en">("id");
+  const [platforms, setPlatforms] = useState<TargetPlatform[]>([]);
+  const [storageMode, setStorageMode] = useState<StorageMode | null>(null);
   const [selectedTemplate, setSelectedTemplate] =
     useState<StarterTemplateItem | null>(null);
   const [showTemplateModal, setShowTemplateModal] = useState(false);
@@ -73,6 +121,31 @@ export function IdeaHomeClient({
   const [error, setError] = useState<string | null>(null);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [editingTitle, setEditingTitle] = useState("");
+
+  function togglePlatform(target: TargetPlatform) {
+    setPlatforms((prev) =>
+      prev.includes(target)
+        ? prev.filter((item) => item !== target)
+        : normalizePlatforms([...prev, target]),
+    );
+  }
+
+  function toggleStorage(mode: StorageMode) {
+    setStorageMode((prev) => (prev === mode ? null : mode));
+  }
+
+  const filteredTemplates = filterAndSortTemplates(templates, {
+    platforms,
+    storageMode,
+  });
+  const matchingTemplateCount =
+    filteredTemplates.recommended.length + filteredTemplates.perPlatform.length;
+  const isSelectedTemplateCompatible = selectedTemplate
+    ? isTemplateCompatibleWithCriteria(selectedTemplate, {
+        platforms,
+        storageMode,
+      })
+    : true;
 
   async function handleCreate(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
@@ -91,6 +164,8 @@ export function IdeaHomeClient({
         body: JSON.stringify({
           idea: trimmed,
           language,
+          platforms,
+          storage_mode: storageMode,
           ...(selectedTemplate ? { template_slug: selectedTemplate.slug } : {}),
         }),
       });
@@ -170,7 +245,64 @@ export function IdeaHomeClient({
               className="border-0 bg-transparent px-1 py-1 text-base focus-visible:outline-none resize-none min-h-[110px]"
             />
 
-            <div className="mt-2 flex flex-wrap items-center justify-between gap-2 border-t border-border/60 pt-2.5">
+            <div className="mt-2 space-y-2 border-t border-border/60 pt-2.5">
+              <div className="flex flex-wrap items-center gap-1.5">
+                <span className="mr-1 text-[11px] font-medium text-muted">
+                  Platform (bisa mix):
+                </span>
+                {PLATFORM_OPTIONS.map((opt) => {
+                  const Icon = opt.icon;
+                  const active = platforms.includes(opt.id);
+                  return (
+                    <button
+                      key={opt.id}
+                      type="button"
+                      aria-pressed={active}
+                      onClick={() => togglePlatform(opt.id)}
+                      className={cn(
+                        "inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs transition-colors cursor-pointer",
+                        active
+                          ? "border-accent bg-accent/15 text-foreground font-medium"
+                          : "border-border bg-surface-elevated text-muted hover:text-foreground hover:border-accent/40",
+                      )}
+                    >
+                      <Icon className="h-3.5 w-3.5" aria-hidden="true" />
+                      {opt.label}
+                    </button>
+                  );
+                })}
+              </div>
+
+              <div className="flex flex-wrap items-center gap-1.5">
+                <span className="mr-1 text-[11px] font-medium text-muted">
+                  Database:
+                </span>
+                {STORAGE_OPTIONS.map((opt) => {
+                  const Icon = opt.icon;
+                  const active = storageMode === opt.id;
+                  return (
+                    <button
+                      key={opt.id}
+                      type="button"
+                      aria-pressed={active}
+                      title={opt.hint}
+                      onClick={() => toggleStorage(opt.id)}
+                      className={cn(
+                        "inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs transition-colors cursor-pointer",
+                        active
+                          ? "border-accent bg-accent/15 text-foreground font-medium"
+                          : "border-border bg-surface-elevated text-muted hover:text-foreground hover:border-accent/40",
+                      )}
+                    >
+                      <Icon className="h-3.5 w-3.5" aria-hidden="true" />
+                      {opt.label}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+
+            <div className="mt-2.5 flex flex-wrap items-center justify-between gap-2 border-t border-border/60 pt-2.5">
               <div className="flex flex-wrap items-center gap-2">
                 <label className="inline-flex items-center gap-1.5 rounded-[10px] border border-border bg-surface-elevated px-2.5 py-1.5 text-xs text-foreground">
                   <Globe className="h-3.5 w-3.5 text-muted" />
@@ -198,7 +330,11 @@ export function IdeaHomeClient({
                   className="h-8 text-xs"
                 >
                   <Box className="h-3.5 w-3.5 text-accent" />
-                  {selectedTemplate ? selectedTemplate.name : "Template"}
+                  {selectedTemplate
+                    ? selectedTemplate.name
+                    : filteredTemplates.isFiltered
+                      ? `Template (${matchingTemplateCount} cocok)`
+                      : `Template (${templates.length})`}
                 </Button>
               </div>
 
@@ -222,6 +358,8 @@ export function IdeaHomeClient({
           {selectedTemplate && (
             <TemplateSelectedCard
               template={selectedTemplate}
+              isCompatible={isSelectedTemplateCompatible}
+              onChangeTemplate={() => setShowTemplateModal(true)}
               onClear={() => setSelectedTemplate(null)}
             />
           )}
@@ -294,6 +432,25 @@ export function IdeaHomeClient({
 
                   <p className="text-xs text-muted line-clamp-2">{proj.idea}</p>
 
+                  {((proj.platforms && proj.platforms.length > 0) ||
+                    proj.storageMode) && (
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      {proj.platforms?.map((plat) => (
+                        <span
+                          key={plat}
+                          className="rounded-md border border-border bg-surface-elevated px-2 py-0.5 text-[11px] text-foreground"
+                        >
+                          {getPlatformLabel(plat)}
+                        </span>
+                      ))}
+                      {proj.storageMode && (
+                        <span className="rounded-md border border-border bg-surface-elevated px-2 py-0.5 text-[11px] text-muted">
+                          DB {getStorageLabel(proj.storageMode)}
+                        </span>
+                      )}
+                    </div>
+                  )}
+
                   <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-muted">
                     {proj.taskProgress && proj.taskProgress.total > 0 && (
                       <span className="font-mono text-foreground/90">
@@ -352,6 +509,8 @@ export function IdeaHomeClient({
         <TemplatePickerModal
           templates={templates}
           selectedSlug={selectedTemplate?.slug ?? null}
+          platforms={platforms}
+          storageMode={storageMode}
           onSelect={(tpl) => setSelectedTemplate(tpl)}
           onClose={() => setShowTemplateModal(false)}
         />

@@ -50,6 +50,8 @@ export const getProjectStatusTool: McpToolDefinition<
         idea: project.idea,
         stage: project.stage,
         language: project.language,
+        platforms: project.platforms ?? [],
+        storage_mode: project.storageMode ?? null,
         template: project.templateSlug,
         template_detail: templateDetail,
         counts,

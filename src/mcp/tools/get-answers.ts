@@ -47,6 +47,8 @@ export const getAnswersTool: McpToolDefinition<typeof projectIdInputSchema> = {
         : `Pengguna belum menyelesaikan jawaban di web untuk "${result.project.title}".`,
       data: {
         status,
+        platforms: result.project.platforms ?? [],
+        storage_mode: result.project.storageMode ?? null,
         answers: result.items.map((item) => ({
           key: item.key,
           text: item.text,

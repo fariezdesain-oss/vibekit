@@ -94,6 +94,8 @@ export const getNextTaskTool: McpToolDefinition<typeof projectIdInputSchema> = {
         },
         context: {
           project_title: project.title,
+          platforms: project.platforms ?? [],
+          storage_mode: project.storageMode ?? null,
           tech_stack: claimed.context.techStack,
           relevant_prd: {
             requirements: claimed.context.requirements,

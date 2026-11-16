@@ -15,6 +15,7 @@ import {
 } from "@/core/task-validator";
 import { getDb, withTransaction, type DbTransaction } from "@/db/client";
 import { recordEventInTx } from "@/db/repositories/events-repo";
+import { DEFAULT_STARTER_TEMPLATES } from "@/db/repositories/templates-repo";
 import {
   features,
   prdSections,
@@ -367,7 +368,10 @@ export async function claimNextTaskTx(userId: string, projectId: string) {
         .from(templates)
         .where(eq(templates.slug, project.templateSlug))
         .limit(1);
-      templateRepoUrl = tpl?.repoUrl;
+      templateRepoUrl =
+        tpl?.repoUrl ??
+        DEFAULT_STARTER_TEMPLATES.find((t) => t.slug === project.templateSlug)
+          ?.repoUrl;
     }
 
     const [{ totalDone }] = await tx

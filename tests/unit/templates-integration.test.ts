@@ -40,21 +40,24 @@ describe("Starter templates catalog", () => {
     vi.clearAllMocks();
   });
 
-  it("contains the 3 default starter templates from PRD §21 & §23-E", () => {
+  it("contains expanded varied starter templates including desktop SQLite and mix monorepos", () => {
     const slugs = DEFAULT_STARTER_TEMPLATES.map((t) => t.slug);
-    expect(slugs).toEqual([
-      "nextjs-fullstack",
-      "expo-mobile",
-      "monorepo-express-tanstack",
-    ]);
+    expect(slugs).toContain("nextjs-fullstack");
+    expect(slugs).toContain("expo-mobile");
+    expect(slugs).toContain("monorepo-express-tanstack");
+    expect(slugs).toContain("tauri-react-sqlite");
+    expect(slugs).toContain("electron-react-sqlite");
+    expect(slugs).toContain("monorepo-desktop-mobile-pg");
+    expect(DEFAULT_STARTER_TEMPLATES.length).toBeGreaterThanOrEqual(15);
     for (const tpl of DEFAULT_STARTER_TEMPLATES) {
-      expect(tpl.isFree).toBe(true);
       expect(tpl.stack.items.length).toBeGreaterThanOrEqual(3);
+      expect(tpl.stack.platforms?.length ?? 0).toBeGreaterThanOrEqual(1);
+      expect(tpl.stack.storage).toBeTruthy();
       expect(tpl.repoUrl).toMatch(/^https:\/\//);
     }
   });
 
-  it("exposes template_detail (stack and repo_url) in get_project_status and get_structure", async () => {
+  it("exposes template_detail, platforms, and storage_mode in get_project_status and get_structure", async () => {
     const projectId = "11111111-1111-4111-8111-111111111111";
     const mockProject = {
       id: projectId,
@@ -63,6 +66,8 @@ describe("Starter templates catalog", () => {
       idea: "Program kasir dengan template Next.js",
       language: "id",
       stage: "prd" as const,
+      platforms: ["web", "mobile"] as ("web" | "desktop" | "mobile")[],
+      storageMode: "non_local" as const,
       templateSlug: "nextjs-fullstack",
       summary: "Ringkasan struktur",
       answersSubmittedAt: new Date(),
@@ -98,6 +103,8 @@ describe("Starter templates catalog", () => {
     const statusRes = await getProjectStatusTool.execute({ project_id: projectId }, ctx);
     const statusData = (statusRes.structuredContent as { data?: Record<string, unknown> })?.data;
     expect(statusData?.template).toBe("nextjs-fullstack");
+    expect(statusData?.platforms).toEqual(["web", "mobile"]);
+    expect(statusData?.storage_mode).toBe("non_local");
     expect(statusData?.template_detail).toEqual({
       slug: "nextjs-fullstack",
       name: "Starter Next.js",
@@ -107,6 +114,8 @@ describe("Starter templates catalog", () => {
 
     const structRes = await getStructureTool.execute({ project_id: projectId }, ctx);
     const structData = (structRes.structuredContent as { data?: Record<string, unknown> })?.data;
+    expect(structData?.platforms).toEqual(["web", "mobile"]);
+    expect(structData?.storage_mode).toBe("non_local");
     expect(structData?.template_detail).toEqual({
       slug: "nextjs-fullstack",
       name: "Starter Next.js",

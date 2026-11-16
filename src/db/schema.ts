@@ -13,6 +13,11 @@ import {
   type AnyPgColumn,
 } from "drizzle-orm/pg-core";
 
+import type {
+  StorageMode,
+  TargetPlatform,
+  TemplateStorageSupport,
+} from "@/core/templates";
 export * from "./auth-schema";
 import { users } from "./auth-schema";
 
@@ -52,6 +57,8 @@ export interface TemplateStack {
   backend?: string;
   database?: string;
   deployment?: string;
+  platforms?: TargetPlatform[];
+  storage?: TemplateStorageSupport;
   items: string[];
 }
 
@@ -82,6 +89,11 @@ export const projects = pgTable(
     idea: text("idea").notNull(),
     language: text("language").notNull().default("id"),
     stage: projectStageEnum("stage").notNull().default("idea"),
+    platforms: jsonb("platforms")
+      .$type<TargetPlatform[]>()
+      .notNull()
+      .default([]),
+    storageMode: text("storage_mode").$type<StorageMode>(),
     templateSlug: text("template_slug"),
     summary: text("summary"),
     answersSubmittedAt: timestamp("answers_submitted_at", {

@@ -25,6 +25,8 @@ export default async function AppHomePage() {
     idea: p.idea,
     language: p.language,
     stage: p.stage,
+    platforms: p.platforms ?? [],
+    storageMode: p.storageMode ?? null,
     templateSlug: p.templateSlug,
     updatedAt: p.updatedAt.toISOString(),
     taskProgress: computeProjectTaskProgress(countsMap.get(p.id)),
