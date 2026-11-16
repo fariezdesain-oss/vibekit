@@ -31,3 +31,4 @@ export const templates = pgTable("templates", {
     .notNull()
     .defaultNow(),
 });
+

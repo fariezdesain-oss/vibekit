@@ -1,26 +1,67 @@
 @import "tailwindcss";
 
 :root {
-  --background: #ffffff;
-  --foreground: #171717;
+  --vk-bg: #f6f8fc;
+  --vk-surface: #ffffff;
+  --vk-surface-elevated: #eef2f9;
+  --vk-border: #d5deed;
+  --vk-text: #0f172a;
+  --vk-text-muted: #52607a;
+  --vk-accent: #0ea584;
+  --vk-accent-foreground: #ffffff;
+  --vk-warning: #d97706;
+  --vk-danger: #dc2626;
+  --vk-success: #16a34a;
+}
+
+.dark {
+  --vk-bg: #0b1020;
+  --vk-surface: #131a2e;
+  --vk-surface-elevated: #19223c;
+  --vk-border: #232c47;
+  --vk-text: #e6eaf5;
+  --vk-text-muted: #8b95b3;
+  --vk-accent: #22d3a6;
+  --vk-accent-foreground: #06211a;
+  --vk-warning: #f59e0b;
+  --vk-danger: #ef4444;
+  --vk-success: #22c55e;
 }
 
 @theme inline {
-  --color-background: var(--background);
-  --color-foreground: var(--foreground);
-  --font-sans: var(--font-geist-sans);
-  --font-mono: var(--font-geist-mono);
+  --color-background: var(--vk-bg);
+  --color-surface: var(--vk-surface);
+  --color-surface-elevated: var(--vk-surface-elevated);
+  --color-border: var(--vk-border);
+  --color-foreground: var(--vk-text);
+  --color-muted: var(--vk-text-muted);
+  --color-accent: var(--vk-accent);
+  --color-accent-foreground: var(--vk-accent-foreground);
+  --color-warning: var(--vk-warning);
+  --color-danger: var(--vk-danger);
+  --color-success: var(--vk-success);
+  --font-sans: var(--font-inter), ui-sans-serif, system-ui, sans-serif;
+  --font-mono: var(--font-jetbrains-mono), ui-monospace, monospace;
+  --radius-lg: 12px;
+  --radius-md: 10px;
+  --radius-sm: 8px;
 }
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    --background: #0a0a0a;
-    --foreground: #ededed;
-  }
+* {
+  border-color: var(--vk-border);
+}
+
+html {
+  color-scheme: dark;
+}
+
+html:not(.dark) {
+  color-scheme: light;
 }
 
 body {
-  background: var(--background);
-  color: var(--foreground);
-  font-family: Arial, Helvetica, sans-serif;
+  background-color: var(--vk-bg);
+  color: var(--vk-text);
+  font-family: var(--font-sans);
+  min-height: 100vh;
 }

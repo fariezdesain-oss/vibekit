@@ -18,3 +18,4 @@ describe("Database client configuration", () => {
     expect(typeof withTransaction).toBe("function");
   });
 });
+
