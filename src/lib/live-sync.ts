@@ -129,3 +129,16 @@ export function reconcileQuestionAnswersOnRefresh(
   }
   return next;
 }
+
+export function computeProjectTaskProgress(
+  counts:
+    | { todo: number; in_progress: number; done: number; failed: number }
+    | undefined,
+): { done: number; total: number } {
+  if (!counts) {
+    return { done: 0, total: 0 };
+  }
+  const total =
+    counts.todo + counts.in_progress + counts.done + counts.failed;
+  return { done: counts.done, total };
+}

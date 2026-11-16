@@ -32,6 +32,10 @@ export interface DashboardProjectItem {
   stage: ProjectStage;
   templateSlug: string | null;
   updatedAt: string;
+  taskProgress?: {
+    done: number;
+    total: number;
+  };
 }
 
 const STAGE_LABEL: Record<ProjectStage, string> = {
@@ -282,6 +286,22 @@ export function IdeaHomeClient({
                   </div>
 
                   <p className="text-xs text-muted line-clamp-2">{proj.idea}</p>
+
+                  <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-muted">
+                    {proj.taskProgress && proj.taskProgress.total > 0 && (
+                      <span className="font-mono text-foreground/90">
+                        {proj.taskProgress.done}/{proj.taskProgress.total} task selesai
+                      </span>
+                    )}
+                    <span>
+                      Diubah{" "}
+                      {new Date(proj.updatedAt).toLocaleDateString("id-ID", {
+                        day: "numeric",
+                        month: "short",
+                        year: "numeric",
+                      })}
+                    </span>
+                  </div>
                 </div>
 
                 <div className="flex items-center justify-between border-t border-border/60 pt-2.5">

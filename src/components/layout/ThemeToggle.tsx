@@ -1,15 +1,40 @@
 "use client";
 
 import { Moon, Sun } from "lucide-react";
-import { useState } from "react";
+import { useSyncExternalStore } from "react";
+
+function subscribeDarkClass(callback: () => void) {
+  if (typeof document === "undefined") {
+    return () => {};
+  }
+  const observer = new MutationObserver(callback);
+  observer.observe(document.documentElement, {
+    attributes: true,
+    attributeFilter: ["class"],
+  });
+  return () => observer.disconnect();
+}
+
+function getDarkSnapshot(): boolean {
+  if (typeof document === "undefined") {
+    return true;
+  }
+  return document.documentElement.classList.contains("dark");
+}
+
+function getServerSnapshot(): boolean {
+  return true;
+}
 
 export function ThemeToggle() {
-  const [isDark, setIsDark] = useState(true);
+  const isDark = useSyncExternalStore(
+    subscribeDarkClass,
+    getDarkSnapshot,
+    getServerSnapshot,
+  );
 
   function toggleTheme() {
-    const nextDark = !isDark;
-    document.documentElement.classList.toggle("dark", nextDark);
-    setIsDark(nextDark);
+    document.documentElement.classList.toggle("dark", !isDark);
   }
 
   return (
@@ -18,9 +43,13 @@ export function ThemeToggle() {
       onClick={toggleTheme}
       aria-label={isDark ? "Ubah ke tema terang" : "Ubah ke tema gelap"}
       title={isDark ? "Tema terang" : "Tema gelap"}
-      className="inline-flex h-9 w-9 items-center justify-center rounded-[10px] border border-border bg-surface text-muted hover:text-foreground hover:border-accent/50 transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
+      className="inline-flex h-11 w-11 sm:h-9 sm:w-9 items-center justify-center rounded-[10px] border border-border bg-surface text-muted hover:text-foreground hover:border-accent/50 transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
     >
-      {isDark ? <Sun className="h-4 w-4" /> : <Moon className="h-4 w-4" />}
+      {isDark ? (
+        <Sun className="h-4 w-4" aria-hidden="true" />
+      ) : (
+        <Moon className="h-4 w-4" aria-hidden="true" />
+      )}
     </button>
   );
 }
