@@ -38,6 +38,8 @@ export const featurePriorityEnum = pgEnum("feature_priority", [
   "low",
 ]);
 
+export const contentActorEnum = pgEnum("content_actor", ["agent", "user"]);
+
 export interface TemplateStack {
   frontend?: string;
   backend?: string;
@@ -188,5 +190,54 @@ export const features = pgTable(
   (table) => [
     uniqueIndex("features_project_key_uq").on(table.projectId, table.key),
     index("features_project_parent_idx").on(table.projectId, table.parentId),
+  ],
+);
+
+export const prdSections = pgTable(
+  "prd_sections",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    projectId: uuid("project_id")
+      .notNull()
+      .references(() => projects.id, { onDelete: "cascade" }),
+    section: text("section").notNull(),
+    content: text("content").notNull(),
+    version: integer("version").notNull().default(1),
+    updatedBy: contentActorEnum("updated_by").notNull().default("agent"),
+    updatedAt: timestamp("updated_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+  },
+  (table) => [
+    uniqueIndex("prd_sections_project_section_uq").on(
+      table.projectId,
+      table.section,
+    ),
+  ],
+);
+
+export const prdRevisions = pgTable(
+  "prd_revisions",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    projectId: uuid("project_id")
+      .notNull()
+      .references(() => projects.id, { onDelete: "cascade" }),
+    section: text("section").notNull(),
+    content: text("content").notNull(),
+    version: integer("version").notNull(),
+    createdBy: contentActorEnum("created_by").notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+  },
+  (table) => [
+    index("prd_revisions_project_section_idx").on(
+      table.projectId,
+      table.section,
+    ),
   ],
 );

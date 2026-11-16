@@ -1,19 +1,10 @@
+import { listPrdForProject } from "@/db/repositories/prd-repo";
 import { getProjectForUser } from "@/db/repositories/projects-repo";
 import { listQuestionsWithAnswers } from "@/db/repositories/questions-repo";
 import { projectIdInputSchema } from "@/lib/schemas/project";
 import { formatMcpError, formatMcpSuccess } from "@/mcp/format";
 import { getStatusNextSteps } from "@/mcp/instructions";
 import type { McpToolDefinition } from "@/mcp/types";
-
-const ALL_PRD_SECTIONS = [
-  "overview",
-  "requirements",
-  "core_features",
-  "user_flow",
-  "architecture",
-  "database_schema",
-  "tech_stack",
-];
 
 export const getProjectStatusTool: McpToolDefinition<
   typeof projectIdInputSchema
@@ -38,8 +29,9 @@ export const getProjectStatusTool: McpToolDefinition<
     const hasQuestions = (qData?.items.length ?? 0) > 0;
     const answersSubmitted = project.answersSubmittedAt !== null;
 
-    const prdDone: string[] = [];
-    const prdMissing = [...ALL_PRD_SECTIONS];
+    const prdData = await listPrdForProject(ctx.auth.userId, project.id);
+    const prdDone = prdData?.completeness.done ?? [];
+    const prdMissing = prdData?.completeness.missing ?? [];
     const counts = { todo: 0, in_progress: 0, done: 0, failed: 0 };
 
     return formatMcpSuccess({
@@ -67,4 +59,3 @@ export const getProjectStatusTool: McpToolDefinition<
     });
   },
 };
-

@@ -1,0 +1,179 @@
+import { and, desc, eq } from "drizzle-orm";
+import { getDb, withTransaction } from "@/db/client";
+import { recordEventInTx } from "@/db/repositories/events-repo";
+import { prdRevisions, prdSections, projects } from "@/db/schema";
+import {
+  computePrdCompleteness,
+  PRD_SECTION_LABELS,
+  PRD_SECTION_ORDER,
+  type PrdSectionName,
+} from "@/lib/schemas/prd";
+
+export interface PrdSectionRecord {
+  id: string;
+  section: string;
+  content: string;
+  version: number;
+  updatedBy: "agent" | "user";
+  updatedAt: Date;
+}
+
+export async function listPrdForProject(userId: string, projectId: string) {
+  const [project] = await getDb()
+    .select()
+    .from(projects)
+    .where(and(eq(projects.id, projectId), eq(projects.userId, userId)))
+    .limit(1);
+
+  if (!project) {
+    return null;
+  }
+
+  const rows = await getDb()
+    .select({
+      id: prdSections.id,
+      section: prdSections.section,
+      content: prdSections.content,
+      version: prdSections.version,
+      updatedBy: prdSections.updatedBy,
+      updatedAt: prdSections.updatedAt,
+    })
+    .from(prdSections)
+    .where(eq(prdSections.projectId, projectId));
+
+  const revisions = await getDb()
+    .select({
+      id: prdRevisions.id,
+      section: prdRevisions.section,
+      content: prdRevisions.content,
+      version: prdRevisions.version,
+      createdBy: prdRevisions.createdBy,
+      createdAt: prdRevisions.createdAt,
+    })
+    .from(prdRevisions)
+    .where(eq(prdRevisions.projectId, projectId))
+    .orderBy(desc(prdRevisions.version));
+
+  const completeness = computePrdCompleteness(rows.map((r) => r.section));
+
+  return {
+    project,
+    sections: rows,
+    revisions,
+    completeness,
+  };
+}
+
+export async function upsertPrdSectionTx(params: {
+  userId: string;
+  projectId: string;
+  section: PrdSectionName;
+  content: string;
+  updatedBy: "agent" | "user";
+}) {
+  return withTransaction(async (tx) => {
+    const [project] = await tx
+      .select()
+      .from(projects)
+      .where(
+        and(eq(projects.id, params.projectId), eq(projects.userId, params.userId)),
+      )
+      .limit(1);
+
+    if (!project) {
+      return { ok: false as const, code: "NOT_FOUND" as const };
+    }
+
+    const [existing] = await tx
+      .select()
+      .from(prdSections)
+      .where(
+        and(
+          eq(prdSections.projectId, params.projectId),
+          eq(prdSections.section, params.section),
+        ),
+      )
+      .limit(1);
+
+    const now = new Date();
+    let version = 1;
+
+    if (existing) {
+      await tx.insert(prdRevisions).values({
+        projectId: params.projectId,
+        section: existing.section,
+        content: existing.content,
+        version: existing.version,
+        createdBy: existing.updatedBy,
+      });
+
+      version = existing.version + 1;
+      await tx
+        .update(prdSections)
+        .set({
+          content: params.content,
+          version,
+          updatedBy: params.updatedBy,
+          updatedAt: now,
+        })
+        .where(eq(prdSections.id, existing.id));
+    } else {
+      await tx.insert(prdSections).values({
+        projectId: params.projectId,
+        section: params.section,
+        content: params.content,
+        version: 1,
+        updatedBy: params.updatedBy,
+        updatedAt: now,
+      });
+    }
+
+    const allSections = await tx
+      .select({ section: prdSections.section })
+      .from(prdSections)
+      .where(eq(prdSections.projectId, params.projectId));
+
+    const completeness = computePrdCompleteness(
+      allSections.map((s) => s.section),
+    );
+
+    await tx
+      .update(projects)
+      .set({
+        updatedAt: now,
+      })
+      .where(eq(projects.id, params.projectId));
+
+    await recordEventInTx(tx, params.projectId, "prd.updated", {
+      section: params.section,
+      version,
+      updatedBy: params.updatedBy,
+    });
+
+    return {
+      ok: true as const,
+      project,
+      section: params.section,
+      version,
+      done: completeness.done,
+      missing: completeness.missing,
+    };
+  });
+}
+
+export function compileFullPrdMarkdown(
+  projectTitle: string,
+  sections: Array<{ section: string; content: string }>,
+): string {
+  const map = new Map(sections.map((s) => [s.section, s.content]));
+  const parts: string[] = [`# PRD — ${projectTitle}`, ""];
+
+  for (const sec of PRD_SECTION_ORDER) {
+    const label = PRD_SECTION_LABELS[sec];
+    const content = map.get(sec) ?? "_Belum ditulis._";
+    parts.push(`## ${label}`, "", content.trim(), "");
+  }
+
+  return parts.join("\n");
+}
+

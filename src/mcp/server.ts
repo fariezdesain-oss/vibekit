@@ -7,10 +7,12 @@ import {
 } from "@modelcontextprotocol/sdk/types.js";
 import { formatMcpError, formatZodMcpError } from "@/mcp/format";
 import { getAnswersTool } from "@/mcp/tools/get-answers";
+import { getPrdTool } from "@/mcp/tools/get-prd";
 import { getProjectStatusTool } from "@/mcp/tools/get-project-status";
 import { getStructureTool } from "@/mcp/tools/get-structure";
 import { listProjectsTool } from "@/mcp/tools/list-projects";
 import { pingTool } from "@/mcp/tools/ping";
+import { savePrdSectionTool } from "@/mcp/tools/save-prd-section";
 import { saveQuestionsTool } from "@/mcp/tools/save-questions";
 import { saveStructureTool } from "@/mcp/tools/save-structure";
 import { startProjectTool } from "@/mcp/tools/start-project";
@@ -25,6 +27,8 @@ const REGISTERED_TOOLS: McpToolDefinition[] = [
   getAnswersTool as unknown as McpToolDefinition,
   saveStructureTool as unknown as McpToolDefinition,
   getStructureTool as unknown as McpToolDefinition,
+  savePrdSectionTool as unknown as McpToolDefinition,
+  getPrdTool as unknown as McpToolDefinition,
 ];
 
 export function createVibeKitMcpServer(ctx: McpToolExecutionContext): Server {

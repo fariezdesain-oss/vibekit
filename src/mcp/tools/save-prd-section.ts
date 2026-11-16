@@ -1,0 +1,75 @@
+import { assertAllowedStageForTool } from "@/core/state-machine";
+import { upsertPrdSectionTx } from "@/db/repositories/prd-repo";
+import { getProjectForUser } from "@/db/repositories/projects-repo";
+import { savePrdSectionSchema } from "@/lib/schemas/prd";
+import { formatMcpError, formatMcpSuccess } from "@/mcp/format";
+import { getPrdSectionNextSteps } from "@/mcp/instructions";
+import type { McpToolDefinition } from "@/mcp/types";
+
+export const savePrdSectionTool: McpToolDefinition<
+  typeof savePrdSectionSchema
+> = {
+  name: "save_prd_section",
+  description:
+    "Menyimpan atau memperbarui salah satu dari 7 bagian PRD (overview, requirements, core_features, user_flow, architecture, database_schema, tech_stack) dalam format Markdown.",
+  inputSchema: savePrdSectionSchema,
+  fixHint:
+    "Berikan project_id UUID, nama section yang valid, dan content_markdown (50..60000 karakter).",
+  example: {
+    project_id: "<uuid>",
+    section: "overview",
+    content_markdown:
+      "Aplikasi kasir sederhana untuk membantu pemilik warung mencatat transaksi harian secara cepat dan akurat.",
+  },
+  async execute(input, ctx) {
+    const project = await getProjectForUser(ctx.auth.userId, input.project_id);
+    if (!project) {
+      return formatMcpError({
+        code: "NOT_FOUND",
+        problem: `Project "${input.project_id}" tidak ditemukan.`,
+        fix: "Periksa project_id melalui list_projects.",
+      });
+    }
+
+    const stageCheck = assertAllowedStageForTool(
+      project.stage,
+      "save_prd_section",
+    );
+    if (!stageCheck.allowed) {
+      return formatMcpError({
+        code: stageCheck.code,
+        problem: stageCheck.problem,
+        fix: stageCheck.fix,
+      });
+    }
+
+    const saved = await upsertPrdSectionTx({
+      userId: ctx.auth.userId,
+      projectId: project.id,
+      section: input.section,
+      content: input.content_markdown,
+      updatedBy: "agent",
+    });
+
+    if (!saved.ok) {
+      return formatMcpError({
+        code: "NOT_FOUND",
+        problem: `Project "${input.project_id}" tidak ditemukan.`,
+        fix: "Periksa project_id melalui list_projects.",
+      });
+    }
+
+    return formatMcpSuccess({
+      summary: `Bagian PRD "${saved.section}" (v${saved.version}) tersimpan untuk "${project.title}".`,
+      data: {
+        section: saved.section,
+        version: saved.version,
+        done: saved.done,
+        missing: saved.missing,
+        prd_url: `${ctx.appBaseUrl}/app/p/${project.id}/prd`,
+      },
+      nextSteps: getPrdSectionNextSteps(project.language, saved.missing),
+    });
+  },
+};
+
