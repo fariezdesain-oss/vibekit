@@ -14,6 +14,7 @@ Dokumen ini mencatat seluruh keputusan arsitektur, versi paket yang diverifikasi
 - **PostgreSQL Driver**: `pg@8.23.1` (`@types/pg@8.23.1`)
 - **Auth**: `better-auth@1.7.25` (email+password, `usePlural: true`, tabel `users`/`sessions`/`accounts`/`verifications` dengan `id` bertipe `text` hasil generate CLI)
 - **MCP SDK**: `@modelcontextprotocol/sdk@1.32.2` (`WebStandardStreamableHTTPServerTransport` stateless + `enableJsonResponse: true` di `/api/mcp`)
+- **Data Fetching Klien**: `@tanstack/react-query@5.107.1` (polling events 3 detik)
 
 ## Keputusan Arsitektural
 1. **Next.js 16 Proxy & `cacheComponents`**:

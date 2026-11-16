@@ -1,4 +1,5 @@
 import { redirect } from "next/navigation";
+import { QueryProvider } from "@/components/providers/QueryProvider";
 import { requireSession } from "@/lib/auth";
 
 export default async function AppLayout({
@@ -11,6 +12,9 @@ export default async function AppLayout({
     redirect("/login");
   }
 
-  return <div className="min-h-screen flex flex-col bg-background">{children}</div>;
+  return (
+    <QueryProvider>
+      <div className="min-h-screen flex flex-col bg-background">{children}</div>
+    </QueryProvider>
+  );
 }
-
