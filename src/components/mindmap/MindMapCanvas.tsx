@@ -17,6 +17,7 @@ import { Button, buttonVariants } from "@/components/ui/button";
 import type { ProjectStage } from "@/core/state-machine";
 import type { FeatureTreeNode } from "@/db/repositories/features-repo";
 import { useProjectEvents } from "@/hooks/useProjectEvents";
+import { reconcileFeaturesOnRefresh } from "@/lib/live-sync";
 import { FeatureEditDrawer } from "./FeatureEditDrawer";
 import { FeatureNode } from "./FeatureNode";
 import { buildMindMapGraph } from "./layout";
@@ -45,9 +46,15 @@ export function MindMapCanvas({
   initialFeatures,
 }: MindMapCanvasProps) {
   const router = useRouter();
+  const [prevInitialFeatures, setPrevInitialFeatures] = useState(initialFeatures);
   const [features, setFeatures] = useState<FeatureTreeNode[]>(initialFeatures);
   const [selectedKey, setSelectedKey] = useState<string | null>(null);
   const [dirty, setDirty] = useState(false);
+
+  if (initialFeatures !== prevInitialFeatures) {
+    setPrevInitialFeatures(initialFeatures);
+    setFeatures(reconcileFeaturesOnRefresh(features, initialFeatures, dirty));
+  }
   const [saving, setSaving] = useState(false);
   const [saveMessage, setSaveMessage] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);

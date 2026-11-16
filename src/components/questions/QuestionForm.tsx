@@ -11,6 +11,11 @@ import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import type { ProjectStage } from "@/core/state-machine";
 import { useProjectEvents } from "@/hooks/useProjectEvents";
+import {
+  buildQuestionAnswerState,
+  reconcileQuestionAnswersOnRefresh,
+  type LocalQuestionAnswerState,
+} from "@/lib/live-sync";
 import { cn } from "@/lib/utils";
 
 export interface QuestionWithAnswerItem {
@@ -26,52 +31,17 @@ export interface QuestionWithAnswerItem {
   skipped: boolean | null;
 }
 
-interface LocalAnswerState {
-  value: string | string[] | null;
-  skipped: boolean;
-  otherOpen: boolean;
-  otherText: string;
-}
-
-interface QuestionFormProps {
-  projectId: string;
-  initialStage: ProjectStage;
-  initialSubmittedAt: string | null;
-  questions: QuestionWithAnswerItem[];
-}
-
 function buildInitialState(
   questions: QuestionWithAnswerItem[],
-): Record<string, LocalAnswerState> {
-  const state: Record<string, LocalAnswerState> = {};
+): Record<string, LocalQuestionAnswerState> {
+  const state: Record<string, LocalQuestionAnswerState> = {};
   for (const q of questions) {
-    const val = q.answerValue ?? null;
-    const optionsSet = new Set(q.options ?? []);
-    let otherOpen = false;
-    let otherText = "";
-
-    if (q.type === "single_select" && typeof val === "string" && val && !optionsSet.has(val)) {
-      otherOpen = true;
-      otherText = val;
-    } else if (q.type === "multi_select" && Array.isArray(val)) {
-      const customItem = val.find((v) => !optionsSet.has(v));
-      if (customItem) {
-        otherOpen = true;
-        otherText = customItem;
-      }
-    }
-
-    state[q.key] = {
-      value: val,
-      skipped: Boolean(q.skipped),
-      otherOpen,
-      otherText,
-    };
+    state[q.key] = buildQuestionAnswerState(q);
   }
   return state;
 }
 
-function isAnswerFilled(ans: LocalAnswerState | undefined): boolean {
+function isAnswerFilled(ans: LocalQuestionAnswerState | undefined): boolean {
   if (!ans) return false;
   if (ans.skipped) return true;
   if (typeof ans.value === "string") return ans.value.trim().length > 0;
@@ -84,16 +54,28 @@ export function QuestionForm({
   initialStage,
   initialSubmittedAt,
   questions,
-}: QuestionFormProps) {
+}: {
+  projectId: string;
+  initialStage: ProjectStage;
+  initialSubmittedAt: string | null;
+  questions: QuestionWithAnswerItem[];
+}) {
   const router = useRouter();
-  const [answersMap, setAnswersMap] = useState<Record<string, LocalAnswerState>>(
-    () => buildInitialState(questions),
-  );
+  const [prevQuestions, setPrevQuestions] = useState(questions);
+  const [answersMap, setAnswersMap] = useState<
+    Record<string, LocalQuestionAnswerState>
+  >(() => buildInitialState(questions));
   const [saveState, setSaveState] = useState<"idle" | "saving" | "saved" | "error">("idle");
-  const [submittedAt, setSubmittedAt] = useState<string | null>(initialSubmittedAt);
+  const [submittedAtLocal, setSubmittedAtLocal] = useState<string | null>(null);
+  const submittedAt = submittedAtLocal ?? initialSubmittedAt;
   const [submitting, setSubmitting] = useState(false);
   const [submitError, setSubmitError] = useState<string | null>(null);
   const timersRef = useRef<Map<string, ReturnType<typeof setTimeout>>>(new Map());
+
+  if (questions !== prevQuestions) {
+    setPrevQuestions(questions);
+    setAnswersMap(reconcileQuestionAnswersOnRefresh(answersMap, questions));
+  }
 
   const { isDisconnected } = useProjectEvents(projectId, {
     onNewEvents: (data) => {
@@ -183,7 +165,11 @@ export function QuestionForm({
     );
   }
 
-  function updateAnswer(key: string, patch: Partial<LocalAnswerState>, immediate = false) {
+  function updateAnswer(
+    key: string,
+    patch: Partial<LocalQuestionAnswerState>,
+    immediate = false,
+  ) {
     setAnswersMap((prev) => {
       const current = prev[key] ?? {
         value: null,
@@ -283,7 +269,7 @@ export function QuestionForm({
         setSubmitError(json.error?.message ?? "Gagal mengirim jawaban.");
         return;
       }
-      setSubmittedAt(json.project?.answersSubmittedAt ?? new Date().toISOString());
+      setSubmittedAtLocal(json.project?.answersSubmittedAt ?? new Date().toISOString());
       router.refresh();
     } catch {
       setSubmitError("Gagal terhubung ke server.");

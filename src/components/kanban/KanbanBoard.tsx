@@ -13,6 +13,10 @@ import { useMemo, useState } from "react";
 import { WaitingAgentBanner } from "@/components/layout/WaitingAgentBanner";
 import { Button } from "@/components/ui/button";
 import { useProjectEvents } from "@/hooks/useProjectEvents";
+import {
+  reconcileSelectedKeys,
+  reconcileTasksOnRefresh,
+} from "@/lib/live-sync";
 import type { TaskStatus } from "@/lib/schemas/task";
 import { KanbanColumn } from "./KanbanColumn";
 import type { KanbanTaskItem } from "./TaskCard";
@@ -42,11 +46,25 @@ export function KanbanBoard({
   features,
 }: KanbanBoardProps) {
   const router = useRouter();
+  const [prevInitialTasks, setPrevInitialTasks] = useState(initialTasks);
   const [tasks, setTasks] = useState<KanbanTaskItem[]>(initialTasks);
   const [featureFilter, setFeatureFilter] = useState<string>("all");
   const [selectedKeys, setSelectedKeys] = useState<Set<string>>(new Set());
   const [detailTask, setDetailTask] = useState<KanbanTaskItem | null>(null);
   const [showCreateModal, setShowCreateModal] = useState(false);
+  const [actionError, setActionError] = useState<string | null>(null);
+
+  if (initialTasks !== prevInitialTasks) {
+    setPrevInitialTasks(initialTasks);
+    const reconciled = reconcileTasksOnRefresh(
+      tasks,
+      initialTasks,
+      detailTask?.key ?? null,
+    );
+    setTasks(reconciled.tasks);
+    setDetailTask(reconciled.detailTask);
+    setSelectedKeys(reconcileSelectedKeys(selectedKeys, initialTasks));
+  }
 
   const sensors = useSensors(
     useSensor(PointerSensor, { activationConstraint: { distance: 6 } }),
@@ -97,19 +115,32 @@ export function KanbanBoard({
     key: string,
     patch: { title?: string; description?: string; status?: TaskStatus },
   ) {
+    setActionError(null);
+    const snapshot = tasks;
     setTasks((prev) =>
       prev.map((t) => (t.key === key ? { ...t, ...patch } : t)),
     );
-    const res = await fetch(`/api/app/projects/${projectId}/tasks/${key}`, {
-      method: "PATCH",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(patch),
-    });
-    if (res.ok) {
+    try {
+      const res = await fetch(`/api/app/projects/${projectId}/tasks/${key}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(patch),
+      });
+      if (!res.ok) {
+        const json = (await res.json().catch(() => null)) as {
+          error?: { message?: string };
+        } | null;
+        setTasks(snapshot);
+        setActionError(json?.error?.message ?? "Gagal memperbarui task.");
+        return;
+      }
       setDetailTask((prev) =>
         prev && prev.key === key ? { ...prev, ...patch } : prev,
       );
       router.refresh();
+    } catch {
+      setTasks(snapshot);
+      setActionError("Gagal terhubung ke server saat memperbarui task.");
     }
   }
 
@@ -117,27 +148,46 @@ export function KanbanBoard({
     const keys = Array.from(selectedKeys);
     if (keys.length === 0) return;
 
+    setActionError(null);
+    const snapshot = tasks;
     setTasks((prev) =>
       prev.map((t) => (selectedKeys.has(t.key) ? { ...t, status } : t)),
     );
     setSelectedKeys(new Set());
 
-    await fetch(`/api/app/projects/${projectId}/tasks`, {
-      method: "PATCH",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ keys, status }),
-    });
-    router.refresh();
+    try {
+      const res = await fetch(`/api/app/projects/${projectId}/tasks`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ keys, status }),
+      });
+      if (!res.ok) {
+        setTasks(snapshot);
+        setActionError("Gagal memperbarui status task massal.");
+        return;
+      }
+      router.refresh();
+    } catch {
+      setTasks(snapshot);
+      setActionError("Gagal terhubung ke server saat memperbarui task.");
+    }
   }
 
   async function handleDeleteTask(key: string) {
-    const res = await fetch(`/api/app/projects/${projectId}/tasks/${key}`, {
-      method: "DELETE",
-    });
-    if (res.ok) {
+    setActionError(null);
+    try {
+      const res = await fetch(`/api/app/projects/${projectId}/tasks/${key}`, {
+        method: "DELETE",
+      });
+      if (!res.ok) {
+        setActionError("Gagal menghapus task.");
+        return;
+      }
       setTasks((prev) => prev.filter((t) => t.key !== key));
       setDetailTask(null);
       router.refresh();
+    } catch {
+      setActionError("Gagal terhubung ke server saat menghapus task.");
     }
   }
 
@@ -255,6 +305,15 @@ export function KanbanBoard({
         </Button>
       </div>
 
+      {actionError && (
+        <div
+          role="alert"
+          className="rounded-[10px] border border-danger/40 bg-danger/10 px-3.5 py-2 text-xs text-danger"
+        >
+          {actionError}
+        </div>
+      )}
+
       <DndContext sensors={sensors} onDragEnd={handleDragEnd}>
         <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-4">
           {COLUMNS.map((col) => (
@@ -275,6 +334,7 @@ export function KanbanBoard({
 
       {detailTask && (
         <TaskDetailDrawer
+          key={`${detailTask.key}:${detailTask.status}:${detailTask.title}`}
           task={detailTask}
           featureTitle={
             featureTitleMap.get(detailTask.featureKey) ?? detailTask.featureKey

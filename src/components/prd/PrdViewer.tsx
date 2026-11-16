@@ -20,6 +20,7 @@ import { Card } from "@/components/ui/card";
 import { Textarea } from "@/components/ui/textarea";
 import type { ProjectStage } from "@/core/state-machine";
 import { useProjectEvents } from "@/hooks/useProjectEvents";
+import { reconcilePrdOnRefresh } from "@/lib/live-sync";
 import {
   PRD_SECTION_LABELS,
   PRD_SECTION_ORDER,
@@ -54,6 +55,7 @@ export function PrdViewer({
   initialRevisions,
 }: PrdViewerProps) {
   const router = useRouter();
+  const [prevInitialSections, setPrevInitialSections] = useState(initialSections);
   const [sections, setSections] = useState(initialSections);
   const [activeSection, setActiveSection] =
     useState<PrdSectionName>("overview");
@@ -62,6 +64,17 @@ export function PrdViewer({
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [showHistory, setShowHistory] = useState(false);
+
+  if (initialSections !== prevInitialSections) {
+    setPrevInitialSections(initialSections);
+    setSections(
+      reconcilePrdOnRefresh(
+        sections,
+        initialSections,
+        isEditing ? activeSection : null,
+      ),
+    );
+  }
 
   const { isDisconnected } = useProjectEvents(projectId, {
     onNewEvents: (data) => {

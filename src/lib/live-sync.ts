@@ -1,0 +1,131 @@
+import type { KanbanTaskItem } from "@/components/kanban/TaskCard";
+import type { PrdSectionViewItem } from "@/components/prd/PrdViewer";
+import type { FeatureTreeNode } from "@/db/repositories/features-repo";
+import type { PrdSectionName } from "@/lib/schemas/prd";
+
+export interface LocalQuestionAnswerState {
+  value: string | string[] | null;
+  skipped: boolean;
+  otherOpen: boolean;
+  otherText: string;
+}
+
+export interface QuestionAnswerSeed {
+  key: string;
+  type: "text" | "single_select" | "multi_select";
+  options: string[] | null;
+  answerValue: string | string[] | null;
+  skipped: boolean | null;
+}
+
+export function buildQuestionAnswerState(
+  q: QuestionAnswerSeed,
+): LocalQuestionAnswerState {
+  const val = q.answerValue ?? null;
+  const optionsSet = new Set(q.options ?? []);
+  let otherOpen = false;
+  let otherText = "";
+
+  if (
+    q.type === "single_select" &&
+    typeof val === "string" &&
+    val &&
+    !optionsSet.has(val)
+  ) {
+    otherOpen = true;
+    otherText = val;
+  } else if (q.type === "multi_select" && Array.isArray(val)) {
+    const customItem = val.find((v) => !optionsSet.has(v));
+    if (customItem) {
+      otherOpen = true;
+      otherText = customItem;
+    }
+  }
+
+  return {
+    value: val,
+    skipped: Boolean(q.skipped),
+    otherOpen,
+    otherText,
+  };
+}
+
+/**
+ * Replaces local mind-map features with refreshed server data unless the user has unsaved edits.
+ */
+export function reconcileFeaturesOnRefresh(
+  current: FeatureTreeNode[],
+  incoming: FeatureTreeNode[],
+  isDirty: boolean,
+): FeatureTreeNode[] {
+  return isDirty ? current : incoming;
+}
+
+/**
+ * Merges refreshed PRD sections from the server while preserving the section currently being edited.
+ */
+export function reconcilePrdOnRefresh(
+  current: PrdSectionViewItem[],
+  incoming: PrdSectionViewItem[],
+  editingSection: PrdSectionName | null,
+): PrdSectionViewItem[] {
+  if (!editingSection) {
+    return incoming;
+  }
+
+  const localEdited = current.find((s) => s.section === editingSection);
+  if (!localEdited) {
+    return incoming;
+  }
+
+  const filtered = incoming.filter((s) => s.section !== editingSection);
+  return [...filtered, localEdited];
+}
+
+/**
+ * Reconciles Kanban tasks and the open detail drawer against refreshed server tasks.
+ */
+export function reconcileTasksOnRefresh(
+  _current: KanbanTaskItem[],
+  incoming: KanbanTaskItem[],
+  openDetailKey: string | null,
+): { tasks: KanbanTaskItem[]; detailTask: KanbanTaskItem | null } {
+  const detailTask = openDetailKey
+    ? (incoming.find((t) => t.key === openDetailKey) ?? null)
+    : null;
+  return {
+    tasks: incoming,
+    detailTask,
+  };
+}
+
+export function reconcileSelectedKeys(
+  selected: Set<string>,
+  tasks: KanbanTaskItem[],
+): Set<string> {
+  if (selected.size === 0) {
+    return selected;
+  }
+  const existingKeys = new Set(tasks.map((t) => t.key));
+  const next = new Set<string>();
+  for (const key of selected) {
+    if (existingKeys.has(key)) {
+      next.add(key);
+    }
+  }
+  return next;
+}
+
+/**
+ * Merges newly arrived clarification questions without overwriting keys already touched locally.
+ */
+export function reconcileQuestionAnswersOnRefresh(
+  current: Record<string, LocalQuestionAnswerState>,
+  incomingQuestions: QuestionAnswerSeed[],
+): Record<string, LocalQuestionAnswerState> {
+  const next: Record<string, LocalQuestionAnswerState> = {};
+  for (const q of incomingQuestions) {
+    next[q.key] = current[q.key] ?? buildQuestionAnswerState(q);
+  }
+  return next;
+}

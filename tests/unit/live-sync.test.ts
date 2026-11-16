@@ -1,0 +1,132 @@
+import { describe, expect, it } from "vitest";
+import {
+  reconcileFeaturesOnRefresh,
+  reconcilePrdOnRefresh,
+  reconcileQuestionAnswersOnRefresh,
+  reconcileSelectedKeys,
+  reconcileTasksOnRefresh,
+} from "@/lib/live-sync";
+import type { FeatureTreeNode } from "@/db/repositories/features-repo";
+import type { KanbanTaskItem } from "@/components/kanban/TaskCard";
+import type { PrdSectionViewItem } from "@/components/prd/PrdViewer";
+
+function makeFeature(key: string, title = "Feature"): FeatureTreeNode {
+  return {
+    key,
+    title,
+    description: "Desc",
+    phase: 1,
+    priority: "high",
+    sub_features: [{ key: `${key}-sub`, title: "Sub", description: "" }],
+  };
+}
+
+function makePrdSection(
+  section: string,
+  content: string,
+  version = 1,
+): PrdSectionViewItem {
+  return {
+    id: section,
+    section,
+    content,
+    version,
+    updatedBy: "agent",
+    updatedAt: "2026-11-16T12:00:00.000Z",
+  };
+}
+
+function makeTask(key: string, status: KanbanTaskItem["status"] = "todo"): KanbanTaskItem {
+  return {
+    id: key,
+    key,
+    title: `Task ${key}`,
+    description: "Deskripsi task",
+    featureKey: "layar-kasir",
+    subFeatureKey: null,
+    phase: 1,
+    priority: "high",
+    acceptanceCriteria: ["Terpenuhi"],
+    dependsOn: [],
+    status,
+    claimedAt: null,
+    completedAt: null,
+    resultSummary: null,
+    filesChanged: null,
+    failReason: null,
+    retryable: true,
+    attempts: 0,
+    position: 0,
+  };
+}
+
+describe("Live polling client state reconciliation", () => {
+  it("replaces features when not dirty, and preserves unsaved edits when dirty", () => {
+    const current = [makeFeature("f-local", "Edited Local")];
+    const incoming = [makeFeature("f-server", "From Server")];
+
+    expect(reconcileFeaturesOnRefresh(current, incoming, false)).toEqual(incoming);
+    expect(reconcileFeaturesOnRefresh(current, incoming, true)).toEqual(current);
+  });
+
+  it("updates PRD sections from server while protecting actively edited section", () => {
+    const current = [
+      makePrdSection("overview", "Draft unsaved local edit", 1),
+      makePrdSection("requirements", "Old requirements", 1),
+    ];
+    const incoming = [
+      makePrdSection("overview", "Server version 2", 2),
+      makePrdSection("requirements", "Updated requirements v2", 2),
+      makePrdSection("tech_stack", "Next.js + Postgres", 1),
+    ];
+
+    const reconciled = reconcilePrdOnRefresh(current, incoming, "overview");
+    expect(reconciled.find((s) => s.section === "overview")?.content).toBe(
+      "Draft unsaved local edit",
+    );
+    expect(reconciled.find((s) => s.section === "requirements")?.content).toBe(
+      "Updated requirements v2",
+    );
+    expect(reconciled.find((s) => s.section === "tech_stack")?.content).toBe(
+      "Next.js + Postgres",
+    );
+
+    const notEditing = reconcilePrdOnRefresh(current, incoming, null);
+    expect(notEditing.find((s) => s.section === "overview")?.content).toBe(
+      "Server version 2",
+    );
+  });
+
+  it("updates tasks and open detailTask, clearing detailTask if deleted on server", () => {
+    const current = [makeTask("T-001", "todo"), makeTask("T-002", "todo")];
+    const incoming = [makeTask("T-001", "in_progress")];
+
+    const openExisting = reconcileTasksOnRefresh(current, incoming, "T-001");
+    expect(openExisting.tasks).toEqual(incoming);
+    expect(openExisting.detailTask?.status).toBe("in_progress");
+
+    const openDeleted = reconcileTasksOnRefresh(current, incoming, "T-002");
+    expect(openDeleted.detailTask).toBeNull();
+  });
+
+  it("prunes selectedKeys that no longer exist in refreshed tasks", () => {
+    const selected = new Set(["T-001", "T-999"]);
+    const nextSelected = reconcileSelectedKeys(selected, [makeTask("T-001")]);
+    expect(Array.from(nextSelected)).toEqual(["T-001"]);
+  });
+
+  it("merges new server questions into local answer map without clobbering existing edited keys", () => {
+    const prev = {
+      q1: { value: "User typed", skipped: false, otherOpen: false, otherText: "" },
+    };
+    const next = reconcileQuestionAnswersOnRefresh(prev, [
+      { key: "q1", type: "text", options: null, answerValue: "Old server", skipped: false },
+      { key: "q2", type: "single_select", options: ["A", "B"], answerValue: "Custom", skipped: false },
+    ]);
+
+    expect(next.q1?.value).toBe("User typed");
+    expect(next.q2?.value).toBe("Custom");
+    expect(next.q2?.otherOpen).toBe(true);
+    expect(next.q2?.otherText).toBe("Custom");
+  });
+});
