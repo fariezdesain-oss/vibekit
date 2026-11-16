@@ -216,26 +216,29 @@ export function MindMapCanvas({
       </div>
 
       <div className="relative flex-1 min-h-[540px] w-full bg-background">
-        <ReactFlow
-          nodes={graph.nodes}
-          edges={graph.edges}
-          nodeTypes={NODE_TYPES}
-          fitView
-          fitViewOptions={{ padding: 0.2 }}
-          proOptions={{ hideAttribution: true }}
-          className="bg-background"
-        >
-          <Background
-            variant={BackgroundVariant.Dots}
-            gap={24}
-            size={1.2}
-            color="#232C47"
-          />
-          <Controls
-            showInteractive={false}
-            className="!bg-surface !border-border !rounded-[10px] [&_button]:!bg-surface [&_button]:!border-border [&_button]:!text-foreground hover:[&_button]:!bg-surface-elevated"
-          />
-        </ReactFlow>
+        <div className="absolute inset-0">
+          <ReactFlow
+            nodes={graph.nodes}
+            edges={graph.edges}
+            nodeTypes={NODE_TYPES}
+            fitView
+            fitViewOptions={{ padding: 0.2 }}
+            proOptions={{ hideAttribution: true }}
+            style={{ background: "transparent" }}
+          >
+            <Background
+              variant={BackgroundVariant.Dots}
+              gap={24}
+              size={1.2}
+              color="var(--vk-border)"
+              bgColor="transparent"
+            />
+            <Controls
+              showInteractive={false}
+              className="!bg-surface !border-border !rounded-[10px] [&_button]:!bg-surface [&_button]:!border-border [&_button]:!text-foreground hover:[&_button]:!bg-surface-elevated"
+            />
+          </ReactFlow>
+        </div>
       </div>
 
       {selectedFeature && selectedIndex >= 0 && (

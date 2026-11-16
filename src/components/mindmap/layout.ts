@@ -80,7 +80,7 @@ export function buildMindMapGraph(
       source: "root",
       target: featureNodeId,
       type: "smoothstep",
-      style: { stroke: "#232C47", strokeWidth: 2 },
+      style: { stroke: "var(--vk-text-muted)", strokeWidth: 2 },
     });
 
     edges.push({
@@ -88,7 +88,7 @@ export function buildMindMapGraph(
       source: featureNodeId,
       target: subPanelId,
       type: "smoothstep",
-      style: { stroke: "#232C47", strokeWidth: 2 },
+      style: { stroke: "var(--vk-text-muted)", strokeWidth: 2 },
     });
   });
 
