@@ -10,6 +10,7 @@ import {
   timestamp,
   uniqueIndex,
   uuid,
+  type AnyPgColumn,
 } from "drizzle-orm/pg-core";
 
 export * from "./auth-schema";
@@ -29,6 +30,12 @@ export const questionTypeEnum = pgEnum("question_type", [
   "text",
   "single_select",
   "multi_select",
+]);
+
+export const featurePriorityEnum = pgEnum("feature_priority", [
+  "high",
+  "medium",
+  "low",
 ]);
 
 export interface TemplateStack {
@@ -156,4 +163,30 @@ export const events = pgTable(
       .defaultNow(),
   },
   (table) => [index("events_project_id_idx").on(table.projectId, table.id)],
+);
+
+export const features = pgTable(
+  "features",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    projectId: uuid("project_id")
+      .notNull()
+      .references(() => projects.id, { onDelete: "cascade" }),
+    parentId: uuid("parent_id").references((): AnyPgColumn => features.id, {
+      onDelete: "cascade",
+    }),
+    key: text("key").notNull(),
+    title: text("title").notNull(),
+    description: text("description").notNull().default(""),
+    phase: integer("phase").notNull(),
+    priority: featurePriorityEnum("priority").notNull().default("medium"),
+    position: integer("position").notNull().default(0),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+  },
+  (table) => [
+    uniqueIndex("features_project_key_uq").on(table.projectId, table.key),
+    index("features_project_parent_idx").on(table.projectId, table.parentId),
+  ],
 );
