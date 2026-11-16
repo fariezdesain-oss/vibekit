@@ -1,0 +1,82 @@
+import { Server } from "@modelcontextprotocol/sdk/server/index.js";
+import { toJsonSchemaCompat } from "@modelcontextprotocol/sdk/server/zod-json-schema-compat.js";
+import type { AnyObjectSchema } from "@modelcontextprotocol/sdk/server/zod-compat.js";
+import {
+  CallToolRequestSchema,
+  ListToolsRequestSchema,
+} from "@modelcontextprotocol/sdk/types.js";
+import { formatMcpError, formatZodMcpError } from "@/mcp/format";
+import { listProjectsTool } from "@/mcp/tools/list-projects";
+import { pingTool } from "@/mcp/tools/ping";
+import type { McpToolDefinition, McpToolExecutionContext } from "@/mcp/types";
+
+const REGISTERED_TOOLS: McpToolDefinition[] = [
+  pingTool as unknown as McpToolDefinition,
+  listProjectsTool as unknown as McpToolDefinition,
+];
+
+export function createVibeKitMcpServer(ctx: McpToolExecutionContext): Server {
+  const server = new Server(
+    { name: "vibekit", version: "0.1.0" },
+    {
+      capabilities: {
+        tools: {},
+      },
+    },
+  );
+
+  const toolMap = new Map<string, McpToolDefinition>(
+    REGISTERED_TOOLS.map((tool) => [tool.name, tool]),
+  );
+
+  server.setRequestHandler(ListToolsRequestSchema, async () => {
+    return {
+      tools: REGISTERED_TOOLS.map((tool) => ({
+        name: tool.name,
+        description: tool.description,
+        inputSchema: toJsonSchemaCompat(
+          tool.inputSchema as unknown as AnyObjectSchema,
+          { strictUnions: true, pipeStrategy: "input" },
+        ) as {
+          type: "object";
+          properties?: Record<string, object>;
+          required?: string[];
+        },
+      })),
+    };
+  });
+
+  server.setRequestHandler(CallToolRequestSchema, async (request) => {
+    const tool = toolMap.get(request.params.name);
+    if (!tool) {
+      return formatMcpError({
+        code: "NOT_FOUND",
+        problem: `Tool "${request.params.name}" tidak ditemukan di VibeKit.`,
+        fix: "Panggil tools/list untuk melihat daftar tool yang tersedia.",
+      });
+    }
+
+    const parsed = tool.inputSchema.safeParse(request.params.arguments ?? {});
+    if (!parsed.success) {
+      return formatZodMcpError(parsed.error, tool.fixHint, tool.example);
+    }
+
+    const maybeProjectId = (parsed.data as { project_id?: string }).project_id;
+    if (
+      ctx.auth.scopedProjectId &&
+      maybeProjectId &&
+      maybeProjectId !== ctx.auth.scopedProjectId
+    ) {
+      return formatMcpError({
+        code: "NOT_FOUND",
+        problem: "Token API ini tidak memiliki akses ke project tersebut.",
+        fix: `Gunakan project_id ${ctx.auth.scopedProjectId} atau buat token user-wide baru di /app/connect.`,
+      });
+    }
+
+    return tool.execute(parsed.data, ctx);
+  });
+
+  return server;
+}
+

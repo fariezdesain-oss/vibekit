@@ -91,3 +91,4 @@ describe("MCP response and error formatter", () => {
     expect(text).toContain("features[0].sub_features:");
   });
 });
+

@@ -13,6 +13,7 @@ Dokumen ini mencatat seluruh keputusan arsitektur, versi paket yang diverifikasi
 - **Drizzle ORM / Kit**: `drizzle-orm@0.45.4` + `drizzle-kit@0.31.11`
 - **PostgreSQL Driver**: `pg@8.23.1` (`@types/pg@8.23.1`)
 - **Auth**: `better-auth@1.7.25` (email+password, `usePlural: true`, tabel `users`/`sessions`/`accounts`/`verifications` dengan `id` bertipe `text` hasil generate CLI)
+- **MCP SDK**: `@modelcontextprotocol/sdk@1.32.2` (`WebStandardStreamableHTTPServerTransport` stateless + `enableJsonResponse: true` di `/api/mcp`)
 
 ## Keputusan Arsitektural
 1. **Next.js 16 Proxy & `cacheComponents`**:

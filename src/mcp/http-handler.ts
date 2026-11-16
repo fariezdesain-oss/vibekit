@@ -1,0 +1,107 @@
+import { WebStandardStreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/webStandardStreamableHttp.js";
+import { NextResponse } from "next/server";
+import { authenticateBearerToken } from "@/db/repositories/tokens-repo";
+import { createVibeKitMcpServer } from "@/mcp/server";
+import type { McpRuntimeDeps } from "@/mcp/types";
+
+const MAX_MCP_BODY_BYTES = 1_048_576; // 1 MB (§9.1)
+
+function getAllowedOrigins(request: Request, appBaseUrl?: string): Set<string> {
+  const allowed = new Set<string>();
+  try {
+    allowed.add(new URL(request.url).origin);
+  } catch {
+    // ignore invalid request.url
+  }
+
+  const envAppUrl =
+    appBaseUrl ?? process.env.NEXT_PUBLIC_APP_URL ?? process.env.BETTER_AUTH_URL;
+  if (envAppUrl) {
+    try {
+      allowed.add(new URL(envAppUrl).origin);
+    } catch {
+      // ignore invalid env URL
+    }
+  }
+  return allowed;
+}
+
+function isAllowedOrigin(request: Request, appBaseUrl?: string): boolean {
+  const originHeader = request.headers.get("origin");
+  if (!originHeader) {
+    return true;
+  }
+  return getAllowedOrigins(request, appBaseUrl).has(originHeader);
+}
+
+const defaultDeps: McpRuntimeDeps = {
+  authenticate: authenticateBearerToken,
+  async listProjects() {
+    // Akan dihubungkan ke projects-repo pada M3
+    return [];
+  },
+};
+
+export async function handleMcpHttpRequest(
+  request: Request,
+  deps: McpRuntimeDeps = defaultDeps,
+): Promise<Response> {
+  if (!isAllowedOrigin(request, deps.appBaseUrl)) {
+    return NextResponse.json(
+      {
+        error: {
+          code: "FORBIDDEN_ORIGIN",
+          message: "Origin tidak diizinkan mengakses endpoint MCP.",
+        },
+      },
+      { status: 403 },
+    );
+  }
+
+  const authContext = await deps.authenticate(
+    request.headers.get("authorization"),
+  );
+  if (!authContext) {
+    return NextResponse.json(
+      {
+        error: {
+          code: "UNAUTHORIZED",
+          message: "Token Bearer tidak valid atau sudah dicabut.",
+        },
+      },
+      {
+        status: 401,
+        headers: {
+          "WWW-Authenticate": "Bearer",
+        },
+      },
+    );
+  }
+
+  const appBaseUrl =
+    deps.appBaseUrl ??
+    process.env.NEXT_PUBLIC_APP_URL ??
+    process.env.BETTER_AUTH_URL ??
+    new URL(request.url).origin;
+
+  const transport = new WebStandardStreamableHTTPServerTransport({
+    sessionIdGenerator: undefined,
+    enableJsonResponse: true,
+    maxRequestBodySize: MAX_MCP_BODY_BYTES,
+  });
+
+  const server = createVibeKitMcpServer({
+    auth: authContext,
+    appBaseUrl,
+    deps,
+  });
+
+  await server.connect(transport);
+
+  try {
+    return await transport.handleRequest(request);
+  } finally {
+    await server.close();
+  }
+}
+
