@@ -1,16 +1,16 @@
 "use client";
 
-import { ArrowLeft, CheckCircle2, Plus } from "lucide-react";
+import { ArrowLeft, Plus } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { WaitingAgentBanner } from "@/components/layout/WaitingAgentBanner";
 import { Button, buttonVariants } from "@/components/ui/button";
-import { Card } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import type { ProjectStage } from "@/core/state-machine";
 import { useProjectEvents } from "@/hooks/useProjectEvents";
+import { deriveQuestionsBannerState } from "@/lib/agent-progress";
 import {
   buildQuestionAnswerState,
   reconcileQuestionAnswersOnRefresh,
@@ -53,11 +53,13 @@ export function QuestionForm({
   projectId,
   initialStage,
   initialSubmittedAt,
+  structureReady = false,
   questions,
 }: {
   projectId: string;
   initialStage: ProjectStage;
   initialSubmittedAt: string | null;
+  structureReady?: boolean;
   questions: QuestionWithAnswerItem[];
 }) {
   const router = useRouter();
@@ -78,19 +80,21 @@ export function QuestionForm({
   }
 
   const { isDisconnected } = useProjectEvents(projectId, {
-    onNewEvents: (data) => {
-      if (
-        data.stage === "structure" ||
-        data.stage === "prd" ||
-        data.stage === "tasks"
-      ) {
-        router.push(`/app/p/${projectId}/map`);
-        return;
-      }
-      if (data.events.some((ev) => ev.type === "questions.saved")) {
-        router.refresh();
-      }
+    initialStage,
+    onNewEvents: () => {
+      router.refresh();
     },
+  });
+
+  const isStructureReady =
+    structureReady ||
+    (initialStage !== "idea" && initialStage !== "questions");
+
+  const bannerState = deriveQuestionsBannerState({
+    stage: initialStage,
+    questionCount: questions.length,
+    answersSubmitted: Boolean(submittedAt),
+    structureReady: isStructureReady,
   });
 
   useEffect(() => {
@@ -153,12 +157,10 @@ export function QuestionForm({
       <div className="mx-auto w-full max-w-3xl px-4 py-10 space-y-6">
         <WaitingAgentBanner
           projectId={projectId}
-          title={
-            initialStage === "idea"
-              ? "Menunggu agent memulai klarifikasi…"
-              : "Menunggu agent membuat daftar pertanyaan…"
-          }
-          description="Tempelkan prompt di bawah ke AI agent kamu agar agent menyusun 5 pertanyaan klarifikasi khusus untuk idemu."
+          status={bannerState.status}
+          statusLabel={bannerState.statusLabel}
+          title={bannerState.title}
+          description={bannerState.description}
           isDisconnected={isDisconnected}
         />
       </div>
@@ -280,31 +282,31 @@ export function QuestionForm({
 
   return (
     <div className="mx-auto w-full max-w-3xl px-4 py-8 space-y-6">
-      {submittedAt && (
-        <div className="space-y-4">
-          <Card className="border-accent/50 bg-accent/10">
-            <div className="flex items-start gap-3">
-              <CheckCircle2 className="h-5 w-5 text-accent shrink-0 mt-0.5" />
-              <div className="space-y-1">
-                <h2 className="text-sm font-semibold text-foreground">
-                  Jawaban tersimpan! Kembali ke agent dan ketik: lanjut
-                </h2>
-                <p className="text-xs text-muted">
-                  Agent akan membaca jawabanmu melalui tool <code className="font-mono text-accent">get_answers</code> lalu menyusun peta fitur otomatis. Halaman ini akan berpindah otomatis saat struktur selesai dibuat.
-                </p>
-              </div>
-            </div>
-          </Card>
-
-          <WaitingAgentBanner
-            projectId={projectId}
-            title="Menunggu agent menyusun peta fitur…"
-            description='Kembali ke chat AI agent kamu dan ketik "lanjut". Jika sesi agent baru, gunakan prompt di bawah.'
-            promptText={`lanjut (project ${projectId})`}
-            isDisconnected={isDisconnected}
-          />
-        </div>
-      )}
+      <WaitingAgentBanner
+        projectId={projectId}
+        status={bannerState.status}
+        statusLabel={bannerState.statusLabel}
+        title={bannerState.title}
+        description={bannerState.description}
+        compact={!submittedAt || isStructureReady}
+        showPrompt={Boolean(submittedAt) && !isStructureReady}
+        promptText={
+          submittedAt && !isStructureReady
+            ? `lanjut (project ${projectId})`
+            : undefined
+        }
+        action={
+          isStructureReady ? (
+            <Link
+              href={`/app/p/${projectId}/map`}
+              className={buttonVariants({ variant: "primary", size: "sm" })}
+            >
+              Lihat Peta Fitur
+            </Link>
+          ) : undefined
+        }
+        isDisconnected={isDisconnected}
+      />
 
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
@@ -399,7 +401,7 @@ export function QuestionForm({
                         q.type === "single_select"
                           ? state.value === option
                           : Array.isArray(state.value) &&
-                            state.value.includes(option);
+                          state.value.includes(option);
 
                       return (
                         <button

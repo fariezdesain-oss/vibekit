@@ -12,7 +12,9 @@ import { useRouter } from "next/navigation";
 import { useMemo, useState } from "react";
 import { WaitingAgentBanner } from "@/components/layout/WaitingAgentBanner";
 import { Button } from "@/components/ui/button";
+import type { ProjectStage } from "@/core/state-machine";
 import { useProjectEvents } from "@/hooks/useProjectEvents";
+import { deriveTasksBannerState } from "@/lib/agent-progress";
 import {
   reconcileSelectedKeys,
   reconcileTasksOnRefresh,
@@ -25,6 +27,7 @@ import { TaskDetailDrawer } from "./TaskDetailDrawer";
 
 interface KanbanBoardProps {
   projectId: string;
+  initialStage?: ProjectStage;
   initialTasks: KanbanTaskItem[];
   features: Array<{ key: string; title: string }>;
 }
@@ -34,14 +37,15 @@ const COLUMNS: Array<{
   label: string;
   dotColorClass: string;
 }> = [
-  { status: "todo", label: "Belum mulai", dotColorClass: "bg-muted" },
-  { status: "in_progress", label: "Dikerjakan", dotColorClass: "bg-warning" },
-  { status: "done", label: "Selesai", dotColorClass: "bg-success" },
-  { status: "failed", label: "Gagal", dotColorClass: "bg-danger" },
-];
+    { status: "todo", label: "Belum mulai", dotColorClass: "bg-muted" },
+    { status: "in_progress", label: "Dikerjakan", dotColorClass: "bg-warning" },
+    { status: "done", label: "Selesai", dotColorClass: "bg-success" },
+    { status: "failed", label: "Gagal", dotColorClass: "bg-danger" },
+  ];
 
 export function KanbanBoard({
   projectId,
+  initialStage,
   initialTasks,
   features,
 }: KanbanBoardProps) {
@@ -71,10 +75,13 @@ export function KanbanBoard({
   );
 
   const { isDisconnected } = useProjectEvents(projectId, {
+    initialStage,
     onNewEvents: () => {
       router.refresh();
     },
   });
+
+  const bannerState = deriveTasksBannerState({ tasks });
 
   const featureTitleMap = useMemo(
     () => new Map(features.map((f) => [f.key, f.title])),
@@ -209,8 +216,10 @@ export function KanbanBoard({
       <div className="mx-auto w-full max-w-4xl px-4 py-10 space-y-4">
         <WaitingAgentBanner
           projectId={projectId}
-          title="Belum ada task. Menunggu agent memecah PRD menjadi task…"
-          description="Agent akan memanggil create_tasks setelah seluruh 7 bagian PRD selesai ditulis."
+          status={bannerState.status}
+          statusLabel={bannerState.statusLabel}
+          title={bannerState.title}
+          description={bannerState.description}
           isDisconnected={isDisconnected}
         />
         <div className="flex justify-end">
@@ -233,6 +242,17 @@ export function KanbanBoard({
 
   return (
     <div className="mx-auto flex w-full max-w-7xl flex-1 flex-col px-4 py-6 gap-4">
+      <WaitingAgentBanner
+        projectId={projectId}
+        status={bannerState.status}
+        statusLabel={bannerState.statusLabel}
+        title={bannerState.title}
+        description={bannerState.description}
+        compact
+        showPrompt={false}
+        isDisconnected={isDisconnected}
+      />
+
       <div className="flex flex-col gap-3">
         <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-muted">
           <span>
@@ -271,7 +291,7 @@ export function KanbanBoard({
           <Button variant="secondary" size="sm" onClick={toggleSelectAll}>
             <CheckSquare className="h-3.5 w-3.5" />
             {selectedKeys.size === filteredTasks.length &&
-            filteredTasks.length > 0
+              filteredTasks.length > 0
               ? "Batal pilih"
               : "Pilih semua"}
           </Button>

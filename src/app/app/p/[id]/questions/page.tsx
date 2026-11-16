@@ -1,6 +1,7 @@
 import { notFound, redirect } from "next/navigation";
 import { AppHeader } from "@/components/layout/AppHeader";
 import { QuestionForm } from "@/components/questions/QuestionForm";
+import { getProjectStructure } from "@/db/repositories/features-repo";
 import { listQuestionsWithAnswers } from "@/db/repositories/questions-repo";
 import { isValidUuid } from "@/lib/api-response";
 import { requireSession } from "@/lib/auth";
@@ -19,10 +20,17 @@ export default async function ProjectQuestionsPage({
   if (!isValidUuid(id)) {
     notFound();
   }
-  const data = await listQuestionsWithAnswers(session.user.id, id);
+  const [data, structureData] = await Promise.all([
+    listQuestionsWithAnswers(session.user.id, id),
+    getProjectStructure(session.user.id, id),
+  ]);
   if (!data) {
     notFound();
   }
+
+  const structureReady =
+    (structureData?.features.length ?? 0) > 0 ||
+    (data.project.stage !== "idea" && data.project.stage !== "questions");
 
   return (
     <div className="min-h-screen flex flex-col bg-background">
@@ -40,6 +48,7 @@ export default async function ProjectQuestionsPage({
             ? data.project.answersSubmittedAt.toISOString()
             : null
         }
+        structureReady={structureReady}
         questions={data.items}
       />
     </div>

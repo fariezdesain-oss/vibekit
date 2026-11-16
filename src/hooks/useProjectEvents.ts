@@ -10,7 +10,7 @@ export interface ProjectEventItem {
   createdAt: string;
 }
 
-interface EventsPollResponse {
+export interface EventsPollResponse {
   stage: string;
   answersSubmittedAt: string | null;
   events: ProjectEventItem[];
@@ -20,10 +20,13 @@ export function useProjectEvents(
   projectId: string,
   options?: {
     enabled?: boolean;
+    initialStage?: string;
     onNewEvents?: (data: EventsPollResponse) => void;
   },
 ) {
   const lastIdRef = useRef<number>(0);
+  const initializedRef = useRef<boolean>(false);
+  const lastStageRef = useRef<string | undefined>(options?.initialStage);
   const onNewEventsRef = useRef(options?.onNewEvents);
 
   useEffect(() => {
@@ -44,10 +47,32 @@ export function useProjectEvents(
         throw new Error("Polling gagal");
       }
       const data = (await res.json()) as EventsPollResponse;
+
+      if (!initializedRef.current) {
+        initializedRef.current = true;
+        if (data.events.length > 0) {
+          lastIdRef.current = data.events[data.events.length - 1]!.id;
+        }
+        const stageChangedSinceSsr =
+          lastStageRef.current !== undefined &&
+          data.stage !== lastStageRef.current;
+        lastStageRef.current = data.stage;
+        if (stageChangedSinceSsr) {
+          onNewEventsRef.current?.(data);
+        }
+        return data;
+      }
+
+      const stageChanged = data.stage !== lastStageRef.current;
+      lastStageRef.current = data.stage;
+
       if (data.events.length > 0) {
         lastIdRef.current = data.events[data.events.length - 1]!.id;
         onNewEventsRef.current?.(data);
+      } else if (stageChanged) {
+        onNewEventsRef.current?.(data);
       }
+
       return data;
     },
   });
@@ -59,4 +84,3 @@ export function useProjectEvents(
     isFetching: query.isFetching,
   };
 }
-

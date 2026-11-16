@@ -2,6 +2,7 @@ import { notFound, redirect } from "next/navigation";
 import { AppHeader } from "@/components/layout/AppHeader";
 import { PrdViewer } from "@/components/prd/PrdViewer";
 import { listPrdForProject } from "@/db/repositories/prd-repo";
+import { listTasksForProject } from "@/db/repositories/tasks-repo";
 import { isValidUuid } from "@/lib/api-response";
 import { requireSession } from "@/lib/auth";
 
@@ -20,7 +21,10 @@ export default async function ProjectPrdPage({
     notFound();
   }
 
-  const data = await listPrdForProject(session.user.id, id);
+  const [data, tasksData] = await Promise.all([
+    listPrdForProject(session.user.id, id),
+    listTasksForProject(session.user.id, id),
+  ]);
   if (!data) {
     notFound();
   }
@@ -36,6 +40,7 @@ export default async function ProjectPrdPage({
       <PrdViewer
         projectId={data.project.id}
         stage={data.project.stage}
+        tasksCount={tasksData?.allTasks.length ?? 0}
         initialSections={data.sections.map((s) => ({
           ...s,
           updatedAt: s.updatedAt.toISOString(),

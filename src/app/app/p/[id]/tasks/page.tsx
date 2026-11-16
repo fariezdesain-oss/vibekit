@@ -51,6 +51,7 @@ export default async function ProjectTasksPage({
       />
       <KanbanBoard
         projectId={tasksData.project.id}
+        initialStage={tasksData.project.stage}
         initialTasks={serializedTasks}
         features={features}
       />

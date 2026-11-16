@@ -17,6 +17,7 @@ import { Button, buttonVariants } from "@/components/ui/button";
 import type { ProjectStage } from "@/core/state-machine";
 import type { FeatureTreeNode } from "@/db/repositories/features-repo";
 import { useProjectEvents } from "@/hooks/useProjectEvents";
+import { deriveMapBannerState } from "@/lib/agent-progress";
 import { reconcileFeaturesOnRefresh } from "@/lib/live-sync";
 import { FeatureEditDrawer } from "./FeatureEditDrawer";
 import { FeatureNode } from "./FeatureNode";
@@ -36,6 +37,7 @@ interface MindMapCanvasProps {
   stage: ProjectStage;
   initialSummary: string | null;
   initialFeatures: FeatureTreeNode[];
+  prdDoneCount?: number;
 }
 
 export function MindMapCanvas({
@@ -44,6 +46,7 @@ export function MindMapCanvas({
   stage,
   initialSummary,
   initialFeatures,
+  prdDoneCount = 0,
 }: MindMapCanvasProps) {
   const router = useRouter();
   const [prevInitialFeatures, setPrevInitialFeatures] = useState(initialFeatures);
@@ -60,6 +63,7 @@ export function MindMapCanvas({
   const [error, setError] = useState<string | null>(null);
 
   const { isDisconnected } = useProjectEvents(projectId, {
+    initialStage: stage,
     onNewEvents: (data) => {
       if (data.events.some((ev) => ev.type === "structure.saved")) {
         router.refresh();
@@ -68,6 +72,11 @@ export function MindMapCanvas({
         router.refresh();
       }
     },
+  });
+
+  const bannerState = deriveMapBannerState({
+    featureCount: features.length,
+    prdDoneCount,
   });
 
   const graph = useMemo(
@@ -163,8 +172,10 @@ export function MindMapCanvas({
       <div className="mx-auto w-full max-w-3xl px-4 py-10">
         <WaitingAgentBanner
           projectId={projectId}
-          title="Belum ada peta fitur. Menunggu agent…"
-          description="Agent akan menyusun peta fitur melalui tool save_structure setelah kamu menjawab pertanyaan klarifikasi."
+          status={bannerState.status}
+          statusLabel={bannerState.statusLabel}
+          title={bannerState.title}
+          description={bannerState.description}
           isDisconnected={isDisconnected}
         />
       </div>
@@ -173,6 +184,29 @@ export function MindMapCanvas({
 
   return (
     <div className="relative flex flex-1 flex-col">
+      <div className="border-b border-border bg-background/80 px-4 py-2.5">
+        <WaitingAgentBanner
+          projectId={projectId}
+          status={bannerState.status}
+          statusLabel={bannerState.statusLabel}
+          title={bannerState.title}
+          description={bannerState.description}
+          compact
+          showPrompt={false}
+          action={
+            prdDoneCount > 0 ? (
+              <Link
+                href={`/app/p/${projectId}/prd`}
+                className={buttonVariants({ variant: "primary", size: "sm" })}
+              >
+                Lanjut ke PRD
+                <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
+              </Link>
+            ) : undefined
+          }
+          isDisconnected={isDisconnected}
+        />
+      </div>
       <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border bg-surface/70 px-4 py-2.5">
         <div className="flex items-center gap-2">
           <Button variant="secondary" size="sm" onClick={addNewFeature}>

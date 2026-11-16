@@ -20,6 +20,7 @@ import { Card } from "@/components/ui/card";
 import { Textarea } from "@/components/ui/textarea";
 import type { ProjectStage } from "@/core/state-machine";
 import { useProjectEvents } from "@/hooks/useProjectEvents";
+import { derivePrdBannerState } from "@/lib/agent-progress";
 import { reconcilePrdOnRefresh } from "@/lib/live-sync";
 import {
   PRD_SECTION_LABELS,
@@ -44,6 +45,7 @@ export interface PrdSectionViewItem {
 interface PrdViewerProps {
   projectId: string;
   stage: ProjectStage;
+  tasksCount?: number;
   initialSections: PrdSectionViewItem[];
   initialRevisions: PrdRevisionItem[];
 }
@@ -51,6 +53,7 @@ interface PrdViewerProps {
 export function PrdViewer({
   projectId,
   stage,
+  tasksCount = 0,
   initialSections,
   initialRevisions,
 }: PrdViewerProps) {
@@ -77,6 +80,7 @@ export function PrdViewer({
   }
 
   const { isDisconnected } = useProjectEvents(projectId, {
+    initialStage: stage,
     onNewEvents: (data) => {
       if (
         data.events.some(
@@ -166,17 +170,40 @@ export function PrdViewer({
   }
 
   const allDone = doneSet.size === PRD_SECTION_ORDER.length;
+  const tasksReady =
+    tasksCount > 0 ||
+    stage === "tasks" ||
+    stage === "implementation" ||
+    stage === "done";
+  const bannerState = derivePrdBannerState({
+    doneCount: doneSet.size,
+    totalSections: PRD_SECTION_ORDER.length,
+    tasksCount: tasksReady ? Math.max(tasksCount, 1) : 0,
+  });
 
   return (
     <div className="mx-auto flex w-full max-w-6xl flex-1 flex-col px-4 py-6 gap-6">
-      {!allDone && (
-        <WaitingAgentBanner
-          projectId={projectId}
-          title={`Menunggu agent melengkapi PRD (${doneSet.size}/${PRD_SECTION_ORDER.length} bagian)…`}
-          description="Agent akan menulis 7 bagian PRD satu per satu lewat tool save_prd_section. Perubahan akan langsung muncul di halaman ini."
-          isDisconnected={isDisconnected}
-        />
-      )}
+      <WaitingAgentBanner
+        projectId={projectId}
+        status={bannerState.status}
+        statusLabel={bannerState.statusLabel}
+        title={bannerState.title}
+        description={bannerState.description}
+        compact={allDone}
+        showPrompt={!allDone || !tasksReady}
+        action={
+          tasksReady ? (
+            <Link
+              href={`/app/p/${projectId}/tasks`}
+              className={buttonVariants({ variant: "primary", size: "sm" })}
+            >
+              Buka Kanban Task
+              <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
+            </Link>
+          ) : undefined
+        }
+        isDisconnected={isDisconnected}
+      />
 
       <div className="flex flex-col gap-6 md:grid md:grid-cols-[260px_1fr]">
         <aside className="rounded-[12px] border border-border bg-surface p-3 h-fit md:sticky md:top-20 space-y-4">
@@ -202,18 +229,18 @@ export function PrdViewer({
             {(stage === "tasks" ||
               stage === "implementation" ||
               stage === "done") && (
-              <Link
-                href={`/app/p/${projectId}/tasks`}
-                className={buttonVariants({
-                  variant: "primary",
-                  size: "sm",
-                  className: "w-full",
-                })}
-              >
-                Buka Kanban Task
-                <ArrowRight className="h-3.5 w-3.5" />
-              </Link>
-            )}
+                <Link
+                  href={`/app/p/${projectId}/tasks`}
+                  className={buttonVariants({
+                    variant: "primary",
+                    size: "sm",
+                    className: "w-full",
+                  })}
+                >
+                  Buka Kanban Task
+                  <ArrowRight className="h-3.5 w-3.5" />
+                </Link>
+              )}
           </div>
         </aside>
 
