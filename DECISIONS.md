@@ -7,9 +7,11 @@ Dokumen ini mencatat seluruh keputusan arsitektur, versi paket yang diverifikasi
 - **React / React DOM**: `19.3.0`
 - **TypeScript**: `^5` (`strict: true`)
 - **Tailwind CSS**: `4.3.3` (`@tailwindcss/turbopack`)
-- **Vitest**: `5.1.0` + `vite-tsconfig-paths`
-- **Zod**: `4.x` (untuk validasi terpusat `src/lib/schemas`)
-- **lucide-react**: `1.x`
+- **Vitest**: `5.1.0`
+- **Zod**: `4.6.7` (untuk validasi terpusat `src/lib/schemas`)
+- **lucide-react**: `1.73.0`
+- **Drizzle ORM / Kit**: `drizzle-orm@0.45.4` + `drizzle-kit@0.31.11`
+- **PostgreSQL Driver**: `pg@8.23.1` (`@types/pg@8.23.1`)
 
 ## Keputusan Arsitektural
 1. **Pemisahan Lapisan (`src/core/*` vs `src/db/*` vs `src/mcp/*` vs `src/app/*`)**: Logika domain murni (state machine, validator struktur/task, task picker) ditempatkan di `src/core/*` tanpa ketergantungan HTTP atau Drizzle agar mudah diuji unit secara deterministik.
