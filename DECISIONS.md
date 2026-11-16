@@ -1,0 +1,18 @@
+# DECISIONS.md — Catatan Keputusan Teknis & Versi Library VibeKit
+
+Dokumen ini mencatat seluruh keputusan arsitektur, versi paket yang diverifikasi, dan penyelesaian ambiguitas selama pembangunan VibeKit sesuai `prd.md`.
+
+## Versi Library Terpasang (Baseline M0)
+- **Next.js**: `16.4.6` (App Router, `runtime = "nodejs"` untuk `/api/mcp`)
+- **React / React DOM**: `19.3.0`
+- **TypeScript**: `^5` (`strict: true`)
+- **Tailwind CSS**: `4.3.3` (`@tailwindcss/turbopack`)
+- **Vitest**: `5.1.0` + `vite-tsconfig-paths`
+- **Zod**: `4.x` (untuk validasi terpusat `src/lib/schemas`)
+- **lucide-react**: `1.x`
+
+## Keputusan Arsitektural
+1. **Pemisahan Lapisan (`src/core/*` vs `src/db/*` vs `src/mcp/*` vs `src/app/*`)**: Logika domain murni (state machine, validator struktur/task, task picker) ditempatkan di `src/core/*` tanpa ketergantungan HTTP atau Drizzle agar mudah diuji unit secara deterministik.
+2. **Database Driver**: Menggunakan `drizzle-orm/node-postgres` (`pg.Pool` dengan `max: 5`), bukan `neon-http`, karena transaksi interaktif dan `SELECT ... FOR UPDATE SKIP LOCKED` wajib untuk `get_next_task`, `save_structure`, dan pencatatan `events` atomik.
+3. **Bahasa Default**: Bahasa Indonesia sebagai bahasa default antarmuka, pesan error MCP, dan `LANGKAH_BERIKUTNYA` (§0.7), dengan dukungan `language: "en"` per project.
+4. **Polling 3 Detik**: Menggunakan TanStack Query polling ke `/api/app/projects/:id/events?after=<id>` alih-alih WebSocket/SSE agar kompatibel penuh dengan deployment serverless Vercel Hobby.
