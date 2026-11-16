@@ -219,7 +219,7 @@ export function IdeaHomeClient({
 
   return (
     <div className="mx-auto flex w-full max-w-4xl flex-1 flex-col items-center px-4 py-12 sm:py-16">
-      <div className="w-full max-w-2xl text-center">
+      <div className="w-full max-w-3xl text-center">
         <div className="inline-flex items-center justify-center gap-3">
           <h1 className="text-3xl sm:text-4xl font-bold tracking-tight">
             Mau bikin apa?
@@ -234,31 +234,32 @@ export function IdeaHomeClient({
         </p>
 
         <form onSubmit={handleCreate} className="mt-7 text-left">
-          <div className="rounded-[12px] border border-border bg-surface p-3 shadow-lg focus-within:border-accent/60 transition-colors">
+          <div className="rounded-[12px] border border-border bg-surface p-4 shadow-lg focus-within:border-accent/60 transition-colors">
             <Textarea
               aria-label="Ide aplikasi"
               placeholder="Contoh: Aku mau bikin program kasir sederhana untuk warung kelontong..."
               value={idea}
               onChange={(e) => setIdea(e.target.value)}
-              rows={4}
+              rows={5}
               maxLength={2000}
-              className="border-0 bg-transparent px-1 py-1 text-base focus-visible:outline-none resize-none min-h-[110px]"
+              className="border-0 bg-transparent px-1 py-1 text-base leading-relaxed focus-visible:outline-none resize-none min-h-[140px]"
             />
 
-            <div className="mt-2 space-y-2 border-t border-border/60 pt-2.5">
+            <div className="mt-3 flex flex-wrap items-center justify-between gap-2.5 border-t border-border/60 pt-2.5">
               <div className="flex flex-wrap items-center gap-1.5">
-                <span className="mr-1 text-[11px] font-medium text-muted">
-                  Platform (bisa mix):
+                <span className="mr-0.5 text-[11px] font-medium text-muted">
+                  Database:
                 </span>
-                {PLATFORM_OPTIONS.map((opt) => {
+                {STORAGE_OPTIONS.map((opt) => {
                   const Icon = opt.icon;
-                  const active = platforms.includes(opt.id);
+                  const active = storageMode === opt.id;
                   return (
                     <button
                       key={opt.id}
                       type="button"
                       aria-pressed={active}
-                      onClick={() => togglePlatform(opt.id)}
+                      title={opt.hint}
+                      onClick={() => toggleStorage(opt.id)}
                       className={cn(
                         "inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs transition-colors cursor-pointer",
                         active
@@ -273,20 +274,22 @@ export function IdeaHomeClient({
                 })}
               </div>
 
-              <div className="flex flex-wrap items-center gap-1.5">
-                <span className="mr-1 text-[11px] font-medium text-muted">
-                  Database:
+              <div
+                className="flex flex-wrap items-center gap-1.5"
+                title="Bisa pilih satu atau mix beberapa platform"
+              >
+                <span className="mr-0.5 text-[11px] font-medium text-muted">
+                  Platform:
                 </span>
-                {STORAGE_OPTIONS.map((opt) => {
+                {PLATFORM_OPTIONS.map((opt) => {
                   const Icon = opt.icon;
-                  const active = storageMode === opt.id;
+                  const active = platforms.includes(opt.id);
                   return (
                     <button
                       key={opt.id}
                       type="button"
                       aria-pressed={active}
-                      title={opt.hint}
-                      onClick={() => toggleStorage(opt.id)}
+                      onClick={() => togglePlatform(opt.id)}
                       className={cn(
                         "inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs transition-colors cursor-pointer",
                         active
