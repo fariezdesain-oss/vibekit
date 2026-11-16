@@ -1,0 +1,101 @@
+import { z } from "zod";
+
+export const KEBAB_KEY_REGEX = /^[a-z0-9]+(-[a-z0-9]+)*$/;
+
+export const questionTypeSchema = z.enum([
+  "text",
+  "single_select",
+  "multi_select",
+]);
+
+export const questionItemSchema = z
+  .object({
+    key: z
+      .string()
+      .trim()
+      .min(1, "Key pertanyaan wajib diisi.")
+      .max(60, "Key maksimal 60 karakter.")
+      .regex(
+        KEBAB_KEY_REGEX,
+        "Key harus berformat kebab-case huruf kecil dan angka.",
+      ),
+    text: z
+      .string()
+      .trim()
+      .min(5, "Teks pertanyaan minimal 5 karakter.")
+      .max(300, "Teks pertanyaan maksimal 300 karakter."),
+    type: questionTypeSchema,
+    options: z
+      .array(
+        z
+          .string()
+          .trim()
+          .min(1, "Opsi tidak boleh kosong.")
+          .max(40, "Setiap opsi maksimal 40 karakter."),
+      )
+      .min(2, "Pertanyaan pilihan minimal memiliki 2 opsi.")
+      .max(6, "Pertanyaan pilihan maksimal memiliki 6 opsi.")
+      .optional(),
+    allow_other: z.boolean().optional().default(true),
+    max_select: z.number().int().min(1).max(6).optional(),
+  })
+  .superRefine((item, ctx) => {
+    if (
+      (item.type === "single_select" || item.type === "multi_select") &&
+      (!item.options || item.options.length < 2)
+    ) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ["options"],
+        message: "Wajib menyediakan 2..6 opsi untuk tipe single_select/multi_select.",
+      });
+    }
+    if (item.type !== "multi_select" && item.max_select !== undefined) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ["max_select"],
+        message: "max_select hanya berlaku untuk tipe multi_select.",
+      });
+    }
+  });
+
+export const saveQuestionsSchema = z
+  .object({
+    project_id: z.string().uuid("project_id harus berupa UUID yang valid."),
+    questions: z
+      .array(questionItemSchema)
+      .min(3, "Minimal harus ada 3 pertanyaan.")
+      .max(7, "Maksimal 7 pertanyaan."),
+  })
+  .superRefine((val, ctx) => {
+    const seen = new Set<string>();
+    val.questions.forEach((q, idx) => {
+      if (seen.has(q.key)) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          path: ["questions", idx, "key"],
+          message: `Key pertanyaan "${q.key}" duplikat.`,
+        });
+      }
+      seen.add(q.key);
+    });
+  });
+
+export const saveAnswerItemSchema = z.object({
+  key: z.string().trim().min(1).max(60),
+  value: z
+    .union([
+      z.string().max(2000),
+      z.array(z.string().max(300)).max(10),
+      z.null(),
+    ])
+    .optional()
+    .default(null),
+  skipped: z.boolean().optional().default(false),
+});
+
+export type QuestionType = z.infer<typeof questionTypeSchema>;
+export type QuestionItemInput = z.infer<typeof questionItemSchema>;
+export type SaveQuestionsInput = z.infer<typeof saveQuestionsSchema>;
+export type SaveAnswerItemInput = z.infer<typeof saveAnswerItemSchema>;
+
