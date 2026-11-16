@@ -23,6 +23,7 @@ import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import type { ProjectStage } from "@/core/state-machine";
 import type { StarterTemplateItem } from "@/db/repositories/templates-repo";
+import { reconcileProjectsOnRefresh } from "@/lib/live-sync";
 
 export interface DashboardProjectItem {
   id: string;
@@ -56,7 +57,13 @@ export function IdeaHomeClient({
   templates: StarterTemplateItem[];
 }) {
   const router = useRouter();
+  const [prevInitialProjects, setPrevInitialProjects] =
+    useState(initialProjects);
   const [projects, setProjects] = useState(initialProjects);
+  if (initialProjects !== prevInitialProjects) {
+    setPrevInitialProjects(initialProjects);
+    setProjects(reconcileProjectsOnRefresh(projects, initialProjects));
+  }
   const [idea, setIdea] = useState("");
   const [language, setLanguage] = useState<"id" | "en">("id");
   const [selectedTemplate, setSelectedTemplate] =

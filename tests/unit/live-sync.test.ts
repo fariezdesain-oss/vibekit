@@ -2,10 +2,12 @@ import { describe, expect, it } from "vitest";
 import {
   reconcileFeaturesOnRefresh,
   reconcilePrdOnRefresh,
+  reconcileProjectsOnRefresh,
   reconcileQuestionAnswersOnRefresh,
   reconcileSelectedKeys,
   reconcileTasksOnRefresh,
 } from "@/lib/live-sync";
+import type { DashboardProjectItem } from "@/components/projects/IdeaHomeClient";
 import type { FeatureTreeNode } from "@/db/repositories/features-repo";
 import type { KanbanTaskItem } from "@/components/kanban/TaskCard";
 import type { PrdSectionViewItem } from "@/components/prd/PrdViewer";
@@ -128,5 +130,21 @@ describe("Live polling client state reconciliation", () => {
     expect(next.q2?.value).toBe("Custom");
     expect(next.q2?.otherOpen).toBe(true);
     expect(next.q2?.otherText).toBe("Custom");
+  });
+
+  it("reconciles dashboard project list on server prop refresh while keeping rename draft", () => {
+    const incoming: DashboardProjectItem[] = [
+      {
+        id: "p1",
+        title: "Kasir Baru",
+        idea: "Ide kasir warung",
+        language: "id",
+        stage: "implementation",
+        templateSlug: null,
+        updatedAt: "2026-11-16T12:00:00.000Z",
+        taskProgress: { done: 3, total: 5 },
+      },
+    ];
+    expect(reconcileProjectsOnRefresh([], incoming)).toEqual(incoming);
   });
 });

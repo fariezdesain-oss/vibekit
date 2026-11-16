@@ -1,5 +1,6 @@
 import type { KanbanTaskItem } from "@/components/kanban/TaskCard";
 import type { PrdSectionViewItem } from "@/components/prd/PrdViewer";
+import type { DashboardProjectItem } from "@/components/projects/IdeaHomeClient";
 import type { FeatureTreeNode } from "@/db/repositories/features-repo";
 import type { PrdSectionName } from "@/lib/schemas/prd";
 
@@ -141,4 +142,11 @@ export function computeProjectTaskProgress(
   const total =
     counts.todo + counts.in_progress + counts.done + counts.failed;
   return { done: counts.done, total };
+}
+
+export function reconcileProjectsOnRefresh(
+  _current: DashboardProjectItem[],
+  incoming: DashboardProjectItem[],
+): DashboardProjectItem[] {
+  return incoming;
 }
