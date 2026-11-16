@@ -1,5 +1,9 @@
 import { and, asc, count, eq, inArray, sql } from "drizzle-orm";
 import {
+  deriveStageAfterTaskChange,
+  type ProjectStage,
+} from "@/core/state-machine";
+import {
   pickNextEligibleTask,
   STALE_CLAIM_MS,
   type TaskCandidate,
@@ -9,7 +13,7 @@ import {
   detectDependencyCycle,
   validateTasksBatch,
 } from "@/core/task-validator";
-import { getDb, withTransaction } from "@/db/client";
+import { getDb, withTransaction, type DbTransaction } from "@/db/client";
 import { recordEventInTx } from "@/db/repositories/events-repo";
 import {
   features,
@@ -28,6 +32,32 @@ export interface TaskCounts {
   in_progress: number;
   done: number;
   failed: number;
+}
+
+async function syncProjectStageFromTasksTx(
+  tx: DbTransaction,
+  projectId: string,
+  currentStage: ProjectStage,
+  now: Date,
+): Promise<{ nextStage: ProjectStage; allDone: boolean }> {
+  const remaining = await tx
+    .select({ status: tasks.status })
+    .from(tasks)
+    .where(eq(tasks.projectId, projectId));
+
+  const allDone =
+    remaining.length > 0 && remaining.every((t) => t.status === "done");
+  const nextStage = deriveStageAfterTaskChange(
+    currentStage,
+    remaining.map((r) => r.status),
+  );
+
+  await tx
+    .update(projects)
+    .set({ stage: nextStage, updatedAt: now })
+    .where(eq(projects.id, projectId));
+
+  return { nextStage, allDone };
 }
 
 export async function getTaskCountsMap(
@@ -402,19 +432,12 @@ export async function completeTaskTx(params: {
       return { ok: false as const, code: "NOT_FOUND" as const };
     }
 
-    const remaining = await tx
-      .select({ status: tasks.status })
-      .from(tasks)
-      .where(eq(tasks.projectId, params.projectId));
-
-    const allDone =
-      remaining.length > 0 && remaining.every((t) => t.status === "done");
-    const nextStage = allDone ? "done" : project.stage;
-
-    await tx
-      .update(projects)
-      .set({ stage: nextStage, updatedAt: now })
-      .where(eq(projects.id, params.projectId));
+    const { allDone } = await syncProjectStageFromTasksTx(
+      tx,
+      params.projectId,
+      project.stage,
+      now,
+    );
 
     await recordEventInTx(tx, params.projectId, "task.completed", {
       key: updated.key,
@@ -549,6 +572,12 @@ export async function createManualTaskTx(params: {
         if (!Number.isNaN(num)) maxNum = Math.max(maxNum, num);
       }
       nextKey = `T-${String(maxNum + 1).padStart(3, "0")}`;
+    } else if (existing.some((row) => row.key === nextKey)) {
+      return {
+        ok: false as const,
+        code: "CONFLICT" as const,
+        message: `Key task "${nextKey}" sudah digunakan.`,
+      };
     }
 
     const nextPosition =
@@ -572,13 +601,14 @@ export async function createManualTaskTx(params: {
       })
       .returning();
 
+    const now = new Date();
     const nextStage =
-      project.stage === "prd" || project.stage === "done"
+      project.stage === "prd"
         ? "tasks"
-        : project.stage;
+        : deriveStageAfterTaskChange(project.stage, ["todo"]);
     await tx
       .update(projects)
-      .set({ stage: nextStage, updatedAt: new Date() })
+      .set({ stage: nextStage, updatedAt: now })
       .where(eq(projects.id, params.projectId));
 
     await recordEventInTx(tx, params.projectId, "tasks.created", {
@@ -624,6 +654,13 @@ export async function bulkUpdateTaskStatusTx(params: {
         ),
       )
       .returning({ key: tasks.key });
+
+    await syncProjectStageFromTasksTx(
+      tx,
+      params.projectId,
+      project.stage,
+      now,
+    );
 
     await recordEventInTx(tx, params.projectId, "tasks.bulk_updated", {
       keys: updated.map((u) => u.key),
@@ -719,6 +756,13 @@ export async function updateManualTaskTx(params: {
       return { ok: false as const, code: "NOT_FOUND" as const };
     }
 
+    await syncProjectStageFromTasksTx(
+      tx,
+      params.projectId,
+      project.stage,
+      now,
+    );
+
     await recordEventInTx(tx, params.projectId, "task.updated", {
       key: updated.key,
       status: updated.status,
@@ -752,6 +796,13 @@ export async function deleteManualTaskTx(
     if (!deleted) {
       return null;
     }
+
+    await syncProjectStageFromTasksTx(
+      tx,
+      projectId,
+      project.stage,
+      new Date(),
+    );
 
     await recordEventInTx(tx, projectId, "task.deleted", { key: deleted.key });
     return deleted;

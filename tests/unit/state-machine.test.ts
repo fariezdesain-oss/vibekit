@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   assertAllowedStageForTool,
   deriveProjectTitle,
+  deriveStageAfterTaskChange,
   PROJECT_STAGES,
 } from "@/core/state-machine";
 
@@ -68,6 +69,18 @@ describe("Project state machine", () => {
     expect(title.length).toBeLessThanOrEqual(60);
     expect(title).toBe(longIdea.slice(0, 60).trim());
     expect(deriveProjectTitle("Kasir Ku", longIdea)).toBe("Kasir Ku");
+  });
+
+  it("derives project stage transitions cleanly after manual task status changes", () => {
+    expect(deriveStageAfterTaskChange("implementation", ["done", "done"])).toBe("done");
+    expect(deriveStageAfterTaskChange("tasks", ["done"])).toBe("done");
+    expect(deriveStageAfterTaskChange("done", ["done", "todo"])).toBe("implementation");
+    expect(deriveStageAfterTaskChange("done", ["done", "failed"])).toBe("implementation");
+    expect(deriveStageAfterTaskChange("done", [])).toBe("tasks");
+    expect(deriveStageAfterTaskChange("prd", [])).toBe("prd");
+    expect(deriveStageAfterTaskChange("implementation", ["todo", "done"])).toBe(
+      "implementation",
+    );
   });
 });
 

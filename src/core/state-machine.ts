@@ -1,3 +1,5 @@
+import type { TaskStatus } from "@/lib/schemas/task";
+
 export const PROJECT_STAGES = [
   "idea",
   "questions",
@@ -188,5 +190,18 @@ export function deriveProjectTitle(
   }
   const normalizedIdea = idea.replace(/\s+/g, " ").trim();
   return normalizedIdea.slice(0, 60).trim();
+}
+
+export function deriveStageAfterTaskChange(
+  currentStage: ProjectStage,
+  statuses: readonly TaskStatus[],
+): ProjectStage {
+  if (statuses.length === 0) {
+    return currentStage === "done" ? "tasks" : currentStage;
+  }
+  if (statuses.every((s) => s === "done")) {
+    return stageAtLeast(currentStage, "tasks") ? "done" : currentStage;
+  }
+  return currentStage === "done" ? "implementation" : currentStage;
 }
 

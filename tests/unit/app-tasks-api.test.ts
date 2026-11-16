@@ -58,5 +58,35 @@ describe("Dashboard /api/app/projects/[id]/tasks routes", () => {
     );
     expect(res.status).toBe(400);
   });
+
+  it("returns 409 CONFLICT when manual task key already exists", async () => {
+    requireSessionMock.mockResolvedValue({ user: { id: "u-1" } });
+    createManualTaskTxMock.mockResolvedValue({
+      ok: false,
+      code: "CONFLICT",
+      message: 'Key task "T-001" sudah digunakan.',
+    });
+
+    const { POST } = await import("@/app/api/app/projects/[id]/tasks/route");
+    const res = await POST(
+      new Request(`http://localhost/api/app/projects/${PROJECT_ID}/tasks`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          key: "T-001",
+          title: "Task manual dengan key duplikat",
+          description: "Deskripsi lengkap minimal 10 karakter.",
+          feature_key: "layar-kasir",
+          phase: 1,
+          priority: "high",
+          acceptance_criteria: ["Kriteria penerimaan valid"],
+        }),
+      }),
+      { params: Promise.resolve({ id: PROJECT_ID }) },
+    );
+    expect(res.status).toBe(409);
+    const json = (await res.json()) as { error?: { code?: string } };
+    expect(json.error?.code).toBe("CONFLICT");
+  });
 });
 

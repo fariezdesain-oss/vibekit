@@ -71,8 +71,8 @@ export async function POST(
   });
 
   if (!created.ok) {
-    if (created.code === "QUOTA_EXCEEDED") {
-      return apiError("QUOTA_EXCEEDED", created.message, 409);
+    if (created.code === "QUOTA_EXCEEDED" || created.code === "CONFLICT") {
+      return apiError(created.code, created.message, 409);
     }
     return apiError("NOT_FOUND", "Project tidak ditemukan.", 404);
   }
