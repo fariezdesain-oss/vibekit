@@ -1,9 +1,10 @@
 import { NextResponse } from "next/server";
+import { getProjectForUser } from "@/db/repositories/projects-repo";
 import {
   createTokenForUser,
   listUserTokens,
 } from "@/db/repositories/tokens-repo";
-import { apiError } from "@/lib/api-response";
+import { apiError, parseJsonBody } from "@/lib/api-response";
 import { requireSession } from "@/lib/auth";
 import { createTokenSchema } from "@/lib/schemas/token";
 
@@ -23,20 +24,28 @@ export async function POST(request: Request) {
     return apiError("UNAUTHORIZED", "Silakan masuk terlebih dahulu.", 401);
   }
 
-  let body: unknown;
-  try {
-    body = await request.json();
-  } catch {
-    return apiError("VALIDATION_FAILED", "Body JSON tidak valid.", 400);
+  const bodyResult = await parseJsonBody(request);
+  if (!bodyResult.ok) {
+    return bodyResult.response;
   }
 
-  const parsed = createTokenSchema.safeParse(body);
+  const parsed = createTokenSchema.safeParse(bodyResult.data);
   if (!parsed.success) {
     return apiError(
       "VALIDATION_FAILED",
       parsed.error.issues[0]?.message ?? "Data token tidak valid.",
       400,
     );
+  }
+
+  if (parsed.data.projectId) {
+    const ownedProject = await getProjectForUser(
+      session.user.id,
+      parsed.data.projectId,
+    );
+    if (!ownedProject) {
+      return apiError("NOT_FOUND", "Project tidak ditemukan.", 404);
+    }
   }
 
   const result = await createTokenForUser(

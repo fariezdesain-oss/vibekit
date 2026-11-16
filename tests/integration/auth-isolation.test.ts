@@ -11,6 +11,7 @@ const {
   listPrdForProjectMock,
   getProjectStructureMock,
   listTasksForProjectMock,
+  createTokenForUserMock,
 } = vi.hoisted(() => ({
   requireSessionMock: vi.fn(),
   getProjectForUserMock: vi.fn(),
@@ -18,10 +19,18 @@ const {
   listPrdForProjectMock: vi.fn(),
   getProjectStructureMock: vi.fn(),
   listTasksForProjectMock: vi.fn(),
+  createTokenForUserMock: vi.fn(),
 }));
 
 vi.mock("@/lib/auth", () => ({
   requireSession: requireSessionMock,
+}));
+
+vi.mock("@/db/repositories/tokens-repo", () => ({
+  authenticateBearerToken: vi.fn(),
+  createTokenForUser: createTokenForUserMock,
+  listUserTokens: vi.fn().mockResolvedValue([]),
+  revokeUserToken: vi.fn(),
 }));
 
 vi.mock("@/db/repositories/projects-repo", () => ({
@@ -179,6 +188,75 @@ describe("Cross-user authorization isolation", () => {
     };
     expect(json.result?.isError).toBe(true);
     expect(json.result?.content?.[0]?.text).toContain("KODE: NOT_FOUND");
+  });
+
+  it("blocks creating a scoped token for another user's projectId", async () => {
+    requireSessionMock.mockResolvedValue({ user: { id: "user-b" } });
+    const { POST } = await import("@/app/api/app/tokens/route");
+
+    const res = await POST(
+      new Request("http://localhost/api/app/tokens", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          name: "Stolen Scope",
+          projectId: PROJECT_A_ID,
+        }),
+      }),
+    );
+
+    expect(res.status).toBe(404);
+    expect(createTokenForUserMock).not.toHaveBeenCalled();
+  });
+
+  it("filters MCP resources/list by scopedProjectId when set", async () => {
+    const PROJECT_B_ID = "22222222-2222-4222-8222-222222222222";
+    const res = await handleMcpHttpRequest(
+      new Request("http://localhost:3000/api/mcp", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Accept: "application/json, text/event-stream",
+          Authorization: "Bearer vk_scoped",
+        },
+        body: JSON.stringify({
+          jsonrpc: "2.0",
+          id: 3,
+          method: "resources/list",
+          params: {},
+        }),
+      }),
+      {
+        authenticate: async () => ({
+          tokenId: "tok-s",
+          userId: "user-a",
+          scopedProjectId: PROJECT_A_ID,
+        }),
+        listProjects: async () => [
+          {
+            id: PROJECT_A_ID,
+            title: "Project A",
+            stage: "prd",
+            progress: { todo: 0, in_progress: 0, done: 0, failed: 0 },
+          },
+          {
+            id: PROJECT_B_ID,
+            title: "Project B",
+            stage: "prd",
+            progress: { todo: 0, in_progress: 0, done: 0, failed: 0 },
+          },
+        ],
+      },
+    );
+
+    expect(res.status).toBe(200);
+    const json = (await res.json()) as {
+      result?: { resources?: Array<{ uri: string }> };
+    };
+    const uris = json.result?.resources?.map((r) => r.uri) ?? [];
+    expect(uris.length).toBe(3);
+    expect(uris.every((uri) => uri.includes(PROJECT_A_ID))).toBe(true);
+    expect(uris.some((uri) => uri.includes(PROJECT_B_ID))).toBe(false);
   });
 });
 

@@ -117,7 +117,10 @@ export function createVibeKitMcpServer(ctx: McpToolExecutionContext): Server {
 
   server.setRequestHandler(ListResourcesRequestSchema, async () => {
     const projects = await ctx.deps.listProjects(ctx.auth.userId);
-    const resources = projects.flatMap((p) => [
+    const visibleProjects = ctx.auth.scopedProjectId
+      ? projects.filter((p) => p.id === ctx.auth.scopedProjectId)
+      : projects;
+    const resources = visibleProjects.flatMap((p) => [
       {
         uri: `vibekit://project/${p.id}/prd`,
         name: `${p.title} — PRD`,
