@@ -1,36 +1,35 @@
 import {
+  bigserial,
   boolean,
   index,
   integer,
   jsonb,
+  pgEnum,
   pgTable,
   text,
   timestamp,
+  uniqueIndex,
   uuid,
 } from "drizzle-orm/pg-core";
 
 export * from "./auth-schema";
 import { users } from "./auth-schema";
 
-export const apiTokens = pgTable(
-  "api_tokens",
-  {
-    id: uuid("id").defaultRandom().primaryKey(),
-    userId: text("user_id")
-      .notNull()
-      .references(() => users.id, { onDelete: "cascade" }),
-    name: text("name").notNull(),
-    prefix: text("prefix").notNull(),
-    tokenHash: text("token_hash").notNull().unique(),
-    projectId: uuid("project_id"),
-    lastUsedAt: timestamp("last_used_at", { withTimezone: true }),
-    revokedAt: timestamp("revoked_at", { withTimezone: true }),
-    createdAt: timestamp("created_at", { withTimezone: true })
-      .notNull()
-      .defaultNow(),
-  },
-  (table) => [index("api_tokens_user_id_idx").on(table.userId)],
-);
+export const projectStageEnum = pgEnum("project_stage", [
+  "idea",
+  "questions",
+  "structure",
+  "prd",
+  "tasks",
+  "implementation",
+  "done",
+]);
+
+export const questionTypeEnum = pgEnum("question_type", [
+  "text",
+  "single_select",
+  "multi_select",
+]);
 
 export interface TemplateStack {
   frontend?: string;
@@ -56,3 +55,105 @@ export const templates = pgTable("templates", {
     .defaultNow(),
 });
 
+export const projects = pgTable(
+  "projects",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    userId: text("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    title: text("title").notNull(),
+    idea: text("idea").notNull(),
+    language: text("language").notNull().default("id"),
+    stage: projectStageEnum("stage").notNull().default("idea"),
+    templateSlug: text("template_slug"),
+    summary: text("summary"),
+    answersSubmittedAt: timestamp("answers_submitted_at", {
+      withTimezone: true,
+    }),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+  },
+  (table) => [index("projects_user_updated_idx").on(table.userId, table.updatedAt)],
+);
+
+export const apiTokens = pgTable(
+  "api_tokens",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    userId: text("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    name: text("name").notNull(),
+    prefix: text("prefix").notNull(),
+    tokenHash: text("token_hash").notNull().unique(),
+    projectId: uuid("project_id").references(() => projects.id, {
+      onDelete: "cascade",
+    }),
+    lastUsedAt: timestamp("last_used_at", { withTimezone: true }),
+    revokedAt: timestamp("revoked_at", { withTimezone: true }),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+  },
+  (table) => [index("api_tokens_user_id_idx").on(table.userId)],
+);
+
+export const questions = pgTable(
+  "questions",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    projectId: uuid("project_id")
+      .notNull()
+      .references(() => projects.id, { onDelete: "cascade" }),
+    key: text("key").notNull(),
+    position: integer("position").notNull(),
+    text: text("text").notNull(),
+    type: questionTypeEnum("type").notNull(),
+    options: jsonb("options").$type<string[] | null>(),
+    allowOther: boolean("allow_other").notNull().default(true),
+    maxSelect: integer("max_select"),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+  },
+  (table) => [
+    uniqueIndex("questions_project_key_uq").on(table.projectId, table.key),
+  ],
+);
+
+export const answers = pgTable("answers", {
+  id: uuid("id").defaultRandom().primaryKey(),
+  questionId: uuid("question_id")
+    .notNull()
+    .unique()
+    .references(() => questions.id, { onDelete: "cascade" }),
+  value: jsonb("value").$type<string | string[] | null>(),
+  skipped: boolean("skipped").notNull().default(false),
+  answeredAt: timestamp("answered_at", { withTimezone: true })
+    .notNull()
+    .defaultNow(),
+  createdAt: timestamp("created_at", { withTimezone: true })
+    .notNull()
+    .defaultNow(),
+});
+
+export const events = pgTable(
+  "events",
+  {
+    id: bigserial("id", { mode: "number" }).primaryKey(),
+    projectId: uuid("project_id")
+      .notNull()
+      .references(() => projects.id, { onDelete: "cascade" }),
+    type: text("type").notNull(),
+    payload: jsonb("payload").$type<Record<string, unknown>>().notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+  },
+  (table) => [index("events_project_id_idx").on(table.projectId, table.id)],
+);

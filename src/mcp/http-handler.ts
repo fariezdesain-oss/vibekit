@@ -1,5 +1,6 @@
 import { WebStandardStreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/webStandardStreamableHttp.js";
 import { NextResponse } from "next/server";
+import { listProjectsForUser } from "@/db/repositories/projects-repo";
 import { authenticateBearerToken } from "@/db/repositories/tokens-repo";
 import { createVibeKitMcpServer } from "@/mcp/server";
 import type { McpRuntimeDeps } from "@/mcp/types";
@@ -36,9 +37,14 @@ function isAllowedOrigin(request: Request, appBaseUrl?: string): boolean {
 
 const defaultDeps: McpRuntimeDeps = {
   authenticate: authenticateBearerToken,
-  async listProjects() {
-    // Akan dihubungkan ke projects-repo pada M3
-    return [];
+  async listProjects(userId: string) {
+    const rows = await listProjectsForUser(userId, 20);
+    return rows.map((p) => ({
+      id: p.id,
+      title: p.title,
+      stage: p.stage,
+      progress: { todo: 0, in_progress: 0, done: 0, failed: 0 },
+    }));
   },
 };
 
