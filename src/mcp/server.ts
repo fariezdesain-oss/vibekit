@@ -3,9 +3,19 @@ import { toJsonSchemaCompat } from "@modelcontextprotocol/sdk/server/zod-json-sc
 import type { AnyObjectSchema } from "@modelcontextprotocol/sdk/server/zod-compat.js";
 import {
   CallToolRequestSchema,
+  GetPromptRequestSchema,
+  ListPromptsRequestSchema,
+  ListResourcesRequestSchema,
+  ListResourceTemplatesRequestSchema,
   ListToolsRequestSchema,
+  ReadResourceRequestSchema,
 } from "@modelcontextprotocol/sdk/types.js";
 import { formatMcpError, formatZodMcpError } from "@/mcp/format";
+import { getVibeKitPrompt, listVibeKitPrompts } from "@/mcp/prompts";
+import {
+  listVibeKitResourceTemplates,
+  readVibeKitResource,
+} from "@/mcp/resources";
 import { completeTaskTool } from "@/mcp/tools/complete-task";
 import { createTasksTool } from "@/mcp/tools/create-tasks";
 import { failTaskTool } from "@/mcp/tools/fail-task";
@@ -47,6 +57,8 @@ export function createVibeKitMcpServer(ctx: McpToolExecutionContext): Server {
     {
       capabilities: {
         tools: {},
+        resources: {},
+        prompts: {},
       },
     },
   );
@@ -103,6 +115,43 @@ export function createVibeKitMcpServer(ctx: McpToolExecutionContext): Server {
     return tool.execute(parsed.data, ctx);
   });
 
+  server.setRequestHandler(ListResourcesRequestSchema, async () => {
+    const projects = await ctx.deps.listProjects(ctx.auth.userId);
+    const resources = projects.flatMap((p) => [
+      {
+        uri: `vibekit://project/${p.id}/prd`,
+        name: `${p.title} — PRD`,
+        mimeType: "text/markdown",
+      },
+      {
+        uri: `vibekit://project/${p.id}/structure`,
+        name: `${p.title} — Struktur Fitur`,
+        mimeType: "application/json",
+      },
+      {
+        uri: `vibekit://project/${p.id}/tasks`,
+        name: `${p.title} — Daftar Task`,
+        mimeType: "application/json",
+      },
+    ]);
+    return { resources };
+  });
+
+  server.setRequestHandler(ListResourceTemplatesRequestSchema, async () => ({
+    resourceTemplates: listVibeKitResourceTemplates(),
+  }));
+
+  server.setRequestHandler(ReadResourceRequestSchema, async (request) => {
+    return readVibeKitResource(request.params.uri, ctx.auth);
+  });
+
+  server.setRequestHandler(ListPromptsRequestSchema, async () => ({
+    prompts: listVibeKitPrompts(),
+  }));
+
+  server.setRequestHandler(GetPromptRequestSchema, async (request) => {
+    return getVibeKitPrompt(request.params.name, request.params.arguments);
+  });
+
   return server;
 }
-
