@@ -1,0 +1,308 @@
+"use client";
+
+import {
+  ArrowRight,
+  Download,
+  Edit3,
+  History,
+  Save,
+  X,
+} from "lucide-react";
+import Link from "next/link";
+import { useRouter } from "next/navigation";
+import { useMemo, useState } from "react";
+import ReactMarkdown from "react-markdown";
+import remarkGfm from "remark-gfm";
+import { WaitingAgentBanner } from "@/components/layout/WaitingAgentBanner";
+import { Badge } from "@/components/ui/badge";
+import { Button, buttonVariants } from "@/components/ui/button";
+import { Card } from "@/components/ui/card";
+import { Textarea } from "@/components/ui/textarea";
+import type { ProjectStage } from "@/core/state-machine";
+import { useProjectEvents } from "@/hooks/useProjectEvents";
+import {
+  PRD_SECTION_LABELS,
+  PRD_SECTION_ORDER,
+  type PrdSectionName,
+} from "@/lib/schemas/prd";
+import {
+  PrdRevisionDrawer,
+  type PrdRevisionItem,
+} from "./PrdRevisionDrawer";
+import { PrdToc } from "./PrdToc";
+
+export interface PrdSectionViewItem {
+  id: string;
+  section: string;
+  content: string;
+  version: number;
+  updatedBy: "agent" | "user";
+  updatedAt: string;
+}
+
+interface PrdViewerProps {
+  projectId: string;
+  stage: ProjectStage;
+  initialSections: PrdSectionViewItem[];
+  initialRevisions: PrdRevisionItem[];
+}
+
+export function PrdViewer({
+  projectId,
+  stage,
+  initialSections,
+  initialRevisions,
+}: PrdViewerProps) {
+  const router = useRouter();
+  const [sections, setSections] = useState(initialSections);
+  const [activeSection, setActiveSection] =
+    useState<PrdSectionName>("overview");
+  const [isEditing, setIsEditing] = useState(false);
+  const [draftContent, setDraftContent] = useState("");
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [showHistory, setShowHistory] = useState(false);
+
+  const { isDisconnected } = useProjectEvents(projectId, {
+    onNewEvents: (data) => {
+      if (
+        data.events.some(
+          (ev) => ev.type === "prd.updated" || ev.type === "tasks.created",
+        )
+      ) {
+        router.refresh();
+      }
+    },
+  });
+
+  const sectionMap = useMemo(
+    () => new Map(sections.map((s) => [s.section, s])),
+    [sections],
+  );
+  const doneSet = useMemo(
+    () => new Set(sections.map((s) => s.section)),
+    [sections],
+  );
+
+  const currentRecord = sectionMap.get(activeSection);
+  const activeRevisions = useMemo(
+    () => initialRevisions.filter((r) => r.section === activeSection),
+    [initialRevisions, activeSection],
+  );
+
+  function handleSelectSection(section: PrdSectionName) {
+    setActiveSection(section);
+    setIsEditing(false);
+    setError(null);
+  }
+
+  function startEditing(prefill?: string) {
+    setDraftContent(prefill ?? currentRecord?.content ?? "");
+    setIsEditing(true);
+    setError(null);
+  }
+
+  async function saveEdit() {
+    if (draftContent.trim().length < 10) {
+      setError("Konten minimal 10 karakter.");
+      return;
+    }
+
+    setSaving(true);
+    setError(null);
+    try {
+      const res = await fetch(
+        `/api/app/projects/${projectId}/prd/${activeSection}`,
+        {
+          method: "PUT",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ content_markdown: draftContent }),
+        },
+      );
+      const json = (await res.json()) as {
+        version?: number;
+        error?: { message: string };
+      };
+      if (!res.ok) {
+        setError(json.error?.message ?? "Gagal menyimpan perubahan PRD.");
+        return;
+      }
+
+      const nowIso = new Date().toISOString();
+      setSections((prev) => {
+        const others = prev.filter((s) => s.section !== activeSection);
+        return [
+          ...others,
+          {
+            id: currentRecord?.id ?? activeSection,
+            section: activeSection,
+            content: draftContent,
+            version: json.version ?? (currentRecord?.version ?? 0) + 1,
+            updatedBy: "user",
+            updatedAt: nowIso,
+          },
+        ];
+      });
+      setIsEditing(false);
+      router.refresh();
+    } catch {
+      setError("Gagal terhubung ke server.");
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  const allDone = doneSet.size === PRD_SECTION_ORDER.length;
+
+  return (
+    <div className="mx-auto flex w-full max-w-6xl flex-1 flex-col px-4 py-6 gap-6">
+      {!allDone && (
+        <WaitingAgentBanner
+          projectId={projectId}
+          title={`Menunggu agent melengkapi PRD (${doneSet.size}/${PRD_SECTION_ORDER.length} bagian)…`}
+          description="Agent akan menulis 7 bagian PRD satu per satu lewat tool save_prd_section. Perubahan akan langsung muncul di halaman ini."
+          isDisconnected={isDisconnected}
+        />
+      )}
+
+      <div className="flex flex-col gap-6 md:grid md:grid-cols-[260px_1fr]">
+        <aside className="rounded-[12px] border border-border bg-surface p-3 h-fit md:sticky md:top-20 space-y-4">
+          <PrdToc
+            activeSection={activeSection}
+            doneSections={doneSet}
+            onSelect={handleSelectSection}
+          />
+
+          <div className="border-t border-border pt-3 space-y-2">
+            <a
+              href={`/api/app/projects/${projectId}/prd.md`}
+              className={buttonVariants({
+                variant: "secondary",
+                size: "sm",
+                className: "w-full",
+              })}
+            >
+              <Download className="h-3.5 w-3.5" />
+              Unduh prd.md
+            </a>
+
+            {(stage === "tasks" ||
+              stage === "implementation" ||
+              stage === "done") && (
+              <Link
+                href={`/app/p/${projectId}/tasks`}
+                className={buttonVariants({
+                  variant: "primary",
+                  size: "sm",
+                  className: "w-full",
+                })}
+              >
+                Buka Kanban Task
+                <ArrowRight className="h-3.5 w-3.5" />
+              </Link>
+            )}
+          </div>
+        </aside>
+
+        <Card className="min-h-[480px] p-6">
+          <div className="mb-5 flex flex-wrap items-center justify-between gap-3 border-b border-border pb-4">
+            <div>
+              <h1 className="text-xl font-bold">
+                {PRD_SECTION_LABELS[activeSection]}
+              </h1>
+              {currentRecord && (
+                <div className="mt-1 flex items-center gap-2 text-xs text-muted">
+                  <span className="font-mono">v{currentRecord.version}</span>
+                  <Badge
+                    variant={
+                      currentRecord.updatedBy === "user" ? "accent" : "neutral"
+                    }
+                  >
+                    Oleh {currentRecord.updatedBy === "user" ? "User" : "Agent"}
+                  </Badge>
+                  <span>
+                    Diubah{" "}
+                    {new Date(currentRecord.updatedAt).toLocaleString("id-ID")}
+                  </span>
+                </div>
+              )}
+            </div>
+
+            <div className="flex items-center gap-2">
+              <Button
+                variant="secondary"
+                size="sm"
+                onClick={() => setShowHistory(true)}
+              >
+                <History className="h-3.5 w-3.5" />
+                Riwayat ({activeRevisions.length})
+              </Button>
+              {!isEditing ? (
+                <Button
+                  variant="secondary"
+                  size="sm"
+                  onClick={() => startEditing()}
+                >
+                  <Edit3 className="h-3.5 w-3.5" />
+                  Edit
+                </Button>
+              ) : (
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  onClick={() => setIsEditing(false)}
+                >
+                  <X className="h-3.5 w-3.5" />
+                  Batal
+                </Button>
+              )}
+            </div>
+          </div>
+
+          {isEditing ? (
+            <div className="space-y-3">
+              <Textarea
+                aria-label="Edit konten Markdown PRD"
+                value={draftContent}
+                onChange={(e) => setDraftContent(e.target.value)}
+                rows={16}
+                className="font-mono text-sm min-h-[340px]"
+              />
+              {error && <p className="text-sm text-danger">{error}</p>}
+              <div className="flex justify-end">
+                <Button onClick={saveEdit} disabled={saving}>
+                  <Save className="h-4 w-4" />
+                  {saving ? "Menyimpan..." : "Simpan Revisi"}
+                </Button>
+              </div>
+            </div>
+          ) : currentRecord ? (
+            <article className="space-y-4 text-sm leading-relaxed text-foreground [&_h1]:text-xl [&_h1]:font-bold [&_h2]:text-lg [&_h2]:font-semibold [&_h2]:mt-5 [&_h3]:text-base [&_h3]:font-semibold [&_ul]:list-disc [&_ul]:pl-5 [&_ol]:list-decimal [&_ol]:pl-5 [&_li]:my-1 [&_code]:rounded [&_code]:bg-surface-elevated [&_code]:px-1.5 [&_code]:py-0.5 [&_code]:font-mono [&_code]:text-xs [&_pre]:overflow-x-auto [&_pre]:rounded-[10px] [&_pre]:bg-background [&_pre]:p-3 [&_table]:w-full [&_table]:border-collapse [&_th]:border [&_th]:border-border [&_th]:bg-surface-elevated [&_th]:px-3 [&_th]:py-1.5 [&_th]:text-left [&_td]:border [&_td]:border-border [&_td]:px-3 [&_td]:py-1.5">
+              <ReactMarkdown remarkPlugins={[remarkGfm]}>
+                {currentRecord.content}
+              </ReactMarkdown>
+            </article>
+          ) : (
+            <div className="py-16 text-center text-sm text-muted">
+              Bagian ini belum ditulis oleh agent. Kamu bisa menunggu agent atau
+              klik <strong>Edit</strong> untuk menulisnya secara manual.
+            </div>
+          )}
+        </Card>
+      </div>
+
+      {showHistory && (
+        <PrdRevisionDrawer
+          sectionLabel={PRD_SECTION_LABELS[activeSection]}
+          revisions={activeRevisions}
+          onRestore={(content) => {
+            setShowHistory(false);
+            startEditing(content);
+          }}
+          onClose={() => setShowHistory(false)}
+        />
+      )}
+    </div>
+  );
+}
+

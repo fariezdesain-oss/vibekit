@@ -1,0 +1,51 @@
+import { notFound, redirect } from "next/navigation";
+import { AppHeader } from "@/components/layout/AppHeader";
+import { PrdViewer } from "@/components/prd/PrdViewer";
+import { listPrdForProject } from "@/db/repositories/prd-repo";
+import { isValidUuid } from "@/lib/api-response";
+import { requireSession } from "@/lib/auth";
+
+export default async function ProjectPrdPage({
+  params,
+}: {
+  params: Promise<{ id: string }>;
+}) {
+  const session = await requireSession();
+  if (!session) {
+    redirect("/login");
+  }
+
+  const { id } = await params;
+  if (!isValidUuid(id)) {
+    notFound();
+  }
+
+  const data = await listPrdForProject(session.user.id, id);
+  if (!data) {
+    notFound();
+  }
+
+  return (
+    <div className="min-h-screen flex flex-col bg-background">
+      <AppHeader
+        projectId={data.project.id}
+        projectTitle={data.project.title}
+        stage={data.project.stage}
+        activeStep="prd"
+      />
+      <PrdViewer
+        projectId={data.project.id}
+        stage={data.project.stage}
+        initialSections={data.sections.map((s) => ({
+          ...s,
+          updatedAt: s.updatedAt.toISOString(),
+        }))}
+        initialRevisions={data.revisions.map((r) => ({
+          ...r,
+          createdAt: r.createdAt.toISOString(),
+        }))}
+      />
+    </div>
+  );
+}
+
