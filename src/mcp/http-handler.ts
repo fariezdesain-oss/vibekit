@@ -3,6 +3,7 @@ import { NextResponse } from "next/server";
 import { listProjectsForUser } from "@/db/repositories/projects-repo";
 import { getTaskCountsMap } from "@/db/repositories/tasks-repo";
 import { authenticateBearerToken } from "@/db/repositories/tokens-repo";
+import { checkMcpRateLimit } from "@/lib/ratelimit";
 import { createVibeKitMcpServer } from "@/mcp/server";
 import type { McpRuntimeDeps } from "@/mcp/types";
 
@@ -71,6 +72,19 @@ export async function handleMcpHttpRequest(
     );
   }
 
+  const contentLength = Number(request.headers.get("content-length") ?? "0");
+  if (Number.isFinite(contentLength) && contentLength > MAX_MCP_BODY_BYTES) {
+    return NextResponse.json(
+      {
+        error: {
+          code: "PAYLOAD_TOO_LARGE",
+          message: "Ukuran body request MCP melebihi batas 1 MB.",
+        },
+      },
+      { status: 413 },
+    );
+  }
+
   const authContext = await deps.authenticate(
     request.headers.get("authorization"),
   );
@@ -89,6 +103,47 @@ export async function handleMcpHttpRequest(
         },
       },
     );
+  }
+
+  const rateLimit = await checkMcpRateLimit(authContext.tokenId);
+  if (!rateLimit.allowed) {
+    return NextResponse.json(
+      {
+        error: {
+          code: "RATE_LIMITED",
+          message: "Batas 60 request per menit terlampaui. Tunggu sebentar lalu coba lagi.",
+        },
+      },
+      { status: 429 },
+    );
+  }
+
+  let parsedBody: unknown;
+  if (request.method === "POST") {
+    const rawText = await request.text();
+    if (Buffer.byteLength(rawText, "utf8") > MAX_MCP_BODY_BYTES) {
+      return NextResponse.json(
+        {
+          error: {
+            code: "PAYLOAD_TOO_LARGE",
+            message: "Ukuran body request MCP melebihi batas 1 MB.",
+          },
+        },
+        { status: 413 },
+      );
+    }
+    try {
+      parsedBody = JSON.parse(rawText);
+    } catch {
+      return NextResponse.json(
+        {
+          jsonrpc: "2.0",
+          error: { code: -32700, message: "Parse error: JSON tidak valid." },
+          id: null,
+        },
+        { status: 400 },
+      );
+    }
   }
 
   const appBaseUrl =
@@ -112,9 +167,8 @@ export async function handleMcpHttpRequest(
   await server.connect(transport);
 
   try {
-    return await transport.handleRequest(request);
+    return await transport.handleRequest(request, { parsedBody });
   } finally {
     await server.close();
   }
 }
-

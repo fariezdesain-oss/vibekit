@@ -1,0 +1,47 @@
+import { describe, expect, it, vi } from "vitest";
+import { checkMcpRateLimit } from "@/lib/ratelimit";
+import { handleMcpHttpRequest } from "@/mcp/http-handler";
+
+describe("Rate limiting and payload size limits", () => {
+  it("acts as a no-op when Upstash env vars are not configured", async () => {
+    const res = await checkMcpRateLimit("tok-123", {
+      url: "",
+      token: "",
+    });
+    expect(res).toEqual({ allowed: true });
+  });
+
+  it("returns RATE_LIMITED when limiter rejects", async () => {
+    const res = await checkMcpRateLimit("tok-123", {
+      url: "https://redis.example.com",
+      token: "secret",
+      limiterOverride: async () => ({ success: false, reset: Date.now() + 30000 }),
+    });
+    expect(res.allowed).toBe(false);
+  });
+
+  it("rejects /api/mcp requests exceeding 1 MB body limit", async () => {
+    const bigBody = "a".repeat(1_048_577);
+    const req = new Request("http://localhost:3000/api/mcp", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Accept: "application/json, text/event-stream",
+        Authorization: "Bearer vk_valid",
+      },
+      body: bigBody,
+    });
+
+    const res = await handleMcpHttpRequest(req, {
+      authenticate: vi.fn().mockResolvedValue({
+        tokenId: "tok-1",
+        userId: "u-1",
+        scopedProjectId: null,
+      }),
+      listProjects: async () => [],
+    });
+
+    expect(res.status).toBe(413);
+  });
+});
+

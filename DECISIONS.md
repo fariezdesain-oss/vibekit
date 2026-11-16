@@ -18,6 +18,7 @@ Dokumen ini mencatat seluruh keputusan arsitektur, versi paket yang diverifikasi
 - **Mind Map**: `@xyflow/react@12.12.1` (tata letak otomatis kiri→kanan untuk RootNode, FeatureNode, SubFeaturePanel)
 - **Markdown Render**: `react-markdown@10.1.0` + `remark-gfm@4.0.1` (tanpa raw HTML / tanpa `rehype-raw`)
 - **Kanban Drag & Drop**: `@dnd-kit/core@6.3.1` + `@dnd-kit/sortable@10.0.0` + `@dnd-kit/utilities@3.2.2`
+- **Rate Limit**: `@upstash/ratelimit@2.2.1` + `@upstash/redis@1.41.0` (60 req/menit per token pada `/api/mcp`, fallback no-op bila env kosong)
 
 ## Keputusan Arsitektural
 1. **Next.js 16 Proxy & `cacheComponents`**:
