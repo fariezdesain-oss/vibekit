@@ -8,6 +8,8 @@ import {
   uuid,
 } from "drizzle-orm/pg-core";
 
+export * from "./auth-schema";
+
 export interface TemplateStack {
   frontend?: string;
   backend?: string;

@@ -8,6 +8,13 @@
       "when": 1794830383340,
       "tag": "0000_silent_klaw",
       "breakpoints": true
+    },
+    {
+      "idx": 1,
+      "version": "7",
+      "when": 1794830810792,
+      "tag": "0001_keen_cassandra_nova",
+      "breakpoints": true
     }
   ]
 }

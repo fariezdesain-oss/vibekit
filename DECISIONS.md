@@ -12,8 +12,10 @@ Dokumen ini mencatat seluruh keputusan arsitektur, versi paket yang diverifikasi
 - **lucide-react**: `1.73.0`
 - **Drizzle ORM / Kit**: `drizzle-orm@0.45.4` + `drizzle-kit@0.31.11`
 - **PostgreSQL Driver**: `pg@8.23.1` (`@types/pg@8.23.1`)
+- **Auth**: `better-auth@1.7.25` (email+password, `usePlural: true`, tabel `users`/`sessions`/`accounts`/`verifications` dengan `id` bertipe `text` hasil generate CLI)
 
 ## Keputusan Arsitektural
+1. **Next.js 16 Proxy (`src/proxy.ts`)**: Sesuai dokumentasi `node_modules/next/dist/docs`, `middleware.ts` telah deprecated dan diganti oleh `src/proxy.ts`. VibeKit menggunakan `src/proxy.ts` untuk optimistic redirect `/app/*` ke `/login`, sekaligus validasi sesi penuh di server layout & route handlers.
 1. **Pemisahan Lapisan (`src/core/*` vs `src/db/*` vs `src/mcp/*` vs `src/app/*`)**: Logika domain murni (state machine, validator struktur/task, task picker) ditempatkan di `src/core/*` tanpa ketergantungan HTTP atau Drizzle agar mudah diuji unit secara deterministik.
 2. **Database Driver**: Menggunakan `drizzle-orm/node-postgres` (`pg.Pool` dengan `max: 5`), bukan `neon-http`, karena transaksi interaktif dan `SELECT ... FOR UPDATE SKIP LOCKED` wajib untuk `get_next_task`, `save_structure`, dan pencatatan `events` atomik.
 3. **Bahasa Default**: Bahasa Indonesia sebagai bahasa default antarmuka, pesan error MCP, dan `LANGKAH_BERIKUTNYA` (§0.7), dengan dukungan `language: "en"` per project.
