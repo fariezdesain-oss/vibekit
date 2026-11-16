@@ -67,3 +67,4 @@ export const getProjectStatusTool: McpToolDefinition<
     });
   },
 };
+

@@ -1,0 +1,71 @@
+import { beforeEach, describe, expect, it, vi } from "vitest";
+
+const requireSessionMock = vi.fn();
+const createProjectTxMock = vi.fn();
+const listProjectsForUserMock = vi.fn();
+const getProjectForUserMock = vi.fn();
+
+vi.mock("@/lib/auth", () => ({
+  requireSession: requireSessionMock,
+}));
+
+vi.mock("@/db/repositories/projects-repo", () => ({
+  createProjectTx: createProjectTxMock,
+  listProjectsForUser: listProjectsForUserMock,
+  getProjectForUser: getProjectForUserMock,
+  updateProjectTitleTx: vi.fn(),
+  deleteProjectForUser: vi.fn(),
+}));
+
+describe("Dashboard /api/app/projects routes", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+  });
+
+  it("returns 401 when unauthenticated", async () => {
+    requireSessionMock.mockResolvedValue(null);
+    const { GET } = await import("@/app/api/app/projects/route");
+    const res = await GET();
+    expect(res.status).toBe(401);
+  });
+
+  it("returns 400 when idea is shorter than 10 characters", async () => {
+    requireSessionMock.mockResolvedValue({ user: { id: "u-1" } });
+    const { POST } = await import("@/app/api/app/projects/route");
+    const res = await POST(
+      new Request("http://localhost/api/app/projects", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ idea: "kasir" }),
+      }),
+    );
+    expect(res.status).toBe(400);
+    const json = (await res.json()) as { error: { code: string } };
+    expect(json.error.code).toBe("VALIDATION_FAILED");
+  });
+
+  it("creates project and returns 201 for valid input", async () => {
+    requireSessionMock.mockResolvedValue({ user: { id: "u-1" } });
+    createProjectTxMock.mockResolvedValue({
+      ok: true,
+      project: {
+        id: "11111111-1111-4111-8111-111111111111",
+        title: "Aplikasi kasir warung",
+        stage: "idea",
+      },
+    });
+    const { POST } = await import("@/app/api/app/projects/route");
+    const res = await POST(
+      new Request("http://localhost/api/app/projects", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          idea: "Aplikasi kasir warung dengan stok otomatis",
+          language: "id",
+        }),
+      }),
+    );
+    expect(res.status).toBe(201);
+  });
+});
+

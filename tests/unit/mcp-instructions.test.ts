@@ -92,3 +92,4 @@ describe("MCP instruction templates", () => {
     expect(rules[0]).toContain("Jangan mengubah file di luar lingkup task");
   });
 });
+

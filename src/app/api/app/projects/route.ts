@@ -1,0 +1,59 @@
+import { NextResponse } from "next/server";
+import {
+  createProjectTx,
+  listProjectsForUser,
+} from "@/db/repositories/projects-repo";
+import { apiError, parseJsonBody } from "@/lib/api-response";
+import { requireSession } from "@/lib/auth";
+import { createWebProjectSchema } from "@/lib/schemas/project";
+
+export async function GET() {
+  const session = await requireSession();
+  if (!session) {
+    return apiError("UNAUTHORIZED", "Silakan masuk terlebih dahulu.", 401);
+  }
+
+  const projects = await listProjectsForUser(session.user.id, 50);
+  return NextResponse.json({ projects });
+}
+
+export async function POST(request: Request) {
+  const session = await requireSession();
+  if (!session) {
+    return apiError("UNAUTHORIZED", "Silakan masuk terlebih dahulu.", 401);
+  }
+
+  const bodyResult = await parseJsonBody(request);
+  if (!bodyResult.ok) {
+    return bodyResult.response;
+  }
+
+  const parsed = createWebProjectSchema.safeParse(bodyResult.data);
+  if (!parsed.success) {
+    return apiError(
+      "VALIDATION_FAILED",
+      parsed.error.issues[0]?.message ?? "Data project tidak valid.",
+      400,
+    );
+  }
+
+  const created = await createProjectTx({
+    userId: session.user.id,
+    idea: parsed.data.idea,
+    title: parsed.data.title,
+    language: parsed.data.language,
+    stage: "idea",
+    templateSlug: parsed.data.template_slug ?? null,
+  });
+
+  if (!created.ok) {
+    return apiError(
+      "QUOTA_EXCEEDED",
+      "Batas maksimal 10 project per akun telah tercapai.",
+      409,
+    );
+  }
+
+  return NextResponse.json({ project: created.project }, { status: 201 });
+}
+

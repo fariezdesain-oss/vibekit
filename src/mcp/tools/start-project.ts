@@ -46,3 +46,4 @@ export const startProjectTool: McpToolDefinition<typeof startProjectSchema> = {
     });
   },
 };
+

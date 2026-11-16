@@ -10,3 +10,4 @@ export interface InstructionPack {
   implementationRules: string[];
   doneSteps: () => string[];
 }
+
