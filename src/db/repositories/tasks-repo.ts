@@ -5,7 +5,10 @@ import {
   type TaskCandidate,
   type TaskPickResult,
 } from "@/core/task-picker";
-import { validateTasksBatch } from "@/core/task-validator";
+import {
+  detectDependencyCycle,
+  validateTasksBatch,
+} from "@/core/task-validator";
 import { getDb, withTransaction, type DbTransaction } from "@/db/client";
 import { recordEventInTx } from "@/db/repositories/events-repo";
 import { registerStructureTaskCountChecker } from "@/db/repositories/features-repo";
@@ -514,5 +517,253 @@ export async function simulateParallelClaims(
   };
 
   return Promise.all(Array.from({ length: callerCount }, () => attemptClaim()));
+}
+
+export async function createManualTaskTx(params: {
+  userId: string;
+  projectId: string;
+  item: Omit<TaskItemInput, "key"> & { key?: string };
+}) {
+  return withTransaction(async (tx) => {
+    const [project] = await tx
+      .select()
+      .from(projects)
+      .where(
+        and(eq(projects.id, params.projectId), eq(projects.userId, params.userId)),
+      )
+      .limit(1);
+
+    if (!project) {
+      return { ok: false as const, code: "NOT_FOUND" as const };
+    }
+
+    const existing = await tx
+      .select({ key: tasks.key, position: tasks.position })
+      .from(tasks)
+      .where(eq(tasks.projectId, params.projectId));
+
+    if (existing.length >= MAX_TASKS_PER_PROJECT) {
+      return {
+        ok: false as const,
+        code: "QUOTA_EXCEEDED" as const,
+        message: `Maksimal ${MAX_TASKS_PER_PROJECT} task per project.`,
+      };
+    }
+
+    let nextKey = params.item.key;
+    if (!nextKey) {
+      let maxNum = 0;
+      for (const row of existing) {
+        const num = Number.parseInt(row.key.replace(/^T-/, ""), 10);
+        if (!Number.isNaN(num)) maxNum = Math.max(maxNum, num);
+      }
+      nextKey = `T-${String(maxNum + 1).padStart(3, "0")}`;
+    }
+
+    const nextPosition =
+      existing.reduce((max, r) => Math.max(max, r.position), -1) + 1;
+
+    const [created] = await tx
+      .insert(tasks)
+      .values({
+        projectId: params.projectId,
+        key: nextKey,
+        title: params.item.title,
+        description: params.item.description,
+        featureKey: params.item.feature_key,
+        subFeatureKey: params.item.sub_feature_key ?? null,
+        phase: params.item.phase,
+        priority: params.item.priority,
+        acceptanceCriteria: params.item.acceptance_criteria,
+        dependsOn: params.item.depends_on ?? [],
+        status: "todo",
+        position: nextPosition,
+      })
+      .returning();
+
+    const nextStage =
+      project.stage === "prd" || project.stage === "done"
+        ? "tasks"
+        : project.stage;
+    await tx
+      .update(projects)
+      .set({ stage: nextStage, updatedAt: new Date() })
+      .where(eq(projects.id, params.projectId));
+
+    await recordEventInTx(tx, params.projectId, "tasks.created", {
+      count: 1,
+      key: created.key,
+    });
+
+    return { ok: true as const, task: created };
+  });
+}
+
+export async function bulkUpdateTaskStatusTx(params: {
+  userId: string;
+  projectId: string;
+  keys: string[];
+  status: TaskStatus;
+}) {
+  return withTransaction(async (tx) => {
+    const [project] = await tx
+      .select()
+      .from(projects)
+      .where(
+        and(eq(projects.id, params.projectId), eq(projects.userId, params.userId)),
+      )
+      .limit(1);
+
+    if (!project) {
+      return { ok: false as const, code: "NOT_FOUND" as const };
+    }
+
+    const now = new Date();
+    const updated = await tx
+      .update(tasks)
+      .set({
+        status: params.status,
+        completedAt: params.status === "done" ? now : null,
+        claimedAt: params.status === "in_progress" ? now : null,
+      })
+      .where(
+        and(
+          eq(tasks.projectId, params.projectId),
+          inArray(tasks.key, params.keys),
+        ),
+      )
+      .returning({ key: tasks.key });
+
+    await recordEventInTx(tx, params.projectId, "tasks.bulk_updated", {
+      keys: updated.map((u) => u.key),
+      status: params.status,
+    });
+
+    return { ok: true as const, updatedCount: updated.length };
+  });
+}
+
+export async function updateManualTaskTx(params: {
+  userId: string;
+  projectId: string;
+  taskKey: string;
+  patch: {
+    title?: string;
+    description?: string;
+    status?: TaskStatus;
+    phase?: number;
+    priority?: FeaturePriority;
+    acceptance_criteria?: string[];
+    depends_on?: string[];
+    retryable?: boolean;
+  };
+}) {
+  return withTransaction(async (tx) => {
+    const [project] = await tx
+      .select()
+      .from(projects)
+      .where(
+        and(eq(projects.id, params.projectId), eq(projects.userId, params.userId)),
+      )
+      .limit(1);
+
+    if (!project) {
+      return { ok: false as const, code: "NOT_FOUND" as const };
+    }
+
+    if (params.patch.depends_on) {
+      const allRows = await tx
+        .select({ key: tasks.key, dependsOn: tasks.dependsOn })
+        .from(tasks)
+        .where(eq(tasks.projectId, params.projectId));
+
+      const adj = new Map(allRows.map((r) => [r.key, r.dependsOn]));
+      adj.set(params.taskKey, params.patch.depends_on);
+      const cycle = detectDependencyCycle(adj);
+      if (cycle) {
+        return {
+          ok: false as const,
+          code: "VALIDATION_FAILED" as const,
+          message: `Terdeteksi siklus dependensi: ${cycle.join(" -> ")}`,
+        };
+      }
+    }
+
+    const now = new Date();
+    const updateSet: Partial<typeof tasks.$inferInsert> = {};
+    if (params.patch.title !== undefined) updateSet.title = params.patch.title;
+    if (params.patch.description !== undefined)
+      updateSet.description = params.patch.description;
+    if (params.patch.phase !== undefined) updateSet.phase = params.patch.phase;
+    if (params.patch.priority !== undefined)
+      updateSet.priority = params.patch.priority;
+    if (params.patch.acceptance_criteria !== undefined)
+      updateSet.acceptanceCriteria = params.patch.acceptance_criteria;
+    if (params.patch.depends_on !== undefined)
+      updateSet.dependsOn = params.patch.depends_on;
+    if (params.patch.retryable !== undefined)
+      updateSet.retryable = params.patch.retryable;
+    if (params.patch.status !== undefined) {
+      updateSet.status = params.patch.status;
+      updateSet.completedAt = params.patch.status === "done" ? now : null;
+      if (params.patch.status === "in_progress") updateSet.claimedAt = now;
+      if (params.patch.status === "todo") {
+        updateSet.claimedAt = null;
+        updateSet.failReason = null;
+      }
+    }
+
+    const [updated] = await tx
+      .update(tasks)
+      .set(updateSet)
+      .where(
+        and(
+          eq(tasks.projectId, params.projectId),
+          eq(tasks.key, params.taskKey),
+        ),
+      )
+      .returning();
+
+    if (!updated) {
+      return { ok: false as const, code: "NOT_FOUND" as const };
+    }
+
+    await recordEventInTx(tx, params.projectId, "task.updated", {
+      key: updated.key,
+      status: updated.status,
+    });
+
+    return { ok: true as const, task: updated };
+  });
+}
+
+export async function deleteManualTaskTx(
+  userId: string,
+  projectId: string,
+  taskKey: string,
+) {
+  return withTransaction(async (tx) => {
+    const [project] = await tx
+      .select()
+      .from(projects)
+      .where(and(eq(projects.id, projectId), eq(projects.userId, userId)))
+      .limit(1);
+
+    if (!project) {
+      return null;
+    }
+
+    const [deleted] = await tx
+      .delete(tasks)
+      .where(and(eq(tasks.projectId, projectId), eq(tasks.key, taskKey)))
+      .returning({ key: tasks.key });
+
+    if (!deleted) {
+      return null;
+    }
+
+    await recordEventInTx(tx, projectId, "task.deleted", { key: deleted.key });
+    return deleted;
+  });
 }
 

@@ -1,0 +1,299 @@
+"use client";
+
+import {
+  DndContext,
+  PointerSensor,
+  useSensor,
+  useSensors,
+  type DragEndEvent,
+} from "@dnd-kit/core";
+import { CheckSquare, Plus } from "lucide-react";
+import { useRouter } from "next/navigation";
+import { useMemo, useState } from "react";
+import { WaitingAgentBanner } from "@/components/layout/WaitingAgentBanner";
+import { Button } from "@/components/ui/button";
+import { useProjectEvents } from "@/hooks/useProjectEvents";
+import type { TaskStatus } from "@/lib/schemas/task";
+import { KanbanColumn } from "./KanbanColumn";
+import type { KanbanTaskItem } from "./TaskCard";
+import { TaskCreateModal } from "./TaskCreateModal";
+import { TaskDetailDrawer } from "./TaskDetailDrawer";
+
+interface KanbanBoardProps {
+  projectId: string;
+  initialTasks: KanbanTaskItem[];
+  features: Array<{ key: string; title: string }>;
+}
+
+const COLUMNS: Array<{
+  status: TaskStatus;
+  label: string;
+  dotColorClass: string;
+}> = [
+  { status: "todo", label: "Belum mulai", dotColorClass: "bg-muted" },
+  { status: "in_progress", label: "Dikerjakan", dotColorClass: "bg-warning" },
+  { status: "done", label: "Selesai", dotColorClass: "bg-success" },
+  { status: "failed", label: "Gagal", dotColorClass: "bg-danger" },
+];
+
+export function KanbanBoard({
+  projectId,
+  initialTasks,
+  features,
+}: KanbanBoardProps) {
+  const router = useRouter();
+  const [tasks, setTasks] = useState<KanbanTaskItem[]>(initialTasks);
+  const [featureFilter, setFeatureFilter] = useState<string>("all");
+  const [selectedKeys, setSelectedKeys] = useState<Set<string>>(new Set());
+  const [detailTask, setDetailTask] = useState<KanbanTaskItem | null>(null);
+  const [showCreateModal, setShowCreateModal] = useState(false);
+
+  const sensors = useSensors(
+    useSensor(PointerSensor, { activationConstraint: { distance: 6 } }),
+  );
+
+  const { isDisconnected } = useProjectEvents(projectId, {
+    onNewEvents: () => {
+      router.refresh();
+    },
+  });
+
+  const featureTitleMap = useMemo(
+    () => new Map(features.map((f) => [f.key, f.title])),
+    [features],
+  );
+
+  const filteredTasks = useMemo(() => {
+    if (featureFilter === "all") return tasks;
+    return tasks.filter((t) => t.featureKey === featureFilter);
+  }, [tasks, featureFilter]);
+
+  const doneCount = useMemo(
+    () => tasks.filter((t) => t.status === "done").length,
+    [tasks],
+  );
+
+  const progressPct =
+    tasks.length > 0 ? Math.round((doneCount / tasks.length) * 100) : 0;
+
+  function toggleSelect(key: string) {
+    setSelectedKeys((prev) => {
+      const next = new Set(prev);
+      if (next.has(key)) next.delete(key);
+      else next.add(key);
+      return next;
+    });
+  }
+
+  function toggleSelectAll() {
+    if (selectedKeys.size === filteredTasks.length && filteredTasks.length > 0) {
+      setSelectedKeys(new Set());
+    } else {
+      setSelectedKeys(new Set(filteredTasks.map((t) => t.key)));
+    }
+  }
+
+  async function updateTask(
+    key: string,
+    patch: { title?: string; description?: string; status?: TaskStatus },
+  ) {
+    setTasks((prev) =>
+      prev.map((t) => (t.key === key ? { ...t, ...patch } : t)),
+    );
+    const res = await fetch(`/api/app/projects/${projectId}/tasks/${key}`, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(patch),
+    });
+    if (res.ok) {
+      setDetailTask((prev) =>
+        prev && prev.key === key ? { ...prev, ...patch } : prev,
+      );
+      router.refresh();
+    }
+  }
+
+  async function handleBulkStatus(status: TaskStatus) {
+    const keys = Array.from(selectedKeys);
+    if (keys.length === 0) return;
+
+    setTasks((prev) =>
+      prev.map((t) => (selectedKeys.has(t.key) ? { ...t, status } : t)),
+    );
+    setSelectedKeys(new Set());
+
+    await fetch(`/api/app/projects/${projectId}/tasks`, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ keys, status }),
+    });
+    router.refresh();
+  }
+
+  async function handleDeleteTask(key: string) {
+    const res = await fetch(`/api/app/projects/${projectId}/tasks/${key}`, {
+      method: "DELETE",
+    });
+    if (res.ok) {
+      setTasks((prev) => prev.filter((t) => t.key !== key));
+      setDetailTask(null);
+      router.refresh();
+    }
+  }
+
+  function handleDragEnd(event: DragEndEvent) {
+    const { active, over } = event;
+    if (!over) return;
+    const targetStatus = over.id as TaskStatus;
+    const taskKey = String(active.id);
+    const currentTask = tasks.find((t) => t.key === taskKey);
+    if (!currentTask || currentTask.status === targetStatus) return;
+
+    if (COLUMNS.some((c) => c.status === targetStatus)) {
+      void updateTask(taskKey, { status: targetStatus });
+    }
+  }
+
+  if (tasks.length === 0) {
+    return (
+      <div className="mx-auto w-full max-w-4xl px-4 py-10 space-y-4">
+        <WaitingAgentBanner
+          projectId={projectId}
+          title="Belum ada task. Menunggu agent memecah PRD menjadi task…"
+          description="Agent akan memanggil create_tasks setelah seluruh 7 bagian PRD selesai ditulis."
+          isDisconnected={isDisconnected}
+        />
+        <div className="flex justify-end">
+          <Button variant="secondary" onClick={() => setShowCreateModal(true)}>
+            <Plus className="h-4 w-4" />
+            Tambah Task Manual
+          </Button>
+        </div>
+        {showCreateModal && (
+          <TaskCreateModal
+            projectId={projectId}
+            features={features}
+            onCreated={() => router.refresh()}
+            onClose={() => setShowCreateModal(false)}
+          />
+        )}
+      </div>
+    );
+  }
+
+  return (
+    <div className="mx-auto flex w-full max-w-7xl flex-1 flex-col px-4 py-6 gap-4">
+      <div className="flex flex-col gap-3">
+        <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-muted">
+          <span>
+            Seret kartu antar kolom atau klik task untuk melihat detail.
+            Perubahan dari agent tampil otomatis.
+          </span>
+          <span className="font-mono font-semibold text-foreground">
+            {doneCount}/{tasks.length} selesai ({progressPct}%)
+          </span>
+        </div>
+
+        <div className="h-1.5 w-full overflow-hidden rounded-full bg-surface-elevated">
+          <div
+            className="h-full bg-accent transition-all duration-300"
+            style={{ width: `${progressPct}%` }}
+          />
+        </div>
+      </div>
+
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="flex flex-wrap items-center gap-2">
+          <select
+            aria-label="Filter berdasarkan fitur"
+            value={featureFilter}
+            onChange={(e) => setFeatureFilter(e.target.value)}
+            className="h-9 rounded-[10px] border border-border bg-surface px-3 text-xs text-foreground"
+          >
+            <option value="all">Semua fitur</option>
+            {features.map((f) => (
+              <option key={f.key} value={f.key}>
+                {f.title}
+              </option>
+            ))}
+          </select>
+
+          <Button variant="secondary" size="sm" onClick={toggleSelectAll}>
+            <CheckSquare className="h-3.5 w-3.5" />
+            {selectedKeys.size === filteredTasks.length &&
+            filteredTasks.length > 0
+              ? "Batal pilih"
+              : "Pilih semua"}
+          </Button>
+
+          {selectedKeys.size > 0 && (
+            <div className="flex flex-wrap items-center gap-1.5 rounded-[10px] border border-accent/40 bg-accent/10 px-2.5 py-1">
+              <span className="text-xs font-medium text-accent">
+                {selectedKeys.size} dipilih:
+              </span>
+              {COLUMNS.map((col) => (
+                <button
+                  key={col.status}
+                  type="button"
+                  onClick={() => handleBulkStatus(col.status)}
+                  className="rounded px-2 py-0.5 text-xs bg-surface hover:bg-surface-elevated text-foreground cursor-pointer"
+                >
+                  {col.label}
+                </button>
+              ))}
+            </div>
+          )}
+        </div>
+
+        <Button
+          variant="primary"
+          size="sm"
+          onClick={() => setShowCreateModal(true)}
+        >
+          <Plus className="h-3.5 w-3.5" />
+          Tambah Task
+        </Button>
+      </div>
+
+      <DndContext sensors={sensors} onDragEnd={handleDragEnd}>
+        <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-4">
+          {COLUMNS.map((col) => (
+            <KanbanColumn
+              key={col.status}
+              status={col.status}
+              label={col.label}
+              dotColorClass={col.dotColorClass}
+              tasks={filteredTasks.filter((t) => t.status === col.status)}
+              featureTitleMap={featureTitleMap}
+              selectedKeys={selectedKeys}
+              onToggleSelect={toggleSelect}
+              onOpenDetail={(task) => setDetailTask(task)}
+            />
+          ))}
+        </div>
+      </DndContext>
+
+      {detailTask && (
+        <TaskDetailDrawer
+          task={detailTask}
+          featureTitle={
+            featureTitleMap.get(detailTask.featureKey) ?? detailTask.featureKey
+          }
+          onUpdate={updateTask}
+          onDelete={handleDeleteTask}
+          onClose={() => setDetailTask(null)}
+        />
+      )}
+
+      {showCreateModal && (
+        <TaskCreateModal
+          projectId={projectId}
+          features={features}
+          onCreated={() => router.refresh()}
+          onClose={() => setShowCreateModal(false)}
+        />
+      )}
+    </div>
+  );
+}
+

@@ -1,0 +1,60 @@
+import { notFound, redirect } from "next/navigation";
+import { KanbanBoard } from "@/components/kanban/KanbanBoard";
+import { AppHeader } from "@/components/layout/AppHeader";
+import { getProjectStructure } from "@/db/repositories/features-repo";
+import { listTasksForProject } from "@/db/repositories/tasks-repo";
+import { isValidUuid } from "@/lib/api-response";
+import { requireSession } from "@/lib/auth";
+
+export default async function ProjectTasksPage({
+  params,
+}: {
+  params: Promise<{ id: string }>;
+}) {
+  const session = await requireSession();
+  if (!session) {
+    redirect("/login");
+  }
+
+  const { id } = await params;
+  if (!isValidUuid(id)) {
+    notFound();
+  }
+
+  const [tasksData, structureData] = await Promise.all([
+    listTasksForProject(session.user.id, id),
+    getProjectStructure(session.user.id, id),
+  ]);
+
+  if (!tasksData) {
+    notFound();
+  }
+
+  const serializedTasks = tasksData.tasks.map((t) => ({
+    ...t,
+    claimedAt: t.claimedAt ? t.claimedAt.toISOString() : null,
+    completedAt: t.completedAt ? t.completedAt.toISOString() : null,
+  }));
+
+  const features = (structureData?.features ?? []).map((f) => ({
+    key: f.key,
+    title: f.title,
+  }));
+
+  return (
+    <div className="min-h-screen flex flex-col bg-background">
+      <AppHeader
+        projectId={tasksData.project.id}
+        projectTitle={tasksData.project.title}
+        stage={tasksData.project.stage}
+        activeStep="tasks"
+      />
+      <KanbanBoard
+        projectId={tasksData.project.id}
+        initialTasks={serializedTasks}
+        features={features}
+      />
+    </div>
+  );
+}
+

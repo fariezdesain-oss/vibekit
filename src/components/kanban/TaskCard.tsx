@@ -1,0 +1,126 @@
+"use client";
+
+import { useDraggable } from "@dnd-kit/core";
+import { CSS } from "@dnd-kit/utilities";
+import { GripVertical } from "lucide-react";
+import type { FeaturePriority } from "@/lib/schemas/structure";
+import type { TaskStatus } from "@/lib/schemas/task";
+import { cn } from "@/lib/utils";
+
+export interface KanbanTaskItem {
+  id: string;
+  key: string;
+  title: string;
+  description: string;
+  featureKey: string;
+  subFeatureKey: string | null;
+  phase: number;
+  priority: FeaturePriority;
+  acceptanceCriteria: string[];
+  dependsOn: string[];
+  status: TaskStatus;
+  claimedAt: string | null;
+  completedAt: string | null;
+  resultSummary: string | null;
+  filesChanged: string[] | null;
+  failReason: string | null;
+  retryable: boolean;
+  attempts: number;
+  position: number;
+}
+
+const PRIORITY_META: Record<
+  FeaturePriority,
+  { label: string; className: string }
+> = {
+  high: { label: "Utama", className: "text-danger" },
+  medium: { label: "Penting", className: "text-warning" },
+  low: { label: "Opsional", className: "text-muted" },
+};
+
+interface TaskCardProps {
+  task: KanbanTaskItem;
+  featureTitle: string;
+  selected: boolean;
+  onToggleSelect: (key: string) => void;
+  onOpenDetail: (task: KanbanTaskItem) => void;
+}
+
+export function TaskCard({
+  task,
+  featureTitle,
+  selected,
+  onToggleSelect,
+  onOpenDetail,
+}: TaskCardProps) {
+  const { attributes, listeners, setNodeRef, transform, isDragging } =
+    useDraggable({
+      id: task.key,
+      data: { task },
+    });
+
+  const style = transform
+    ? { transform: CSS.Translate.toString(transform) }
+    : undefined;
+
+  const priorityMeta = PRIORITY_META[task.priority] ?? PRIORITY_META.medium;
+
+  return (
+    <div
+      ref={setNodeRef}
+      style={style}
+      className={cn(
+        "group rounded-[12px] border bg-background p-3 transition-colors",
+        selected
+          ? "border-accent bg-accent/5"
+          : "border-border hover:border-accent/50",
+        isDragging && "opacity-60 shadow-xl ring-2 ring-accent/40",
+      )}
+    >
+      <div className="mb-2 flex items-center justify-between gap-2 text-[11px]">
+        <div className="flex items-center gap-1.5 min-w-0">
+          <button
+            type="button"
+            aria-label={`Seret ${task.key}`}
+            {...listeners}
+            {...attributes}
+            className="text-muted/60 hover:text-foreground cursor-grab active:cursor-grabbing"
+          >
+            <GripVertical className="h-3.5 w-3.5" />
+          </button>
+          <span className="truncate rounded bg-surface-elevated px-1.5 py-0.5 text-muted max-w-[100px]">
+            {featureTitle}
+          </span>
+          <span className="shrink-0 text-muted">Fase {task.phase}</span>
+          <span className={cn("shrink-0 font-medium", priorityMeta.className)}>
+            {priorityMeta.label}
+          </span>
+        </div>
+
+        <input
+          type="checkbox"
+          aria-label={`Pilih ${task.key}`}
+          checked={selected}
+          onChange={() => onToggleSelect(task.key)}
+          className="h-3.5 w-3.5 rounded border-border accent-accent cursor-pointer"
+        />
+      </div>
+
+      <button
+        type="button"
+        onClick={() => onOpenDetail(task)}
+        className="w-full text-left cursor-pointer focus-visible:outline-2 focus-visible:outline-accent rounded"
+      >
+        <div className="flex items-center gap-1.5 mb-1">
+          <span className="font-mono text-[11px] font-semibold text-accent">
+            {task.key}
+          </span>
+        </div>
+        <p className="text-sm font-medium text-foreground leading-snug line-clamp-2">
+          {task.title}
+        </p>
+      </button>
+    </div>
+  );
+}
+

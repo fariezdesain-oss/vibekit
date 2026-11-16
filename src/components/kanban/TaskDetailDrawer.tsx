@@ -1,0 +1,204 @@
+"use client";
+
+import { CheckCircle2, FileCode2, Save, Trash2, X } from "lucide-react";
+import { useState } from "react";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Textarea } from "@/components/ui/textarea";
+import type { TaskStatus } from "@/lib/schemas/task";
+import type { KanbanTaskItem } from "./TaskCard";
+
+interface TaskDetailDrawerProps {
+  task: KanbanTaskItem;
+  featureTitle: string;
+  onUpdate: (
+    key: string,
+    patch: { title?: string; description?: string; status?: TaskStatus },
+  ) => Promise<void>;
+  onDelete: (key: string) => Promise<void>;
+  onClose: () => void;
+}
+
+export function TaskDetailDrawer({
+  task,
+  featureTitle,
+  onUpdate,
+  onDelete,
+  onClose,
+}: TaskDetailDrawerProps) {
+  const [title, setTitle] = useState(task.title);
+  const [description, setDescription] = useState(task.description);
+  const [status, setStatus] = useState<TaskStatus>(task.status);
+  const [saving, setSaving] = useState(false);
+
+  async function handleSave() {
+    setSaving(true);
+    try {
+      await onUpdate(task.key, { title, description, status });
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  return (
+    <aside
+      aria-label={`Detail task ${task.key}`}
+      className="fixed inset-y-0 right-0 z-40 w-full max-w-lg border-l border-border bg-surface shadow-2xl flex flex-col"
+    >
+      <div className="flex items-center justify-between border-b border-border px-5 py-4">
+        <div className="flex items-center gap-2">
+          <span className="font-mono text-sm font-bold text-accent">
+            {task.key}
+          </span>
+          <Badge variant="neutral">{featureTitle}</Badge>
+          <Badge variant="neutral">Fase {task.phase}</Badge>
+        </div>
+        <button
+          type="button"
+          onClick={onClose}
+          aria-label="Tutup detail task"
+          className="rounded-lg p-1.5 text-muted hover:text-foreground hover:bg-surface-elevated cursor-pointer"
+        >
+          <X className="h-4 w-4" />
+        </button>
+      </div>
+
+      <div className="flex-1 overflow-y-auto p-5 space-y-5">
+        <div>
+          <label className="mb-1.5 block text-xs font-medium text-muted">
+            Judul Task
+          </label>
+          <Input value={title} onChange={(e) => setTitle(e.target.value)} />
+        </div>
+
+        <div>
+          <label className="mb-1.5 block text-xs font-medium text-muted">
+            Status
+          </label>
+          <select
+            value={status}
+            onChange={(e) => setStatus(e.target.value as TaskStatus)}
+            className="h-10 w-full rounded-[12px] border border-border bg-background px-3 text-sm text-foreground"
+          >
+            <option value="todo">Belum mulai</option>
+            <option value="in_progress">Dikerjakan</option>
+            <option value="done">Selesai</option>
+            <option value="failed">Gagal</option>
+          </select>
+        </div>
+
+        <div>
+          <label className="mb-1.5 block text-xs font-medium text-muted">
+            Deskripsi
+          </label>
+          <Textarea
+            value={description}
+            onChange={(e) => setDescription(e.target.value)}
+            rows={4}
+          />
+        </div>
+
+        <div>
+          <h3 className="mb-2 text-xs font-semibold uppercase tracking-wider text-muted">
+            Acceptance Criteria
+          </h3>
+          <ul className="space-y-1.5">
+            {task.acceptanceCriteria.map((item, idx) => (
+              <li
+                key={idx}
+                className="flex items-start gap-2 rounded-[8px] border border-border/60 bg-background px-3 py-2 text-xs"
+              >
+                <CheckCircle2 className="h-3.5 w-3.5 text-accent shrink-0 mt-0.5" />
+                <span>{item}</span>
+              </li>
+            ))}
+          </ul>
+        </div>
+
+        {task.dependsOn.length > 0 && (
+          <div>
+            <h3 className="mb-1.5 text-xs font-semibold uppercase tracking-wider text-muted">
+              Bergantung Pada
+            </h3>
+            <div className="flex flex-wrap gap-1.5">
+              {task.dependsOn.map((dep) => (
+                <Badge key={dep} variant="neutral" className="font-mono">
+                  {dep}
+                </Badge>
+              ))}
+            </div>
+          </div>
+        )}
+
+        {task.resultSummary && (
+          <div className="rounded-[10px] border border-success/35 bg-success/10 p-3 space-y-1">
+            <h3 className="text-xs font-semibold text-success">
+              Ringkasan Hasil Agent
+            </h3>
+            <p className="text-xs text-foreground leading-relaxed">
+              {task.resultSummary}
+            </p>
+          </div>
+        )}
+
+        {task.failReason && (
+          <div className="rounded-[10px] border border-danger/35 bg-danger/10 p-3 space-y-1">
+            <h3 className="text-xs font-semibold text-danger">
+              Alasan Gagal ({task.retryable ? "Bisa dicoba ulang" : "Butuh bantuan"})
+            </h3>
+            <p className="text-xs text-foreground leading-relaxed">
+              {task.failReason}
+            </p>
+          </div>
+        )}
+
+        {task.filesChanged && task.filesChanged.length > 0 && (
+          <div>
+            <h3 className="mb-1.5 text-xs font-semibold uppercase tracking-wider text-muted">
+              File Diubah
+            </h3>
+            <div className="space-y-1">
+              {task.filesChanged.map((file) => (
+                <div
+                  key={file}
+                  className="flex items-center gap-2 font-mono text-xs text-muted"
+                >
+                  <FileCode2 className="h-3.5 w-3.5 text-accent shrink-0" />
+                  <span className="truncate">{file}</span>
+                </div>
+              ))}
+            </div>
+          </div>
+        )}
+
+        <div className="text-xs text-muted border-t border-border pt-3 space-y-1">
+          <p>Percobaan agent: {task.attempts} kali</p>
+          {task.claimedAt && (
+            <p>Terakhir diambil: {new Date(task.claimedAt).toLocaleString("id-ID")}</p>
+          )}
+          {task.completedAt && (
+            <p>Selesai pada: {new Date(task.completedAt).toLocaleString("id-ID")}</p>
+          )}
+        </div>
+      </div>
+
+      <div className="flex items-center justify-between border-t border-border px-5 py-3">
+        <Button
+          variant="danger"
+          size="sm"
+          onClick={() => onDelete(task.key)}
+        >
+          <Trash2 className="h-3.5 w-3.5" />
+          Hapus Task
+        </Button>
+
+        <Button size="sm" disabled={saving} onClick={handleSave}>
+          <Save className="h-3.5 w-3.5" />
+          {saving ? "Menyimpan..." : "Simpan"}
+        </Button>
+      </div>
+    </aside>
+  );
+}
+
