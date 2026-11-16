@@ -48,7 +48,6 @@ vi.mock("@/db/repositories/prd-repo", () => ({
 vi.mock("@/db/repositories/features-repo", () => ({
   getProjectStructure: getProjectStructureMock,
   replaceProjectStructureTx: vi.fn(),
-  registerStructureTaskCountChecker: vi.fn(),
 }));
 
 vi.mock("@/db/repositories/tasks-repo", () => ({

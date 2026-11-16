@@ -1,7 +1,7 @@
-import { and, asc, eq } from "drizzle-orm";
-import { getDb, withTransaction, type DbTransaction } from "@/db/client";
+import { and, asc, count, eq } from "drizzle-orm";
+import { getDb, withTransaction } from "@/db/client";
 import { recordEventInTx } from "@/db/repositories/events-repo";
-import { features, projects } from "@/db/schema";
+import { features, projects, tasks } from "@/db/schema";
 import type { FeatureInput, FeaturePriority } from "@/lib/schemas/structure";
 
 export interface FlatFeatureRow {
@@ -98,17 +98,6 @@ export async function getProjectStructure(userId: string, projectId: string) {
   };
 }
 
-let taskCountChecker: (
-  tx: DbTransaction,
-  projectId: string,
-) => Promise<number> = async () => 0;
-
-export function registerStructureTaskCountChecker(
-  checker: (tx: DbTransaction, projectId: string) => Promise<number>,
-) {
-  taskCountChecker = checker;
-}
-
 export async function replaceProjectStructureTx(params: {
   userId: string;
   projectId: string;
@@ -130,8 +119,11 @@ export async function replaceProjectStructureTx(params: {
     }
 
     if (params.source === "mcp") {
-      const taskCount = await taskCountChecker(tx, params.projectId);
-      if (!canReplaceStructureFromMcp(taskCount)) {
+      const [taskCountRow] = await tx
+        .select({ total: count() })
+        .from(tasks)
+        .where(eq(tasks.projectId, params.projectId));
+      if (!canReplaceStructureFromMcp(Number(taskCountRow?.total ?? 0))) {
         return { ok: false as const, code: "CONFLICT" as const };
       }
     }

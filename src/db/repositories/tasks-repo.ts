@@ -9,9 +9,8 @@ import {
   detectDependencyCycle,
   validateTasksBatch,
 } from "@/core/task-validator";
-import { getDb, withTransaction, type DbTransaction } from "@/db/client";
+import { getDb, withTransaction } from "@/db/client";
 import { recordEventInTx } from "@/db/repositories/events-repo";
-import { registerStructureTaskCountChecker } from "@/db/repositories/features-repo";
 import {
   features,
   prdSections,
@@ -30,14 +29,6 @@ export interface TaskCounts {
   done: number;
   failed: number;
 }
-
-registerStructureTaskCountChecker(async (tx: DbTransaction, projectId: string) => {
-  const [row] = await tx
-    .select({ total: count() })
-    .from(tasks)
-    .where(eq(tasks.projectId, projectId));
-  return Number(row?.total ?? 0);
-});
 
 export async function getTaskCountsMap(
   projectIds: string[],

@@ -1,7 +1,24 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
+import { projects, tasks } from "@/db/schema";
+
+const mockSelect = vi.fn();
+const mockDelete = vi.fn();
+
+vi.mock("@/db/client", () => ({
+  getDb: vi.fn(),
+  withTransaction: async (fn: (tx: unknown) => Promise<unknown>) =>
+    fn({
+      select: mockSelect,
+      delete: mockDelete,
+      insert: vi.fn(),
+      update: vi.fn(),
+    }),
+}));
+
 import {
   buildStructureTree,
   canReplaceStructureFromMcp,
+  replaceProjectStructureTx,
 } from "@/db/repositories/features-repo";
 
 describe("Features repository helpers", () => {
@@ -50,6 +67,55 @@ describe("Features repository helpers", () => {
     expect(tree[0]?.sub_features[0]?.key).toBe("pilih-barang");
     expect(tree[1]?.key).toBe("stok-barang");
     expect(tree[1]?.sub_features).toHaveLength(0);
+  });
+
+  it("blocks MCP replaceProjectStructureTx when tasks exist even if tasks-repo was never imported", async () => {
+    mockSelect.mockImplementation(() => ({
+      from: (table: unknown) => ({
+        where: () => {
+          if (table === projects) {
+            return {
+              limit: async () => [
+                {
+                  id: "proj-1",
+                  userId: "user-1",
+                  stage: "prd",
+                  summary: null,
+                },
+              ],
+            };
+          }
+          if (table === tasks) {
+            return Promise.resolve([{ total: 2 }]);
+          }
+          return Promise.resolve([]);
+        },
+      }),
+    }));
+    mockDelete.mockImplementation(() => ({
+      where: () => Promise.resolve([]),
+    }));
+
+    const result = await replaceProjectStructureTx({
+      userId: "user-1",
+      projectId: "proj-1",
+      features: [
+        {
+          key: "layar-kasir",
+          title: "Layar Kasir",
+          description: "Penjualan utama",
+          phase: 1,
+          priority: "high",
+          sub_features: [
+            { key: "pilih-barang", title: "Pilih Barang", description: "" },
+          ],
+        },
+      ],
+      source: "mcp",
+    });
+
+    expect(result).toEqual({ ok: false, code: "CONFLICT" });
+    expect(mockDelete).not.toHaveBeenCalled();
   });
 });
 
