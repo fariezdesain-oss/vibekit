@@ -15,6 +15,7 @@ Dokumen ini mencatat seluruh keputusan arsitektur, versi paket yang diverifikasi
 - **Auth**: `better-auth@1.7.25` (email+password, `usePlural: true`, tabel `users`/`sessions`/`accounts`/`verifications` dengan `id` bertipe `text` hasil generate CLI)
 - **MCP SDK**: `@modelcontextprotocol/sdk@1.32.2` (`WebStandardStreamableHTTPServerTransport` stateless + `enableJsonResponse: true` di `/api/mcp`)
 - **Data Fetching Klien**: `@tanstack/react-query@5.107.1` (polling events 3 detik)
+- **Mind Map**: `@xyflow/react@12.12.1` (tata letak otomatis kiri→kanan untuk RootNode, FeatureNode, SubFeaturePanel)
 
 ## Keputusan Arsitektural
 1. **Next.js 16 Proxy & `cacheComponents`**:
