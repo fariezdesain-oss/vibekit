@@ -1,0 +1,65 @@
+import { assertAllowedStageForTool } from "@/core/state-machine";
+import { listQuestionsWithAnswers } from "@/db/repositories/questions-repo";
+import { projectIdInputSchema } from "@/lib/schemas/project";
+import { formatMcpError, formatMcpSuccess } from "@/mcp/format";
+import { getAnswersNextSteps } from "@/mcp/instructions";
+import type { McpToolDefinition } from "@/mcp/types";
+
+export const getAnswersTool: McpToolDefinition<typeof projectIdInputSchema> = {
+  name: "get_answers",
+  description:
+    "Mengambil status dan isi jawaban klarifikasi pengguna. Mengembalikan status 'pending' jika user belum menekan 'Bikin Struktur'.",
+  inputSchema: projectIdInputSchema,
+  fixHint: "Berikan project_id berupa UUID yang valid.",
+  example: { project_id: "11111111-1111-4111-8111-111111111111" },
+  async execute(input, ctx) {
+    const result = await listQuestionsWithAnswers(
+      ctx.auth.userId,
+      input.project_id,
+    );
+    if (!result) {
+      return formatMcpError({
+        code: "NOT_FOUND",
+        problem: `Project "${input.project_id}" tidak ditemukan.`,
+        fix: "Periksa project_id melalui list_projects.",
+      });
+    }
+
+    const stageCheck = assertAllowedStageForTool(
+      result.project.stage,
+      "get_answers",
+    );
+    if (!stageCheck.allowed) {
+      return formatMcpError({
+        code: stageCheck.code,
+        problem: stageCheck.problem,
+        fix: stageCheck.fix,
+      });
+    }
+
+    const isAnswered = result.project.answersSubmittedAt !== null;
+    const status = isAnswered ? "answered" : "pending";
+    const answerUrl = `${ctx.appBaseUrl}/app/p/${result.project.id}/questions`;
+
+    return formatMcpSuccess({
+      summary: isAnswered
+        ? `Jawaban klarifikasi untuk "${result.project.title}" sudah tersedia.`
+        : `Pengguna belum menyelesaikan jawaban di web untuk "${result.project.title}".`,
+      data: {
+        status,
+        answers: result.items.map((item) => ({
+          key: item.key,
+          text: item.text,
+          type: item.type,
+          answer: item.answerValue ?? null,
+          skipped: item.skipped ?? false,
+        })),
+      },
+      nextSteps: getAnswersNextSteps({
+        language: result.project.language,
+        status,
+        answerUrl,
+      }),
+    });
+  },
+};
