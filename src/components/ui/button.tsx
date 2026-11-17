@@ -18,6 +18,7 @@ const buttonVariants = cva(
           "border border-border bg-transparent text-foreground hover:bg-surface-elevated",
       },
       size: {
+        xs: "h-7 rounded-[8px] px-2.5 text-[11px] gap-1.5",
         sm: "h-8 px-3 text-xs",
         md: "h-10 px-4",
         lg: "h-11 px-6 text-base",

@@ -332,31 +332,31 @@ export function MindMapCanvas({
           isDisconnected={isDisconnected}
         />
       </div>
-      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border bg-surface/70 px-4 py-2.5">
-        <div className="flex items-center gap-2">
-          <Button variant="secondary" size="sm" onClick={addNewFeature}>
-            <Plus className="h-3.5 w-3.5" />
+      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border bg-surface/70 px-4 py-1.5">
+        <div className="flex items-center gap-1.5">
+          <Button variant="secondary" size="xs" onClick={addNewFeature}>
+            <Plus className="h-3 w-3" />
             Tambah Fitur
           </Button>
           {tasks.length > 0 && (
             <Button
               variant="secondary"
-              size="sm"
+              size="xs"
               aria-pressed={showTasks}
               onClick={() => setShowTasks((prev) => !prev)}
             >
-              <CheckSquare className="h-3.5 w-3.5 text-accent" />
+              <CheckSquare className="h-3 w-3 text-accent" />
               {showTasks ? "Sembunyikan Task" : "Tampilkan Task"} ({tasks.length})
             </Button>
           )}
           {dirty && (
             <Button
               variant="primary"
-              size="sm"
+              size="xs"
               disabled={saving}
               onClick={saveChanges}
             >
-              <Save className="h-3.5 w-3.5" />
+              <Save className="h-3 w-3" />
               {saving ? "Menyimpan..." : "Simpan Perubahan"}
             </Button>
           )}
@@ -371,12 +371,12 @@ export function MindMapCanvas({
         <div className="flex items-center gap-2">
           <Button
             variant="primary"
-            size="sm"
+            size="xs"
             disabled={approvingPrd}
             onClick={handleGoToPrd}
           >
             {approvingPrd ? "Memproses..." : "Lanjut ke PRD"}
-            <ArrowRight className="h-3.5 w-3.5" />
+            <ArrowRight className="h-3 w-3" />
           </Button>
         </div>
       </div>
