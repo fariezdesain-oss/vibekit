@@ -83,13 +83,27 @@ describe("Questions Zod schema", () => {
     expect(dupKeys.success).toBe(false);
   });
 
-  it("allows up to 20 selected/custom items on multi_select answers", () => {
+  it("allows up to 20 selected/custom items on multi_select answers and up to 5000 chars on text answers", () => {
     const ok = saveAnswerItemSchema.safeParse({
       key: "fitur-wajib",
       value: Array.from({ length: 12 }, (_, i) => `Fitur ${i + 1}`),
       skipped: false,
     });
     expect(ok.success).toBe(true);
+
+    const longTextOk = saveAnswerItemSchema.safeParse({
+      key: "alur-kerja",
+      value: "A".repeat(5000),
+      skipped: false,
+    });
+    expect(longTextOk.success).toBe(true);
+
+    const longTextTooBig = saveAnswerItemSchema.safeParse({
+      key: "alur-kerja",
+      value: "A".repeat(5001),
+      skipped: false,
+    });
+    expect(longTextTooBig.success).toBe(false);
   });
 
   it("requires 2..6 options (max 40 chars each) for select questions", () => {

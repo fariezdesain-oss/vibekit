@@ -80,5 +80,21 @@ describe("Dashboard /api/app/projects routes", () => {
       templateSlug: "tauri-react-sqlite",
     });
   });
+
+  it("accepts detailed project ideas up to 10000 characters and rejects over 10000", async () => {
+    const { createWebProjectSchema, startProjectSchema } = await import(
+      "@/lib/schemas/project"
+    );
+    const tenThousand = "A".repeat(10_000);
+    expect(createWebProjectSchema.safeParse({ idea: tenThousand }).success).toBe(
+      true,
+    );
+    expect(startProjectSchema.safeParse({ idea: tenThousand }).success).toBe(
+      true,
+    );
+    expect(
+      createWebProjectSchema.safeParse({ idea: "A".repeat(10_001) }).success,
+    ).toBe(false);
+  });
 });
 

@@ -37,6 +37,7 @@ import {
 } from "@/core/templates";
 import type { StarterTemplateItem } from "@/db/repositories/templates-repo";
 import { reconcileProjectsOnRefresh } from "@/lib/live-sync";
+import { IDEA_MAX_LENGTH, IDEA_MIN_LENGTH } from "@/lib/schemas/project";
 import { cn } from "@/lib/utils";
 
 export interface DashboardProjectItem {
@@ -241,8 +242,8 @@ export function IdeaHomeClient({
               value={idea}
               onChange={(e) => setIdea(e.target.value)}
               rows={5}
-              maxLength={2000}
-              className="border-0 bg-transparent px-1 py-1 text-base leading-relaxed focus-visible:outline-none resize-none min-h-[140px]"
+              maxLength={IDEA_MAX_LENGTH}
+              className="border-0 bg-transparent px-1 py-1 text-base leading-relaxed focus-visible:outline-none resize-none min-h-[140px] max-h-[320px] overflow-y-auto"
             />
 
             <div className="mt-3 flex flex-wrap items-center justify-between gap-2.5 border-t border-border/60 pt-2.5">
@@ -343,12 +344,12 @@ export function IdeaHomeClient({
 
               <div className="flex items-center gap-2">
                 <span className="text-xs text-muted">
-                  {idea.trim().length}/2000
+                  {idea.trim().length}/{IDEA_MAX_LENGTH}
                 </span>
                 <Button
                   type="submit"
                   size="icon"
-                  disabled={submitting || idea.trim().length < 10}
+                  disabled={submitting || idea.trim().length < IDEA_MIN_LENGTH}
                   aria-label="Buat project dari ide"
                   title="Mulai project"
                 >

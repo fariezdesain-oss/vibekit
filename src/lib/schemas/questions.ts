@@ -81,11 +81,13 @@ export const saveQuestionsSchema = z
     });
   });
 
+export const QUESTION_TEXT_ANSWER_MAX_LENGTH = 5_000;
+
 export const saveAnswerItemSchema = z.object({
   key: z.string().trim().min(1).max(60),
   value: z
     .union([
-      z.string().max(2000),
+      z.string().max(QUESTION_TEXT_ANSWER_MAX_LENGTH),
       z.array(z.string().max(300)).max(20),
       z.null(),
     ])

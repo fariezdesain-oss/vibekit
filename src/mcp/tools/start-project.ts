@@ -1,5 +1,5 @@
 import { createProjectTx } from "@/db/repositories/projects-repo";
-import { startProjectSchema } from "@/lib/schemas/project";
+import { IDEA_MAX_LENGTH, IDEA_MIN_LENGTH, startProjectSchema } from "@/lib/schemas/project";
 import { formatMcpError, formatMcpSuccess } from "@/mcp/format";
 import { getStartProjectSteps } from "@/mcp/instructions";
 import type { McpToolDefinition } from "@/mcp/types";
@@ -9,8 +9,7 @@ export const startProjectTool: McpToolDefinition<typeof startProjectSchema> = {
   description:
     "Memulai project VibeKit baru dari ide aplikasi pengguna dan masuk ke tahap pertanyaan klarifikasi.",
   inputSchema: startProjectSchema,
-  fixHint:
-    "Berikan idea (10-2000 karakter) dan opsional language ('id'|'en') atau template_slug.",
+  fixHint: `Berikan idea (${IDEA_MIN_LENGTH}-${IDEA_MAX_LENGTH} karakter) dan opsional language ('id'|'en') atau template_slug.`,
   example: {
     idea: "Aplikasi kasir sederhana untuk warung kelontong dengan stok otomatis",
     language: "id",

@@ -24,6 +24,7 @@ import {
   removeMultiSelectOption,
   type LocalQuestionAnswerState,
 } from "@/lib/live-sync";
+import { QUESTION_TEXT_ANSWER_MAX_LENGTH } from "@/lib/schemas/questions";
 import { cn } from "@/lib/utils";
 
 export interface QuestionWithAnswerItem {
@@ -445,20 +446,27 @@ export function QuestionForm({
               </div>
 
               {q.type === "text" ? (
-                <Textarea
-                  aria-label={q.text}
-                  placeholder="Tulis selengkapnya alur, aturan, atau ide yang kamu inginkan..."
-                  disabled={state.skipped}
-                  rows={4}
-                  value={typeof state.value === "string" ? state.value : ""}
-                  onChange={(e) =>
-                    updateAnswer(q.key, {
-                      value: e.target.value,
-                      skipped: false,
-                    })
-                  }
-                  className="min-h-[110px] leading-relaxed"
-                />
+                <div className="space-y-1">
+                  <Textarea
+                    aria-label={q.text}
+                    placeholder="Tulis selengkapnya alur, aturan, atau ide yang kamu inginkan..."
+                    disabled={state.skipped}
+                    rows={4}
+                    maxLength={QUESTION_TEXT_ANSWER_MAX_LENGTH}
+                    value={typeof state.value === "string" ? state.value : ""}
+                    onChange={(e) =>
+                      updateAnswer(q.key, {
+                        value: e.target.value,
+                        skipped: false,
+                      })
+                    }
+                    className="min-h-[110px] max-h-[260px] overflow-y-auto leading-relaxed"
+                  />
+                  <div className="text-right text-[11px] text-muted">
+                    {typeof state.value === "string" ? state.value.length : 0}/
+                    {QUESTION_TEXT_ANSWER_MAX_LENGTH}
+                  </div>
+                </div>
               ) : (
                 <div className="space-y-2.5">
                   <div className="flex flex-wrap gap-2">
