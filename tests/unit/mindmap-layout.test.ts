@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import type { KanbanTaskItem } from "@/components/kanban/TaskCard";
 import { buildMindMapGraph } from "@/components/mindmap/layout";
 import type { FeatureTreeNode } from "@/db/repositories/features-repo";
 
@@ -26,6 +27,51 @@ const SAMPLE_FEATURES: FeatureTreeNode[] = [
   },
 ];
 
+const SAMPLE_TASKS: KanbanTaskItem[] = [
+  {
+    id: "t1",
+    key: "T-01",
+    title: "Buat keranjang kasir",
+    description: "Implementasi keranjang belanja",
+    featureKey: "layar-kasir",
+    subFeatureKey: "pilih-barang",
+    phase: 1,
+    priority: "high",
+    acceptanceCriteria: ["Bisa tambah item"],
+    dependsOn: [],
+    status: "done",
+    claimedAt: null,
+    completedAt: null,
+    resultSummary: "Selesai",
+    filesChanged: null,
+    failReason: null,
+    retryable: true,
+    attempts: 1,
+    position: 0,
+  },
+  {
+    id: "t2",
+    key: "T-02",
+    title: "Hitung total dan kembalian",
+    description: "Kalkulasi otomatis",
+    featureKey: "layar-kasir",
+    subFeatureKey: "hitung-total",
+    phase: 1,
+    priority: "high",
+    acceptanceCriteria: ["Kembalian akurat"],
+    dependsOn: ["T-01"],
+    status: "in_progress",
+    claimedAt: null,
+    completedAt: null,
+    resultSummary: null,
+    filesChanged: null,
+    failReason: null,
+    retryable: true,
+    attempts: 1,
+    position: 1,
+  },
+];
+
 describe("Mind map graph layout builder", () => {
   it("lays out RootNode -> FeatureNode -> SubFeaturePanel strictly left-to-right", () => {
     const { nodes, edges } = buildMindMapGraph("Kasir Sederhana", SAMPLE_FEATURES);
@@ -46,5 +92,50 @@ describe("Mind map graph layout builder", () => {
 
     expect(edges).toHaveLength(4); // root->2 features + 2 features->2 subpanels
   });
-});
 
+  it("adds 4th column TaskPanel nodes and feature taskSummary when tasks exist and showTasks is true", () => {
+    const { nodes, edges } = buildMindMapGraph("Kasir Sederhana", SAMPLE_FEATURES, {
+      tasks: SAMPLE_TASKS,
+      showTasks: true,
+    });
+
+    const sub1 = nodes.find((n) => n.id === "subpanel:layar-kasir");
+    const taskPanel1 = nodes.find((n) => n.id === "taskpanel:layar-kasir");
+    const taskPanel2 = nodes.find((n) => n.id === "taskpanel:stok-barang");
+    const feat1 = nodes.find((n) => n.id === "feature:layar-kasir");
+
+    expect(taskPanel1).toBeDefined();
+    expect(taskPanel2).toBeUndefined();
+    expect(sub1!.position.x).toBeLessThan(taskPanel1!.position.x);
+    expect((feat1!.data as { taskSummary?: { done: number; total: number } }).taskSummary).toEqual({
+      total: 2,
+      done: 1,
+      inProgress: 1,
+      failed: 0,
+    });
+    expect(
+      edges.some(
+        (e) =>
+          e.source === "subpanel:layar-kasir" &&
+          e.target === "taskpanel:layar-kasir",
+      ),
+    ).toBe(true);
+  });
+
+  it("hides TaskPanel nodes when showTasks is false while preserving taskSummary on features", () => {
+    const { nodes, edges } = buildMindMapGraph("Kasir Sederhana", SAMPLE_FEATURES, {
+      tasks: SAMPLE_TASKS,
+      showTasks: false,
+    });
+
+    expect(nodes.some((n) => n.id === "taskpanel:layar-kasir")).toBe(false);
+    const feat1 = nodes.find((n) => n.id === "feature:layar-kasir");
+    expect((feat1!.data as { taskSummary?: { done: number; total: number } }).taskSummary).toEqual({
+      total: 2,
+      done: 1,
+      inProgress: 1,
+      failed: 0,
+    });
+    expect(edges).toHaveLength(4);
+  });
+});

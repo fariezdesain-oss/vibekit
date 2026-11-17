@@ -1,0 +1,123 @@
+"use client";
+
+import { ArrowRight, CheckCircle2, X } from "lucide-react";
+import Link from "next/link";
+import type { KanbanTaskItem } from "@/components/kanban/TaskCard";
+import { Badge } from "@/components/ui/badge";
+import { buttonVariants } from "@/components/ui/button";
+import type { TaskStatus } from "@/lib/schemas/task";
+
+const STATUS_META: Record<
+  TaskStatus,
+  { label: string; variant: "neutral" | "warning" | "success" | "danger" }
+> = {
+  todo: { label: "Belum mulai", variant: "neutral" },
+  in_progress: { label: "Dikerjakan", variant: "warning" },
+  done: { label: "Selesai", variant: "success" },
+  failed: { label: "Gagal", variant: "danger" },
+};
+
+export function TaskPreviewDrawer({
+  projectId,
+  task,
+  featureTitle,
+  onClose,
+}: {
+  projectId: string;
+  task: KanbanTaskItem;
+  featureTitle: string;
+  onClose: () => void;
+}) {
+  const statusInfo = STATUS_META[task.status];
+
+  return (
+    <aside
+      aria-label={`Preview task ${task.key}`}
+      className="fixed inset-y-0 right-0 z-40 flex w-full max-w-md flex-col border-l border-border bg-surface shadow-2xl"
+    >
+      <div className="flex items-center justify-between border-b border-border px-5 py-4">
+        <div className="flex flex-wrap items-center gap-2">
+          <span className="font-mono text-sm font-bold text-accent">
+            {task.key}
+          </span>
+          <Badge variant={statusInfo.variant}>{statusInfo.label}</Badge>
+          <Badge variant="neutral">Fase {task.phase}</Badge>
+        </div>
+        <button
+          type="button"
+          onClick={onClose}
+          aria-label="Tutup preview task"
+          className="rounded-lg p-1.5 text-muted hover:text-foreground hover:bg-surface-elevated cursor-pointer"
+        >
+          <X className="h-4 w-4" />
+        </button>
+      </div>
+
+      <div className="flex-1 overflow-y-auto p-5 space-y-5">
+        <div className="space-y-1.5">
+          <p className="text-xs font-medium text-muted">
+            Fitur: <span className="text-foreground">{featureTitle}</span>
+            {task.subFeatureKey ? ` (${task.subFeatureKey})` : ""}
+          </p>
+          <h2 className="text-base font-semibold text-foreground">
+            {task.title}
+          </h2>
+          {task.description && (
+            <p className="text-xs leading-relaxed text-muted whitespace-pre-wrap">
+              {task.description}
+            </p>
+          )}
+        </div>
+
+        {task.acceptanceCriteria.length > 0 && (
+          <div className="space-y-2 border-t border-border pt-4">
+            <span className="block text-xs font-medium text-muted">
+              Kriteria Penerimaan
+            </span>
+            <ul className="space-y-1.5 text-xs text-foreground">
+              {task.acceptanceCriteria.map((ac, i) => (
+                <li key={i} className="flex items-start gap-2">
+                  <CheckCircle2 className="mt-0.5 h-3.5 w-3.5 shrink-0 text-accent" />
+                  <span>{ac}</span>
+                </li>
+              ))}
+            </ul>
+          </div>
+        )}
+
+        {task.resultSummary && (
+          <div className="rounded-[10px] border border-success/40 bg-success/10 p-3 text-xs space-y-1">
+            <span className="block font-medium text-success">
+              Ringkasan Hasil
+            </span>
+            <p className="text-foreground/90">{task.resultSummary}</p>
+          </div>
+        )}
+
+        {task.failReason && (
+          <div className="rounded-[10px] border border-danger/40 bg-danger/10 p-3 text-xs space-y-1">
+            <span className="block font-medium text-danger">Alasan Gagal</span>
+            <p className="text-foreground/90">{task.failReason}</p>
+          </div>
+        )}
+      </div>
+
+      <div className="flex items-center justify-between border-t border-border px-5 py-3.5">
+        <button
+          type="button"
+          onClick={onClose}
+          className="text-xs font-medium text-muted hover:text-foreground cursor-pointer"
+        >
+          Tutup
+        </button>
+        <Link
+          href={`/app/p/${projectId}/tasks`}
+          className={buttonVariants({ variant: "primary", size: "sm" })}
+        >
+          Buka di Kanban
+          <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
+        </Link>
+      </div>
+    </aside>
+  );
+}

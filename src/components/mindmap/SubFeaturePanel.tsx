@@ -7,7 +7,7 @@ import type { SubFeaturePanelData } from "./layout";
 
 export function SubFeaturePanel({ data }: NodeProps) {
   const nodeData = data as SubFeaturePanelData;
-  const { feature, onSelect } = nodeData;
+  const { feature, hasRightEdge = false, onSelect } = nodeData;
   const [expanded, setExpanded] = useState(false);
 
   const visibleSubs = expanded
@@ -57,6 +57,14 @@ export function SubFeaturePanel({ data }: NodeProps) {
         >
           {expanded ? "Tutup sebagian" : `Lihat semua (${total}) >`}
         </button>
+      )}
+
+      {hasRightEdge && (
+        <Handle
+          type="source"
+          position={Position.Right}
+          className="!bg-border !border-background !h-2 !w-2"
+        />
       )}
     </div>
   );

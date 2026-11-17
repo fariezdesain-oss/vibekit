@@ -8,28 +8,45 @@ import {
   type NodeTypes,
 } from "@xyflow/react";
 import "@xyflow/react/dist/style.css";
-import { ArrowRight, Plus, Save } from "lucide-react";
+import { ArrowRight, CheckSquare, Plus, Save } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useMemo, useState } from "react";
+import type { KanbanTaskItem } from "@/components/kanban/TaskCard";
 import { WaitingAgentBanner } from "@/components/layout/WaitingAgentBanner";
 import { Button, buttonVariants } from "@/components/ui/button";
 import type { ProjectStage } from "@/core/state-machine";
 import type { FeatureTreeNode } from "@/db/repositories/features-repo";
 import { useProjectEvents } from "@/hooks/useProjectEvents";
 import { deriveMapBannerState } from "@/lib/agent-progress";
-import { reconcileFeaturesOnRefresh } from "@/lib/live-sync";
+import {
+  reconcileFeaturesOnRefresh,
+  reconcileTasksOnRefresh,
+} from "@/lib/live-sync";
 import { FeatureEditDrawer } from "./FeatureEditDrawer";
 import { FeatureNode } from "./FeatureNode";
 import { buildMindMapGraph } from "./layout";
 import { RootNode } from "./RootNode";
 import { SubFeaturePanel } from "./SubFeaturePanel";
+import { TaskPanel } from "./TaskPanel";
+import { TaskPreviewDrawer } from "./TaskPreviewDrawer";
 
 const NODE_TYPES: NodeTypes = {
   rootNode: RootNode,
   featureNode: FeatureNode,
   subFeaturePanel: SubFeaturePanel,
+  taskPanel: TaskPanel,
 };
+
+const REFRESH_EVENT_TYPES = new Set([
+  "structure.saved",
+  "prd.updated",
+  "tasks.created",
+  "task.claimed",
+  "task.completed",
+  "task.failed",
+  "tasks.reset",
+]);
 
 interface MindMapCanvasProps {
   projectId: string;
@@ -37,6 +54,7 @@ interface MindMapCanvasProps {
   stage: ProjectStage;
   initialSummary: string | null;
   initialFeatures: FeatureTreeNode[];
+  initialTasks?: KanbanTaskItem[];
   prdDoneCount?: number;
 }
 
@@ -46,17 +64,34 @@ export function MindMapCanvas({
   stage,
   initialSummary,
   initialFeatures,
+  initialTasks = [],
   prdDoneCount = 0,
 }: MindMapCanvasProps) {
   const router = useRouter();
   const [prevInitialFeatures, setPrevInitialFeatures] = useState(initialFeatures);
   const [features, setFeatures] = useState<FeatureTreeNode[]>(initialFeatures);
+  const [prevInitialTasks, setPrevInitialTasks] = useState(initialTasks);
+  const [tasks, setTasks] = useState<KanbanTaskItem[]>(initialTasks);
   const [selectedKey, setSelectedKey] = useState<string | null>(null);
+  const [selectedTaskKey, setSelectedTaskKey] = useState<string | null>(null);
+  const [showTasks, setShowTasks] = useState(true);
   const [dirty, setDirty] = useState(false);
 
   if (initialFeatures !== prevInitialFeatures) {
     setPrevInitialFeatures(initialFeatures);
     setFeatures(reconcileFeaturesOnRefresh(features, initialFeatures, dirty));
+  }
+  if (initialTasks !== prevInitialTasks) {
+    setPrevInitialTasks(initialTasks);
+    const synced = reconcileTasksOnRefresh(
+      tasks,
+      initialTasks,
+      selectedTaskKey,
+    );
+    setTasks(synced.tasks);
+    if (selectedTaskKey && !synced.detailTask) {
+      setSelectedTaskKey(null);
+    }
   }
   const [saving, setSaving] = useState(false);
   const [saveMessage, setSaveMessage] = useState<string | null>(null);
@@ -65,10 +100,7 @@ export function MindMapCanvas({
   const { isDisconnected } = useProjectEvents(projectId, {
     initialStage: stage,
     onNewEvents: (data) => {
-      if (data.events.some((ev) => ev.type === "structure.saved")) {
-        router.refresh();
-      }
-      if (data.events.some((ev) => ev.type === "prd.updated")) {
+      if (data.events.some((ev) => REFRESH_EVENT_TYPES.has(ev.type))) {
         router.refresh();
       }
     },
@@ -82,14 +114,32 @@ export function MindMapCanvas({
   const graph = useMemo(
     () =>
       buildMindMapGraph(projectTitle, features, {
+        projectId,
         selectedFeatureKey: selectedKey,
-        onSelectFeature: (key) => setSelectedKey(key),
+        onSelectFeature: (key) => {
+          setSelectedTaskKey(null);
+          setSelectedKey(key);
+        },
+        tasks,
+        showTasks,
+        selectedTaskKey,
+        onSelectTask: (taskKey) => {
+          setSelectedKey(null);
+          setSelectedTaskKey(taskKey);
+        },
       }),
-    [projectTitle, features, selectedKey],
+    [projectTitle, projectId, features, selectedKey, tasks, showTasks, selectedTaskKey],
   );
 
   const selectedIndex = features.findIndex((f) => f.key === selectedKey);
   const selectedFeature = selectedIndex >= 0 ? features[selectedIndex] : null;
+  const selectedTask = selectedTaskKey
+    ? (tasks.find((t) => t.key === selectedTaskKey) ?? null)
+    : null;
+  const selectedTaskFeatureTitle = selectedTask
+    ? (features.find((f) => f.key === selectedTask.featureKey)?.title ??
+      selectedTask.featureKey)
+    : "";
 
   function addNewFeature() {
     const uniqueSuffix = Date.now().toString(36).slice(-4);
@@ -202,6 +252,17 @@ export function MindMapCanvas({
             <Plus className="h-3.5 w-3.5" />
             Tambah Fitur
           </Button>
+          {tasks.length > 0 && (
+            <Button
+              variant="secondary"
+              size="sm"
+              aria-pressed={showTasks}
+              onClick={() => setShowTasks((prev) => !prev)}
+            >
+              <CheckSquare className="h-3.5 w-3.5 text-accent" />
+              {showTasks ? "Sembunyikan Task" : "Tampilkan Task"} ({tasks.length})
+            </Button>
+          )}
           {dirty && (
             <Button
               variant="primary"
@@ -273,6 +334,15 @@ export function MindMapCanvas({
           onMove={(dir) => moveFeature(selectedIndex, dir)}
           onDelete={() => deleteFeatureAt(selectedIndex)}
           onClose={() => setSelectedKey(null)}
+        />
+      )}
+
+      {selectedTask && (
+        <TaskPreviewDrawer
+          projectId={projectId}
+          task={selectedTask}
+          featureTitle={selectedTaskFeatureTitle}
+          onClose={() => setSelectedTaskKey(null)}
         />
       )}
     </div>

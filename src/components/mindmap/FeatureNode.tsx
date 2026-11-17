@@ -1,7 +1,7 @@
 "use client";
 
 import { Handle, Position, type NodeProps } from "@xyflow/react";
-import { ChevronRight } from "lucide-react";
+import { CheckCircle2, ChevronRight } from "lucide-react";
 import { cn } from "@/lib/utils";
 import type { FeatureNodeData } from "./layout";
 
@@ -14,7 +14,13 @@ const PHASE_BADGE_STYLE: Record<number, string> = {
 
 export function FeatureNode({ data }: NodeProps) {
   const nodeData = data as FeatureNodeData;
-  const { feature, selected, onSelect } = nodeData;
+  const { feature, selected, taskSummary, onSelect } = nodeData;
+
+  const allDone =
+    taskSummary !== undefined &&
+    taskSummary.total > 0 &&
+    taskSummary.done === taskSummary.total;
+  const hasFailed = taskSummary !== undefined && taskSummary.failed > 0;
 
   return (
     <button
@@ -52,6 +58,29 @@ export function FeatureNode({ data }: NodeProps) {
         <ChevronRight className="h-3.5 w-3.5 shrink-0" />
       </div>
 
+      {taskSummary && taskSummary.total > 0 && (
+        <div className="mt-2 flex items-center justify-between border-t border-border/60 pt-1.5 text-[11px]">
+          <span
+            className={cn(
+              "inline-flex items-center gap-1 font-medium",
+              allDone
+                ? "text-success"
+                : hasFailed
+                  ? "text-warning"
+                  : "text-muted",
+            )}
+          >
+            {allDone && <CheckCircle2 className="h-3 w-3 shrink-0" />}
+            {taskSummary.done}/{taskSummary.total} task selesai
+          </span>
+          {hasFailed && (
+            <span className="text-[10px] font-medium text-warning">
+              {taskSummary.failed} gagal
+            </span>
+          )}
+        </div>
+      )}
+
       <Handle
         type="source"
         position={Position.Right}
@@ -60,4 +89,3 @@ export function FeatureNode({ data }: NodeProps) {
     </button>
   );
 }
-
