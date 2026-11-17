@@ -9,12 +9,11 @@ import {
 } from "@xyflow/react";
 import "@xyflow/react/dist/style.css";
 import { ArrowRight, CheckSquare, Plus, Save } from "lucide-react";
-import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useCallback, useMemo, useState } from "react";
 import type { KanbanTaskItem } from "@/components/kanban/TaskCard";
 import { WaitingAgentBanner } from "@/components/layout/WaitingAgentBanner";
-import { Button, buttonVariants } from "@/components/ui/button";
+import { Button } from "@/components/ui/button";
 import type { ProjectStage } from "@/core/state-machine";
 import type { FeatureTreeNode } from "@/db/repositories/features-repo";
 import { useProjectEvents } from "@/hooks/useProjectEvents";
@@ -40,6 +39,7 @@ const NODE_TYPES: NodeTypes = {
 
 const REFRESH_EVENT_TYPES = new Set([
   "structure.saved",
+  "structure.approved",
   "prd.updated",
   "tasks.created",
   "task.claimed",
@@ -55,6 +55,7 @@ interface MindMapCanvasProps {
   initialSummary: string | null;
   initialFeatures: FeatureTreeNode[];
   initialTasks?: KanbanTaskItem[];
+  initialStructureApproved?: boolean;
   prdDoneCount?: number;
 }
 
@@ -65,6 +66,7 @@ export function MindMapCanvas({
   initialSummary,
   initialFeatures,
   initialTasks = [],
+  initialStructureApproved = false,
   prdDoneCount = 0,
 }: MindMapCanvasProps) {
   const router = useRouter();
@@ -72,6 +74,9 @@ export function MindMapCanvas({
   const [features, setFeatures] = useState<FeatureTreeNode[]>(initialFeatures);
   const [prevInitialTasks, setPrevInitialTasks] = useState(initialTasks);
   const [tasks, setTasks] = useState<KanbanTaskItem[]>(initialTasks);
+  const [structureApprovedLocal, setStructureApprovedLocal] = useState(false);
+  const [approvingPrd, setApprovingPrd] = useState(false);
+  const structureApproved = structureApprovedLocal || initialStructureApproved;
   const [selectedKey, setSelectedKey] = useState<string | null>(null);
   const [selectedTaskKey, setSelectedTaskKey] = useState<string | null>(null);
   const [showTasks, setShowTasks] = useState(true);
@@ -133,6 +138,7 @@ export function MindMapCanvas({
   const bannerState = deriveMapBannerState({
     featureCount: features.length,
     prdDoneCount,
+    structureApproved,
   });
 
   const graph = useMemo(
@@ -229,7 +235,7 @@ export function MindMapCanvas({
     setSaveMessage(null);
   }
 
-  async function saveChanges() {
+  async function saveChanges(): Promise<boolean> {
     setSaving(true);
     setError(null);
     setSaveMessage(null);
@@ -245,16 +251,51 @@ export function MindMapCanvas({
       const json = (await res.json()) as { error?: { message: string } };
       if (!res.ok) {
         setError(json.error?.message ?? "Gagal menyimpan perubahan struktur.");
-        return;
+        return false;
       }
       setDirty(false);
       setSaveMessage("Perubahan struktur tersimpan.");
       router.refresh();
+      return true;
     } catch {
       setError("Gagal terhubung ke server.");
+      return false;
     } finally {
       setSaving(false);
     }
+  }
+
+  async function handleGoToPrd() {
+    setError(null);
+    if (dirty) {
+      const savedOk = await saveChanges();
+      if (!savedOk) return;
+    }
+    if (!structureApproved) {
+      setApprovingPrd(true);
+      try {
+        const res = await fetch(`/api/app/projects/${projectId}/approve`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ gate: "structure" }),
+        });
+        if (!res.ok) {
+          const json = (await res.json()) as { error?: { message: string } };
+          setError(
+            json.error?.message ?? "Gagal mengonfirmasi lanjut ke PRD.",
+          );
+          return;
+        }
+        setStructureApprovedLocal(true);
+      } catch {
+        setError("Gagal terhubung ke server.");
+        return;
+      } finally {
+        setApprovingPrd(false);
+      }
+    }
+    router.push(`/app/p/${projectId}/prd`);
+    router.refresh();
   }
 
   if (features.length === 0) {
@@ -281,8 +322,13 @@ export function MindMapCanvas({
           statusLabel={bannerState.statusLabel}
           title={bannerState.title}
           description={bannerState.description}
-          compact
-          showPrompt={false}
+          compact={!structureApproved || prdDoneCount > 0}
+          showPrompt={structureApproved && prdDoneCount === 0}
+          promptText={
+            structureApproved && prdDoneCount === 0
+              ? `lanjut (project ${projectId})`
+              : undefined
+          }
           isDisconnected={isDisconnected}
         />
       </div>
@@ -323,19 +369,15 @@ export function MindMapCanvas({
         </div>
 
         <div className="flex items-center gap-2">
-          {stage !== "structure" || prdDoneCount > 0 ? (
-            <Link
-              href={`/app/p/${projectId}/prd`}
-              className={buttonVariants({ variant: "primary", size: "sm" })}
-            >
-              Lanjut ke PRD
-              <ArrowRight className="h-3.5 w-3.5" />
-            </Link>
-          ) : (
-            <span className="text-xs text-muted">
-              Klik fitur untuk mengedit atau tunggu agent menulis PRD
-            </span>
-          )}
+          <Button
+            variant="primary"
+            size="sm"
+            disabled={approvingPrd}
+            onClick={handleGoToPrd}
+          >
+            {approvingPrd ? "Memproses..." : "Lanjut ke PRD"}
+            <ArrowRight className="h-3.5 w-3.5" />
+          </Button>
         </div>
       </div>
 

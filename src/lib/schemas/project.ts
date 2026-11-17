@@ -52,9 +52,20 @@ export const projectIdInputSchema = z.object({
   project_id: z.string().uuid("project_id harus berupa UUID yang valid."),
 });
 
+export const projectApprovalGateSchema = z.enum([
+  "structure",
+  "prd",
+  "execution",
+]);
+
+export const approveProjectGateSchema = z.object({
+  gate: projectApprovalGateSchema,
+});
+
 export type ProjectLanguage = z.infer<typeof projectLanguageSchema>;
 export type TargetPlatformInput = z.infer<typeof targetPlatformSchema>;
 export type StorageModeInput = z.infer<typeof storageModeSchema>;
+export type ProjectApprovalGate = z.infer<typeof projectApprovalGateSchema>;
 export type StartProjectInput = z.infer<typeof startProjectSchema>;
 export type CreateWebProjectInput = z.infer<typeof createWebProjectSchema>;
 

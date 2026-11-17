@@ -8,7 +8,6 @@ import {
   Save,
   X,
 } from "lucide-react";
-import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useMemo, useState } from "react";
 import ReactMarkdown from "react-markdown";
@@ -46,6 +45,7 @@ interface PrdViewerProps {
   projectId: string;
   stage: ProjectStage;
   tasksCount?: number;
+  initialPrdApproved?: boolean;
   initialSections: PrdSectionViewItem[];
   initialRevisions: PrdRevisionItem[];
 }
@@ -54,6 +54,7 @@ export function PrdViewer({
   projectId,
   stage,
   tasksCount = 0,
+  initialPrdApproved = false,
   initialSections,
   initialRevisions,
 }: PrdViewerProps) {
@@ -65,8 +66,11 @@ export function PrdViewer({
   const [isEditing, setIsEditing] = useState(false);
   const [draftContent, setDraftContent] = useState("");
   const [saving, setSaving] = useState(false);
+  const [approvingTasks, setApprovingTasks] = useState(false);
+  const [prdApprovedLocal, setPrdApprovedLocal] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [showHistory, setShowHistory] = useState(false);
+  const prdApproved = prdApprovedLocal || initialPrdApproved;
 
   if (initialSections !== prevInitialSections) {
     setPrevInitialSections(initialSections);
@@ -84,7 +88,10 @@ export function PrdViewer({
     onNewEvents: (data) => {
       if (
         data.events.some(
-          (ev) => ev.type === "prd.updated" || ev.type === "tasks.created",
+          (ev) =>
+            ev.type === "prd.updated" ||
+            ev.type === "prd.approved" ||
+            ev.type === "tasks.created",
         )
       ) {
         router.refresh();
@@ -179,7 +186,37 @@ export function PrdViewer({
     doneCount: doneSet.size,
     totalSections: PRD_SECTION_ORDER.length,
     tasksCount: tasksReady ? Math.max(tasksCount, 1) : 0,
+    prdApproved,
   });
+
+  async function handleGoToTasks() {
+    setError(null);
+    if (!prdApproved) {
+      setApprovingTasks(true);
+      try {
+        const res = await fetch(`/api/app/projects/${projectId}/approve`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ gate: "prd" }),
+        });
+        if (!res.ok) {
+          const json = (await res.json()) as { error?: { message: string } };
+          setError(
+            json.error?.message ?? "Gagal mengonfirmasi lanjut ke Kanban Task.",
+          );
+          return;
+        }
+        setPrdApprovedLocal(true);
+      } catch {
+        setError("Gagal terhubung ke server.");
+        return;
+      } finally {
+        setApprovingTasks(false);
+      }
+    }
+    router.push(`/app/p/${projectId}/tasks`);
+    router.refresh();
+  }
 
   return (
     <div className="mx-auto flex w-full max-w-6xl flex-1 flex-col px-4 py-6 gap-6">
@@ -189,18 +226,10 @@ export function PrdViewer({
         statusLabel={bannerState.statusLabel}
         title={bannerState.title}
         description={bannerState.description}
-        compact={allDone}
-        showPrompt={!allDone || !tasksReady}
-        action={
-          tasksReady ? (
-            <Link
-              href={`/app/p/${projectId}/tasks`}
-              className={buttonVariants({ variant: "primary", size: "sm" })}
-            >
-              Buka Kanban Task
-              <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
-            </Link>
-          ) : undefined
+        compact={allDone && !prdApproved}
+        showPrompt={!allDone || (prdApproved && !tasksReady)}
+        promptText={
+          prdApproved && !tasksReady ? `lanjut (project ${projectId})` : undefined
         }
         isDisconnected={isDisconnected}
       />
@@ -226,21 +255,18 @@ export function PrdViewer({
               Unduh prd.md
             </a>
 
-            {(stage === "tasks" ||
-              stage === "implementation" ||
-              stage === "done") && (
-                <Link
-                  href={`/app/p/${projectId}/tasks`}
-                  className={buttonVariants({
-                    variant: "primary",
-                    size: "sm",
-                    className: "w-full",
-                  })}
-                >
-                  Buka Kanban Task
-                  <ArrowRight className="h-3.5 w-3.5" />
-                </Link>
-              )}
+            {(allDone || tasksReady) && (
+              <Button
+                variant="primary"
+                size="sm"
+                className="w-full"
+                disabled={approvingTasks}
+                onClick={handleGoToTasks}
+              >
+                {approvingTasks ? "Memproses..." : "Buka Kanban Task"}
+                <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
+              </Button>
+            )}
           </div>
         </aside>
 

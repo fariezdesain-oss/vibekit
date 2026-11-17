@@ -1,6 +1,7 @@
 import { notFound, redirect } from "next/navigation";
 import { AppHeader } from "@/components/layout/AppHeader";
 import { PrdViewer } from "@/components/prd/PrdViewer";
+import { stageAtLeast } from "@/core/state-machine";
 import { listPrdForProject } from "@/db/repositories/prd-repo";
 import { listTasksForProject } from "@/db/repositories/tasks-repo";
 import { isValidUuid } from "@/lib/api-response";
@@ -41,6 +42,10 @@ export default async function ProjectPrdPage({
         projectId={data.project.id}
         stage={data.project.stage}
         tasksCount={tasksData?.allTasks.length ?? 0}
+        initialPrdApproved={
+          Boolean(data.project.prdApprovedAt) ||
+          stageAtLeast(data.project.stage, "tasks")
+        }
         initialSections={data.sections.map((s) => ({
           ...s,
           updatedAt: s.updatedAt.toISOString(),

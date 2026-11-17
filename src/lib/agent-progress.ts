@@ -62,6 +62,7 @@ export function deriveMapBannerState(params: {
   featureCount: number;
   prdDoneCount: number;
   totalPrdSections?: number;
+  structureApproved?: boolean;
 }): AgentProgressBannerState {
   const totalSections = params.totalPrdSections ?? 7;
 
@@ -75,12 +76,22 @@ export function deriveMapBannerState(params: {
     };
   }
 
+  if (params.prdDoneCount === 0 && !params.structureApproved) {
+    return {
+      status: "completed",
+      title: "Peta fitur selesai disusun oleh agent!",
+      description:
+        'Tinjau atau edit fitur di bawah. Jika sudah sesuai, tekan tombol "Lanjut ke PRD" lalu ketik "lanjut" di chat agent.',
+      statusLabel: "Siap ditinjau",
+    };
+  }
+
   if (params.prdDoneCount === 0) {
     return {
       status: "loading",
-      title: "Peta fitur siap! Menunggu agent mulai menulis PRD...",
+      title: "Menunggu agent mulai menulis PRD...",
       description:
-        "Tinjau atau edit fitur di bawah. Status akan berubah ke centang begitu agent mulai menghasilkan dokumen PRD.",
+        'Struktur sudah disetujui. Kembali ke chat AI agent kamu dan ketik "lanjut" agar agent menulis 7 bagian PRD.',
       statusLabel: "Menunggu PRD",
     };
   }
@@ -108,6 +119,7 @@ export function derivePrdBannerState(params: {
   doneCount: number;
   totalSections: number;
   tasksCount: number;
+  prdApproved?: boolean;
 }): AgentProgressBannerState {
   if (params.doneCount < params.totalSections) {
     return {
@@ -119,12 +131,22 @@ export function derivePrdBannerState(params: {
     };
   }
 
+  if (params.tasksCount === 0 && !params.prdApproved) {
+    return {
+      status: "completed",
+      title: `Seluruh ${params.totalSections} bagian PRD selesai ditulis!`,
+      description:
+        'Tinjau atau edit dokumen PRD di bawah. Jika sudah sesuai, tekan "Buka Kanban Task" lalu ketik "lanjut" di chat agent.',
+      statusLabel: "Siap ditinjau",
+    };
+  }
+
   if (params.tasksCount === 0) {
     return {
       status: "loading",
       title: `${params.doneCount}/${params.totalSections} bagian PRD lengkap! Menunggu agent membuat daftar task...`,
       description:
-        "Seluruh dokumen PRD sudah selesai. Agent akan memecah PRD menjadi task implementasi lewat tool create_tasks.",
+        'PRD sudah disetujui. Kembali ke chat AI agent kamu dan ketik "lanjut" agar agent memecah PRD menjadi task di Kanban.',
       statusLabel: "Menunggu task",
     };
   }
@@ -140,6 +162,7 @@ export function derivePrdBannerState(params: {
 
 export function deriveTasksBannerState(params: {
   tasks: Array<{ status: TaskStatus; retryable: boolean }>;
+  executionApproved?: boolean;
 }): AgentProgressBannerState {
   const total = params.tasks.length;
   if (total === 0) {
@@ -147,7 +170,7 @@ export function deriveTasksBannerState(params: {
       status: "loading",
       title: "Belum ada task. Menunggu agent memecah PRD menjadi task...",
       description:
-        "Agent akan memanggil create_tasks setelah seluruh 7 bagian PRD selesai ditulis.",
+        "Agent akan memanggil create_tasks setelah seluruh 7 bagian PRD selesai dan disetujui.",
       statusLabel: "Sinkronisasi otomatis 3 dtk",
     };
   }
@@ -180,11 +203,24 @@ export function deriveTasksBannerState(params: {
     };
   }
 
+  const hasStartedWork = params.tasks.some(
+    (t) => t.status === "in_progress" || t.status === "done",
+  );
+  if (!params.executionApproved && !hasStartedWork) {
+    return {
+      status: "completed",
+      title: `${total} task siap di papan Kanban!`,
+      description:
+        'Periksa daftar task di bawah, lalu tekan tombol "Kerjakan Agent" agar agent mulai mengerjakan seluruh task sampai selesai.',
+      statusLabel: "Siap ditinjau",
+    };
+  }
+
   return {
     status: "loading",
-    title: `Agent sedang mengerjakan implementasi (${doneCount}/${total} selesai)...`,
+    title: `Agent siap / sedang mengerjakan task (${doneCount}/${total} selesai)...`,
     description:
-      "Papan Kanban diperbarui otomatis setiap 3 detik saat agent mengambil dan menyelesaikan task lewat MCP.",
-    statusLabel: "Sinkronisasi aktif",
+      'Pengerjaan sudah dikonfirmasi. Kembali ke chat AI agent kamu dan ketik "lanjut" jika sesi menunggu, agent akan mengerjakan sampai seluruh task selesai.',
+    statusLabel: "Sinkronisasi otomatis 3 dtk",
   };
 }

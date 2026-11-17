@@ -1,4 +1,4 @@
-import { assertAllowedStageForTool } from "@/core/state-machine";
+import { assertAllowedStageForTool, stageAtLeast } from "@/core/state-machine";
 import { getProjectForUser } from "@/db/repositories/projects-repo";
 import { claimNextTaskTx } from "@/db/repositories/tasks-repo";
 import { projectIdInputSchema } from "@/lib/schemas/project";
@@ -29,6 +29,11 @@ export const getNextTaskTool: McpToolDefinition<typeof projectIdInputSchema> = {
     const stageCheck = assertAllowedStageForTool(
       project.stage,
       "get_next_task",
+      {
+        executionApproved:
+          Boolean(project.executionApprovedAt) ||
+          stageAtLeast(project.stage, "implementation"),
+      },
     );
     if (!stageCheck.allowed) {
       return formatMcpError({

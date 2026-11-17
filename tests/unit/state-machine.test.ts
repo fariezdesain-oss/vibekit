@@ -37,22 +37,73 @@ describe("Project state machine", () => {
     expect(res.allowed).toBe(true);
   });
 
-  it("blocks save_prd_section when still in idea or questions stage", () => {
-    const res = assertAllowedStageForTool("questions", "save_prd_section");
-    expect(res.allowed).toBe(false);
-    if (!res.allowed) {
-      expect(res.code).toBe("FORBIDDEN_STAGE");
+  it("blocks save_prd_section when still in idea, questions, or unapproved structure stage", () => {
+    expect(assertAllowedStageForTool("questions", "save_prd_section").allowed).toBe(
+      false,
+    );
+
+    const blockedStructure = assertAllowedStageForTool(
+      "structure",
+      "save_prd_section",
+      { structureApproved: false },
+    );
+    expect(blockedStructure.allowed).toBe(false);
+    if (!blockedStructure.allowed) {
+      expect(blockedStructure.code).toBe("FORBIDDEN_STAGE");
+      expect(blockedStructure.fix).toContain("Lanjut ke PRD");
     }
+
+    expect(
+      assertAllowedStageForTool("structure", "save_prd_section", {
+        structureApproved: true,
+      }).allowed,
+    ).toBe(true);
+    expect(assertAllowedStageForTool("prd", "save_prd_section").allowed).toBe(true);
   });
 
-  it("blocks create_tasks before PRD stage", () => {
-    const res = assertAllowedStageForTool("structure", "create_tasks");
-    expect(res.allowed).toBe(false);
+  it("blocks create_tasks before PRD stage or before prdApproved", () => {
+    expect(assertAllowedStageForTool("structure", "create_tasks").allowed).toBe(
+      false,
+    );
+
+    const blockedPrd = assertAllowedStageForTool("prd", "create_tasks", {
+      prdApproved: false,
+    });
+    expect(blockedPrd.allowed).toBe(false);
+    if (!blockedPrd.allowed) {
+      expect(blockedPrd.code).toBe("FORBIDDEN_STAGE");
+      expect(blockedPrd.fix).toContain("Buka Kanban Task");
+    }
+
+    expect(
+      assertAllowedStageForTool("prd", "create_tasks", {
+        prdApproved: true,
+      }).allowed,
+    ).toBe(true);
   });
 
-  it("blocks get_next_task before tasks exist", () => {
-    const res = assertAllowedStageForTool("prd", "get_next_task");
-    expect(res.allowed).toBe(false);
+  it("blocks get_next_task before tasks stage or before executionApproved", () => {
+    expect(assertAllowedStageForTool("prd", "get_next_task").allowed).toBe(false);
+
+    const blockedTasks = assertAllowedStageForTool("tasks", "get_next_task", {
+      executionApproved: false,
+    });
+    expect(blockedTasks.allowed).toBe(false);
+    if (!blockedTasks.allowed) {
+      expect(blockedTasks.code).toBe("FORBIDDEN_STAGE");
+      expect(blockedTasks.fix).toContain("Kerjakan Agent");
+    }
+
+    expect(
+      assertAllowedStageForTool("tasks", "get_next_task", {
+        executionApproved: true,
+      }).allowed,
+    ).toBe(true);
+    expect(
+      assertAllowedStageForTool("implementation", "get_next_task", {
+        executionApproved: false,
+      }).allowed,
+    ).toBe(true);
   });
 
   it("allows get_project_status and list_tasks at any stage", () => {

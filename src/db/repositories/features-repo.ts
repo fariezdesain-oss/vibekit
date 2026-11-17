@@ -163,11 +163,11 @@ export async function replaceProjectStructureTx(params: {
     }
 
     const nextStage =
-      params.source === "mcp"
-        ? "prd"
-        : project.stage === "idea" || project.stage === "questions"
-          ? "structure"
-          : project.stage;
+      project.stage === "idea" ||
+      project.stage === "questions" ||
+      project.stage === "structure"
+        ? "structure"
+        : project.stage;
 
     const [updatedProject] = await tx
       .update(projects)

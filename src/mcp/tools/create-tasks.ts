@@ -1,4 +1,4 @@
-import { assertAllowedStageForTool } from "@/core/state-machine";
+import { assertAllowedStageForTool, stageAtLeast } from "@/core/state-machine";
 import { getProjectForUser } from "@/db/repositories/projects-repo";
 import { createTasksTx } from "@/db/repositories/tasks-repo";
 import { createTasksSchema } from "@/lib/schemas/task";
@@ -46,6 +46,11 @@ export const createTasksTool: McpToolDefinition<typeof createTasksSchema> = {
     const stageCheck = assertAllowedStageForTool(
       project.stage,
       "create_tasks",
+      {
+        prdApproved:
+          Boolean(project.prdApprovedAt) ||
+          stageAtLeast(project.stage, "tasks"),
+      },
     );
     if (!stageCheck.allowed) {
       return formatMcpError({
@@ -85,13 +90,14 @@ export const createTasksTool: McpToolDefinition<typeof createTasksSchema> = {
       });
     }
 
+    const tasksUrl = `${ctx.appBaseUrl}/app/p/${project.id}/tasks`;
     return formatMcpSuccess({
       summary: `${saved.tasks.length} task tersimpan untuk project "${project.title}".`,
       data: {
         created_count: saved.tasks.length,
-        tasks_url: `${ctx.appBaseUrl}/app/p/${project.id}/tasks`,
+        tasks_url: tasksUrl,
       },
-      nextSteps: getCreateTasksNextSteps(project.language),
+      nextSteps: getCreateTasksNextSteps(project.language, tasksUrl),
     });
   },
 };

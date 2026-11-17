@@ -22,22 +22,27 @@ export const ID_INSTRUCTIONS: InstructionPack = {
     "Judul fitur singkat (maks 4 kata), deskripsi satu kalimat, key kebab-case unik. Jangan menambah fitur yang tidak didukung ide atau jawaban user.",
     "Panggil save_structure dengan project_id dan daftar fitur tersebut.",
   ],
-  saveStructureNextSteps: () => [
-    "Tulis PRD dalam 7 bagian secara berurutan menggunakan save_prd_section: overview, requirements, core_features, user_flow, architecture, database_schema, tech_stack.",
-    "Mulai dari bagian overview dalam format markdown, konsisten dengan hasil get_structure. Jika project memakai template, bagian tech_stack WAJIB mengikuti stack template.",
+  saveStructureNextSteps: (mapUrl?: string) => [
+    `Beri tahu user: buka ${mapUrl ?? "halaman Struktur (/map)"} untuk meninjau atau mengedit peta fitur, lalu tekan tombol "Lanjut ke PRD".`,
+    'Minta user kembali ke sini dan mengetik "lanjut" setelah menekan tombol tersebut. JANGAN mulai menulis PRD sebelum user menekan "Lanjut ke PRD" dan bilang lanjut.',
   ],
-  prdNextSectionSteps: (missing: string[]) =>
+  prdNextSectionSteps: (missing: string[], prdUrl?: string) =>
     missing.length > 0
       ? [
           `Lanjutkan menulis bagian PRD berikutnya: "${missing[0]}" menggunakan save_prd_section. Bagian tersisa: ${missing.join(", ")}.`,
         ]
       : [
-          "Seluruh 7 bagian PRD sudah lengkap. Panggil get_prd dan get_structure.",
-          "Pecah menjadi task kecil (~15-60 menit kerja agent per task) dengan key T-001.., acceptance_criteria 1-8 butir, dan depends_on yang valid (task pertama fase 1 wajib setup proyek).",
-          "Panggil create_tasks (maks 100 task per panggilan).",
+          `Seluruh 7 bagian PRD sudah lengkap! Beri tahu user untuk meninjau atau mengedit dokumen PRD di ${prdUrl ?? "halaman PRD (/prd)"}, lalu tekan tombol "Buka Kanban Task".`,
+          'Minta user kembali ke sini dan mengetik "lanjut" setelah menekan "Buka Kanban Task". JANGAN memanggil create_tasks sebelum user menekan tombol tersebut dan bilang lanjut.',
         ],
-  createTasksNextSteps: () => [
-    "Panggil get_next_task dengan project_id untuk mengambil task pertama dan mulai implementasi.",
+  prdReadyForTasksSteps: () => [
+    "User sudah menyetujui PRD! Panggil get_prd dan get_structure.",
+    "Pecah menjadi task kecil (~15-60 menit kerja agent per task) dengan key T-001.., acceptance_criteria 1-8 butir, dan depends_on yang valid (task pertama fase 1 wajib setup proyek).",
+    "Panggil create_tasks (maks 100 task per panggilan).",
+  ],
+  createTasksNextSteps: (tasksUrl?: string) => [
+    `Daftar task sudah siap di papan Kanban! Beri tahu user untuk memeriksa daftar task di ${tasksUrl ?? "halaman Kanban (/tasks)"}, lalu tekan tombol "Kerjakan Agent".`,
+    'Minta user kembali ke sini dan mengetik "lanjut" (atau memerintahkan pengerjaan) setelah menekan tombol "Kerjakan Agent". JANGAN memanggil get_next_task sebelum user menekan "Kerjakan Agent".',
   ],
   implementationLoopSteps: () => [
     "Kerjakan HANYA task yang diberikan. Ikuti context.tech_stack dan context.rules.",
@@ -55,4 +60,3 @@ export const ID_INSTRUCTIONS: InstructionPack = {
     "Seluruh task sudah selesai! Beri tahu user bahwa project telah selesai dan arahkan untuk meninjau hasilnya di dashboard.",
   ],
 };
-

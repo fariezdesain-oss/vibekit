@@ -23,6 +23,9 @@ export type StageCheckResult =
 
 export interface StageCheckContext {
   answersSubmitted?: boolean;
+  structureApproved?: boolean;
+  prdApproved?: boolean;
+  executionApproved?: boolean;
 }
 
 const ALWAYS_ALLOWED_TOOLS = new Set(["get_project_status", "list_tasks"]);
@@ -31,7 +34,10 @@ const STAGE_INDEX = new Map<ProjectStage, number>(
   PROJECT_STAGES.map((stage, idx) => [stage, idx]),
 );
 
-function stageAtLeast(current: ProjectStage, required: ProjectStage): boolean {
+export function stageAtLeast(
+  current: ProjectStage,
+  required: ProjectStage,
+): boolean {
   return (STAGE_INDEX.get(current) ?? 0) >= (STAGE_INDEX.get(required) ?? 0);
 }
 
@@ -107,7 +113,17 @@ export function assertAllowedStageForTool(
     }
 
     case "save_prd_section": {
+      if (stage === "structure" && !ctx.structureApproved) {
+        return {
+          allowed: false,
+          code: "FORBIDDEN_STAGE",
+          problem:
+            'Project masih di tahap "structure" dan user belum menekan tombol "Lanjut ke PRD" setelah meninjau peta fitur.',
+          fix: 'Minta user memeriksa peta fitur di halaman Struktur (/map) lalu menekan tombol "Lanjut ke PRD" dan membalas "lanjut".',
+        };
+      }
       if (
+        (stage === "structure" && ctx.structureApproved) ||
         stage === "prd" ||
         stage === "tasks" ||
         stage === "implementation"
@@ -130,13 +146,22 @@ export function assertAllowedStageForTool(
         allowed: false,
         code: "FORBIDDEN_STAGE",
         problem: `Project masih di tahap "${stage}" dan belum memasuki penyusunan PRD.`,
-        fix: "Simpan struktur fitur lewat save_structure terlebih dahulu.",
+        fix: "Simpan struktur fitur dan tunggu user menekan tombol Lanjut ke PRD terlebih dahulu.",
       };
     }
 
     case "create_tasks": {
+      if (stage === "prd" && ctx.prdApproved === false) {
+        return {
+          allowed: false,
+          code: "FORBIDDEN_STAGE",
+          problem:
+            'User belum menekan tombol "Buka Kanban Task" setelah meninjau dokumen PRD.',
+          fix: 'Minta user memeriksa dokumen PRD di halaman PRD (/prd) lalu menekan tombol "Buka Kanban Task" dan membalas "lanjut".',
+        };
+      }
       if (
-        stage === "prd" ||
+        (stage === "prd" && ctx.prdApproved !== false) ||
         stage === "tasks" ||
         stage === "implementation"
       ) {
@@ -151,7 +176,20 @@ export function assertAllowedStageForTool(
     }
 
     case "get_next_task": {
-      if (stageAtLeast(stage, "tasks")) {
+      if (stage === "tasks" && ctx.executionApproved === false) {
+        return {
+          allowed: false,
+          code: "FORBIDDEN_STAGE",
+          problem:
+            'Daftar task sudah dibuat pada tahap "tasks", namun user belum menekan tombol "Kerjakan Agent" di papan Kanban.',
+          fix: 'Minta user membuka papan Kanban (/tasks), memeriksa daftar task, lalu menekan tombol "Kerjakan Agent" dan membalas "lanjut".',
+        };
+      }
+      if (
+        (stage === "tasks" && ctx.executionApproved !== false) ||
+        stage === "implementation" ||
+        stage === "done"
+      ) {
         return { allowed: true };
       }
       return {

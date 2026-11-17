@@ -52,14 +52,23 @@ describe("Agent progress banner state derivation", () => {
   });
 
   describe("Map page", () => {
-    it("keeps loading when features are empty or PRD has not started yet", () => {
+    it("keeps loading when features are empty or after structure is approved waiting for PRD", () => {
       expect(
         deriveMapBannerState({ featureCount: 0, prdDoneCount: 0 }).status,
       ).toBe("loading");
 
+      const reviewStructure = deriveMapBannerState({
+        featureCount: 4,
+        prdDoneCount: 0,
+        structureApproved: false,
+      });
+      expect(reviewStructure.status).toBe("completed");
+      expect(reviewStructure.statusLabel).toBe("Siap ditinjau");
+
       const waitingPrd = deriveMapBannerState({
         featureCount: 4,
         prdDoneCount: 0,
+        structureApproved: true,
       });
       expect(waitingPrd.status).toBe("loading");
       expect(waitingPrd.title).toContain("Menunggu agent");
@@ -83,7 +92,7 @@ describe("Agent progress banner state derivation", () => {
   });
 
   describe("PRD page", () => {
-    it("keeps loading while PRD sections are incomplete or waiting for tasks", () => {
+    it("keeps loading while PRD sections are incomplete or after PRD is approved waiting for tasks", () => {
       const writingPrd = derivePrdBannerState({
         doneCount: 4,
         totalSections: 7,
@@ -92,10 +101,20 @@ describe("Agent progress banner state derivation", () => {
       expect(writingPrd.status).toBe("loading");
       expect(writingPrd.title).toContain("4/7");
 
+      const reviewPrd = derivePrdBannerState({
+        doneCount: 7,
+        totalSections: 7,
+        tasksCount: 0,
+        prdApproved: false,
+      });
+      expect(reviewPrd.status).toBe("completed");
+      expect(reviewPrd.statusLabel).toBe("Siap ditinjau");
+
       const waitingTasks = derivePrdBannerState({
         doneCount: 7,
         totalSections: 7,
         tasksCount: 0,
+        prdApproved: true,
       });
       expect(waitingTasks.status).toBe("loading");
       expect(waitingTasks.title).toContain("7/7");
@@ -114,8 +133,18 @@ describe("Agent progress banner state derivation", () => {
   });
 
   describe("Tasks / Kanban page", () => {
-    it("keeps loading while tasks are empty or implementation is ongoing", () => {
+    it("shows review state before Kerjakan Agent and loading once approved or ongoing", () => {
       expect(deriveTasksBannerState({ tasks: [] }).status).toBe("loading");
+
+      const readyForReview = deriveTasksBannerState({
+        tasks: [
+          { status: "todo", retryable: true },
+          { status: "todo", retryable: true },
+        ],
+        executionApproved: false,
+      });
+      expect(readyForReview.status).toBe("completed");
+      expect(readyForReview.statusLabel).toBe("Siap ditinjau");
 
       const running = deriveTasksBannerState({
         tasks: [
@@ -123,6 +152,7 @@ describe("Agent progress banner state derivation", () => {
           { status: "in_progress", retryable: true },
           { status: "todo", retryable: true },
         ],
+        executionApproved: true,
       });
       expect(running.status).toBe("loading");
       expect(running.title).toContain("1/3");

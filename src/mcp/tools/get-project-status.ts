@@ -1,3 +1,4 @@
+import { stageAtLeast } from "@/core/state-machine";
 import { listPrdForProject } from "@/db/repositories/prd-repo";
 import { getProjectForUser } from "@/db/repositories/projects-repo";
 import { listQuestionsWithAnswers } from "@/db/repositories/questions-repo";
@@ -30,6 +31,14 @@ export const getProjectStatusTool: McpToolDefinition<
     const qData = await listQuestionsWithAnswers(ctx.auth.userId, project.id);
     const hasQuestions = (qData?.items.length ?? 0) > 0;
     const answersSubmitted = project.answersSubmittedAt !== null;
+    const structureApproved =
+      Boolean(project.structureApprovedAt) ||
+      stageAtLeast(project.stage, "prd");
+    const prdApproved =
+      Boolean(project.prdApprovedAt) || stageAtLeast(project.stage, "tasks");
+    const executionApproved =
+      Boolean(project.executionApprovedAt) ||
+      stageAtLeast(project.stage, "implementation");
 
     const prdData = await listPrdForProject(ctx.auth.userId, project.id);
     const prdDone = prdData?.completeness.done ?? [];
@@ -56,6 +65,9 @@ export const getProjectStatusTool: McpToolDefinition<
         template_detail: templateDetail,
         counts,
         answers_submitted: answersSubmitted,
+        structure_approved: structureApproved,
+        prd_approved: prdApproved,
+        execution_approved: executionApproved,
         prd_sections_done: prdDone,
         prd_sections_missing: prdMissing,
       },
@@ -65,8 +77,14 @@ export const getProjectStatusTool: McpToolDefinition<
         stage: project.stage,
         hasQuestions,
         answersSubmitted,
+        structureApproved,
+        prdApproved,
+        executionApproved,
         prdMissing,
         answerUrl: `${ctx.appBaseUrl}/app/p/${project.id}/questions`,
+        mapUrl: `${ctx.appBaseUrl}/app/p/${project.id}/map`,
+        prdUrl: `${ctx.appBaseUrl}/app/p/${project.id}/prd`,
+        tasksUrl: `${ctx.appBaseUrl}/app/p/${project.id}/tasks`,
       }),
     });
   },

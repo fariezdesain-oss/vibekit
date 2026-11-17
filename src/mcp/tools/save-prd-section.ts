@@ -1,4 +1,4 @@
-import { assertAllowedStageForTool } from "@/core/state-machine";
+import { assertAllowedStageForTool, stageAtLeast } from "@/core/state-machine";
 import { upsertPrdSectionTx } from "@/db/repositories/prd-repo";
 import { getProjectForUser } from "@/db/repositories/projects-repo";
 import { savePrdSectionSchema } from "@/lib/schemas/prd";
@@ -34,6 +34,11 @@ export const savePrdSectionTool: McpToolDefinition<
     const stageCheck = assertAllowedStageForTool(
       project.stage,
       "save_prd_section",
+      {
+        structureApproved:
+          Boolean(project.structureApprovedAt) ||
+          stageAtLeast(project.stage, "prd"),
+      },
     );
     if (!stageCheck.allowed) {
       return formatMcpError({
@@ -59,6 +64,7 @@ export const savePrdSectionTool: McpToolDefinition<
       });
     }
 
+    const prdUrl = `${ctx.appBaseUrl}/app/p/${project.id}/prd`;
     return formatMcpSuccess({
       summary: `Bagian PRD "${saved.section}" (v${saved.version}) tersimpan untuk "${project.title}".`,
       data: {
@@ -66,9 +72,9 @@ export const savePrdSectionTool: McpToolDefinition<
         version: saved.version,
         done: saved.done,
         missing: saved.missing,
-        prd_url: `${ctx.appBaseUrl}/app/p/${project.id}/prd`,
+        prd_url: prdUrl,
       },
-      nextSteps: getPrdSectionNextSteps(project.language, saved.missing),
+      nextSteps: getPrdSectionNextSteps(project.language, saved.missing, prdUrl),
     });
   },
 };

@@ -7,3 +7,4 @@
 | **TemplateStorageSupport** | Dukungan penyimpanan pada sebuah starter template: `"local"`, `"non_local"`, atau `"both"` (mendukung lokal dengan opsi sinkronisasi cloud). | `src/core/templates.ts`, `src/db/repositories/templates-repo.ts` |
 | **StarterTemplateItem** | Definisi template repositori awal beserta stack teknis (`platforms`, `storage`, `items`) yang otomatis difilter mengikuti preferensi project. | `src/db/repositories/templates-repo.ts` |
 | **AgentWaitStatus** | Status indikator progres tahap AI/MCP di UI (`"loading"`, `"completed"`, `"blocked"`). | `src/lib/agent-progress.ts` |
+| **ProjectApprovalGate** | Gerbang konfirmasi pengguna sebelum MCP melanjutkan tahap berikutnya: `"structure"` (`Lanjut ke PRD`), `"prd"` (`Buka Kanban Task`), dan `"execution"` (`Kerjakan Agent`). | `src/lib/schemas/project.ts`, `src/core/state-machine.ts` |

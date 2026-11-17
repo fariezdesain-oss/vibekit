@@ -8,6 +8,7 @@ import {
 import { getDb, withTransaction } from "@/db/client";
 import { recordEventInTx } from "@/db/repositories/events-repo";
 import { projects } from "@/db/schema";
+import type { ProjectApprovalGate } from "@/lib/schemas/project";
 
 export const MAX_PROJECTS_PER_USER = 10;
 
@@ -116,5 +117,69 @@ export async function deleteProjectForUser(userId: string, projectId: string) {
     .returning({ id: projects.id });
 
   return deleted ?? null;
+}
+
+const GATE_EVENT_NAMES: Record<ProjectApprovalGate, string> = {
+  structure: "structure.approved",
+  prd: "prd.approved",
+  execution: "tasks.execution_approved",
+};
+
+/**
+ * Records explicit human confirmation for a project stage gate so MCP tools
+ * can proceed past that review pause.
+ */
+export async function approveProjectGateTx(
+  userId: string,
+  projectId: string,
+  gate: ProjectApprovalGate,
+) {
+  return withTransaction(async (tx) => {
+    const [project] = await tx
+      .select()
+      .from(projects)
+      .where(and(eq(projects.id, projectId), eq(projects.userId, userId)))
+      .limit(1);
+
+    if (!project) {
+      return null;
+    }
+
+    const now = new Date();
+    const patch: Partial<typeof projects.$inferInsert> = {
+      updatedAt: now,
+    };
+
+    if (gate === "structure") {
+      patch.structureApprovedAt = project.structureApprovedAt ?? now;
+      if (
+        project.stage === "idea" ||
+        project.stage === "questions" ||
+        project.stage === "structure"
+      ) {
+        patch.stage = "prd";
+      }
+    } else if (gate === "prd") {
+      patch.structureApprovedAt = project.structureApprovedAt ?? now;
+      patch.prdApprovedAt = project.prdApprovedAt ?? now;
+    } else if (gate === "execution") {
+      patch.structureApprovedAt = project.structureApprovedAt ?? now;
+      patch.prdApprovedAt = project.prdApprovedAt ?? now;
+      patch.executionApprovedAt = project.executionApprovedAt ?? now;
+    }
+
+    const [updated] = await tx
+      .update(projects)
+      .set(patch)
+      .where(eq(projects.id, projectId))
+      .returning();
+
+    await recordEventInTx(tx, projectId, GATE_EVENT_NAMES[gate], {
+      gate,
+      stage: updated.stage,
+    });
+
+    return updated;
+  });
 }
 

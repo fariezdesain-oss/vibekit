@@ -94,14 +94,15 @@ export const saveStructureTool: McpToolDefinition<typeof saveStructureSchema> =
         });
       }
 
+      const mapUrl = `${ctx.appBaseUrl}/app/p/${project.id}/map`;
       return formatMcpSuccess({
         summary: `Struktur berisi ${saved.featureCount} fitur utama tersimpan untuk "${project.title}".`,
         data: {
           project_id: project.id,
           feature_count: saved.featureCount,
-          map_url: `${ctx.appBaseUrl}/app/p/${project.id}/map`,
+          map_url: mapUrl,
         },
-        nextSteps: getSaveStructureNextSteps(project.language),
+        nextSteps: getSaveStructureNextSteps(project.language, mapUrl),
       });
     },
   };

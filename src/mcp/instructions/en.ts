@@ -22,22 +22,27 @@ export const EN_INSTRUCTIONS: InstructionPack = {
     "Keep feature titles short (max 4 words), one-sentence descriptions, unique kebab-case keys. Do not invent unsupported features.",
     "Call save_structure with project_id and the features tree.",
   ],
-  saveStructureNextSteps: () => [
-    "Write the 7 PRD sections sequentially using save_prd_section: overview, requirements, core_features, user_flow, architecture, database_schema, tech_stack.",
-    "Start with overview in markdown, consistent with get_structure. If a template is selected, tech_stack MUST follow the template stack.",
+  saveStructureNextSteps: (mapUrl?: string) => [
+    `Tell the user to review/edit the feature map at ${mapUrl ?? "the Structure page (/map)"}, then click "Lanjut ke PRD".`,
+    'Ask the user to reply "lanjut" or "continue" after clicking. DO NOT start writing the PRD until the user clicks "Lanjut ke PRD" and confirms.',
   ],
-  prdNextSectionSteps: (missing: string[]) =>
+  prdNextSectionSteps: (missing: string[], prdUrl?: string) =>
     missing.length > 0
       ? [
           `Write the next missing PRD section: "${missing[0]}" via save_prd_section. Remaining: ${missing.join(", ")}.`,
         ]
       : [
-          "All 7 PRD sections are complete. Call get_prd and get_structure.",
-          "Break work into small verifiable tasks (T-001.., 1-8 acceptance_criteria, valid depends_on, first phase 1 task = project setup).",
-          "Call create_tasks (max 100 tasks per call).",
+          `All 7 PRD sections are complete! Tell the user to review/edit the PRD at ${prdUrl ?? "the PRD page (/prd)"}, then click "Buka Kanban Task".`,
+          'Ask the user to reply "lanjut" or "continue" after clicking. DO NOT call create_tasks until the user clicks "Buka Kanban Task" and confirms.',
         ],
-  createTasksNextSteps: () => [
-    "Call get_next_task with project_id to claim the first task and begin implementation.",
+  prdReadyForTasksSteps: () => [
+    "PRD approved by user! Call get_prd and get_structure.",
+    "Break work into small verifiable tasks (T-001.., 1-8 acceptance_criteria, valid depends_on, first phase 1 task = project setup).",
+    "Call create_tasks (max 100 tasks per call).",
+  ],
+  createTasksNextSteps: (tasksUrl?: string) => [
+    `Tasks are ready on the Kanban board! Tell the user to review the tasks at ${tasksUrl ?? "the Kanban page (/tasks)"}, then click "Kerjakan Agent".`,
+    'Ask the user to reply "lanjut" or "continue" after clicking "Kerjakan Agent". DO NOT call get_next_task before the user clicks "Kerjakan Agent".',
   ],
   implementationLoopSteps: () => [
     "Work ONLY on the claimed task following context.tech_stack and context.rules.",
@@ -55,4 +60,3 @@ export const EN_INSTRUCTIONS: InstructionPack = {
     "All tasks are complete! Inform the user that the project is finished and ready for review on the dashboard.",
   ],
 };
-

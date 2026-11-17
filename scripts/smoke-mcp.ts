@@ -273,6 +273,17 @@ async function main() {
   assert.equal(structRes.status, "ok");
   console.log("[PASS] save_structure");
 
+  // Approve structure gate ("Lanjut ke PRD")
+  const approveStruct = await fetch(
+    `${baseOrigin}/api/app/projects/${projectId}/approve`,
+    {
+      method: "POST",
+      headers: { "Content-Type": "application/json", Cookie: cookie },
+      body: JSON.stringify({ gate: "structure" }),
+    },
+  );
+  assert.equal(approveStruct.status, 200, "Approve structure gate should succeed");
+
   // 10. 7x save_prd_section
   for (const section of [
     "overview",
@@ -296,6 +307,17 @@ async function main() {
     assert.equal(prdRes.status, "ok");
   }
   console.log("[PASS] 7x save_prd_section");
+
+  // Approve PRD gate ("Buka Kanban Task")
+  const approvePrd = await fetch(
+    `${baseOrigin}/api/app/projects/${projectId}/approve`,
+    {
+      method: "POST",
+      headers: { "Content-Type": "application/json", Cookie: cookie },
+      body: JSON.stringify({ gate: "prd" }),
+    },
+  );
+  assert.equal(approvePrd.status, 200, "Approve PRD gate should succeed");
 
   // 11. create_tasks (>= 5 tasks with dependencies)
   const createdTasks = parseToolPayload(
@@ -365,6 +387,17 @@ async function main() {
   );
   assert.equal(createdTasks.status, "ok");
   console.log("[PASS] create_tasks (5 tasks)");
+
+  // Approve execution gate ("Kerjakan Agent")
+  const approveExec = await fetch(
+    `${baseOrigin}/api/app/projects/${projectId}/approve`,
+    {
+      method: "POST",
+      headers: { "Content-Type": "application/json", Cookie: cookie },
+      body: JSON.stringify({ gate: "execution" }),
+    },
+  );
+  assert.equal(approveExec.status, 200, "Approve execution gate should succeed");
 
   // 12. Complete T-001 first so T-002..T-004 become parallel-eligible
   const firstClaim = parseToolPayload(

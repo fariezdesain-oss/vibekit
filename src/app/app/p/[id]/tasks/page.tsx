@@ -1,6 +1,7 @@
 import { notFound, redirect } from "next/navigation";
 import { KanbanBoard } from "@/components/kanban/KanbanBoard";
 import { AppHeader } from "@/components/layout/AppHeader";
+import { stageAtLeast } from "@/core/state-machine";
 import { getProjectStructure } from "@/db/repositories/features-repo";
 import { listTasksForProject } from "@/db/repositories/tasks-repo";
 import { isValidUuid } from "@/lib/api-response";
@@ -52,6 +53,10 @@ export default async function ProjectTasksPage({
       <KanbanBoard
         projectId={tasksData.project.id}
         initialStage={tasksData.project.stage}
+        initialExecutionApproved={
+          Boolean(tasksData.project.executionApprovedAt) ||
+          stageAtLeast(tasksData.project.stage, "implementation")
+        }
         initialTasks={serializedTasks}
         features={features}
       />

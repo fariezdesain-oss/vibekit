@@ -99,6 +99,15 @@ export const projects = pgTable(
     answersSubmittedAt: timestamp("answers_submitted_at", {
       withTimezone: true,
     }),
+    structureApprovedAt: timestamp("structure_approved_at", {
+      withTimezone: true,
+    }),
+    prdApprovedAt: timestamp("prd_approved_at", {
+      withTimezone: true,
+    }),
+    executionApprovedAt: timestamp("execution_approved_at", {
+      withTimezone: true,
+    }),
     createdAt: timestamp("created_at", { withTimezone: true })
       .notNull()
       .defaultNow(),

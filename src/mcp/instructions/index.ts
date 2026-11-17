@@ -34,19 +34,26 @@ export function getAnswersNextSteps(params: {
     : pack.pendingAnswersSteps(params.answerUrl);
 }
 
-export function getSaveStructureNextSteps(language?: string): string[] {
-  return getPack(language).saveStructureNextSteps();
+export function getSaveStructureNextSteps(
+  language?: string,
+  mapUrl?: string,
+): string[] {
+  return getPack(language).saveStructureNextSteps(mapUrl);
 }
 
 export function getPrdSectionNextSteps(
   language: string | undefined,
   missing: string[],
+  prdUrl?: string,
 ): string[] {
-  return getPack(language).prdNextSectionSteps(missing);
+  return getPack(language).prdNextSectionSteps(missing, prdUrl);
 }
 
-export function getCreateTasksNextSteps(language?: string): string[] {
-  return getPack(language).createTasksNextSteps();
+export function getCreateTasksNextSteps(
+  language?: string,
+  tasksUrl?: string,
+): string[] {
+  return getPack(language).createTasksNextSteps(tasksUrl);
 }
 
 export function getImplementationLoopSteps(language?: string): string[] {
@@ -63,12 +70,21 @@ export function getStatusNextSteps(params: {
   stage: ProjectStage;
   hasQuestions: boolean;
   answersSubmitted: boolean;
+  structureApproved?: boolean;
+  prdApproved?: boolean;
+  executionApproved?: boolean;
   prdMissing: string[];
   answerUrl?: string;
+  mapUrl?: string;
+  prdUrl?: string;
+  tasksUrl?: string;
 }): string[] {
   const pack = getPack(params.language);
   const answerUrl =
     params.answerUrl ?? `/app/p/${params.projectId}/questions`;
+  const mapUrl = params.mapUrl ?? `/app/p/${params.projectId}/map`;
+  const prdUrl = params.prdUrl ?? `/app/p/${params.projectId}/prd`;
+  const tasksUrl = params.tasksUrl ?? `/app/p/${params.projectId}/tasks`;
 
   switch (params.stage) {
     case "idea":
@@ -85,9 +101,26 @@ export function getStatusNextSteps(params: {
         ...pack.answeredAnswersSteps(),
       ];
     case "structure":
+      if (!params.structureApproved) {
+        return pack.saveStructureNextSteps(mapUrl);
+      }
+      return pack.prdNextSectionSteps(params.prdMissing, prdUrl);
     case "prd":
-      return pack.prdNextSectionSteps(params.prdMissing);
+      if (params.prdMissing.length === 0) {
+        if (params.prdApproved === false) {
+          return pack.prdNextSectionSteps([], prdUrl);
+        }
+        return pack.prdReadyForTasksSteps();
+      }
+      return pack.prdNextSectionSteps(params.prdMissing, prdUrl);
     case "tasks":
+      if (params.executionApproved === false) {
+        return pack.createTasksNextSteps(tasksUrl);
+      }
+      return [
+        `Panggil get_next_task dengan project_id "${params.projectId}" dan lanjutkan implementasi hingga seluruh task selesai.`,
+        ...pack.implementationLoopSteps(),
+      ];
     case "implementation":
       return [
         `Panggil get_next_task dengan project_id "${params.projectId}" dan lanjutkan implementasi.`,
@@ -97,4 +130,3 @@ export function getStatusNextSteps(params: {
       return pack.doneSteps();
   }
 }
-

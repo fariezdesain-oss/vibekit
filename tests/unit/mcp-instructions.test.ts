@@ -1,6 +1,9 @@
 import { describe, expect, it } from "vitest";
 import {
+  getCreateTasksNextSteps,
   getImplementationRules,
+  getPrdSectionNextSteps,
+  getSaveStructureNextSteps,
   getStartProjectSteps,
   getStatusNextSteps,
 } from "@/mcp/instructions";
@@ -52,16 +55,16 @@ describe("MCP instruction templates", () => {
       }).join(" "),
     ).toContain("get_answers");
 
-    expect(
-      getStatusNextSteps({
-        language: "id",
-        projectId: "p1",
-        stage: "prd",
-        hasQuestions: true,
-        answersSubmitted: true,
-        prdMissing: ["architecture", "tech_stack"],
-      }).join(" "),
-    ).toContain("architecture");
+    const structureWaitingSteps = getStatusNextSteps({
+      language: "id",
+      projectId: "p1",
+      stage: "structure",
+      hasQuestions: true,
+      answersSubmitted: true,
+      structureApproved: false,
+      prdMissing: ["overview"],
+    }).join(" ");
+    expect(structureWaitingSteps).toContain("Lanjut ke PRD");
 
     expect(
       getStatusNextSteps({
@@ -70,9 +73,60 @@ describe("MCP instruction templates", () => {
         stage: "prd",
         hasQuestions: true,
         answersSubmitted: true,
+        structureApproved: true,
+        prdMissing: ["architecture", "tech_stack"],
+      }).join(" "),
+    ).toContain("architecture");
+
+    const prdWaitingApproval = getStatusNextSteps({
+      language: "id",
+      projectId: "p1",
+      stage: "prd",
+      hasQuestions: true,
+      answersSubmitted: true,
+      structureApproved: true,
+      prdApproved: false,
+      prdMissing: [],
+    }).join(" ");
+    expect(prdWaitingApproval).toContain("Buka Kanban Task");
+    expect(prdWaitingApproval).toContain("JANGAN memanggil create_tasks");
+
+    expect(
+      getStatusNextSteps({
+        language: "id",
+        projectId: "p1",
+        stage: "prd",
+        hasQuestions: true,
+        answersSubmitted: true,
+        structureApproved: true,
+        prdApproved: true,
         prdMissing: [],
       }).join(" "),
     ).toContain("create_tasks");
+
+    const tasksWaitingApproval = getStatusNextSteps({
+      language: "id",
+      projectId: "p1",
+      stage: "tasks",
+      hasQuestions: true,
+      answersSubmitted: true,
+      executionApproved: false,
+      prdMissing: [],
+    }).join(" ");
+    expect(tasksWaitingApproval).toContain("Kerjakan Agent");
+    expect(tasksWaitingApproval).toContain("JANGAN memanggil get_next_task");
+
+    expect(
+      getStatusNextSteps({
+        language: "id",
+        projectId: "p1",
+        stage: "tasks",
+        hasQuestions: true,
+        answersSubmitted: true,
+        executionApproved: true,
+        prdMissing: [],
+      }).join(" "),
+    ).toContain("get_next_task");
 
     expect(
       getStatusNextSteps({
@@ -84,6 +138,20 @@ describe("MCP instruction templates", () => {
         prdMissing: [],
       }).join(" "),
     ).toContain("get_next_task");
+  });
+
+  it("pauses agent for user confirmation after save_structure, 7th PRD section, and create_tasks", () => {
+    const afterStruct = getSaveStructureNextSteps("id").join(" ");
+    expect(afterStruct).toContain("Lanjut ke PRD");
+    expect(afterStruct).toContain("JANGAN");
+
+    const afterPrdDone = getPrdSectionNextSteps("id", []).join(" ");
+    expect(afterPrdDone).toContain("Buka Kanban Task");
+    expect(afterPrdDone).toContain("JANGAN");
+
+    const afterTasks = getCreateTasksNextSteps("id").join(" ");
+    expect(afterTasks).toContain("Kerjakan Agent");
+    expect(afterTasks).toContain("JANGAN");
   });
 
   it("provides standard implementation rules for get_next_task context", () => {

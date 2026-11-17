@@ -1,6 +1,7 @@
 import { notFound, redirect } from "next/navigation";
 import { AppHeader } from "@/components/layout/AppHeader";
 import { MindMapCanvas } from "@/components/mindmap/MindMapCanvas";
+import { stageAtLeast } from "@/core/state-machine";
 import { getProjectStructure } from "@/db/repositories/features-repo";
 import { listPrdForProject } from "@/db/repositories/prd-repo";
 import { listTasksForProject } from "@/db/repositories/tasks-repo";
@@ -68,6 +69,10 @@ export default async function ProjectMapPage({
         initialSummary={data.summary}
         initialFeatures={data.features}
         initialTasks={serializedTasks}
+        initialStructureApproved={
+          Boolean(data.project.structureApprovedAt) ||
+          stageAtLeast(data.project.stage, "prd")
+        }
         prdDoneCount={prdData?.completeness.done.length ?? 0}
       />
     </div>

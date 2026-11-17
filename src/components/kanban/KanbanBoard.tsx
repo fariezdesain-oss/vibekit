@@ -7,7 +7,7 @@ import {
   useSensors,
   type DragEndEvent,
 } from "@dnd-kit/core";
-import { CheckSquare, Plus } from "lucide-react";
+import { CheckSquare, Play, Plus } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useMemo, useState } from "react";
 import { WaitingAgentBanner } from "@/components/layout/WaitingAgentBanner";
@@ -28,6 +28,7 @@ import { TaskDetailDrawer } from "./TaskDetailDrawer";
 interface KanbanBoardProps {
   projectId: string;
   initialStage?: ProjectStage;
+  initialExecutionApproved?: boolean;
   initialTasks: KanbanTaskItem[];
   features: Array<{ key: string; title: string }>;
 }
@@ -46,6 +47,7 @@ const COLUMNS: Array<{
 export function KanbanBoard({
   projectId,
   initialStage,
+  initialExecutionApproved = false,
   initialTasks,
   features,
 }: KanbanBoardProps) {
@@ -56,6 +58,8 @@ export function KanbanBoard({
   const [selectedKeys, setSelectedKeys] = useState<Set<string>>(new Set());
   const [detailTask, setDetailTask] = useState<KanbanTaskItem | null>(null);
   const [showCreateModal, setShowCreateModal] = useState(false);
+  const [executionApprovedLocal, setExecutionApprovedLocal] = useState(false);
+  const [approvingExecution, setApprovingExecution] = useState(false);
   const [actionError, setActionError] = useState<string | null>(null);
 
   if (initialTasks !== prevInitialTasks) {
@@ -81,7 +85,39 @@ export function KanbanBoard({
     },
   });
 
-  const bannerState = deriveTasksBannerState({ tasks });
+  const executionApproved = executionApprovedLocal || initialExecutionApproved;
+  const executionStarted =
+    executionApproved ||
+    tasks.some((t) => t.status === "in_progress" || t.status === "done");
+  const bannerState = deriveTasksBannerState({
+    tasks,
+    executionApproved: executionStarted,
+  });
+
+  async function handleApproveExecution() {
+    setActionError(null);
+    setApprovingExecution(true);
+    try {
+      const res = await fetch(`/api/app/projects/${projectId}/approve`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ gate: "execution" }),
+      });
+      if (!res.ok) {
+        const json = (await res.json()) as { error?: { message: string } };
+        setActionError(
+          json.error?.message ?? "Gagal mengonfirmasi pengerjaan task oleh agent.",
+        );
+        return;
+      }
+      setExecutionApprovedLocal(true);
+      router.refresh();
+    } catch {
+      setActionError("Gagal terhubung ke server.");
+    } finally {
+      setApprovingExecution(false);
+    }
+  }
 
   const featureTitleMap = useMemo(
     () => new Map(features.map((f) => [f.key, f.title])),
@@ -248,8 +284,32 @@ export function KanbanBoard({
         statusLabel={bannerState.statusLabel}
         title={bannerState.title}
         description={bannerState.description}
-        compact
-        showPrompt={false}
+        compact={!executionStarted || doneCount === tasks.length}
+        showPrompt={
+          executionStarted &&
+          doneCount < tasks.length &&
+          bannerState.status === "loading"
+        }
+        promptText={
+          executionStarted && doneCount < tasks.length
+            ? `lanjut kerjakan seluruh task project ${projectId} sampai selesai`
+            : undefined
+        }
+        action={
+          !executionStarted &&
+          doneCount < tasks.length &&
+          bannerState.status !== "blocked" ? (
+            <Button
+              variant="primary"
+              size="sm"
+              disabled={approvingExecution}
+              onClick={handleApproveExecution}
+            >
+              <Play className="h-3.5 w-3.5" aria-hidden="true" />
+              {approvingExecution ? "Memproses..." : "Kerjakan Agent"}
+            </Button>
+          ) : undefined
+        }
         isDisconnected={isDisconnected}
       />
 
