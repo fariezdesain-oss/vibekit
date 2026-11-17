@@ -10,10 +10,10 @@ export const saveQuestionsTool: McpToolDefinition<typeof saveQuestionsSchema> =
   {
     name: "save_questions",
     description:
-      "Menyimpan 3 sampai 7 pertanyaan klarifikasi untuk dijawab oleh pengguna di halaman web.",
+      "Menyimpan 3 sampai 8 pertanyaan klarifikasi untuk dijawab oleh pengguna di halaman web.",
     inputSchema: saveQuestionsSchema,
     fixHint:
-      "Pastikan 3..7 pertanyaan memiliki key kebab-case unik dan pertanyaan select memiliki 2..6 opsi (maks 40 karakter).",
+      "Pastikan 3..8 pertanyaan memiliki key kebab-case unik dan pertanyaan select memiliki 2..6 opsi (maks 40 karakter).",
     example: {
       project_id: "<uuid>",
       questions: [
@@ -30,10 +30,9 @@ export const saveQuestionsTool: McpToolDefinition<typeof saveQuestionsSchema> =
         },
         {
           key: "fitur-wajib",
-          text: "Pilih 3 fitur paling wajib:",
+          text: "Pilih fitur yang diinginkan di aplikasi:",
           type: "multi_select",
           options: ["Kasir", "Stok", "Struk", "Laporan"],
-          max_select: 3,
         },
       ],
     },

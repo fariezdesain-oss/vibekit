@@ -1,11 +1,14 @@
 import { describe, expect, it } from "vitest";
 import {
+  addCustomMultiSelectOption,
+  buildQuestionAnswerState,
   reconcileFeaturesOnRefresh,
   reconcilePrdOnRefresh,
   reconcileProjectsOnRefresh,
   reconcileQuestionAnswersOnRefresh,
   reconcileSelectedKeys,
   reconcileTasksOnRefresh,
+  removeMultiSelectOption,
 } from "@/lib/live-sync";
 import type { DashboardProjectItem } from "@/components/projects/IdeaHomeClient";
 import type { FeatureTreeNode } from "@/db/repositories/features-repo";
@@ -146,5 +149,34 @@ describe("Live polling client state reconciliation", () => {
       },
     ];
     expect(reconcileProjectsOnRefresh([], incoming)).toEqual(incoming);
+  });
+
+  it("supports multiple custom items in multi_select answers without overwriting selected options", () => {
+    const withFirst = addCustomMultiSelectOption(["Opsi A"], "Custom 1");
+    expect(withFirst).toEqual(["Opsi A", "Custom 1"]);
+
+    const withSecond = addCustomMultiSelectOption(withFirst, "Custom 2");
+    expect(withSecond).toEqual(["Opsi A", "Custom 1", "Custom 2"]);
+
+    // Ignore duplicate (case-sensitive trim)
+    expect(addCustomMultiSelectOption(withSecond, "  Custom 1  ")).toEqual(
+      withSecond,
+    );
+
+    expect(removeMultiSelectOption(withSecond, "Custom 1")).toEqual([
+      "Opsi A",
+      "Custom 2",
+    ]);
+
+    const hydrated = buildQuestionAnswerState({
+      key: "fitur",
+      type: "multi_select",
+      options: ["Opsi A", "Opsi B"],
+      answerValue: ["Opsi A", "Custom 1", "Custom 2"],
+      skipped: false,
+    });
+    expect(hydrated.value).toEqual(["Opsi A", "Custom 1", "Custom 2"]);
+    expect(hydrated.otherText).toBe("");
+    expect(hydrated.otherOpen).toBe(true);
   });
 });

@@ -36,10 +36,9 @@ export function buildQuestionAnswerState(
     otherOpen = true;
     otherText = val;
   } else if (q.type === "multi_select" && Array.isArray(val)) {
-    const customItem = val.find((v) => !optionsSet.has(v));
-    if (customItem) {
+    const hasCustom = val.some((v) => !optionsSet.has(v));
+    if (hasCustom) {
       otherOpen = true;
-      otherText = customItem;
     }
   }
 
@@ -49,6 +48,25 @@ export function buildQuestionAnswerState(
     otherOpen,
     otherText,
   };
+}
+
+export function addCustomMultiSelectOption(
+  current: string[] | string | null | undefined,
+  rawText: string,
+): string[] {
+  const trimmed = rawText.trim();
+  const base = Array.isArray(current) ? [...current] : [];
+  if (!trimmed) return base;
+  if (base.includes(trimmed)) return base;
+  return [...base, trimmed];
+}
+
+export function removeMultiSelectOption(
+  current: string[] | string | null | undefined,
+  target: string,
+): string[] {
+  const base = Array.isArray(current) ? current : [];
+  return base.filter((item) => item !== target);
 }
 
 /**

@@ -1,10 +1,10 @@
 import { describe, expect, it } from "vitest";
-import { saveQuestionsSchema } from "@/lib/schemas/questions";
+import { saveAnswerItemSchema, saveQuestionsSchema } from "@/lib/schemas/questions";
 
 const VALID_UUID = "11111111-1111-4111-8111-111111111111";
 
 describe("Questions Zod schema", () => {
-  it("accepts 3 to 7 valid questions with unique kebab-case keys", () => {
+  it("accepts 3 to 8 valid questions with unique kebab-case keys", () => {
     const parsed = saveQuestionsSchema.safeParse({
       project_id: VALID_UUID,
       questions: [
@@ -21,17 +21,39 @@ describe("Questions Zod schema", () => {
         },
         {
           key: "fitur-wajib",
-          text: "Pilih tiga fitur paling wajib ada:",
+          text: "Pilih fitur yang paling wajib ada:",
           type: "multi_select",
           options: ["Hitung total", "Cetak struk", "Stok barang", "Laporan"],
-          max_select: 3,
+        },
+        { key: "alur-kerja", text: "Ceritakan alur kerja utama?", type: "text" },
+        {
+          key: "output-integrasi",
+          text: "Output atau integrasi apa yang dibutuhkan?",
+          type: "multi_select",
+          options: ["Struk thermal", "Ekspor Excel"],
+        },
+        {
+          key: "keunggulan-utama",
+          text: "Keunggulan apa yang paling diharapkan?",
+          type: "multi_select",
+          options: ["Cepat", "Mudah dipakai"],
+        },
+        {
+          key: "catatan-bebas",
+          text: "Ada catatan tambahan atau gaya tampilan khusus?",
+          type: "text",
+        },
+        {
+          key: "aturan-khusus",
+          text: "Ada batasan atau aturan khusus lainnya?",
+          type: "text",
         },
       ],
     });
     expect(parsed.success).toBe(true);
   });
 
-  it("rejects fewer than 3 questions or duplicate keys", () => {
+  it("rejects fewer than 3 questions, more than 8 questions, or duplicate keys", () => {
     const tooFew = saveQuestionsSchema.safeParse({
       project_id: VALID_UUID,
       questions: [
@@ -39,6 +61,16 @@ describe("Questions Zod schema", () => {
       ],
     });
     expect(tooFew.success).toBe(false);
+
+    const tooMany = saveQuestionsSchema.safeParse({
+      project_id: VALID_UUID,
+      questions: Array.from({ length: 9 }, (_, idx) => ({
+        key: `q-${idx + 1}`,
+        text: `Pertanyaan ke-${idx + 1}?`,
+        type: "text" as const,
+      })),
+    });
+    expect(tooMany.success).toBe(false);
 
     const dupKeys = saveQuestionsSchema.safeParse({
       project_id: VALID_UUID,
@@ -49,6 +81,15 @@ describe("Questions Zod schema", () => {
       ],
     });
     expect(dupKeys.success).toBe(false);
+  });
+
+  it("allows up to 20 selected/custom items on multi_select answers", () => {
+    const ok = saveAnswerItemSchema.safeParse({
+      key: "fitur-wajib",
+      value: Array.from({ length: 12 }, (_, i) => `Fitur ${i + 1}`),
+      skipped: false,
+    });
+    expect(ok.success).toBe(true);
   });
 
   it("requires 2..6 options (max 40 chars each) for select questions", () => {

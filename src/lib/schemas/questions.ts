@@ -65,7 +65,7 @@ export const saveQuestionsSchema = z
     questions: z
       .array(questionItemSchema)
       .min(3, "Minimal harus ada 3 pertanyaan.")
-      .max(7, "Maksimal 7 pertanyaan."),
+      .max(8, "Maksimal 8 pertanyaan."),
   })
   .superRefine((val, ctx) => {
     const seen = new Set<string>();
@@ -86,7 +86,7 @@ export const saveAnswerItemSchema = z.object({
   value: z
     .union([
       z.string().max(2000),
-      z.array(z.string().max(300)).max(10),
+      z.array(z.string().max(300)).max(20),
       z.null(),
     ])
     .optional()

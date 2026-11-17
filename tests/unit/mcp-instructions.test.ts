@@ -9,7 +9,7 @@ import {
 } from "@/mcp/instructions";
 
 describe("MCP instruction templates", () => {
-  it("returns standard Indonesian instructions after start_project", () => {
+  it("returns expanded creative clarification instructions after start_project", () => {
     const steps = getStartProjectSteps({
       language: "id",
       projectId: "proj-123",
@@ -18,7 +18,18 @@ describe("MCP instruction templates", () => {
     expect(joined).toContain(".vibekit/project.json");
     expect(joined).toContain("proj-123");
     expect(joined).toContain("save_questions");
-    expect(joined).toContain("5 topik");
+    expect(joined).toContain("6-7 pertanyaan");
+    expect(joined).toContain("alur kerja");
+    expect(joined).toContain("catatan");
+    expect(joined).not.toContain("max_select: 3");
+
+    const enJoined = getStartProjectSteps({
+      language: "en",
+      projectId: "proj-123",
+    }).join("\n");
+    expect(enJoined).toContain("6-7");
+    expect(enJoined.toLowerCase()).toContain("workflow");
+    expect(enJoined).not.toContain("max_select: 3");
   });
 
   it("maps get_project_status stage to exact next steps from §10.6", () => {

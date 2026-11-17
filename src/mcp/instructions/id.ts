@@ -3,8 +3,8 @@ import type { InstructionPack } from "./types";
 export const ID_INSTRUCTIONS: InstructionPack = {
   startProjectSteps: (projectId: string) => [
     `Tulis file .vibekit/project.json di root repo berisi {"project_id":"${projectId}"}.`,
-    "Buat 5 pertanyaan klarifikasi yang spesifik untuk ide ini, dalam bahasa sederhana untuk pemula, mencakup 5 topik: (a) siapa pengguna utama & cara mereka mengatasi masalah sekarang (type: text); (b) aksi pertama saat membuka aplikasi (single_select, 4-5 opsi); (c) tiga fitur paling wajib ada (multi_select, 4-6 opsi, max_select: 3); (d) keunggulan dibanding cara sekarang (multi_select, 4-6 opsi); (e) alasan pengguna kembali memakai aplikasi (multi_select, 4-6 opsi).",
-    "Setiap opsi maksimal 40 karakter, spesifik dan relevan dengan ide (bukan generik).",
+    "Buat 6-7 pertanyaan klarifikasi (boleh hingga maksimal 8 jika ide kompleks atau ada pertanyaan domain krusial) dalam bahasa sederhana, mencakup: (a) siapa pengguna/perannya & kebiasaan saat ini (type: text); (b) aksi & tampilan pertama saat membuka aplikasi (single_select, 4-5 opsi); (c) fitur-fitur utama yang diinginkan (multi_select, 4-6 opsi, JANGAN gunakan max_select agar user bebas memilih sebanyak mungkin); (d) alur kerja utama & aturan bisnis khusus sesuai keinginan user (type: text); (e) output, laporan, atau integrasi eksternal yang dibutuhkan seperti cetak/ekspor/notifikasi/offline (multi_select, 4-6 opsi, tanpa max_select); (f) keunggulan & alasan user betah memakai aplikasi ini (multi_select, 4-6 opsi, tanpa max_select); (g) catatan kreativitas bebas, gaya tampilan, atau batasan khusus lainnya (type: text).",
+    "Setiap opsi maksimal 40 karakter, spesifik dan relevan dengan ide (bukan generik), dengan allow_other=true agar user bebas menambahkan idenya sendiri.",
     `Panggil save_questions dengan project_id "${projectId}" dan daftar pertanyaan tersebut.`,
   ],
   saveQuestionsNextSteps: (answerUrl: string) => [

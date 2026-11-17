@@ -3,8 +3,8 @@ import type { InstructionPack } from "./types";
 export const EN_INSTRUCTIONS: InstructionPack = {
   startProjectSteps: (projectId: string) => [
     `Write .vibekit/project.json at repo root with {"project_id":"${projectId}"}.`,
-    "Create 5 beginner-friendly clarification questions specific to this idea covering: (a) target user & current workaround (text); (b) first action upon opening the app (single_select, 4-5 options); (c) top 3 must-have features (multi_select, 4-6 options, max_select: 3); (d) what makes this better than the current workaround (multi_select, 4-6 options); (e) what brings users back repeatedly (multi_select, 4-6 options).",
-    "Keep each option concise (max 40 chars) and specific to the idea.",
+    "Create 6-7 clarification questions (up to 8 if the idea is complex or needs crucial domain clarification) in plain language covering: (a) target roles & current workflow/workaround (type: text); (b) first screen/action when opening the app (single_select, 4-5 options); (c) desired core features (multi_select, 4-6 options, DO NOT cap with max_select so users can pick freely); (d) main step-by-step workflow & custom business rules (type: text); (e) required outputs, reports, or external integrations (multi_select, 4-6 options, no max_select); (f) strengths & what brings users back (multi_select, 4-6 options, no max_select); (g) open creative notes, UI style, or custom constraints (type: text).",
+    "Keep each option concise (max 40 chars), specific to the idea, and keep allow_other=true.",
     `Call save_questions with project_id "${projectId}" and the questions array.`,
   ],
   saveQuestionsNextSteps: (answerUrl: string) => [

@@ -1,6 +1,6 @@
 "use client";
 
-import { ArrowLeft, Plus } from "lucide-react";
+import { ArrowLeft, Plus, X } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -18,8 +18,10 @@ import {
 import { useProjectEvents } from "@/hooks/useProjectEvents";
 import { deriveQuestionsBannerState } from "@/lib/agent-progress";
 import {
+  addCustomMultiSelectOption,
   buildQuestionAnswerState,
   reconcileQuestionAnswersOnRefresh,
+  removeMultiSelectOption,
   type LocalQuestionAnswerState,
 } from "@/lib/live-sync";
 import { cn } from "@/lib/utils";
@@ -51,8 +53,8 @@ function isAnswerFilled(ans: LocalQuestionAnswerState | undefined): boolean {
   if (!ans) return false;
   if (ans.skipped) return true;
   if (typeof ans.value === "string") return ans.value.trim().length > 0;
-  if (Array.isArray(ans.value)) return ans.value.length > 0;
-  return false;
+  if (Array.isArray(ans.value) && ans.value.length > 0) return true;
+  return ans.otherText.trim().length > 0;
 }
 
 export function QuestionForm({
@@ -228,33 +230,42 @@ export function QuestionForm({
     updateAnswer(key, { value: nextValue, skipped: false }, true);
   }
 
-  function toggleMultiOption(
-    key: string,
-    option: string,
-    maxSelect: number | null,
-  ) {
+  function toggleMultiOption(key: string, option: string) {
     const current = answersMap[key];
     const arr = Array.isArray(current?.value) ? [...current.value] : [];
     const exists = arr.includes(option);
-
-    let nextArr: string[];
-    if (exists) {
-      nextArr = arr.filter((item) => item !== option);
-    } else {
-      if (maxSelect && arr.length >= maxSelect) {
-        nextArr = [...arr.slice(1), option];
-      } else {
-        nextArr = [...arr, option];
-      }
-    }
+    const nextArr = exists
+      ? arr.filter((item) => item !== option)
+      : [...arr, option];
     updateAnswer(key, { value: nextArr, skipped: false }, true);
+  }
+
+  function handleAddCustomOption(q: QuestionWithAnswerItem) {
+    const current = answersMap[q.key];
+    const raw = current?.otherText ?? "";
+    if (!raw.trim()) return;
+    const nextArr = addCustomMultiSelectOption(current?.value, raw);
+    updateAnswer(
+      q.key,
+      {
+        value: nextArr,
+        otherText: "",
+        skipped: false,
+      },
+      true,
+    );
+  }
+
+  function handleRemoveCustomOption(q: QuestionWithAnswerItem, target: string) {
+    const current = answersMap[q.key];
+    const nextArr = removeMultiSelectOption(current?.value, target);
+    updateAnswer(q.key, { value: nextArr, skipped: false }, true);
   }
 
   function handleOtherTextChange(
     q: QuestionWithAnswerItem,
     text: string,
   ) {
-    const current = answersMap[q.key];
     if (q.type === "single_select") {
       updateAnswer(q.key, {
         otherText: text,
@@ -262,17 +273,17 @@ export function QuestionForm({
         skipped: false,
       });
     } else if (q.type === "multi_select") {
-      const optionsSet = new Set(q.options ?? []);
-      const baseSelected = Array.isArray(current?.value)
-        ? current.value.filter((item) => optionsSet.has(item))
-        : [];
-      const nextArr = text.trim()
-        ? [...baseSelected, text.trim()]
-        : baseSelected;
-      updateAnswer(q.key, {
-        otherText: text,
-        value: nextArr,
-        skipped: false,
+      setAnswersMap((prev) => {
+        const current = prev[q.key] ?? {
+          value: [],
+          skipped: false,
+          otherOpen: true,
+          otherText: "",
+        };
+        return {
+          ...prev,
+          [q.key]: { ...current, otherText: text, skipped: false },
+        };
       });
     }
   }
@@ -281,6 +292,25 @@ export function QuestionForm({
     setSubmitting(true);
     setSubmitError(null);
     try {
+      // Include any pending multi_select custom input not yet added via button/Enter
+      const pendingCustomSaves: Array<{
+        key: string;
+        value: string[];
+        skipped: boolean;
+      }> = [];
+      for (const q of questions) {
+        if (q.type !== "multi_select") continue;
+        const st = answersMap[q.key];
+        if (st && !st.skipped && st.otherText.trim()) {
+          const nextArr = addCustomMultiSelectOption(st.value, st.otherText);
+          pendingCustomSaves.push({
+            key: q.key,
+            value: nextArr,
+            skipped: false,
+          });
+        }
+      }
+
       // Flush any pending debounced saves immediately
       for (const [key, timer] of timersRef.current.entries()) {
         clearTimeout(timer);
@@ -290,6 +320,10 @@ export function QuestionForm({
         }
       }
       timersRef.current.clear();
+
+      for (const item of pendingCustomSaves) {
+        await persistAnswer(item.key, item.value, item.skipped);
+      }
 
       const res = await fetch(`/api/app/projects/${projectId}/answers/submit`, {
         method: "POST",
@@ -383,9 +417,7 @@ export function QuestionForm({
                   {index + 1}. {q.text}{" "}
                   {q.type === "multi_select" && (
                     <span className="text-xs font-normal text-muted">
-                      {q.maxSelect
-                        ? `(pilih maks ${q.maxSelect})`
-                        : "(boleh pilih beberapa)"}
+                      (boleh pilih beberapa)
                     </span>
                   )}
                 </h2>
@@ -415,8 +447,9 @@ export function QuestionForm({
               {q.type === "text" ? (
                 <Textarea
                   aria-label={q.text}
-                  placeholder="Ketik jawaban..."
+                  placeholder="Tulis selengkapnya alur, aturan, atau ide yang kamu inginkan..."
                   disabled={state.skipped}
+                  rows={4}
                   value={typeof state.value === "string" ? state.value : ""}
                   onChange={(e) =>
                     updateAnswer(q.key, {
@@ -424,7 +457,7 @@ export function QuestionForm({
                       skipped: false,
                     })
                   }
-                  className="min-h-[84px]"
+                  className="min-h-[110px] leading-relaxed"
                 />
               ) : (
                 <div className="space-y-2.5">
@@ -445,7 +478,7 @@ export function QuestionForm({
                           onClick={() =>
                             q.type === "single_select"
                               ? toggleSingleOption(q.key, option)
-                              : toggleMultiOption(q.key, option, q.maxSelect)
+                              : toggleMultiOption(q.key, option)
                           }
                           className={cn(
                             "rounded-full border px-3.5 py-1.5 text-xs sm:text-sm transition-colors cursor-pointer disabled:opacity-40",
@@ -458,6 +491,28 @@ export function QuestionForm({
                         </button>
                       );
                     })}
+
+                    {q.type === "multi_select" &&
+                      Array.isArray(state.value) &&
+                      state.value
+                        .filter((item) => !(q.options ?? []).includes(item))
+                        .map((customItem) => (
+                          <span
+                            key={customItem}
+                            className="inline-flex items-center gap-1.5 rounded-full border border-accent bg-accent/15 px-3 py-1.5 text-xs sm:text-sm font-medium text-foreground"
+                          >
+                            <span>{customItem}</span>
+                            <button
+                              type="button"
+                              disabled={state.skipped}
+                              onClick={() => handleRemoveCustomOption(q, customItem)}
+                              aria-label={`Hapus ${customItem}`}
+                              className="rounded-full p-0.5 text-muted hover:text-foreground cursor-pointer"
+                            >
+                              <X className="h-3 w-3" />
+                            </button>
+                          </span>
+                        ))}
 
                     {q.allowOther && (
                       <button
@@ -485,13 +540,36 @@ export function QuestionForm({
                   </div>
 
                   {q.allowOther && state.otherOpen && !state.skipped && (
-                    <Input
-                      aria-label={`Jawaban lainnya untuk ${q.text}`}
-                      placeholder="Tulis pilihan kamu sendiri..."
-                      value={state.otherText}
-                      onChange={(e) => handleOtherTextChange(q, e.target.value)}
-                      className="max-w-md"
-                    />
+                    <div className="flex flex-wrap items-center gap-2">
+                      <Input
+                        aria-label={`Jawaban lainnya untuk ${q.text}`}
+                        placeholder={
+                          q.type === "multi_select"
+                            ? "Ketik ide/fitur tambahan lalu tekan Enter..."
+                            : "Tulis pilihan kamu sendiri..."
+                        }
+                        value={state.otherText}
+                        onChange={(e) => handleOtherTextChange(q, e.target.value)}
+                        onKeyDown={(e) => {
+                          if (q.type === "multi_select" && e.key === "Enter") {
+                            e.preventDefault();
+                            handleAddCustomOption(q);
+                          }
+                        }}
+                        className="max-w-md"
+                      />
+                      {q.type === "multi_select" && (
+                        <Button
+                          variant="secondary"
+                          size="sm"
+                          disabled={!state.otherText.trim()}
+                          onClick={() => handleAddCustomOption(q)}
+                        >
+                          <Plus className="h-3.5 w-3.5" />
+                          Tambah
+                        </Button>
+                      )}
+                    </div>
                   )}
                 </div>
               )}
