@@ -1,4 +1,4 @@
-import { and, desc, eq } from "drizzle-orm";
+import { and, desc, eq, isNull } from "drizzle-orm";
 import { getDb } from "@/db/client";
 import { apiTokens } from "@/db/schema";
 import {
@@ -145,20 +145,18 @@ export async function listUserTokens(userId: string) {
       createdAt: apiTokens.createdAt,
     })
     .from(apiTokens)
-    .where(eq(apiTokens.userId, userId))
+    .where(and(eq(apiTokens.userId, userId), isNull(apiTokens.revokedAt)))
     .orderBy(desc(apiTokens.createdAt));
 }
 
 export async function revokeUserToken(userId: string, tokenId: string) {
-  const [revoked] = await getDb()
-    .update(apiTokens)
-    .set({ revokedAt: new Date() })
+  const [deleted] = await getDb()
+    .delete(apiTokens)
     .where(and(eq(apiTokens.id, tokenId), eq(apiTokens.userId, userId)))
     .returning({
       id: apiTokens.id,
-      revokedAt: apiTokens.revokedAt,
     });
 
-  return revoked ?? null;
+  return deleted ?? null;
 }
 

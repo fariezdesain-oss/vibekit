@@ -6,6 +6,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
+import { removeRevokedToken } from "@/lib/live-sync";
 
 export interface TokenListItem {
   id: string;
@@ -28,6 +29,7 @@ export function TokenManager({
   const [tokens, setTokens] = useState<TokenListItem[]>(initialTokens);
   const [name, setName] = useState("");
   const [creating, setCreating] = useState(false);
+  const [revokingId, setRevokingId] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [onceToken, setOnceToken] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
@@ -64,13 +66,25 @@ export function TokenManager({
     }
   }
 
-  async function handleRevoke(id: string) {
-    const res = await fetch(`/api/app/tokens/${id}`, { method: "DELETE" });
-    if (res.ok) {
-      const now = new Date().toISOString();
-      setTokens((prev) =>
-        prev.map((t) => (t.id === id ? { ...t, revokedAt: now } : t)),
-      );
+  async function handleRevoke(id: string, tokenName: string) {
+    const confirmed = window.confirm(
+      `Cabut dan hapus token "${tokenName}" secara permanen? Token ini tidak dapat digunakan lagi oleh agent IDE.`,
+    );
+    if (!confirmed) return;
+
+    setError(null);
+    setRevokingId(id);
+    try {
+      const res = await fetch(`/api/app/tokens/${id}`, { method: "DELETE" });
+      if (!res.ok) {
+        setError("Gagal mencabut token.");
+        return;
+      }
+      setTokens((prev) => removeRevokedToken(prev, id));
+    } catch {
+      setError("Gagal terhubung ke server saat mencabut token.");
+    } finally {
+      setRevokingId(null);
     }
   }
 
@@ -192,17 +206,16 @@ export function TokenManager({
                   </p>
                 </div>
 
-                {!tok.revokedAt && (
-                  <Button
-                    variant="ghost"
-                    size="sm"
-                    className="text-danger hover:text-danger"
-                    onClick={() => handleRevoke(tok.id)}
-                  >
-                    <Trash2 className="h-3.5 w-3.5" />
-                    Cabut
-                  </Button>
-                )}
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  disabled={revokingId === tok.id}
+                  className="text-danger hover:text-danger"
+                  onClick={() => handleRevoke(tok.id, tok.name)}
+                >
+                  <Trash2 className="h-3.5 w-3.5" />
+                  {revokingId === tok.id ? "Mencabut..." : "Cabut"}
+                </Button>
               </div>
             ))}
           </div>

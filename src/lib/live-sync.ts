@@ -168,3 +168,10 @@ export function reconcileProjectsOnRefresh(
 ): DashboardProjectItem[] {
   return incoming;
 }
+
+export function removeRevokedToken<T extends { id: string }>(
+  tokens: readonly T[],
+  revokedId: string,
+): T[] {
+  return tokens.filter((t) => t.id !== revokedId);
+}
