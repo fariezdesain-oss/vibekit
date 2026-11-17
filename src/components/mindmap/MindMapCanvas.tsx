@@ -11,7 +11,7 @@ import "@xyflow/react/dist/style.css";
 import { ArrowRight, CheckSquare, Plus, Save } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useMemo, useState } from "react";
+import { useCallback, useMemo, useState } from "react";
 import type { KanbanTaskItem } from "@/components/kanban/TaskCard";
 import { WaitingAgentBanner } from "@/components/layout/WaitingAgentBanner";
 import { Button, buttonVariants } from "@/components/ui/button";
@@ -75,7 +75,31 @@ export function MindMapCanvas({
   const [selectedKey, setSelectedKey] = useState<string | null>(null);
   const [selectedTaskKey, setSelectedTaskKey] = useState<string | null>(null);
   const [showTasks, setShowTasks] = useState(true);
+  const [expandedSubKeys, setExpandedSubKeys] = useState<Set<string>>(
+    () => new Set(),
+  );
+  const [expandedTaskKeys, setExpandedTaskKeys] = useState<Set<string>>(
+    () => new Set(),
+  );
   const [dirty, setDirty] = useState(false);
+
+  const toggleSubPanel = useCallback((featureKey: string) => {
+    setExpandedSubKeys((prev) => {
+      const next = new Set(prev);
+      if (next.has(featureKey)) next.delete(featureKey);
+      else next.add(featureKey);
+      return next;
+    });
+  }, []);
+
+  const toggleTaskPanel = useCallback((featureKey: string) => {
+    setExpandedTaskKeys((prev) => {
+      const next = new Set(prev);
+      if (next.has(featureKey)) next.delete(featureKey);
+      else next.add(featureKey);
+      return next;
+    });
+  }, []);
 
   if (initialFeatures !== prevInitialFeatures) {
     setPrevInitialFeatures(initialFeatures);
@@ -127,8 +151,24 @@ export function MindMapCanvas({
           setSelectedKey(null);
           setSelectedTaskKey(taskKey);
         },
+        expandedSubKeys,
+        onToggleSubPanel: toggleSubPanel,
+        expandedTaskKeys,
+        onToggleTaskPanel: toggleTaskPanel,
       }),
-    [projectTitle, projectId, features, selectedKey, tasks, showTasks, selectedTaskKey],
+    [
+      projectTitle,
+      projectId,
+      features,
+      selectedKey,
+      tasks,
+      showTasks,
+      selectedTaskKey,
+      expandedSubKeys,
+      toggleSubPanel,
+      expandedTaskKeys,
+      toggleTaskPanel,
+    ],
   );
 
   const selectedIndex = features.findIndex((f) => f.key === selectedKey);

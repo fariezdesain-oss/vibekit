@@ -24,8 +24,25 @@ const STATUS_TEXT: Record<TaskStatus, string> = {
 
 export function TaskPanel({ data }: NodeProps) {
   const nodeData = data as TaskPanelData;
-  const { projectId, tasks, selectedTaskKey, onSelectTask } = nodeData;
-  const [expanded, setExpanded] = useState(false);
+  const {
+    projectId,
+    featureKey,
+    tasks,
+    selectedTaskKey,
+    expanded: controlledExpanded,
+    onToggleExpand,
+    onSelectTask,
+  } = nodeData;
+  const [localExpanded, setLocalExpanded] = useState(false);
+  const expanded = controlledExpanded ?? localExpanded;
+
+  function handleToggleExpand() {
+    if (onToggleExpand) {
+      onToggleExpand(featureKey);
+    } else {
+      setLocalExpanded((prev) => !prev);
+    }
+  }
 
   const visibleTasks = expanded ? tasks : tasks.slice(0, 3);
   const doneCount = tasks.filter((t) => t.status === "done").length;
@@ -92,7 +109,7 @@ export function TaskPanel({ data }: NodeProps) {
       {tasks.length > 3 && (
         <button
           type="button"
-          onClick={() => setExpanded((prev) => !prev)}
+          onClick={handleToggleExpand}
           className="mt-2 w-full text-right text-[11px] font-medium text-muted hover:text-accent cursor-pointer"
         >
           {expanded ? "Tutup sebagian" : `Lihat semua (${tasks.length}) >`}

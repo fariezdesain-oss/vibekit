@@ -138,4 +138,58 @@ describe("Mind map graph layout builder", () => {
     });
     expect(edges).toHaveLength(4);
   });
+
+  it("prevents vertical overlap between consecutive TaskPanels when collapsed (>3 tasks) and when expanded", () => {
+    const fourTasks: KanbanTaskItem[] = [1, 2, 3, 4].map((n) => ({
+      id: `t${n}`,
+      key: `T-0${n}`,
+      title: `Task ${n} untuk layar kasir`,
+      description: "Detail",
+      featureKey: "layar-kasir",
+      subFeatureKey: null,
+      phase: 1,
+      priority: "high",
+      acceptanceCriteria: ["OK"],
+      dependsOn: [],
+      status: n === 1 ? "in_progress" : "todo",
+      claimedAt: null,
+      completedAt: null,
+      resultSummary: null,
+      filesChanged: null,
+      failReason: null,
+      retryable: true,
+      attempts: 0,
+      position: n - 1,
+    }));
+    const secondFeatureTasks: KanbanTaskItem[] = [
+      {
+        ...fourTasks[0]!,
+        id: "t5",
+        key: "T-05",
+        title: "Task fitur kedua",
+        featureKey: "stok-barang",
+        position: 0,
+      },
+    ];
+
+    const collapsedGraph = buildMindMapGraph("Kasir Sederhana", SAMPLE_FEATURES, {
+      tasks: [...fourTasks, ...secondFeatureTasks],
+      showTasks: true,
+    });
+    const cPanel1 = collapsedGraph.nodes.find((n) => n.id === "taskpanel:layar-kasir")!;
+    const cPanel2 = collapsedGraph.nodes.find((n) => n.id === "taskpanel:stok-barang")!;
+    expect(cPanel2.position.y - cPanel1.position.y).toBeGreaterThanOrEqual(210);
+
+    const expandedGraph = buildMindMapGraph("Kasir Sederhana", SAMPLE_FEATURES, {
+      tasks: [...fourTasks, ...secondFeatureTasks],
+      showTasks: true,
+      expandedTaskKeys: new Set(["layar-kasir"]),
+    });
+    const ePanel1 = expandedGraph.nodes.find((n) => n.id === "taskpanel:layar-kasir")!;
+    const ePanel2 = expandedGraph.nodes.find((n) => n.id === "taskpanel:stok-barang")!;
+    expect(ePanel2.position.y - ePanel1.position.y).toBeGreaterThan(
+      cPanel2.position.y - cPanel1.position.y,
+    );
+    expect(ePanel2.position.y - ePanel1.position.y).toBeGreaterThanOrEqual(245);
+  });
 });

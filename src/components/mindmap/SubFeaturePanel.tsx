@@ -7,8 +7,23 @@ import type { SubFeaturePanelData } from "./layout";
 
 export function SubFeaturePanel({ data }: NodeProps) {
   const nodeData = data as SubFeaturePanelData;
-  const { feature, hasRightEdge = false, onSelect } = nodeData;
-  const [expanded, setExpanded] = useState(false);
+  const {
+    feature,
+    hasRightEdge = false,
+    expanded: controlledExpanded,
+    onToggleExpand,
+    onSelect,
+  } = nodeData;
+  const [localExpanded, setLocalExpanded] = useState(false);
+  const expanded = controlledExpanded ?? localExpanded;
+
+  function handleToggleExpand() {
+    if (onToggleExpand) {
+      onToggleExpand(feature.key);
+    } else {
+      setLocalExpanded((prev) => !prev);
+    }
+  }
 
   const visibleSubs = expanded
     ? feature.sub_features
@@ -52,7 +67,7 @@ export function SubFeaturePanel({ data }: NodeProps) {
       {total > 3 && (
         <button
           type="button"
-          onClick={() => setExpanded((prev) => !prev)}
+          onClick={handleToggleExpand}
           className="mt-2 w-full text-right text-[11px] font-medium text-muted hover:text-accent cursor-pointer"
         >
           {expanded ? "Tutup sebagian" : `Lihat semua (${total}) >`}
