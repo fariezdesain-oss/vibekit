@@ -1,5 +1,10 @@
 import { describe, expect, it } from "vitest";
-import { renderAgentRules } from "@/lib/agent-rules";
+import {
+  buildConnectStarterPrompt,
+  renderAgentRules,
+  renderStarterAgentRules,
+  resolveInitialConnectProjectId,
+} from "@/lib/agent-rules";
 
 describe("Agent rules generator", () => {
   it("renders AGENTS.md, CLAUDE.md, and GEMINI.md with project_id and title", () => {
@@ -30,5 +35,38 @@ describe("Agent rules generator", () => {
       }).filename,
     ).toBe("GEMINI.md");
   });
-});
 
+  it("renders new-project starter rules without locking to an old project_id", () => {
+    const starter = renderStarterAgentRules("agents");
+    expect(starter.filename).toBe("AGENTS.md");
+    expect(starter.content).toContain("start_project");
+    expect(starter.content).toContain(".vibekit/project.json");
+    expect(starter.content).toContain("get_project_status");
+    expect(renderStarterAgentRules("claude").filename).toBe("CLAUDE.md");
+    expect(renderStarterAgentRules("gemini").filename).toBe("GEMINI.md");
+  });
+
+  it("defaults connect selection to new project unless valid initialProjectId is provided", () => {
+    const projects = [
+      { id: "p-1", title: "Kasir" },
+      { id: "p-2", title: "Inventaris" },
+    ];
+    expect(resolveInitialConnectProjectId(projects)).toBe("");
+    expect(resolveInitialConnectProjectId(projects, "unknown")).toBe("");
+    expect(resolveInitialConnectProjectId(projects, "p-2")).toBe("p-2");
+  });
+
+  it("builds starter prompt for new project (with or without draft idea) and existing project", () => {
+    expect(buildConnectStarterPrompt("")).toContain("start_project");
+    expect(buildConnectStarterPrompt("")).toContain("<tulis idemu di sini>");
+
+    const withIdea = buildConnectStarterPrompt("", "Aplikasi booking futsal");
+    expect(withIdea).toContain("start_project");
+    expect(withIdea).toContain("Aplikasi booking futsal");
+    expect(withIdea).not.toContain("<tulis idemu di sini>");
+
+    const existing = buildConnectStarterPrompt("p-1");
+    expect(existing).toContain("Lanjutkan project p-1");
+    expect(existing).toContain("get_project_status");
+  });
+});

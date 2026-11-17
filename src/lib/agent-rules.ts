@@ -30,3 +30,53 @@ Project VibeKit: **${params.projectTitle}** · project_id: \`${params.projectId}
   return { filename, content };
 }
 
+/**
+ * Generates starter rules for a brand-new repository without binding to any
+ * previous project ID so old projects in history remain untouched.
+ */
+export function renderStarterAgentRules(format: AgentRulesFormat): {
+  filename: string;
+  content: string;
+} {
+  const filename = FORMAT_FILENAME[format];
+  const content = `# Aturan Kerja dengan VibeKit (Proyek Baru)
+
+## Wajib
+1. Jika file \`.vibekit/project.json\` belum ada di root repo ini, panggil tool \`start_project\` dengan ide dari user terlebih dahulu, lalu simpan \`{"project_id":"<id-baru>"}\` ke \`.vibekit/project.json\`.
+2. Jika \`.vibekit/project.json\` sudah ada, baca \`project_id\` dari file tersebut lalu panggil \`get_project_status\`.
+3. Ikuti LANGKAH_BERIKUTNYA di setiap balasan tool VibeKit. Jangan melompati tahap atau mendahului persetujuan user di web.
+4. Jangan membuat jawaban pertanyaan klarifikasi sendiri; tunggu user menjawab di web.
+5. Saat implementasi: kerjakan satu task per kali dari \`get_next_task\`, verifikasi acceptance_criteria,
+   lalu \`complete_task\` (atau \`fail_task\` dengan alasan). Lanjutkan sampai tidak ada task tersisa.
+6. Jangan menyimpan token/API key di repo. Jangan mengubah file di luar lingkup task.
+7. Tulis kode mengikuti tech stack di PRD (bagian tech_stack).
+`;
+
+  return { filename, content };
+}
+
+export function resolveInitialConnectProjectId(
+  projects: readonly { id: string }[],
+  initialProjectId?: string,
+): string {
+  if (
+    initialProjectId &&
+    projects.some((project) => project.id === initialProjectId)
+  ) {
+    return initialProjectId;
+  }
+  return "";
+}
+
+export function buildConnectStarterPrompt(
+  selectedProjectId: string,
+  newIdeaDraft?: string,
+): string {
+  if (selectedProjectId) {
+    return `Gunakan tool VibeKit. Lanjutkan project ${selectedProjectId}: panggil get_project_status, lalu ikuti LANGKAH_BERIKUTNYA.`;
+  }
+
+  const trimmedIdea = newIdeaDraft?.trim();
+  const ideaPart = trimmedIdea ? `"${trimmedIdea}"` : "<tulis idemu di sini>";
+  return `Gunakan tool VibeKit untuk memulai project baru: ${ideaPart}. Panggil start_project lalu ikuti LANGKAH_BERIKUTNYA.`;
+}
