@@ -1,7 +1,7 @@
 import { stageAtLeast } from "@/core/state-machine";
-import { listPrdForProject } from "@/db/repositories/prd-repo";
+import { getPrdCompletenessForProject } from "@/db/repositories/prd-repo";
 import { getProjectForUser } from "@/db/repositories/projects-repo";
-import { listQuestionsWithAnswers } from "@/db/repositories/questions-repo";
+import { countQuestionsForProject } from "@/db/repositories/questions-repo";
 import { getTaskCountsMap } from "@/db/repositories/tasks-repo";
 import { resolveTemplateDetail } from "@/db/repositories/templates-repo";
 import { projectIdInputSchema } from "@/lib/schemas/project";
@@ -28,8 +28,6 @@ export const getProjectStatusTool: McpToolDefinition<
       });
     }
 
-    const qData = await listQuestionsWithAnswers(ctx.auth.userId, project.id);
-    const hasQuestions = (qData?.items.length ?? 0) > 0;
     const answersSubmitted = project.answersSubmittedAt !== null;
     const structureApproved =
       Boolean(project.structureApprovedAt) ||
@@ -40,11 +38,16 @@ export const getProjectStatusTool: McpToolDefinition<
       Boolean(project.executionApprovedAt) ||
       stageAtLeast(project.stage, "implementation");
 
-    const prdData = await listPrdForProject(ctx.auth.userId, project.id);
-    const prdDone = prdData?.completeness.done ?? [];
-    const prdMissing = prdData?.completeness.missing ?? [];
-    const countsMap = await getTaskCountsMap([project.id]);
-    const templateDetail = await resolveTemplateDetail(project.templateSlug);
+    const [questionCount, prdCompleteness, countsMap, templateDetail] =
+      await Promise.all([
+        countQuestionsForProject(project.id),
+        getPrdCompletenessForProject(project.id),
+        getTaskCountsMap([project.id]),
+        resolveTemplateDetail(project.templateSlug),
+      ]);
+    const hasQuestions = questionCount > 0;
+    const prdDone = prdCompleteness.done;
+    const prdMissing = prdCompleteness.missing;
     const counts = countsMap.get(project.id) ?? {
       todo: 0,
       in_progress: 0,

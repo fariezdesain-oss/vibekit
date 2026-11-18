@@ -90,20 +90,25 @@ export const dashboardCreateTaskSchema = taskItemInputSchema.omit({ key: true })
   key: z.string().trim().regex(TASK_KEY_REGEX).optional(),
 });
 
-export const dashboardUpdateTaskSchema = z.object({
-  title: z.string().trim().min(5).max(120).optional(),
-  description: z.string().trim().min(10).max(2000).optional(),
-  status: taskStatusSchema.optional(),
-  phase: z.number().int().min(1).max(4).optional(),
-  priority: featurePrioritySchema.optional(),
-  acceptance_criteria: z
-    .array(z.string().trim().min(5).max(200))
-    .min(1)
-    .max(8)
-    .optional(),
-  depends_on: z.array(z.string().trim().regex(TASK_KEY_REGEX)).max(20).optional(),
-  retryable: z.boolean().optional(),
-});
+export const dashboardUpdateTaskSchema = z
+  .object({
+    title: z.string().trim().min(5).max(120).optional(),
+    description: z.string().trim().min(10).max(2000).optional(),
+    status: taskStatusSchema.optional(),
+    phase: z.number().int().min(1).max(4).optional(),
+    priority: featurePrioritySchema.optional(),
+    acceptance_criteria: z
+      .array(z.string().trim().min(5).max(200))
+      .min(1)
+      .max(8)
+      .optional(),
+    depends_on: z.array(z.string().trim().regex(TASK_KEY_REGEX)).max(20).optional(),
+    retryable: z.boolean().optional(),
+  })
+  .refine(
+    (val) => Object.values(val).some((field) => field !== undefined),
+    { message: "Minimal satu field perubahan wajib diisi." },
+  );
 
 export const dashboardBulkTasksSchema = z.object({
   keys: z.array(z.string().trim().regex(TASK_KEY_REGEX)).min(1).max(100),

@@ -1,4 +1,4 @@
-import { assertAllowedStageForTool } from "@/core/state-machine";
+import { assertAllowedStageForTool, stageAtLeast } from "@/core/state-machine";
 import { getProjectForUser } from "@/db/repositories/projects-repo";
 import { completeTaskTx } from "@/db/repositories/tasks-repo";
 import { completeTaskSchema } from "@/lib/schemas/task";
@@ -32,6 +32,11 @@ export const completeTaskTool: McpToolDefinition<typeof completeTaskSchema> = {
     const stageCheck = assertAllowedStageForTool(
       project.stage,
       "complete_task",
+      {
+        executionApproved:
+          Boolean(project.executionApprovedAt) ||
+          stageAtLeast(project.stage, "implementation"),
+      },
     );
     if (!stageCheck.allowed) {
       return formatMcpError({

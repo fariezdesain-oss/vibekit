@@ -10,7 +10,7 @@ import {
   type TaskPickResult,
 } from "@/core/task-picker";
 import {
-  detectDependencyCycle,
+  validateSingleTaskDependencies,
   validateTasksBatch,
 } from "@/core/task-validator";
 import { getDb, withTransaction, type DbTransaction } from "@/db/client";
@@ -374,16 +374,24 @@ export async function claimNextTaskTx(userId: string, projectId: string) {
           ?.repoUrl;
     }
 
-    const [{ totalDone }] = await tx
-      .select({ totalDone: count() })
+    const [progressCounts] = await tx
+      .select({
+        totalDone: sql<number>`count(*) filter (where ${tasks.status} = 'done')`,
+        totalInProgress: sql<number>`count(*) filter (where ${tasks.status} = 'in_progress')`,
+      })
       .from(tasks)
-      .where(and(eq(tasks.projectId, projectId), eq(tasks.status, "done")));
+      .where(eq(tasks.projectId, projectId));
+
+    const isFirstTask =
+      Number(progressCounts?.totalDone ?? 0) === 0 &&
+      Number(progressCounts?.totalInProgress ?? 0) <= 1 &&
+      updatedTask.attempts === 1;
 
     return {
       ok: true as const,
       project,
       task: updatedTask,
-      isFirstTask: Number(totalDone ?? 0) === 0 && updatedTask.position === 0,
+      isFirstTask,
       context: {
         techStack: prdMap.get("tech_stack") ?? "",
         requirements: (prdMap.get("requirements") ?? "").slice(0, 2000),
@@ -556,7 +564,11 @@ export async function createManualTaskTx(params: {
     }
 
     const existing = await tx
-      .select({ key: tasks.key, position: tasks.position })
+      .select({
+        key: tasks.key,
+        position: tasks.position,
+        dependsOn: tasks.dependsOn,
+      })
       .from(tasks)
       .where(eq(tasks.projectId, params.projectId));
 
@@ -582,6 +594,21 @@ export async function createManualTaskTx(params: {
         code: "CONFLICT" as const,
         message: `Key task "${nextKey}" sudah digunakan.`,
       };
+    }
+
+    if (params.item.depends_on && params.item.depends_on.length > 0) {
+      const depCheck = validateSingleTaskDependencies(
+        nextKey,
+        params.item.depends_on,
+        existing,
+      );
+      if (!depCheck.valid) {
+        return {
+          ok: false as const,
+          code: "VALIDATION_FAILED" as const,
+          message: depCheck.message,
+        };
+      }
     }
 
     const nextPosition =
@@ -709,14 +736,16 @@ export async function updateManualTaskTx(params: {
         .from(tasks)
         .where(eq(tasks.projectId, params.projectId));
 
-      const adj = new Map(allRows.map((r) => [r.key, r.dependsOn]));
-      adj.set(params.taskKey, params.patch.depends_on);
-      const cycle = detectDependencyCycle(adj);
-      if (cycle) {
+      const depCheck = validateSingleTaskDependencies(
+        params.taskKey,
+        params.patch.depends_on,
+        allRows,
+      );
+      if (!depCheck.valid) {
         return {
           ok: false as const,
           code: "VALIDATION_FAILED" as const,
-          message: `Terdeteksi siklus dependensi: ${cycle.join(" -> ")}`,
+          message: depCheck.message,
         };
       }
     }
@@ -743,6 +772,14 @@ export async function updateManualTaskTx(params: {
         updateSet.claimedAt = null;
         updateSet.failReason = null;
       }
+    }
+
+    if (Object.keys(updateSet).length === 0) {
+      return {
+        ok: false as const,
+        code: "VALIDATION_FAILED" as const,
+        message: "Minimal satu field perubahan wajib diisi.",
+      };
     }
 
     const [updated] = await tx

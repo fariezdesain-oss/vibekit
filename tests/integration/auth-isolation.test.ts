@@ -42,6 +42,7 @@ vi.mock("@/db/repositories/projects-repo", () => ({
 }));
 
 vi.mock("@/db/repositories/questions-repo", () => ({
+  countQuestionsForProject: vi.fn().mockResolvedValue(0),
   listQuestionsWithAnswers: listQuestionsWithAnswersMock,
   saveQuestionsTx: vi.fn(),
   upsertAnswerTx: vi.fn(),
@@ -49,6 +50,9 @@ vi.mock("@/db/repositories/questions-repo", () => ({
 }));
 
 vi.mock("@/db/repositories/prd-repo", () => ({
+  getPrdCompletenessForProject: vi
+    .fn()
+    .mockResolvedValue({ done: [], missing: [] }),
   listPrdForProject: listPrdForProjectMock,
   upsertPrdSectionTx: vi.fn(),
   compileFullPrdMarkdown: vi.fn(),

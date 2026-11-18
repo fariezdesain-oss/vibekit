@@ -1,4 +1,8 @@
 import { createProjectTx } from "@/db/repositories/projects-repo";
+import {
+  getTemplateBySlug,
+  listActiveTemplates,
+} from "@/db/repositories/templates-repo";
 import { IDEA_MAX_LENGTH, IDEA_MIN_LENGTH, startProjectSchema } from "@/lib/schemas/project";
 import { formatMcpError, formatMcpSuccess } from "@/mcp/format";
 import { getStartProjectSteps } from "@/mcp/instructions";
@@ -15,6 +19,20 @@ export const startProjectTool: McpToolDefinition<typeof startProjectSchema> = {
     language: "id",
   },
   async execute(input, ctx) {
+    if (input.template_slug) {
+      const tpl = await getTemplateBySlug(input.template_slug);
+      if (!tpl) {
+        const available = await listActiveTemplates();
+        const slugs = available.map((item) => item.slug).join(", ");
+        return formatMcpError({
+          code: "VALIDATION_FAILED",
+          problem: `template_slug "${input.template_slug}" tidak ditemukan pada katalog starter VibeKit.`,
+          fix: `Gunakan salah satu template_slug yang tersedia (${slugs}) atau kosongkan template_slug.`,
+          example: startProjectTool.example,
+        });
+      }
+    }
+
     const result = await createProjectTx({
       userId: ctx.auth.userId,
       idea: input.idea,

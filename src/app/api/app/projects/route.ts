@@ -3,6 +3,7 @@ import {
   createProjectTx,
   listProjectsForUser,
 } from "@/db/repositories/projects-repo";
+import { getTemplateBySlug } from "@/db/repositories/templates-repo";
 import { apiError, parseJsonBody } from "@/lib/api-response";
 import { requireSession } from "@/lib/auth";
 import { createWebProjectSchema } from "@/lib/schemas/project";
@@ -35,6 +36,17 @@ export async function POST(request: Request) {
       parsed.error.issues[0]?.message ?? "Data project tidak valid.",
       400,
     );
+  }
+
+  if (parsed.data.template_slug) {
+    const tpl = await getTemplateBySlug(parsed.data.template_slug);
+    if (!tpl) {
+      return apiError(
+        "VALIDATION_FAILED",
+        "Template starter tidak ditemukan.",
+        400,
+      );
+    }
   }
 
   const created = await createProjectTx({

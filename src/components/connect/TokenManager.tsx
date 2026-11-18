@@ -190,11 +190,7 @@ export function TokenManager({
                       {tok.name}
                     </span>
                     <code className="font-mono text-muted">{tok.prefix}…</code>
-                    {tok.revokedAt ? (
-                      <Badge variant="danger">Dicabut</Badge>
-                    ) : (
-                      <Badge variant="success">Aktif</Badge>
-                    )}
+                    <Badge variant="success">Aktif</Badge>
                   </div>
                   <p className="text-[11px] text-muted">
                     Dibuat:{" "}

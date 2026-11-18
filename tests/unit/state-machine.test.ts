@@ -104,6 +104,27 @@ describe("Project state machine", () => {
         executionApproved: false,
       }).allowed,
     ).toBe(true);
+
+    expect(
+      assertAllowedStageForTool("tasks", "complete_task", {
+        executionApproved: false,
+      }).allowed,
+    ).toBe(false);
+    expect(
+      assertAllowedStageForTool("tasks", "fail_task", {
+        executionApproved: false,
+      }).allowed,
+    ).toBe(false);
+    expect(
+      assertAllowedStageForTool("tasks", "complete_task", {
+        executionApproved: true,
+      }).allowed,
+    ).toBe(true);
+    expect(
+      assertAllowedStageForTool("implementation", "fail_task", {
+        executionApproved: false,
+      }).allowed,
+    ).toBe(true);
   });
 
   it("allows get_project_status and list_tasks at any stage", () => {

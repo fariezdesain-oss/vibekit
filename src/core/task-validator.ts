@@ -49,6 +49,48 @@ export function detectDependencyCycle(
   return null;
 }
 
+/**
+ * Validates `depends_on` references and cycle freedom for a single manual task
+ * create or update against the project's existing task graph.
+ */
+export function validateSingleTaskDependencies(
+  taskKey: string,
+  dependsOn: readonly string[],
+  existingTasks: ReadonlyArray<{ key: string; dependsOn: string[] }>,
+): { valid: true } | { valid: false; message: string } {
+  const knownKeys = new Set(existingTasks.map((t) => t.key));
+  knownKeys.add(taskKey);
+
+  for (const dep of dependsOn) {
+    if (dep === taskKey) {
+      return {
+        valid: false,
+        message: `Task "${taskKey}" tidak boleh bergantung pada dirinya sendiri.`,
+      };
+    }
+    if (!knownKeys.has(dep)) {
+      return {
+        valid: false,
+        message: `Dependensi "${dep}" tidak ditemukan di project ini.`,
+      };
+    }
+  }
+
+  const adj = new Map<string, string[]>(
+    existingTasks.map((t) => [t.key, t.dependsOn]),
+  );
+  adj.set(taskKey, [...dependsOn]);
+  const cycle = detectDependencyCycle(adj);
+  if (cycle) {
+    return {
+      valid: false,
+      message: `Terdeteksi siklus dependensi: ${cycle.join(" -> ")}`,
+    };
+  }
+
+  return { valid: true };
+}
+
 export function validateTasksBatch(
   newTasks: TaskItemInput[],
   ctx: {

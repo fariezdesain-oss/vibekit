@@ -3,28 +3,29 @@ import { DEFAULT_STARTER_TEMPLATES } from "@/db/repositories/templates-repo";
 
 const {
   getProjectForUserMock,
-  listQuestionsWithAnswersMock,
-  listPrdForProjectMock,
+  countQuestionsForProjectMock,
+  getPrdCompletenessForProjectMock,
   getTaskCountsMapMock,
   getProjectStructureMock,
 } = vi.hoisted(() => ({
   getProjectForUserMock: vi.fn(),
-  listQuestionsWithAnswersMock: vi.fn(),
-  listPrdForProjectMock: vi.fn(),
+  countQuestionsForProjectMock: vi.fn(),
+  getPrdCompletenessForProjectMock: vi.fn(),
   getTaskCountsMapMock: vi.fn(),
   getProjectStructureMock: vi.fn(),
 }));
 
 vi.mock("@/db/repositories/projects-repo", () => ({
   getProjectForUser: getProjectForUserMock,
+  createProjectTx: vi.fn(),
 }));
 
 vi.mock("@/db/repositories/questions-repo", () => ({
-  listQuestionsWithAnswers: listQuestionsWithAnswersMock,
+  countQuestionsForProject: countQuestionsForProjectMock,
 }));
 
 vi.mock("@/db/repositories/prd-repo", () => ({
-  listPrdForProject: listPrdForProjectMock,
+  getPrdCompletenessForProject: getPrdCompletenessForProjectMock,
 }));
 
 vi.mock("@/db/repositories/tasks-repo", () => ({
@@ -74,12 +75,10 @@ describe("Starter templates catalog", () => {
     };
 
     getProjectForUserMock.mockResolvedValue(mockProject);
-    listQuestionsWithAnswersMock.mockResolvedValue({ project: mockProject, items: [] });
-    listPrdForProjectMock.mockResolvedValue({
-      project: mockProject,
-      sections: [],
-      revisions: [],
-      completeness: { done: [], missing: ["overview"] },
+    countQuestionsForProjectMock.mockResolvedValue(0);
+    getPrdCompletenessForProjectMock.mockResolvedValue({
+      done: [],
+      missing: ["overview"],
     });
     getTaskCountsMapMock.mockResolvedValue(new Map());
     getProjectStructureMock.mockResolvedValue({
@@ -122,6 +121,32 @@ describe("Starter templates catalog", () => {
       stack: DEFAULT_STARTER_TEMPLATES[0]!.stack,
       repo_url: DEFAULT_STARTER_TEMPLATES[0]!.repoUrl,
     });
+  });
+
+  it("rejects unknown template_slug in start_project with VALIDATION_FAILED", async () => {
+    const { startProjectTool } = await import("@/mcp/tools/start-project");
+    const res = await startProjectTool.execute(
+      {
+        idea: "Aplikasi kasir warung dengan template tidak valid",
+        language: "id",
+        platforms: [],
+        storage_mode: null,
+        template_slug: "template-tidak-ada",
+      },
+      {
+        auth: { tokenId: "t-1", userId: "user-1", scopedProjectId: null },
+        appBaseUrl: "http://localhost:3000",
+        deps: {
+          authenticate: vi.fn(),
+          listProjects: vi.fn(),
+        },
+      },
+    );
+
+    expect(res.isError).toBe(true);
+    expect(
+      (res.structuredContent as { code?: string } | undefined)?.code,
+    ).toBe("VALIDATION_FAILED");
   });
 });
 

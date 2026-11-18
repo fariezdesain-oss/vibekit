@@ -202,6 +202,15 @@ export function assertAllowedStageForTool(
 
     case "complete_task":
     case "fail_task": {
+      if (stage === "tasks" && ctx.executionApproved === false) {
+        return {
+          allowed: false,
+          code: "FORBIDDEN_STAGE",
+          problem:
+            'Pengerjaan task belum dikonfirmasi karena user belum menekan tombol "Kerjakan Agent" di papan Kanban.',
+          fix: 'Minta user membuka papan Kanban (/tasks), memeriksa daftar task, lalu menekan tombol "Kerjakan Agent" dan membalas "lanjut".',
+        };
+      }
       if (stage === "tasks" || stage === "implementation") {
         return { allowed: true };
       }

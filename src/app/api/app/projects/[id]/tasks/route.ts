@@ -71,6 +71,9 @@ export async function POST(
   });
 
   if (!created.ok) {
+    if (created.code === "VALIDATION_FAILED") {
+      return apiError("VALIDATION_FAILED", created.message, 400);
+    }
     if (created.code === "QUOTA_EXCEEDED" || created.code === "CONFLICT") {
       return apiError(created.code, created.message, 409);
     }

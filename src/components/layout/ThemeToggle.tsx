@@ -3,6 +3,8 @@
 import { Moon, Sun } from "lucide-react";
 import { useSyncExternalStore } from "react";
 
+const THEME_STORAGE_KEY = "vibekit-theme";
+
 function subscribeDarkClass(callback: () => void) {
   if (typeof document === "undefined") {
     return () => {};
@@ -34,7 +36,13 @@ export function ThemeToggle() {
   );
 
   function toggleTheme() {
-    document.documentElement.classList.toggle("dark", !isDark);
+    const nextDark = !isDark;
+    document.documentElement.classList.toggle("dark", nextDark);
+    try {
+      window.localStorage.setItem(THEME_STORAGE_KEY, nextDark ? "dark" : "light");
+    } catch {
+      // ignore storage errors in restricted contexts
+    }
   }
 
   return (

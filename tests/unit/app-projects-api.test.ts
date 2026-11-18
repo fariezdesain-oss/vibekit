@@ -96,5 +96,24 @@ describe("Dashboard /api/app/projects routes", () => {
       createWebProjectSchema.safeParse({ idea: "A".repeat(10_001) }).success,
     ).toBe(false);
   });
+
+  it("returns 400 when template_slug does not match any starter template", async () => {
+    requireSessionMock.mockResolvedValue({ user: { id: "u-1" } });
+    const { POST } = await import("@/app/api/app/projects/route");
+    const res = await POST(
+      new Request("http://localhost/api/app/projects", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          idea: "Aplikasi kasir warung dengan stok otomatis",
+          template_slug: "slug-palsu-tidak-ada",
+        }),
+      }),
+    );
+    expect(res.status).toBe(400);
+    const json = (await res.json()) as { error: { code: string } };
+    expect(json.error.code).toBe("VALIDATION_FAILED");
+    expect(createProjectTxMock).not.toHaveBeenCalled();
+  });
 });
 

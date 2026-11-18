@@ -1,4 +1,4 @@
-import { and, asc, eq } from "drizzle-orm";
+import { and, asc, count, eq } from "drizzle-orm";
 import { getDb, withTransaction } from "@/db/client";
 import { recordEventInTx } from "@/db/repositories/events-repo";
 import { answers, projects, questions } from "@/db/schema";
@@ -21,6 +21,16 @@ export function canSubmitAnswers(
 ): boolean {
   if (totalQuestions === 0) return false;
   return answeredCount > 0 || skippedCount === totalQuestions;
+}
+
+export async function countQuestionsForProject(
+  projectId: string,
+): Promise<number> {
+  const [row] = await getDb()
+    .select({ total: count() })
+    .from(questions)
+    .where(eq(questions.projectId, projectId));
+  return Number(row?.total ?? 0);
 }
 
 export async function listQuestionsWithAnswers(

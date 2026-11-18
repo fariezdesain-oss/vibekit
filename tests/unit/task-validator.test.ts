@@ -1,9 +1,10 @@
 import { describe, expect, it } from "vitest";
 import {
   detectDependencyCycle,
+  validateSingleTaskDependencies,
   validateTasksBatch,
 } from "@/core/task-validator";
-import { createTasksSchema } from "@/lib/schemas/task";
+import { createTasksSchema, dashboardUpdateTaskSchema } from "@/lib/schemas/task";
 
 const VALID_UUID = "11111111-1111-4111-8111-111111111111";
 
@@ -87,6 +88,31 @@ describe("Task validator and cycle detection", () => {
       validFeatures,
     });
     expect(unknownDep.valid).toBe(false);
+  });
+
+  it("validates single manual task dependencies and rejects empty PATCH updates", () => {
+    const existing = [
+      { key: "T-001", dependsOn: [] },
+      { key: "T-002", dependsOn: ["T-001"] },
+    ];
+
+    expect(
+      validateSingleTaskDependencies("T-003", ["T-002"], existing).valid,
+    ).toBe(true);
+    expect(
+      validateSingleTaskDependencies("T-003", ["T-003"], existing).valid,
+    ).toBe(false);
+    expect(
+      validateSingleTaskDependencies("T-003", ["T-999"], existing).valid,
+    ).toBe(false);
+    expect(
+      validateSingleTaskDependencies("T-001", ["T-002"], existing).valid,
+    ).toBe(false);
+
+    expect(dashboardUpdateTaskSchema.safeParse({}).success).toBe(false);
+    expect(dashboardUpdateTaskSchema.safeParse({ status: "done" }).success).toBe(
+      true,
+    );
   });
 });
 

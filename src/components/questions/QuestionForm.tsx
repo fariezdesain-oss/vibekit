@@ -326,6 +326,27 @@ export function QuestionForm({
         await persistAnswer(item.key, item.value, item.skipped);
       }
 
+      if (pendingCustomSaves.length > 0) {
+        setAnswersMap((prev) => {
+          const next = { ...prev };
+          for (const item of pendingCustomSaves) {
+            const current = next[item.key] ?? {
+              value: [],
+              skipped: false,
+              otherOpen: true,
+              otherText: "",
+            };
+            next[item.key] = {
+              ...current,
+              value: item.value,
+              otherText: "",
+              skipped: false,
+            };
+          }
+          return next;
+        });
+      }
+
       const res = await fetch(`/api/app/projects/${projectId}/answers/submit`, {
         method: "POST",
       });

@@ -37,6 +37,7 @@ yarn-error.log*
 # local workspace & reference screenshots
 /.superpowers/
 /referensi/
+/graphify-out/
 
 # vercel
 .vercel

@@ -18,6 +18,14 @@ export interface PrdSectionRecord {
   updatedAt: Date;
 }
 
+export async function getPrdCompletenessForProject(projectId: string) {
+  const rows = await getDb()
+    .select({ section: prdSections.section })
+    .from(prdSections)
+    .where(eq(prdSections.projectId, projectId));
+  return computePrdCompleteness(rows.map((r) => r.section));
+}
+
 export async function listPrdForProject(userId: string, projectId: string) {
   const [project] = await getDb()
     .select()

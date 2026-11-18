@@ -88,5 +88,46 @@ describe("Dashboard /api/app/projects/[id]/tasks routes", () => {
     const json = (await res.json()) as { error?: { code?: string } };
     expect(json.error?.code).toBe("CONFLICT");
   });
+
+  it("returns 400 VALIDATION_FAILED on empty PATCH body or invalid manual task dependencies", async () => {
+    requireSessionMock.mockResolvedValue({ user: { id: "u-1" } });
+    const { PATCH: patchTask } = await import(
+      "@/app/api/app/projects/[id]/tasks/[key]/route"
+    );
+
+    const emptyPatchRes = await patchTask(
+      new Request(`http://localhost/api/app/projects/${PROJECT_ID}/tasks/T-001`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({}),
+      }),
+      { params: Promise.resolve({ id: PROJECT_ID, key: "T-001" }) },
+    );
+    expect(emptyPatchRes.status).toBe(400);
+
+    createManualTaskTxMock.mockResolvedValue({
+      ok: false,
+      code: "VALIDATION_FAILED",
+      message: 'Dependensi "T-999" tidak ditemukan di project ini.',
+    });
+    const { POST } = await import("@/app/api/app/projects/[id]/tasks/route");
+    const badDepRes = await POST(
+      new Request(`http://localhost/api/app/projects/${PROJECT_ID}/tasks`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          title: "Task manual dengan dependensi invalid",
+          description: "Deskripsi lengkap minimal 10 karakter.",
+          feature_key: "layar-kasir",
+          phase: 1,
+          priority: "high",
+          acceptance_criteria: ["Kriteria penerimaan valid"],
+          depends_on: ["T-999"],
+        }),
+      }),
+      { params: Promise.resolve({ id: PROJECT_ID }) },
+    );
+    expect(badDepRes.status).toBe(400);
+  });
 });
 

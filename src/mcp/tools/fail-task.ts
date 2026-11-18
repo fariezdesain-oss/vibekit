@@ -1,4 +1,4 @@
-import { assertAllowedStageForTool } from "@/core/state-machine";
+import { assertAllowedStageForTool, stageAtLeast } from "@/core/state-machine";
 import { getProjectForUser } from "@/db/repositories/projects-repo";
 import { failTaskTx } from "@/db/repositories/tasks-repo";
 import { failTaskSchema } from "@/lib/schemas/task";
@@ -28,7 +28,11 @@ export const failTaskTool: McpToolDefinition<typeof failTaskSchema> = {
       });
     }
 
-    const stageCheck = assertAllowedStageForTool(project.stage, "fail_task");
+    const stageCheck = assertAllowedStageForTool(project.stage, "fail_task", {
+      executionApproved:
+        Boolean(project.executionApprovedAt) ||
+        stageAtLeast(project.stage, "implementation"),
+    });
     if (!stageCheck.allowed) {
       return formatMcpError({
         code: stageCheck.code,
