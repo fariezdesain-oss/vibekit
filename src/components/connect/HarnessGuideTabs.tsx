@@ -35,13 +35,13 @@ export function HarnessGuideTabs({
     },
     ide: {
       label: "Antigravity / IDE",
-      note: "Tambahkan server MCP bertipe Streamable HTTP pada konfigurasi MCP harness kamu:",
+      note: "Tambahkan server MCP bertipe Streamable HTTP (stateless POST-only) pada konfigurasi MCP harness kamu:",
       code: `{\n  "mcpServers": {\n    "vibekit": {\n      "url": "${mcpUrl}",\n      "headers": {\n        "Authorization": "Bearer ${tokenDisplay}"\n      }\n    }\n  }\n}`,
     },
     bridge: {
       label: "Jembatan mcp-remote",
       note: "Gunakan ini bila harness belum mendukung Streamable HTTP atau header custom secara langsung:",
-      code: `{\n  "mcpServers": {\n    "vibekit": {\n      "command": "npx",\n      "args": [\n        "-y",\n        "mcp-remote",\n        "${mcpUrl}",\n        "--header",\n        "Authorization: Bearer ${tokenDisplay}"\n      ]\n    }\n  }\n}`,
+      code: `{\n  "mcpServers": {\n    "vibekit": {\n      "command": "npx",\n      "args": [\n        "-y",\n        "mcp-remote",\n        "${mcpUrl}",\n        "--transport",\n        "http-only",\n        "--header",\n        "Authorization: Bearer ${tokenDisplay}"\n      ]\n    }\n  }\n}`,
     },
   };
 

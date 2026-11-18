@@ -124,5 +124,48 @@ describe("MCP HTTP authentication and transport", () => {
     };
     expect(pingJson.result?.content?.[0]?.text).toContain("STATUS: ok");
   });
+
+  it("returns 405 Method Not Allowed with Allow: POST for stateless GET and DELETE requests", async () => {
+    const authToken = vi.fn().mockResolvedValue({
+      tokenId: "tok-1",
+      userId: "user-1",
+      scopedProjectId: null,
+    });
+    const deps = { authenticate: authToken, listProjects: async () => [] };
+
+    const getUnauth = await handleMcpHttpRequest(
+      new Request("http://localhost:3000/api/mcp", {
+        method: "GET",
+        headers: { Accept: "text/event-stream" },
+      }),
+      { authenticate: vi.fn().mockResolvedValue(null), listProjects: async () => [] },
+    );
+    expect(getUnauth.status).toBe(401);
+
+    const getRes = await handleMcpHttpRequest(
+      new Request("http://localhost:3000/api/mcp", {
+        method: "GET",
+        headers: {
+          Accept: "text/event-stream",
+          Authorization: "Bearer vk_valid",
+        },
+      }),
+      deps,
+    );
+    expect(getRes.status).toBe(405);
+    expect(getRes.headers.get("Allow")).toBe("POST");
+
+    const delRes = await handleMcpHttpRequest(
+      new Request("http://localhost:3000/api/mcp", {
+        method: "DELETE",
+        headers: {
+          Authorization: "Bearer vk_valid",
+        },
+      }),
+      deps,
+    );
+    expect(delRes.status).toBe(405);
+    expect(delRes.headers.get("Allow")).toBe("POST");
+  });
 });
 

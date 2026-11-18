@@ -105,6 +105,26 @@ export async function handleMcpHttpRequest(
     );
   }
 
+  if (request.method !== "POST") {
+    return NextResponse.json(
+      {
+        jsonrpc: "2.0",
+        error: {
+          code: -32000,
+          message:
+            "Method not allowed: server MCP stateless hanya mendukung POST.",
+        },
+        id: null,
+      },
+      {
+        status: 405,
+        headers: {
+          Allow: "POST",
+        },
+      },
+    );
+  }
+
   const rateLimit = await checkMcpRateLimit(authContext.tokenId);
   if (!rateLimit.allowed) {
     return NextResponse.json(

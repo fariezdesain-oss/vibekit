@@ -24,7 +24,7 @@ Dokumen ini mencatat dukungan transport Streamable HTTP, autentikasi Bearer head
 Jika harness belum mendukung Streamable HTTP remote atau custom header `Authorization` secara langsung, gunakan jembatan stdio resmi:
 
 ```bash
-npx -y mcp-remote https://<domain>/api/mcp --header "Authorization: Bearer <TOKEN>"
+npx -y mcp-remote https://<domain>/api/mcp --transport http-only --header "Authorization: Bearer <TOKEN>"
 ```
 
 Contoh konfigurasi JSON (Cursor / Claude Desktop / IDE berbasis stdio):
@@ -37,6 +37,8 @@ Contoh konfigurasi JSON (Cursor / Claude Desktop / IDE berbasis stdio):
         "-y",
         "mcp-remote",
         "https://<domain>/api/mcp",
+        "--transport",
+        "http-only",
         "--header",
         "Authorization: Bearer vk_..."
       ]

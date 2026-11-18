@@ -38,3 +38,6 @@ Dokumen ini mencatat seluruh keputusan arsitektur, versi paket yang diverifikasi
     - `PATCH /api/app/projects/[id]/tasks/[key]` menolak body `{}` kosong (`VALIDATION_FAILED`) dan `POST /api/app/projects/[id]/tasks` memvalidasi `depends_on` & siklus lewat `validateSingleTaskDependencies`.
     - `start_project` (MCP) dan `POST /api/app/projects` memvalidasi `template_slug` terhadap katalog template aktif.
     - `complete_task` dan `fail_task` ikut menegakkan gerbang `executionApproved` pada `stage === "tasks"` secara konsisten dengan `get_next_task`.
+11. **Stateless Streamable HTTP `405` untuk `GET`/`DELETE` di `/api/mcp`**:
+    - `WebStandardStreamableHTTPServerTransport` pada `@modelcontextprotocol/sdk@1.32.2` tidak otomatis membalas `405` pada `GET` di mode stateless (`sessionIdGenerator: undefined`), sehingga stream SSE `200` langsung terputus oleh `server.close()` dan memicu retry loop `standalone SSE stream: exceeded 5 retries without progress` di klien MCP.
+    - `handleMcpHttpRequest` (`src/mcp/http-handler.ts`) kini mengembalikan `HTTP 405 Method Not Allowed` (`Allow: POST`) untuk `GET` dan `DELETE` setelah autentikasi, sesuai spesifikasi MCP Streamable HTTP (`2025-03-26`), dan panduan `mcp-remote` menyertakan `--transport http-only`.
