@@ -142,12 +142,58 @@ export function deriveMapBannerState(params: {
   };
 }
 
+export interface BannerSyncContext {
+  needsSync?: boolean;
+  answersUpdated?: boolean;
+  structureUpdated?: boolean;
+  prdNeedsUpdate?: boolean;
+  tasksNeedsUpdate?: boolean;
+  uncoveredFeatures?: readonly string[];
+}
+
+export function buildProjectSyncPrompt(params: {
+  projectId: string;
+  uncoveredFeatures?: readonly string[];
+  answersUpdated?: boolean;
+}): string {
+  const uncovered = params.uncoveredFeatures ?? [];
+  if (uncovered.length > 0) {
+    return `Ada fitur tambahan (${uncovered.join(", ")}) pada project ${params.projectId}. Panggil get_project_status dan get_structure, perbarui PRD yang terdampak, lalu tambahkan task baru dengan create_tasks (mode: append).`;
+  }
+  if (params.answersUpdated) {
+    return `Jawaban pertanyaan project ${params.projectId} diperbarui. Panggil get_project_status, get_answers, dan get_structure lalu perbarui Struktur (bila perlu), PRD, dan Task yang terdampak.`;
+  }
+  return `Struktur fitur project ${params.projectId} diperbarui. Panggil get_project_status dan get_structure lalu perbarui PRD dan Task yang terdampak.`;
+}
+
 export function derivePrdBannerState(params: {
   doneCount: number;
   totalSections: number;
   tasksCount: number;
   prdApproved?: boolean;
+  syncState?: BannerSyncContext;
 }): AgentProgressBannerState {
+  const uncoveredCount = params.syncState?.uncoveredFeatures?.length ?? 0;
+  if (
+    params.syncState?.prdNeedsUpdate ||
+    (params.syncState?.answersUpdated && params.doneCount > 0) ||
+    (params.syncState?.structureUpdated && params.doneCount > 0) ||
+    (uncoveredCount > 0 && params.doneCount > 0)
+  ) {
+    return {
+      status: "loading",
+      title:
+        uncoveredCount > 0
+          ? `Ada ${uncoveredCount} fitur baru di struktur yang perlu disinkronkan ke PRD & Task`
+          : params.syncState?.answersUpdated
+            ? "Jawaban pertanyaan diperbarui! Menunggu sinkronisasi agent..."
+            : "Struktur fitur diperbarui! Menunggu sinkronisasi agent ke PRD...",
+      description:
+        "Salin prompt di bawah ke chat AI agent kamu agar agent memperbarui bagian PRD yang terdampak serta daftar task.",
+      statusLabel: "Perlu sinkronisasi",
+    };
+  }
+
   if (params.doneCount < params.totalSections) {
     return {
       status: "loading",
@@ -190,8 +236,29 @@ export function derivePrdBannerState(params: {
 export function deriveTasksBannerState(params: {
   tasks: Array<{ status: TaskStatus; retryable: boolean }>;
   executionApproved?: boolean;
+  syncState?: BannerSyncContext;
 }): AgentProgressBannerState {
   const total = params.tasks.length;
+  const uncoveredCount = params.syncState?.uncoveredFeatures?.length ?? 0;
+
+  if (
+    total > 0 &&
+    (params.syncState?.tasksNeedsUpdate || uncoveredCount > 0)
+  ) {
+    return {
+      status: "loading",
+      title:
+        uncoveredCount > 0
+          ? `${uncoveredCount} fitur baru belum memiliki task di Kanban!`
+          : params.syncState?.answersUpdated
+            ? "Jawaban pertanyaan diperbarui! Menunggu sinkronisasi task..."
+            : "Perubahan struktur/PRD perlu disinkronkan ke daftar task...",
+      description:
+        'Salin prompt di bawah ke chat AI agent kamu agar agent memperbarui PRD dan menambahkan task baru (mode append) tanpa menghapus progres lama.',
+      statusLabel: "Perlu sinkronisasi",
+    };
+  }
+
   if (total === 0) {
     return {
       status: "loading",

@@ -4,6 +4,8 @@ import {
   AlertTriangle,
   Check,
   CheckCircle2,
+  ChevronDown,
+  ChevronUp,
   Copy,
   Loader2,
   WifiOff,
@@ -23,6 +25,7 @@ interface WaitingAgentBannerProps {
   promptText?: string;
   showPrompt?: boolean;
   compact?: boolean;
+  collapsible?: boolean;
   action?: ReactNode;
   isDisconnected?: boolean;
 }
@@ -36,12 +39,23 @@ export function WaitingAgentBanner({
   promptText,
   showPrompt,
   compact = false,
+  collapsible = true,
   action,
   isDisconnected = false,
 }: WaitingAgentBannerProps) {
   const [copied, setCopied] = useState(false);
 
   const shouldShowPrompt = showPrompt ?? status === "loading";
+  const [prevShouldShowPrompt, setPrevShouldShowPrompt] =
+    useState(shouldShowPrompt);
+  const [minimized, setMinimized] = useState(false);
+
+  if (shouldShowPrompt !== prevShouldShowPrompt) {
+    setPrevShouldShowPrompt(shouldShowPrompt);
+    if (shouldShowPrompt) {
+      setMinimized(false);
+    }
+  }
   const resolvedLabel =
     statusLabel ??
     (status === "completed"
@@ -80,7 +94,7 @@ export function WaitingAgentBanner({
         role="status"
         aria-live="polite"
         className={cn(
-          compact ? "px-4 py-3" : "",
+          minimized ? "px-3.5 py-2" : compact ? "px-4 py-3" : "",
           status === "completed" && "border-success/45 bg-success/10",
           status === "blocked" && "border-warning/45 bg-warning/10",
           status === "loading" && "border-accent/35 bg-surface/90",
@@ -105,9 +119,11 @@ export function WaitingAgentBanner({
                   aria-hidden="true"
                 />
               )}
-              <span>{title}</span>
+              <span className="truncate">{title}</span>
             </div>
-            <p className="text-xs sm:text-sm text-muted">{description}</p>
+            {!minimized && (
+              <p className="text-xs sm:text-sm text-muted">{description}</p>
+            )}
           </div>
 
           <div className="flex flex-wrap items-center gap-2 shrink-0">
@@ -135,10 +151,32 @@ export function WaitingAgentBanner({
               {resolvedLabel}
             </span>
             {action}
+            {collapsible && (
+              <Button
+                type="button"
+                variant="secondary"
+                size="xs"
+                aria-expanded={!minimized}
+                aria-label={minimized ? "Tampilkan banner prompt" : "Minimize banner prompt"}
+                onClick={() => setMinimized((prev) => !prev)}
+              >
+                {minimized ? (
+                  <>
+                    <ChevronDown className="h-3 w-3" aria-hidden="true" />
+                    Tampilkan
+                  </>
+                ) : (
+                  <>
+                    <ChevronUp className="h-3 w-3" aria-hidden="true" />
+                    Minimize
+                  </>
+                )}
+              </Button>
+            )}
           </div>
         </div>
 
-        {shouldShowPrompt && (
+        {!minimized && shouldShowPrompt && (
           <div className="mt-4 rounded-[10px] border border-border bg-background p-3">
             <div className="flex items-center justify-between gap-2 mb-1.5">
               <span className="text-xs font-medium text-muted">

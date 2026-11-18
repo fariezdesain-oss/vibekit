@@ -76,10 +76,19 @@ export const getNextTaskTool: McpToolDefinition<typeof projectIdInputSchema> = {
     }
 
     const rules = [...getImplementationRules(project.language)];
-    if (claimed.isFirstTask && claimed.context.templateRepoUrl) {
+    if (claimed.isFirstTask) {
       rules.unshift(
-        `Karena ini task pertama dan template dipilih, clone starter repository terlebih dahulu dari: ${claimed.context.templateRepoUrl}`,
+        project.language === "en"
+          ? "If this session has not read the full PRD yet, call get_prd once before starting the first task; for later tasks rely on context.relevant_prd or call get_prd with a section filter."
+          : "Jika sesi ini belum membaca PRD lengkap, panggil get_prd sekali sebelum mulai mengoding task pertama; untuk task berikutnya cukup gunakan context.relevant_prd atau get_prd per section.",
       );
+      if (claimed.context.templateRepoUrl) {
+        rules.unshift(
+          project.language === "en"
+            ? `Clone the starter repository first because this is the first task with a template: ${claimed.context.templateRepoUrl}`
+            : `Karena ini task pertama dan template dipilih, clone starter repository terlebih dahulu dari: ${claimed.context.templateRepoUrl}`,
+        );
+      }
     }
 
     return formatMcpSuccess({
@@ -105,6 +114,8 @@ export const getNextTaskTool: McpToolDefinition<typeof projectIdInputSchema> = {
           relevant_prd: {
             requirements: claimed.context.requirements,
             core_features_excerpt: claimed.context.coreFeaturesExcerpt,
+            architecture_excerpt: claimed.context.architectureExcerpt,
+            database_schema_excerpt: claimed.context.databaseSchemaExcerpt,
           },
           template: claimed.context.templateRepoUrl
             ? { repo_url: claimed.context.templateRepoUrl }

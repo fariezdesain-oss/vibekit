@@ -3,6 +3,7 @@ import { AppHeader } from "@/components/layout/AppHeader";
 import { PrdViewer } from "@/components/prd/PrdViewer";
 import { stageAtLeast } from "@/core/state-machine";
 import { listPrdForProject } from "@/db/repositories/prd-repo";
+import { getProjectSyncStateForProject } from "@/db/repositories/project-sync-repo";
 import { listTasksForProject } from "@/db/repositories/tasks-repo";
 import { isValidUuid } from "@/lib/api-response";
 import { requireSession } from "@/lib/auth";
@@ -30,6 +31,11 @@ export default async function ProjectPrdPage({
     notFound();
   }
 
+  const syncState = await getProjectSyncStateForProject({
+    projectId: data.project.id,
+    stage: data.project.stage,
+  });
+
   return (
     <div className="min-h-screen flex flex-col bg-background">
       <AppHeader
@@ -46,6 +52,7 @@ export default async function ProjectPrdPage({
           Boolean(data.project.prdApprovedAt) ||
           stageAtLeast(data.project.stage, "tasks")
         }
+        syncState={syncState}
         initialSections={data.sections.map((s) => ({
           ...s,
           updatedAt: s.updatedAt.toISOString(),

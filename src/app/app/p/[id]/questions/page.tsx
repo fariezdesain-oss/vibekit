@@ -1,21 +1,9 @@
 import { notFound, redirect } from "next/navigation";
 import { AppHeader } from "@/components/layout/AppHeader";
 import { QuestionForm } from "@/components/questions/QuestionForm";
-import {
-  computeProjectSyncState,
-  findUncoveredFeatureKeys,
-} from "@/core/sync-state";
-import { getLatestSyncEventIds } from "@/db/repositories/events-repo";
-import {
-  getProjectStructure,
-  listParentFeatureKeys,
-} from "@/db/repositories/features-repo";
-import { getPrdCompletenessForProject } from "@/db/repositories/prd-repo";
+import { getProjectStructure } from "@/db/repositories/features-repo";
+import { getProjectSyncStateForProject } from "@/db/repositories/project-sync-repo";
 import { listQuestionsWithAnswers } from "@/db/repositories/questions-repo";
-import {
-  getTaskCountsMap,
-  listTaskFeatureKeys,
-} from "@/db/repositories/tasks-repo";
 import { isValidUuid } from "@/lib/api-response";
 import { requireSession } from "@/lib/auth";
 
@@ -33,45 +21,22 @@ export default async function ProjectQuestionsPage({
   if (!isValidUuid(id)) {
     notFound();
   }
-  const [
-    data,
-    structureData,
-    prdCompleteness,
-    countsMap,
-    parentFeatureKeys,
-    taskFeatureKeys,
-    syncEvents,
-  ] = await Promise.all([
+  const [data, structureData] = await Promise.all([
     listQuestionsWithAnswers(session.user.id, id),
     getProjectStructure(session.user.id, id),
-    getPrdCompletenessForProject(id),
-    getTaskCountsMap([id]),
-    listParentFeatureKeys(id),
-    listTaskFeatureKeys(id),
-    getLatestSyncEventIds(id),
   ]);
   if (!data) {
     notFound();
   }
 
+  const syncState = await getProjectSyncStateForProject({
+    projectId: data.project.id,
+    stage: data.project.stage,
+  });
+
   const structureReady =
     (structureData?.features.length ?? 0) > 0 ||
     (data.project.stage !== "idea" && data.project.stage !== "questions");
-
-  const counts = countsMap.get(id);
-  const totalTasks = counts
-    ? counts.todo + counts.in_progress + counts.done + counts.failed
-    : 0;
-  const syncState = computeProjectSyncState({
-    stage: data.project.stage,
-    prdDoneCount: prdCompleteness.done.length,
-    totalTasks,
-    uncoveredFeatures: findUncoveredFeatureKeys(
-      parentFeatureKeys,
-      taskFeatureKeys,
-    ),
-    events: syncEvents,
-  });
 
   return (
     <div className="min-h-screen flex flex-col bg-background">

@@ -13,8 +13,12 @@ import { useMemo, useState } from "react";
 import { WaitingAgentBanner } from "@/components/layout/WaitingAgentBanner";
 import { Button } from "@/components/ui/button";
 import type { ProjectStage } from "@/core/state-machine";
+import { EMPTY_SYNC_STATE, type ProjectSyncState } from "@/core/sync-state";
 import { useProjectEvents } from "@/hooks/useProjectEvents";
-import { deriveTasksBannerState } from "@/lib/agent-progress";
+import {
+  buildProjectSyncPrompt,
+  deriveTasksBannerState,
+} from "@/lib/agent-progress";
 import {
   reconcileSelectedKeys,
   reconcileTasksOnRefresh,
@@ -29,6 +33,7 @@ interface KanbanBoardProps {
   projectId: string;
   initialStage?: ProjectStage;
   initialExecutionApproved?: boolean;
+  syncState?: ProjectSyncState;
   initialTasks: KanbanTaskItem[];
   features: Array<{ key: string; title: string }>;
 }
@@ -48,6 +53,7 @@ export function KanbanBoard({
   projectId,
   initialStage,
   initialExecutionApproved = false,
+  syncState = EMPTY_SYNC_STATE,
   initialTasks,
   features,
 }: KanbanBoardProps) {
@@ -89,9 +95,13 @@ export function KanbanBoard({
   const executionStarted =
     executionApproved ||
     tasks.some((t) => t.status === "in_progress" || t.status === "done");
+  const tasksNeedsSync =
+    tasks.length > 0 &&
+    (syncState.tasksNeedsUpdate || syncState.uncoveredFeatures.length > 0);
   const bannerState = deriveTasksBannerState({
     tasks,
     executionApproved: executionStarted,
+    syncState,
   });
 
   async function handleApproveExecution() {
@@ -284,18 +294,26 @@ export function KanbanBoard({
         statusLabel={bannerState.statusLabel}
         title={bannerState.title}
         description={bannerState.description}
-        compact={!executionStarted || doneCount === tasks.length}
+        compact={!tasksNeedsSync && (!executionStarted || doneCount === tasks.length)}
         showPrompt={
-          executionStarted &&
-          doneCount < tasks.length &&
-          bannerState.status === "loading"
+          tasksNeedsSync ||
+          (executionStarted &&
+            doneCount < tasks.length &&
+            bannerState.status === "loading")
         }
         promptText={
-          executionStarted && doneCount < tasks.length
-            ? `lanjut kerjakan seluruh task project ${projectId} sampai selesai`
-            : undefined
+          tasksNeedsSync
+            ? buildProjectSyncPrompt({
+                projectId,
+                uncoveredFeatures: syncState.uncoveredFeatures,
+                answersUpdated: syncState.answersUpdated,
+              })
+            : executionStarted && doneCount < tasks.length
+              ? `lanjut kerjakan seluruh task project ${projectId} sampai selesai`
+              : undefined
         }
         action={
+          !tasksNeedsSync &&
           !executionStarted &&
           doneCount < tasks.length &&
           bannerState.status !== "blocked" ? (

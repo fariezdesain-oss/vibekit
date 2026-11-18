@@ -18,8 +18,12 @@ import { Button, buttonVariants } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Textarea } from "@/components/ui/textarea";
 import type { ProjectStage } from "@/core/state-machine";
+import { EMPTY_SYNC_STATE, type ProjectSyncState } from "@/core/sync-state";
 import { useProjectEvents } from "@/hooks/useProjectEvents";
-import { derivePrdBannerState } from "@/lib/agent-progress";
+import {
+  buildProjectSyncPrompt,
+  derivePrdBannerState,
+} from "@/lib/agent-progress";
 import { reconcilePrdOnRefresh } from "@/lib/live-sync";
 import {
   PRD_SECTION_LABELS,
@@ -46,6 +50,7 @@ interface PrdViewerProps {
   stage: ProjectStage;
   tasksCount?: number;
   initialPrdApproved?: boolean;
+  syncState?: ProjectSyncState;
   initialSections: PrdSectionViewItem[];
   initialRevisions: PrdRevisionItem[];
 }
@@ -55,6 +60,7 @@ export function PrdViewer({
   stage,
   tasksCount = 0,
   initialPrdApproved = false,
+  syncState = EMPTY_SYNC_STATE,
   initialSections,
   initialRevisions,
 }: PrdViewerProps) {
@@ -89,6 +95,8 @@ export function PrdViewer({
       if (
         data.events.some(
           (ev) =>
+            ev.type === "answers.submitted" ||
+            ev.type === "structure.saved" ||
             ev.type === "prd.updated" ||
             ev.type === "prd.approved" ||
             ev.type === "tasks.created",
@@ -182,11 +190,18 @@ export function PrdViewer({
     stage === "tasks" ||
     stage === "implementation" ||
     stage === "done";
+  const prdNeedsSync =
+    doneSet.size > 0 &&
+    (syncState.prdNeedsUpdate ||
+      syncState.answersUpdated ||
+      syncState.structureUpdated ||
+      syncState.uncoveredFeatures.length > 0);
   const bannerState = derivePrdBannerState({
     doneCount: doneSet.size,
     totalSections: PRD_SECTION_ORDER.length,
     tasksCount: tasksReady ? Math.max(tasksCount, 1) : 0,
     prdApproved,
+    syncState,
   });
 
   async function handleGoToTasks() {
@@ -226,10 +241,18 @@ export function PrdViewer({
         statusLabel={bannerState.statusLabel}
         title={bannerState.title}
         description={bannerState.description}
-        compact={allDone && !prdApproved}
-        showPrompt={!allDone || (prdApproved && !tasksReady)}
+        compact={!prdNeedsSync && allDone && !prdApproved}
+        showPrompt={prdNeedsSync || !allDone || (prdApproved && !tasksReady)}
         promptText={
-          prdApproved && !tasksReady ? `lanjut (project ${projectId})` : undefined
+          prdNeedsSync
+            ? buildProjectSyncPrompt({
+                projectId,
+                uncoveredFeatures: syncState.uncoveredFeatures,
+                answersUpdated: syncState.answersUpdated,
+              })
+            : prdApproved && !tasksReady
+              ? `lanjut (project ${projectId})`
+              : undefined
         }
         isDisconnected={isDisconnected}
       />

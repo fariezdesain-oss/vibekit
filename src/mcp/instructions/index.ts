@@ -137,12 +137,12 @@ export function getStatusNextSteps(params: {
         return pack.createTasksNextSteps(tasksUrl);
       }
       return [
-        `Panggil get_next_task dengan project_id "${params.projectId}" dan lanjutkan implementasi hingga seluruh task selesai.`,
+        ...pack.startImplementationSteps(params.projectId),
         ...pack.implementationLoopSteps(),
       ];
     case "implementation":
       return [
-        `Panggil get_next_task dengan project_id "${params.projectId}" dan lanjutkan implementasi.`,
+        ...pack.startImplementationSteps(params.projectId),
         ...pack.implementationLoopSteps(),
       ];
     case "done":

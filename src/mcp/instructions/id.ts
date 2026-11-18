@@ -64,6 +64,16 @@ export const ID_INSTRUCTIONS: InstructionPack = {
       return steps;
     }
 
+    if (syncState.answersUpdated || syncState.structureNeedsUpdate) {
+      const keepKeysRule =
+        hasStartedTasks || syncState.tasksNeedsUpdate
+          ? " Pertahankan key fitur lama yang sudah memiliki task agar progres task existing tidak hilang."
+          : "";
+      steps.push(
+        `Jika jawaban terbaru menambah atau mengubah fitur maupun alur utama, perbarui peta Struktur terlebih dahulu via save_structure.${keepKeysRule}`,
+      );
+    }
+
     if (syncState.prdNeedsUpdate || syncState.answersUpdated || syncState.structureUpdated) {
       steps.push(
         "Perbarui bagian PRD yang terdampak (misalnya requirements, core_features, user_flow, atau database_schema) menggunakan save_prd_section.",
@@ -82,12 +92,16 @@ export const ID_INSTRUCTIONS: InstructionPack = {
     }
 
     steps.push(
-      "Setelah sinkronisasi PRD dan task selesai, panggil get_project_status untuk melanjutkan tahap aktif.",
+      "Selesaikan seluruh pembaruan Struktur (bila perlu), PRD, dan Task di atas terlebih dahulu, lalu panggil get_project_status untuk melanjutkan tahap aktif.",
     );
     return steps;
   },
+  startImplementationSteps: (projectId: string) => [
+    `Jika sesi chat ini belum membaca PRD lengkap, panggil get_prd sekali di awal untuk project_id "${projectId}" guna memahami arsitektur, skema database, dan user flow; pada task selanjutnya cukup gunakan context.relevant_prd (atau get_prd dengan filter section bila perlu detail penuh).`,
+    `Panggil get_next_task dengan project_id "${projectId}" dan lanjutkan implementasi hingga seluruh task selesai.`,
+  ],
   implementationLoopSteps: () => [
-    "Kerjakan HANYA task yang diberikan. Ikuti context.tech_stack dan context.rules.",
+    "Kerjakan HANYA task yang diberikan. Ikuti context.tech_stack, context.relevant_prd, dan context.rules (panggil get_prd per section bila perlu detail penuh).",
     "Setelah selesai, jalankan pengecekan proyek (build/lint/test jika ada) dan pastikan seluruh acceptance_criteria terpenuhi.",
     "Jika berhasil -> panggil complete_task (summary + files_changed). Jika gagal setelah dicoba wajar -> panggil fail_task dengan alasan jelas.",
     "Setelah complete_task, panggil get_next_task lagi hingga task=null (all_done).",

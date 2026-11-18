@@ -64,8 +64,27 @@ describe("Upstream-to-downstream project sync state", () => {
 
     expect(state.needsSync).toBe(true);
     expect(state.answersUpdated).toBe(true);
+    expect(state.structureNeedsUpdate).toBe(true);
     expect(state.prdNeedsUpdate).toBe(true);
     expect(state.tasksNeedsUpdate).toBe(true);
+
+    // If agent updates structure first and exposes a new uncovered feature, PRD and tasks remain due.
+    const afterStructureUpdatedWithNewFeature = computeProjectSyncState({
+      stage: "tasks",
+      prdDoneCount: 7,
+      totalTasks: 5,
+      uncoveredFeatures: ["fitur-dari-jawaban"],
+      events: {
+        answersSubmittedId: 50,
+        structureSavedId: 52,
+        prdUpdatedId: 30,
+        tasksCreatedId: 40,
+      },
+    });
+    expect(afterStructureUpdatedWithNewFeature.structureNeedsUpdate).toBe(false);
+    expect(afterStructureUpdatedWithNewFeature.structureUpdated).toBe(true);
+    expect(afterStructureUpdatedWithNewFeature.prdNeedsUpdate).toBe(true);
+    expect(afterStructureUpdatedWithNewFeature.tasksNeedsUpdate).toBe(true);
 
     // Once PRD is updated (id=55) and no features remain uncovered, sync clears cleanly.
     const cleared = computeProjectSyncState({

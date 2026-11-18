@@ -113,6 +113,7 @@ export const getProjectStatusTool: McpToolDefinition<
           needs_sync: syncState.needsSync,
           answers_updated: syncState.answersUpdated,
           structure_updated: syncState.structureUpdated,
+          structure_needs_update: syncState.structureNeedsUpdate,
           prd_needs_update: syncState.prdNeedsUpdate,
           tasks_needs_update: syncState.tasksNeedsUpdate,
         },

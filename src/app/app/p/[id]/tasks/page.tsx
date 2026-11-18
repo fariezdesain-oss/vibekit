@@ -3,6 +3,7 @@ import { KanbanBoard } from "@/components/kanban/KanbanBoard";
 import { AppHeader } from "@/components/layout/AppHeader";
 import { stageAtLeast } from "@/core/state-machine";
 import { getProjectStructure } from "@/db/repositories/features-repo";
+import { getProjectSyncStateForProject } from "@/db/repositories/project-sync-repo";
 import { listTasksForProject } from "@/db/repositories/tasks-repo";
 import { isValidUuid } from "@/lib/api-response";
 import { requireSession } from "@/lib/auth";
@@ -31,6 +32,11 @@ export default async function ProjectTasksPage({
     notFound();
   }
 
+  const syncState = await getProjectSyncStateForProject({
+    projectId: tasksData.project.id,
+    stage: tasksData.project.stage,
+  });
+
   const serializedTasks = tasksData.tasks.map((t) => ({
     ...t,
     claimedAt: t.claimedAt ? t.claimedAt.toISOString() : null,
@@ -57,6 +63,7 @@ export default async function ProjectTasksPage({
           Boolean(tasksData.project.executionApprovedAt) ||
           stageAtLeast(tasksData.project.stage, "implementation")
         }
+        syncState={syncState}
         initialTasks={serializedTasks}
         features={features}
       />

@@ -8,22 +8,28 @@ import {
   type NodeTypes,
 } from "@xyflow/react";
 import "@xyflow/react/dist/style.css";
-import { ArrowRight, CheckSquare, Plus, Save } from "lucide-react";
+import { ArrowRight, CheckSquare, List, Plus, Save } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useCallback, useMemo, useState } from "react";
 import type { KanbanTaskItem } from "@/components/kanban/TaskCard";
 import { WaitingAgentBanner } from "@/components/layout/WaitingAgentBanner";
 import { Button } from "@/components/ui/button";
 import type { ProjectStage } from "@/core/state-machine";
+import { canDeleteFeature } from "@/core/structure-validator";
 import { findUncoveredFeatureKeys } from "@/core/sync-state";
 import type { FeatureTreeNode } from "@/db/repositories/features-repo";
 import { useProjectEvents } from "@/hooks/useProjectEvents";
-import { deriveMapBannerState } from "@/lib/agent-progress";
+import {
+  buildProjectSyncPrompt,
+  deriveMapBannerState,
+} from "@/lib/agent-progress";
 import {
   reconcileFeaturesOnRefresh,
   reconcileTasksOnRefresh,
 } from "@/lib/live-sync";
+import { FeatureCreateModal } from "./FeatureCreateModal";
 import { FeatureEditDrawer } from "./FeatureEditDrawer";
+import { FeatureListPanel } from "./FeatureListPanel";
 import { FeatureNode } from "./FeatureNode";
 import { buildMindMapGraph } from "./layout";
 import { RootNode } from "./RootNode";
@@ -127,6 +133,12 @@ export function MindMapCanvas({
   const [saveMessage, setSaveMessage] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [structureUpdatedSync, setStructureUpdatedSync] = useState(false);
+  const [createModalOpen, setCreateModalOpen] = useState(false);
+  const [desktopListOpen, setDesktopListOpen] = useState(true);
+  const [mobileListOpen, setMobileListOpen] = useState(false);
+  const [recentlyAddedKeys, setRecentlyAddedKeys] = useState<Set<string>>(
+    () => new Set(),
+  );
 
   const { isDisconnected } = useProjectEvents(projectId, {
     initialStage: stage,
@@ -152,11 +164,35 @@ export function MindMapCanvas({
     );
   }, [features, tasks]);
 
+  const uncoveredKeySet = useMemo(
+    () => new Set(uncoveredFeatures),
+    [uncoveredFeatures],
+  );
+
+  const newFeatureKeysForSync = useMemo(() => {
+    if (tasks.length === 0 && prdDoneCount === 0) return [];
+    const keys = new Set(uncoveredFeatures);
+    for (const key of recentlyAddedKeys) {
+      if (features.some((f) => f.key === key)) {
+        keys.add(key);
+      }
+    }
+    return Array.from(keys);
+  }, [features, prdDoneCount, recentlyAddedKeys, tasks.length, uncoveredFeatures]);
+
+  const taskCountByFeature = useMemo(() => {
+    const counts = new Map<string, number>();
+    for (const task of tasks) {
+      counts.set(task.featureKey, (counts.get(task.featureKey) ?? 0) + 1);
+    }
+    return counts;
+  }, [tasks]);
+
   const bannerState = deriveMapBannerState({
     featureCount: features.length,
     prdDoneCount,
     structureApproved,
-    uncoveredFeatureCount: uncoveredFeatures.length,
+    uncoveredFeatureCount: newFeatureKeysForSync.length,
     structureUpdatedAfterSync: structureUpdatedSync,
   });
 
@@ -198,6 +234,8 @@ export function MindMapCanvas({
 
   const selectedIndex = features.findIndex((f) => f.key === selectedKey);
   const selectedFeature = selectedIndex >= 0 ? features[selectedIndex] : null;
+  const selectedDeleteGuard =
+    selectedIndex >= 0 ? canDeleteFeature(features, selectedIndex) : null;
   const selectedTask = selectedTaskKey
     ? (tasks.find((t) => t.key === selectedTaskKey) ?? null)
     : null;
@@ -206,45 +244,67 @@ export function MindMapCanvas({
       selectedTask.featureKey)
     : "";
 
-  function addNewFeature() {
-    const existingFeatureKeys = new Set(features.map((f) => f.key));
-    const existingSubKeys = new Set(
-      features.flatMap((f) => f.sub_features.map((s) => s.key)),
-    );
-
-    let counter = features.length + 1;
-    let featureKey = `fitur-baru-${counter}`;
-    while (existingFeatureKeys.has(featureKey) || existingSubKeys.has(featureKey)) {
-      counter += 1;
-      featureKey = `fitur-baru-${counter}`;
-    }
-
-    let subKey = `sub-${featureKey}`;
-    let subCounter = 1;
-    while (existingFeatureKeys.has(subKey) || existingSubKeys.has(subKey)) {
-      subCounter += 1;
-      subKey = `sub-${featureKey}-${subCounter}`;
-    }
-
-    const newFeature: FeatureTreeNode = {
-      key: featureKey,
-      title: `Fitur Baru ${counter}`,
-      description: "Jelaskan fungsi utama fitur ini.",
-      phase: 2,
-      priority: "medium",
-      sub_features: [
-        {
-          key: subKey,
-          title: "Sub-fitur awal",
-          description: "",
-        },
-      ],
-    };
-    setFeatures((prev) => [...prev, newFeature]);
-    setSelectedTaskKey(null);
-    setSelectedKey(newFeature.key);
-    setDirty(true);
+  async function persistStructure(
+    nextFeatures: FeatureTreeNode[],
+    successMessage: string,
+    options?: { markStructureUpdated?: boolean },
+  ): Promise<{ ok: true } | { ok: false; errorMessage: string }> {
+    setSaving(true);
+    setError(null);
     setSaveMessage(null);
+    try {
+      const res = await fetch(`/api/app/projects/${projectId}/structure`, {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          summary: initialSummary ?? undefined,
+          features: nextFeatures,
+        }),
+      });
+      const json = (await res.json()) as { error?: { message: string } };
+      if (!res.ok) {
+        const errorMessage =
+          json.error?.message ?? "Gagal menyimpan perubahan struktur.";
+        setError(errorMessage);
+        return { ok: false, errorMessage };
+      }
+      setFeatures(nextFeatures);
+      setDirty(false);
+      setSaveMessage(successMessage);
+      if (options?.markStructureUpdated && (prdDoneCount > 0 || tasks.length > 0)) {
+        setStructureUpdatedSync(true);
+      }
+      router.refresh();
+      return { ok: true };
+    } catch {
+      const errorMessage = "Gagal terhubung ke server.";
+      setError(errorMessage);
+      return { ok: false, errorMessage };
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  async function handleCreateFeature(
+    newFeature: FeatureTreeNode,
+  ): Promise<string | null> {
+    const nextFeatures = [...features, newFeature];
+    const result = await persistStructure(
+      nextFeatures,
+      `Fitur "${newFeature.title}" ditambahkan dan tersimpan.`,
+      { markStructureUpdated: false },
+    );
+    if (!result.ok) {
+      return result.errorMessage;
+    }
+    setRecentlyAddedKeys((prev) => {
+      const next = new Set(prev);
+      next.add(newFeature.key);
+      return next;
+    });
+    setSelectedTaskKey(null);
+    setSelectedKey(null);
+    return null;
   }
 
   function updateFeatureAt(index: number, updated: FeatureTreeNode) {
@@ -266,44 +326,54 @@ export function MindMapCanvas({
     setSaveMessage(null);
   }
 
-  function deleteFeatureAt(index: number) {
-    setFeatures((prev) => prev.filter((_, i) => i !== index));
-    setSelectedKey(null);
-    setDirty(true);
-    setSaveMessage(null);
+  async function handleDeleteFeature(index: number): Promise<string | null> {
+    const guard = canDeleteFeature(features, index);
+    if (!guard.allowed) {
+      setError(guard.reason);
+      return guard.reason;
+    }
+    const target = features[index];
+    const nextFeatures = features.filter((_, i) => i !== index);
+    const result = await persistStructure(
+      nextFeatures,
+      target
+        ? `Fitur "${target.title}" dihapus dari struktur dan database.`
+        : "Fitur dihapus dari struktur dan database.",
+      { markStructureUpdated: false },
+    );
+    if (!result.ok) {
+      return result.errorMessage;
+    }
+
+    const nextRecentlyAdded = new Set(recentlyAddedKeys);
+    if (target) {
+      if (selectedKey === target.key) {
+        setSelectedKey(null);
+      }
+      nextRecentlyAdded.delete(target.key);
+    }
+    setRecentlyAddedKeys(nextRecentlyAdded);
+
+    const remainingUncovered =
+      tasks.length > 0
+        ? findUncoveredFeatureKeys(
+            nextFeatures.map((f) => f.key),
+            tasks.map((t) => t.featureKey),
+          )
+        : [];
+    if (nextRecentlyAdded.size === 0 && remainingUncovered.length === 0) {
+      setStructureUpdatedSync(false);
+    }
+    return null;
   }
 
   async function saveChanges(): Promise<boolean> {
-    setSaving(true);
-    setError(null);
-    setSaveMessage(null);
-    try {
-      const res = await fetch(`/api/app/projects/${projectId}/structure`, {
-        method: "PUT",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          summary: initialSummary ?? undefined,
-          features,
-        }),
-      });
-      const json = (await res.json()) as { error?: { message: string } };
-      if (!res.ok) {
-        setError(json.error?.message ?? "Gagal menyimpan perubahan struktur.");
-        return false;
-      }
-      setDirty(false);
-      setSaveMessage("Perubahan struktur tersimpan.");
-      if (prdDoneCount > 0 || tasks.length > 0) {
-        setStructureUpdatedSync(true);
-      }
-      router.refresh();
-      return true;
-    } catch {
-      setError("Gagal terhubung ke server.");
-      return false;
-    } finally {
-      setSaving(false);
-    }
+    const result = await persistStructure(
+      features,
+      "Perubahan struktur tersimpan.",
+      { markStructureUpdated: prdDoneCount > 0 || tasks.length > 0 },
+    );
+    return result.ok;
   }
 
   async function handleGoToPrd() {
@@ -365,30 +435,60 @@ export function MindMapCanvas({
           description={bannerState.description}
           compact={
             (!structureApproved || prdDoneCount > 0) &&
-            uncoveredFeatures.length === 0 &&
+            newFeatureKeysForSync.length === 0 &&
             !structureUpdatedSync
           }
           showPrompt={
             (structureApproved && prdDoneCount === 0) ||
-            uncoveredFeatures.length > 0 ||
+            newFeatureKeysForSync.length > 0 ||
             structureUpdatedSync
           }
           promptText={
-            uncoveredFeatures.length > 0
-              ? `Ada fitur tambahan (${uncoveredFeatures.join(", ")}) pada project ${projectId}. Panggil get_project_status dan get_structure, perbarui PRD yang terdampak, lalu tambahkan task baru dengan create_tasks (mode: append).`
-              : structureUpdatedSync
-                ? `Struktur fitur project ${projectId} diperbarui. Panggil get_project_status dan get_structure lalu perbarui PRD dan Task yang terdampak.`
-                : structureApproved && prdDoneCount === 0
-                  ? `lanjut (project ${projectId})`
-                  : undefined
+            newFeatureKeysForSync.length > 0 || structureUpdatedSync
+              ? buildProjectSyncPrompt({
+                  projectId,
+                  uncoveredFeatures: newFeatureKeysForSync,
+                })
+              : structureApproved && prdDoneCount === 0
+                ? `lanjut (project ${projectId})`
+                : undefined
           }
           isDisconnected={isDisconnected}
         />
       </div>
       <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border bg-surface/70 px-4 py-1.5">
-        <div className="flex items-center gap-1.5">
-          <Button variant="secondary" size="xs" onClick={addNewFeature}>
-            <Plus className="h-3 w-3" />
+        <div className="flex flex-wrap items-center gap-1.5">
+          <Button
+            variant="secondary"
+            size="xs"
+            aria-expanded={desktopListOpen}
+            onClick={() => setDesktopListOpen((prev) => !prev)}
+            className="hidden md:inline-flex"
+          >
+            <List className="h-3 w-3" aria-hidden="true" />
+            Daftar Fitur ({features.length})
+          </Button>
+          <Button
+            variant="secondary"
+            size="xs"
+            aria-expanded={mobileListOpen}
+            onClick={() => setMobileListOpen((prev) => !prev)}
+            className="md:hidden"
+          >
+            <List className="h-3 w-3" aria-hidden="true" />
+            Daftar Fitur ({features.length})
+          </Button>
+          <Button
+            variant="secondary"
+            size="xs"
+            disabled={saving}
+            onClick={() => {
+              setError(null);
+              setSaveMessage(null);
+              setCreateModalOpen(true);
+            }}
+          >
+            <Plus className="h-3 w-3" aria-hidden="true" />
             Tambah Fitur
           </Button>
           {tasks.length > 0 && (
@@ -398,7 +498,7 @@ export function MindMapCanvas({
               aria-pressed={showTasks}
               onClick={() => setShowTasks((prev) => !prev)}
             >
-              <CheckSquare className="h-3 w-3 text-accent" />
+              <CheckSquare className="h-3 w-3 text-accent" aria-hidden="true" />
               {showTasks ? "Sembunyikan Task" : "Tampilkan Task"} ({tasks.length})
             </Button>
           )}
@@ -409,7 +509,7 @@ export function MindMapCanvas({
               disabled={saving}
               onClick={saveChanges}
             >
-              <Save className="h-3 w-3" />
+              <Save className="h-3 w-3" aria-hidden="true" />
               {saving ? "Menyimpan..." : "Simpan Perubahan"}
             </Button>
           )}
@@ -429,45 +529,79 @@ export function MindMapCanvas({
             onClick={handleGoToPrd}
           >
             {approvingPrd ? "Memproses..." : "Lanjut ke PRD"}
-            <ArrowRight className="h-3 w-3" />
+            <ArrowRight className="h-3 w-3" aria-hidden="true" />
           </Button>
         </div>
       </div>
 
-      <div className="relative flex-1 min-h-[540px] w-full bg-background">
-        <div className="absolute inset-0">
-          <ReactFlow
-            nodes={graph.nodes}
-            edges={graph.edges}
-            nodeTypes={NODE_TYPES}
-            fitView
-            fitViewOptions={{ padding: 0.2 }}
-            proOptions={{ hideAttribution: true }}
-            style={{ background: "transparent" }}
-          >
-            <Background
-              variant={BackgroundVariant.Dots}
-              gap={24}
-              size={1.2}
-              color="var(--vk-border)"
-              bgColor="transparent"
-            />
-            <Controls
-              showInteractive={false}
-              className="!bg-surface !border-border !rounded-[10px] [&_button]:!bg-surface [&_button]:!border-border [&_button]:!text-foreground hover:[&_button]:!bg-surface-elevated"
-            />
-          </ReactFlow>
+      <div className="flex flex-1 min-h-[540px] w-full bg-background overflow-hidden">
+        <FeatureListPanel
+          features={features}
+          selectedKey={selectedKey}
+          recentlyAddedKeys={recentlyAddedKeys}
+          uncoveredKeySet={uncoveredKeySet}
+          taskCountByFeature={taskCountByFeature}
+          desktopOpen={desktopListOpen}
+          mobileOpen={mobileListOpen}
+          busy={saving}
+          onSelect={(key) => {
+            setSelectedTaskKey(null);
+            setSelectedKey(key);
+            setMobileListOpen(false);
+          }}
+          onDelete={handleDeleteFeature}
+          onCloseMobile={() => setMobileListOpen(false)}
+        />
+
+        <div className="relative flex-1 min-w-0 min-h-[540px]">
+          <div className="absolute inset-0">
+            <ReactFlow
+              nodes={graph.nodes}
+              edges={graph.edges}
+              nodeTypes={NODE_TYPES}
+              fitView
+              fitViewOptions={{ padding: 0.2 }}
+              proOptions={{ hideAttribution: true }}
+              style={{ background: "transparent" }}
+            >
+              <Background
+                variant={BackgroundVariant.Dots}
+                gap={24}
+                size={1.2}
+                color="var(--vk-border)"
+                bgColor="transparent"
+              />
+              <Controls
+                showInteractive={false}
+                className="!bg-surface !border-border !rounded-[10px] [&_button]:!bg-surface [&_button]:!border-border [&_button]:!text-foreground hover:[&_button]:!bg-surface-elevated"
+              />
+            </ReactFlow>
+          </div>
         </div>
       </div>
+
+      {createModalOpen && (
+        <FeatureCreateModal
+          existingFeatures={features}
+          onCreate={handleCreateFeature}
+          onClose={() => setCreateModalOpen(false)}
+        />
+      )}
 
       {selectedFeature && selectedIndex >= 0 && (
         <FeatureEditDrawer
           feature={selectedFeature}
           index={selectedIndex}
           totalFeatures={features.length}
+          deleteBlockedReason={
+            selectedDeleteGuard && !selectedDeleteGuard.allowed
+              ? selectedDeleteGuard.reason
+              : null
+          }
+          busy={saving}
           onChange={(updated) => updateFeatureAt(selectedIndex, updated)}
           onMove={(dir) => moveFeature(selectedIndex, dir)}
-          onDelete={() => deleteFeatureAt(selectedIndex)}
+          onDelete={() => handleDeleteFeature(selectedIndex)}
           onClose={() => setSelectedKey(null)}
         />
       )}

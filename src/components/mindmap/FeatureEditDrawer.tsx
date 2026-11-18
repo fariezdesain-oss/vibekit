@@ -1,9 +1,14 @@
 "use client";
 
-import { ArrowDown, ArrowUp, Plus, Trash2, X } from "lucide-react";
+import { AlertCircle, ArrowDown, ArrowUp, Plus, Trash2, X } from "lucide-react";
+import { useEffect, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
+import {
+  slugifyFeatureKey,
+  validateFeatureForm,
+} from "@/core/structure-validator";
 import type { FeatureTreeNode } from "@/db/repositories/features-repo";
 import type { FeaturePriority } from "@/lib/schemas/structure";
 
@@ -11,29 +16,49 @@ interface FeatureEditDrawerProps {
   feature: FeatureTreeNode;
   index: number;
   totalFeatures: number;
+  deleteBlockedReason?: string | null;
+  busy?: boolean;
   onChange: (updated: FeatureTreeNode) => void;
   onMove: (direction: -1 | 1) => void;
-  onDelete: () => void;
+  onDelete: () => Promise<string | null> | void;
   onClose: () => void;
-}
-
-function slugifyKey(text: string): string {
-  return text
-    .toLowerCase()
-    .replace(/[^a-z0-9]+/g, "-")
-    .replace(/^-+|-+$/g, "")
-    .slice(0, 60);
 }
 
 export function FeatureEditDrawer({
   feature,
   index,
   totalFeatures,
+  deleteBlockedReason = null,
+  busy = false,
   onChange,
   onMove,
   onDelete,
   onClose,
 }: FeatureEditDrawerProps) {
+  const [deleteError, setDeleteError] = useState<string | null>(null);
+  const [deleting, setDeleting] = useState(false);
+
+  const validation = validateFeatureForm(
+    {
+      title: feature.title,
+      description: feature.description,
+      phase: feature.phase,
+      priority: feature.priority,
+      sub_features: feature.sub_features,
+    },
+    { requireDescription: false },
+  );
+
+  useEffect(() => {
+    function handleKeyDown(e: KeyboardEvent) {
+      if (e.key === "Escape" && !deleting) {
+        onClose();
+      }
+    }
+    window.addEventListener("keydown", handleKeyDown);
+    return () => window.removeEventListener("keydown", handleKeyDown);
+  }, [onClose, deleting]);
+
   function updateSub(
     subIndex: number,
     patch: Partial<{ key: string; title: string; description: string }>,
@@ -54,7 +79,7 @@ export function FeatureEditDrawer({
         ...feature.sub_features,
         {
           key: nextKey,
-          title: "Sub-fitur baru",
+          title: "",
           description: "",
         },
       ],
@@ -67,6 +92,23 @@ export function FeatureEditDrawer({
       ...feature,
       sub_features: feature.sub_features.filter((_, i) => i !== subIndex),
     });
+  }
+
+  async function handleDelete() {
+    if (deleteBlockedReason) {
+      setDeleteError(deleteBlockedReason);
+      return;
+    }
+    setDeleteError(null);
+    setDeleting(true);
+    try {
+      const result = await onDelete();
+      if (typeof result === "string" && result.length > 0) {
+        setDeleteError(result);
+      }
+    } finally {
+      setDeleting(false);
+    }
   }
 
   return (
@@ -82,50 +124,77 @@ export function FeatureEditDrawer({
         <button
           type="button"
           onClick={onClose}
+          disabled={deleting}
           aria-label="Tutup panel edit"
-          className="rounded-lg p-1.5 text-muted hover:text-foreground hover:bg-surface-elevated cursor-pointer"
+          className="min-h-[44px] min-w-[44px] inline-flex items-center justify-center rounded-lg text-muted hover:text-foreground hover:bg-surface-elevated cursor-pointer"
         >
-          <X className="h-4 w-4" />
+          <X className="h-4 w-4" aria-hidden="true" />
         </button>
       </div>
 
       <div className="flex-1 overflow-y-auto p-5 space-y-5">
         <div>
-          <label className="mb-1.5 block text-xs font-medium text-muted">
-            Judul Fitur
+          <label
+            htmlFor="edit-feature-title"
+            className="mb-1.5 block text-xs font-medium text-muted"
+          >
+            Judul Fitur <span className="text-danger">*</span>
           </label>
           <Input
+            id="edit-feature-title"
             value={feature.title}
             maxLength={60}
+            aria-invalid={Boolean(validation.errors.title)}
             onChange={(e) => onChange({ ...feature, title: e.target.value })}
           />
+          {validation.errors.title && (
+            <p className="mt-1.5 flex items-center gap-1 text-xs text-danger" role="alert">
+              <AlertCircle className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+              <span>{validation.errors.title}</span>
+            </p>
+          )}
         </div>
 
         <div>
-          <label className="mb-1.5 block text-xs font-medium text-muted">
+          <label
+            htmlFor="edit-feature-description"
+            className="mb-1.5 block text-xs font-medium text-muted"
+          >
             Deskripsi
           </label>
           <Textarea
+            id="edit-feature-description"
             value={feature.description}
             maxLength={300}
             className="min-h-[76px]"
+            aria-invalid={Boolean(validation.errors.description)}
             onChange={(e) =>
               onChange({ ...feature, description: e.target.value })
             }
           />
+          {validation.errors.description && (
+            <p className="mt-1.5 flex items-center gap-1 text-xs text-danger" role="alert">
+              <AlertCircle className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+              <span>{validation.errors.description}</span>
+            </p>
+          )}
         </div>
 
         <div className="grid grid-cols-2 gap-3">
           <div>
-            <label className="mb-1.5 block text-xs font-medium text-muted">
+            <label
+              htmlFor="edit-feature-phase"
+              className="mb-1.5 block text-xs font-medium text-muted"
+            >
               Fase
             </label>
             <select
+              id="edit-feature-phase"
               value={feature.phase}
               onChange={(e) =>
                 onChange({ ...feature, phase: Number(e.target.value) })
               }
-              className="h-10 w-full rounded-[12px] border border-border bg-background px-3 text-sm text-foreground"
+              className="h-10 w-full rounded-[12px] border border-border bg-background px-3 text-sm text-foreground focus-visible:outline-2 focus-visible:outline-accent"
             >
               <option value={1}>Fase 1 (Fondasi)</option>
               <option value={2}>Fase 2 (Inti)</option>
@@ -135,10 +204,14 @@ export function FeatureEditDrawer({
           </div>
 
           <div>
-            <label className="mb-1.5 block text-xs font-medium text-muted">
+            <label
+              htmlFor="edit-feature-priority"
+              className="mb-1.5 block text-xs font-medium text-muted"
+            >
               Prioritas
             </label>
             <select
+              id="edit-feature-priority"
               value={feature.priority}
               onChange={(e) =>
                 onChange({
@@ -146,7 +219,7 @@ export function FeatureEditDrawer({
                   priority: e.target.value as FeaturePriority,
                 })
               }
-              className="h-10 w-full rounded-[12px] border border-border bg-background px-3 text-sm text-foreground"
+              className="h-10 w-full rounded-[12px] border border-border bg-background px-3 text-sm text-foreground focus-visible:outline-2 focus-visible:outline-accent"
             >
               <option value="high">Utama</option>
               <option value="medium">Penting</option>
@@ -155,35 +228,45 @@ export function FeatureEditDrawer({
           </div>
         </div>
 
-        <div className="flex items-center gap-2">
-          <Button
-            variant="secondary"
-            size="sm"
-            disabled={index === 0}
-            onClick={() => onMove(-1)}
-          >
-            <ArrowUp className="h-3.5 w-3.5" />
-            Naik
-          </Button>
-          <Button
-            variant="secondary"
-            size="sm"
-            disabled={index === totalFeatures - 1}
-            onClick={() => onMove(1)}
-          >
-            <ArrowDown className="h-3.5 w-3.5" />
-            Turun
-          </Button>
-          <Button
-            variant="danger"
-            size="sm"
-            disabled={totalFeatures <= 1}
-            onClick={onDelete}
-            className="ml-auto"
-          >
-            <Trash2 className="h-3.5 w-3.5" />
-            Hapus Fitur
-          </Button>
+        <div className="space-y-2">
+          <div className="flex items-center gap-2">
+            <Button
+              variant="secondary"
+              size="sm"
+              disabled={index === 0 || busy || deleting}
+              onClick={() => onMove(-1)}
+            >
+              <ArrowUp className="h-3.5 w-3.5" aria-hidden="true" />
+              Naik
+            </Button>
+            <Button
+              variant="secondary"
+              size="sm"
+              disabled={index === totalFeatures - 1 || busy || deleting}
+              onClick={() => onMove(1)}
+            >
+              <ArrowDown className="h-3.5 w-3.5" aria-hidden="true" />
+              Turun
+            </Button>
+            <Button
+              variant="danger"
+              size="sm"
+              disabled={Boolean(deleteBlockedReason) || busy || deleting}
+              onClick={handleDelete}
+              className="ml-auto"
+              title={deleteBlockedReason ?? "Hapus fitur ini dari struktur"}
+            >
+              <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
+              {deleting ? "Menghapus..." : "Hapus Fitur"}
+            </Button>
+          </div>
+
+          {(deleteError || deleteBlockedReason) && (
+            <p className="flex items-start gap-1.5 text-[11px] text-muted">
+              <AlertCircle className="h-3.5 w-3.5 shrink-0 mt-0.5 text-warning" aria-hidden="true" />
+              <span>{deleteError ?? deleteBlockedReason}</span>
+            </p>
+          )}
         </div>
 
         <div className="border-t border-border pt-4 space-y-3">
@@ -197,50 +280,63 @@ export function FeatureEditDrawer({
               disabled={feature.sub_features.length >= 8}
               onClick={addSubFeature}
             >
-              <Plus className="h-3.5 w-3.5" />
+              <Plus className="h-3.5 w-3.5" aria-hidden="true" />
               Tambah
             </Button>
           </div>
 
           <div className="space-y-3">
-            {feature.sub_features.map((sub, subIdx) => (
-              <div
-                key={sub.key}
-                className="rounded-[10px] border border-border bg-background p-3 space-y-2"
-              >
-                <div className="flex items-center gap-2">
+            {feature.sub_features.map((sub, subIdx) => {
+              const subError = validation.errors.sub_features?.[subIdx];
+              return (
+                <div
+                  key={sub.key}
+                  className="rounded-[10px] border border-border bg-background p-3 space-y-2"
+                >
+                  <div className="flex items-center gap-2">
+                    <Input
+                      value={sub.title}
+                      maxLength={60}
+                      placeholder="Judul sub-fitur (wajib)"
+                      aria-label={`Judul sub-fitur ${subIdx + 1}`}
+                      aria-invalid={Boolean(subError)}
+                      onChange={(e) => {
+                        const title = e.target.value;
+                        updateSub(subIdx, {
+                          title,
+                          key:
+                            sub.key || slugifyFeatureKey(title) || `sub-${subIdx}`,
+                        });
+                      }}
+                    />
+                    <Button
+                      variant="ghost"
+                      size="icon"
+                      disabled={feature.sub_features.length <= 1}
+                      aria-label="Hapus sub-fitur"
+                      onClick={() => removeSubFeature(subIdx)}
+                    >
+                      <Trash2 className="h-3.5 w-3.5 text-danger" aria-hidden="true" />
+                    </Button>
+                  </div>
+                  {subError && (
+                    <p className="flex items-center gap-1 text-xs text-danger" role="alert">
+                      <AlertCircle className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                      <span>{subError}</span>
+                    </p>
+                  )}
                   <Input
-                    value={sub.title}
-                    maxLength={60}
-                    placeholder="Judul sub-fitur"
-                    onChange={(e) => {
-                      const title = e.target.value;
-                      updateSub(subIdx, {
-                        title,
-                        key: sub.key || slugifyKey(title) || `sub-${subIdx}`,
-                      });
-                    }}
+                    value={sub.description}
+                    maxLength={300}
+                    aria-label={`Deskripsi singkat sub-fitur ${subIdx + 1}`}
+                    placeholder="Deskripsi singkat (opsional)"
+                    onChange={(e) =>
+                      updateSub(subIdx, { description: e.target.value })
+                    }
                   />
-                  <Button
-                    variant="ghost"
-                    size="icon"
-                    disabled={feature.sub_features.length <= 1}
-                    aria-label="Hapus sub-fitur"
-                    onClick={() => removeSubFeature(subIdx)}
-                  >
-                    <Trash2 className="h-3.5 w-3.5 text-danger" />
-                  </Button>
                 </div>
-                <Input
-                  value={sub.description}
-                  maxLength={300}
-                  placeholder="Deskripsi singkat (opsional)"
-                  onChange={(e) =>
-                    updateSub(subIdx, { description: e.target.value })
-                  }
-                />
-              </div>
-            ))}
+              );
+            })}
           </div>
         </div>
       </div>

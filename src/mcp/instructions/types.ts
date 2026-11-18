@@ -18,6 +18,7 @@ export interface InstructionPack {
   prdReadyForTasksSteps: () => string[];
   createTasksNextSteps: (tasksUrl?: string) => string[];
   syncNextSteps: (input: SyncInstructionInput) => string[];
+  startImplementationSteps: (projectId: string) => string[];
   implementationLoopSteps: () => string[];
   implementationRules: string[];
   doneSteps: () => string[];

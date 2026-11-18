@@ -64,6 +64,16 @@ export const EN_INSTRUCTIONS: InstructionPack = {
       return steps;
     }
 
+    if (syncState.answersUpdated || syncState.structureNeedsUpdate) {
+      const keepKeysRule =
+        hasStartedTasks || syncState.tasksNeedsUpdate
+          ? " Keep existing feature keys that already have tasks so existing task progress stays intact."
+          : "";
+      steps.push(
+        `If the updated answers add or change features/flows, update the feature structure first via save_structure.${keepKeysRule}`,
+      );
+    }
+
     if (syncState.prdNeedsUpdate || syncState.answersUpdated || syncState.structureUpdated) {
       steps.push(
         "Update affected PRD sections (e.g. requirements, core_features, user_flow, database_schema) using save_prd_section.",
@@ -82,12 +92,16 @@ export const EN_INSTRUCTIONS: InstructionPack = {
     }
 
     steps.push(
-      "Once PRD and tasks are synchronized, call get_project_status to resume the active stage.",
+      "Complete all needed Structure, PRD, and task updates before calling get_project_status again to resume the active stage.",
     );
     return steps;
   },
+  startImplementationSteps: (projectId: string) => [
+    `If this session has not read the full PRD yet, call get_prd once at the start for project_id "${projectId}" to review architecture, database schema, and user flow; for subsequent tasks rely on context.relevant_prd (or call get_prd with a section filter when full detail is needed).`,
+    `Call get_next_task with project_id "${projectId}" and continue implementation until all tasks are complete.`,
+  ],
   implementationLoopSteps: () => [
-    "Work ONLY on the claimed task following context.tech_stack and context.rules.",
+    "Work ONLY on the claimed task following context.tech_stack, context.relevant_prd, and context.rules (call get_prd with section filter if full detail is needed).",
     "Run project checks (build/lint/test) and verify every acceptance criterion.",
     "Call complete_task (summary + files_changed) on success, or fail_task with a clear reason if blocked.",
     "Call get_next_task again until task=null (all_done).",

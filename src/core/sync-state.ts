@@ -11,6 +11,7 @@ export interface ProjectSyncState {
   needsSync: boolean;
   answersUpdated: boolean;
   structureUpdated: boolean;
+  structureNeedsUpdate: boolean;
   prdNeedsUpdate: boolean;
   tasksNeedsUpdate: boolean;
   uncoveredFeatures: string[];
@@ -20,6 +21,7 @@ export const EMPTY_SYNC_STATE: ProjectSyncState = {
   needsSync: false,
   answersUpdated: false,
   structureUpdated: false,
+  structureNeedsUpdate: false,
   prdNeedsUpdate: false,
   tasksNeedsUpdate: false,
   uncoveredFeatures: [],
@@ -63,6 +65,10 @@ export function computeProjectSyncState(input: {
     input.prdDoneCount > 0 &&
     input.events.structureSavedId > input.events.prdUpdatedId;
 
+  const structureNeedsUpdate =
+    stageAtLeast(input.stage, "structure") &&
+    input.events.answersSubmittedId > input.events.structureSavedId;
+
   const uncovered =
     input.totalTasks > 0 ? [...input.uncoveredFeatures] : [];
 
@@ -83,6 +89,7 @@ export function computeProjectSyncState(input: {
     needsSync,
     answersUpdated,
     structureUpdated,
+    structureNeedsUpdate,
     prdNeedsUpdate,
     tasksNeedsUpdate,
     uncoveredFeatures: uncovered,

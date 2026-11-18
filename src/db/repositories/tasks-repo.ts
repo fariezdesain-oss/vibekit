@@ -415,6 +415,11 @@ export async function claimNextTaskTx(userId: string, projectId: string) {
         techStack: prdMap.get("tech_stack") ?? "",
         requirements: (prdMap.get("requirements") ?? "").slice(0, 2000),
         coreFeaturesExcerpt: (prdMap.get("core_features") ?? "").slice(0, 2000),
+        architectureExcerpt: (prdMap.get("architecture") ?? "").slice(0, 2000),
+        databaseSchemaExcerpt: (prdMap.get("database_schema") ?? "").slice(
+          0,
+          2000,
+        ),
         templateRepoUrl,
       },
     };

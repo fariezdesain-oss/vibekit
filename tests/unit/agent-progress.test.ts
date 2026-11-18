@@ -148,6 +148,19 @@ describe("Agent progress banner state derivation", () => {
       });
       expect(state.status).toBe("completed");
       expect(state.statusLabel).toBe("Selesai");
+
+      const resync = derivePrdBannerState({
+        doneCount: 7,
+        totalSections: 7,
+        tasksCount: 8,
+        syncState: {
+          needsSync: true,
+          prdNeedsUpdate: true,
+          uncoveredFeatures: ["fitur-diskon"],
+        },
+      });
+      expect(resync.status).toBe("loading");
+      expect(resync.statusLabel).toBe("Perlu sinkronisasi");
     });
   });
 
@@ -187,7 +200,7 @@ describe("Agent progress banner state derivation", () => {
       expect(blocked.status).toBe("blocked");
     });
 
-    it("switches to completed checkmark when all tasks are done", () => {
+    it("switches to completed checkmark when all tasks are done, unless sync is required", () => {
       const done = deriveTasksBannerState({
         tasks: [
           { status: "done", retryable: true },
@@ -196,6 +209,20 @@ describe("Agent progress banner state derivation", () => {
       });
       expect(done.status).toBe("completed");
       expect(done.statusLabel).toBe("Selesai");
+
+      const resyncDone = deriveTasksBannerState({
+        tasks: [
+          { status: "done", retryable: true },
+          { status: "done", retryable: true },
+        ],
+        syncState: {
+          needsSync: true,
+          tasksNeedsUpdate: true,
+          uncoveredFeatures: ["fitur-baru"],
+        },
+      });
+      expect(resyncDone.status).toBe("loading");
+      expect(resyncDone.statusLabel).toBe("Perlu sinkronisasi");
     });
   });
 });

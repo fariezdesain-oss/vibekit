@@ -127,28 +127,29 @@ describe("MCP instruction templates", () => {
     expect(tasksWaitingApproval).toContain("Kerjakan Agent");
     expect(tasksWaitingApproval).toContain("JANGAN memanggil get_next_task");
 
-    expect(
-      getStatusNextSteps({
-        language: "id",
-        projectId: "p1",
-        stage: "tasks",
-        hasQuestions: true,
-        answersSubmitted: true,
-        executionApproved: true,
-        prdMissing: [],
-      }).join(" "),
-    ).toContain("get_next_task");
+    const tasksApproved = getStatusNextSteps({
+      language: "id",
+      projectId: "p1",
+      stage: "tasks",
+      hasQuestions: true,
+      answersSubmitted: true,
+      executionApproved: true,
+      prdMissing: [],
+    }).join(" ");
+    expect(tasksApproved).toContain("get_prd");
+    expect(tasksApproved).toContain("get_next_task");
+    expect(tasksApproved).toContain("context.relevant_prd");
 
-    expect(
-      getStatusNextSteps({
-        language: "id",
-        projectId: "p1",
-        stage: "implementation",
-        hasQuestions: true,
-        answersSubmitted: true,
-        prdMissing: [],
-      }).join(" "),
-    ).toContain("get_next_task");
+    const implSteps = getStatusNextSteps({
+      language: "id",
+      projectId: "p1",
+      stage: "implementation",
+      hasQuestions: true,
+      answersSubmitted: true,
+      prdMissing: [],
+    }).join(" ");
+    expect(implSteps).toContain("get_prd");
+    expect(implSteps).toContain("get_next_task");
   });
 
   it("pauses agent for user confirmation after save_structure, 7th PRD section, and create_tasks", () => {
@@ -184,6 +185,7 @@ describe("MCP instruction templates", () => {
         needsSync: true,
         answersUpdated: true,
         structureUpdated: false,
+        structureNeedsUpdate: true,
         prdNeedsUpdate: true,
         tasksNeedsUpdate: true,
         uncoveredFeatures: ["fitur-diskon"],
@@ -192,6 +194,7 @@ describe("MCP instruction templates", () => {
 
     expect(stepsStarted).toContain("get_answers");
     expect(stepsStarted).toContain("get_structure");
+    expect(stepsStarted).toContain("save_structure");
     expect(stepsStarted).toContain("save_prd_section");
     expect(stepsStarted).toContain("append");
     expect(stepsStarted).toContain("fitur-diskon");
