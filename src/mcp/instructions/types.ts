@@ -1,3 +1,13 @@
+import type { ProjectStage } from "@/core/state-machine";
+import type { ProjectSyncState } from "@/core/sync-state";
+
+export interface SyncInstructionInput {
+  projectId: string;
+  stage: ProjectStage;
+  syncState: ProjectSyncState;
+  hasStartedTasks: boolean;
+}
+
 export interface InstructionPack {
   startProjectSteps: (projectId: string) => string[];
   saveQuestionsNextSteps: (answerUrl: string) => string[];
@@ -7,6 +17,7 @@ export interface InstructionPack {
   prdNextSectionSteps: (missing: string[], prdUrl?: string) => string[];
   prdReadyForTasksSteps: () => string[];
   createTasksNextSteps: (tasksUrl?: string) => string[];
+  syncNextSteps: (input: SyncInstructionInput) => string[];
   implementationLoopSteps: () => string[];
   implementationRules: string[];
   doneSteps: () => string[];

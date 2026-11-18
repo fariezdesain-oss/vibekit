@@ -15,6 +15,7 @@ import type { KanbanTaskItem } from "@/components/kanban/TaskCard";
 import { WaitingAgentBanner } from "@/components/layout/WaitingAgentBanner";
 import { Button } from "@/components/ui/button";
 import type { ProjectStage } from "@/core/state-machine";
+import { findUncoveredFeatureKeys } from "@/core/sync-state";
 import type { FeatureTreeNode } from "@/db/repositories/features-repo";
 import { useProjectEvents } from "@/hooks/useProjectEvents";
 import { deriveMapBannerState } from "@/lib/agent-progress";
@@ -125,20 +126,38 @@ export function MindMapCanvas({
   const [saving, setSaving] = useState(false);
   const [saveMessage, setSaveMessage] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [structureUpdatedSync, setStructureUpdatedSync] = useState(false);
 
   const { isDisconnected } = useProjectEvents(projectId, {
     initialStage: stage,
     onNewEvents: (data) => {
+      if (
+        data.events.some(
+          (ev) => ev.type === "prd.updated" || ev.type === "tasks.created",
+        )
+      ) {
+        setStructureUpdatedSync(false);
+      }
       if (data.events.some((ev) => REFRESH_EVENT_TYPES.has(ev.type))) {
         router.refresh();
       }
     },
   });
 
+  const uncoveredFeatures = useMemo(() => {
+    if (tasks.length === 0) return [];
+    return findUncoveredFeatureKeys(
+      features.map((f) => f.key),
+      tasks.map((t) => t.featureKey),
+    );
+  }, [features, tasks]);
+
   const bannerState = deriveMapBannerState({
     featureCount: features.length,
     prdDoneCount,
     structureApproved,
+    uncoveredFeatureCount: uncoveredFeatures.length,
+    structureUpdatedAfterSync: structureUpdatedSync,
   });
 
   const graph = useMemo(
@@ -188,22 +207,41 @@ export function MindMapCanvas({
     : "";
 
   function addNewFeature() {
-    const uniqueSuffix = Date.now().toString(36).slice(-4);
+    const existingFeatureKeys = new Set(features.map((f) => f.key));
+    const existingSubKeys = new Set(
+      features.flatMap((f) => f.sub_features.map((s) => s.key)),
+    );
+
+    let counter = features.length + 1;
+    let featureKey = `fitur-baru-${counter}`;
+    while (existingFeatureKeys.has(featureKey) || existingSubKeys.has(featureKey)) {
+      counter += 1;
+      featureKey = `fitur-baru-${counter}`;
+    }
+
+    let subKey = `sub-${featureKey}`;
+    let subCounter = 1;
+    while (existingFeatureKeys.has(subKey) || existingSubKeys.has(subKey)) {
+      subCounter += 1;
+      subKey = `sub-${featureKey}-${subCounter}`;
+    }
+
     const newFeature: FeatureTreeNode = {
-      key: `fitur-baru-${uniqueSuffix}`,
-      title: "Fitur Baru",
+      key: featureKey,
+      title: `Fitur Baru ${counter}`,
       description: "Jelaskan fungsi utama fitur ini.",
       phase: 2,
       priority: "medium",
       sub_features: [
         {
-          key: `sub-awal-${uniqueSuffix}`,
+          key: subKey,
           title: "Sub-fitur awal",
           description: "",
         },
       ],
     };
     setFeatures((prev) => [...prev, newFeature]);
+    setSelectedTaskKey(null);
     setSelectedKey(newFeature.key);
     setDirty(true);
     setSaveMessage(null);
@@ -255,6 +293,9 @@ export function MindMapCanvas({
       }
       setDirty(false);
       setSaveMessage("Perubahan struktur tersimpan.");
+      if (prdDoneCount > 0 || tasks.length > 0) {
+        setStructureUpdatedSync(true);
+      }
       router.refresh();
       return true;
     } catch {
@@ -322,12 +363,24 @@ export function MindMapCanvas({
           statusLabel={bannerState.statusLabel}
           title={bannerState.title}
           description={bannerState.description}
-          compact={!structureApproved || prdDoneCount > 0}
-          showPrompt={structureApproved && prdDoneCount === 0}
+          compact={
+            (!structureApproved || prdDoneCount > 0) &&
+            uncoveredFeatures.length === 0 &&
+            !structureUpdatedSync
+          }
+          showPrompt={
+            (structureApproved && prdDoneCount === 0) ||
+            uncoveredFeatures.length > 0 ||
+            structureUpdatedSync
+          }
           promptText={
-            structureApproved && prdDoneCount === 0
-              ? `lanjut (project ${projectId})`
-              : undefined
+            uncoveredFeatures.length > 0
+              ? `Ada fitur tambahan (${uncoveredFeatures.join(", ")}) pada project ${projectId}. Panggil get_project_status dan get_structure, perbarui PRD yang terdampak, lalu tambahkan task baru dengan create_tasks (mode: append).`
+              : structureUpdatedSync
+                ? `Struktur fitur project ${projectId} diperbarui. Panggil get_project_status dan get_structure lalu perbarui PRD dan Task yang terdampak.`
+                : structureApproved && prdDoneCount === 0
+                  ? `lanjut (project ${projectId})`
+                  : undefined
           }
           isDisconnected={isDisconnected}
         />

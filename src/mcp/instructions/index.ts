@@ -1,4 +1,5 @@
 import type { ProjectStage } from "@/core/state-machine";
+import type { ProjectSyncState } from "@/core/sync-state";
 import { EN_INSTRUCTIONS } from "./en";
 import { ID_INSTRUCTIONS } from "./id";
 import type { InstructionPack } from "./types";
@@ -74,6 +75,8 @@ export function getStatusNextSteps(params: {
   prdApproved?: boolean;
   executionApproved?: boolean;
   prdMissing: string[];
+  syncState?: ProjectSyncState;
+  hasStartedTasks?: boolean;
   answerUrl?: string;
   mapUrl?: string;
   prdUrl?: string;
@@ -85,6 +88,22 @@ export function getStatusNextSteps(params: {
   const mapUrl = params.mapUrl ?? `/app/p/${params.projectId}/map`;
   const prdUrl = params.prdUrl ?? `/app/p/${params.projectId}/prd`;
   const tasksUrl = params.tasksUrl ?? `/app/p/${params.projectId}/tasks`;
+
+  if (
+    params.syncState?.needsSync &&
+    (params.stage === "structure" ||
+      params.stage === "prd" ||
+      params.stage === "tasks" ||
+      params.stage === "implementation" ||
+      params.stage === "done")
+  ) {
+    return pack.syncNextSteps({
+      projectId: params.projectId,
+      stage: params.stage,
+      syncState: params.syncState,
+      hasStartedTasks: Boolean(params.hasStartedTasks),
+    });
+  }
 
   switch (params.stage) {
     case "idea":

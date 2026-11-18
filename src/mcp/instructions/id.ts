@@ -44,6 +44,48 @@ export const ID_INSTRUCTIONS: InstructionPack = {
     `Daftar task sudah siap di papan Kanban! Beri tahu user untuk memeriksa daftar task di ${tasksUrl ?? "halaman Kanban (/tasks)"}, lalu tekan tombol "Kerjakan Agent".`,
     'Minta user kembali ke sini dan mengetik "lanjut" (atau memerintahkan pengerjaan) setelah menekan tombol "Kerjakan Agent". JANGAN memanggil get_next_task sebelum user menekan "Kerjakan Agent".',
   ],
+  syncNextSteps: ({ projectId, stage, syncState, hasStartedTasks }) => {
+    const steps: string[] = [];
+    const readTools: string[] = [];
+    if (syncState.answersUpdated) readTools.push("get_answers");
+    readTools.push("get_structure");
+    if (syncState.tasksNeedsUpdate || stage === "tasks" || stage === "implementation" || stage === "done") {
+      readTools.push("list_tasks");
+    }
+
+    steps.push(
+      `Terdeteksi pembaruan dari pengguna (${syncState.answersUpdated ? "jawaban klarifikasi" : "struktur fitur"}). Panggil ${readTools.join(", ")} untuk project_id "${projectId}" guna melihat perubahan terbaru.`,
+    );
+
+    if (stage === "structure" && syncState.answersUpdated && !syncState.tasksNeedsUpdate) {
+      steps.push(
+        "Jika struktur perlu disesuaikan dengan jawaban terbaru dan belum ada task, perbarui peta fitur lewat save_structure lalu minta user meninjau di /map.",
+      );
+      return steps;
+    }
+
+    if (syncState.prdNeedsUpdate || syncState.answersUpdated || syncState.structureUpdated) {
+      steps.push(
+        "Perbarui bagian PRD yang terdampak (misalnya requirements, core_features, user_flow, atau database_schema) menggunakan save_prd_section.",
+      );
+    }
+
+    if (syncState.tasksNeedsUpdate || syncState.uncoveredFeatures.length > 0) {
+      const uncoveredNote =
+        syncState.uncoveredFeatures.length > 0
+          ? ` Fitur yang belum memiliki task: ${syncState.uncoveredFeatures.join(", ")}.`
+          : "";
+      const modeGuidance = hasStartedTasks
+        ? 'Sudah ada task yang dikerjakan/selesai: WAJIB gunakan create_tasks dengan mode "append" dan nomor key T-xxx lanjutan agar progres lama tidak hilang.'
+        : 'Belum ada task yang dikerjakan: gunakan create_tasks (mode "append" untuk menambah task fitur baru, atau "replace" bila merombak daftar task awal).';
+      steps.push(`${modeGuidance}${uncoveredNote}`);
+    }
+
+    steps.push(
+      "Setelah sinkronisasi PRD dan task selesai, panggil get_project_status untuk melanjutkan tahap aktif.",
+    );
+    return steps;
+  },
   implementationLoopSteps: () => [
     "Kerjakan HANYA task yang diberikan. Ikuti context.tech_stack dan context.rules.",
     "Setelah selesai, jalankan pengecekan proyek (build/lint/test jika ada) dan pastikan seluruh acceptance_criteria terpenuhi.",

@@ -48,6 +48,16 @@ describe("Agent progress banner state derivation", () => {
       });
       expect(doneState.status).toBe("completed");
       expect(doneState.statusLabel).toBe("Selesai");
+
+      const resyncState = deriveQuestionsBannerState({
+        stage: "tasks",
+        questionCount: 5,
+        answersSubmitted: true,
+        structureReady: true,
+        answersUpdatedAfterSync: true,
+      });
+      expect(resyncState.status).toBe("loading");
+      expect(resyncState.statusLabel).toBe("Perlu sinkronisasi");
     });
   });
 
@@ -88,6 +98,15 @@ describe("Agent progress banner state derivation", () => {
       });
       expect(fullPrd.status).toBe("completed");
       expect(fullPrd.statusLabel).toBe("Selesai");
+
+      const uncovered = deriveMapBannerState({
+        featureCount: 5,
+        prdDoneCount: 7,
+        uncoveredFeatureCount: 1,
+      });
+      expect(uncovered.status).toBe("loading");
+      expect(uncovered.statusLabel).toBe("Perlu sinkronisasi");
+      expect(uncovered.title).toContain("1 fitur tambahan");
     });
   });
 

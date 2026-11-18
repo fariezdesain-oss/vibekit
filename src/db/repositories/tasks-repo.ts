@@ -61,6 +61,16 @@ async function syncProjectStageFromTasksTx(
   return { nextStage, allDone };
 }
 
+export async function listTaskFeatureKeys(
+  projectId: string,
+): Promise<string[]> {
+  const rows = await getDb()
+    .selectDistinct({ featureKey: tasks.featureKey })
+    .from(tasks)
+    .where(eq(tasks.projectId, projectId));
+  return rows.map((r) => r.featureKey);
+}
+
 export async function getTaskCountsMap(
   projectIds: string[],
 ): Promise<Map<string, TaskCounts>> {
@@ -238,11 +248,20 @@ export async function createTasksTx(params: {
       )
       .returning();
 
-    const nextStage = project.stage === "prd" ? "tasks" : project.stage;
-    await tx
-      .update(projects)
-      .set({ stage: nextStage, updatedAt: new Date() })
-      .where(eq(projects.id, params.projectId));
+    const now = new Date();
+    if (project.stage === "prd") {
+      await tx
+        .update(projects)
+        .set({ stage: "tasks", updatedAt: now })
+        .where(eq(projects.id, params.projectId));
+    } else {
+      await syncProjectStageFromTasksTx(
+        tx,
+        params.projectId,
+        project.stage,
+        now,
+      );
+    }
 
     await recordEventInTx(tx, params.projectId, "tasks.created", {
       count: inserted.length,

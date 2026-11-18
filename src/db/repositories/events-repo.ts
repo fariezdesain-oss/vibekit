@@ -1,4 +1,5 @@
-import { and, asc, eq, gt } from "drizzle-orm";
+import { and, asc, eq, gt, inArray, max } from "drizzle-orm";
+import type { SyncEventWatermark } from "@/core/sync-state";
 import { getDb, type DbTransaction } from "@/db/client";
 import { events, projects } from "@/db/schema";
 
@@ -50,5 +51,38 @@ export async function getProjectEventsAfter(
     .limit(100);
 
   return rows;
+}
+
+const SYNC_EVENT_TYPES = [
+  "answers.submitted",
+  "structure.saved",
+  "prd.updated",
+  "tasks.created",
+] as const;
+
+export async function getLatestSyncEventIds(
+  projectId: string,
+): Promise<SyncEventWatermark> {
+  const rows = await getDb()
+    .select({
+      type: events.type,
+      latestId: max(events.id),
+    })
+    .from(events)
+    .where(
+      and(
+        eq(events.projectId, projectId),
+        inArray(events.type, [...SYNC_EVENT_TYPES]),
+      ),
+    )
+    .groupBy(events.type);
+
+  const byType = new Map(rows.map((r) => [r.type, Number(r.latestId ?? 0)]));
+  return {
+    answersSubmittedId: byType.get("answers.submitted") ?? 0,
+    structureSavedId: byType.get("structure.saved") ?? 0,
+    prdUpdatedId: byType.get("prd.updated") ?? 0,
+    tasksCreatedId: byType.get("tasks.created") ?? 0,
+  };
 }
 

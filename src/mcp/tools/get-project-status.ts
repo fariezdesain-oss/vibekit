@@ -1,8 +1,17 @@
 import { stageAtLeast } from "@/core/state-machine";
+import {
+  computeProjectSyncState,
+  findUncoveredFeatureKeys,
+} from "@/core/sync-state";
+import { getLatestSyncEventIds } from "@/db/repositories/events-repo";
+import { listParentFeatureKeys } from "@/db/repositories/features-repo";
 import { getPrdCompletenessForProject } from "@/db/repositories/prd-repo";
 import { getProjectForUser } from "@/db/repositories/projects-repo";
 import { countQuestionsForProject } from "@/db/repositories/questions-repo";
-import { getTaskCountsMap } from "@/db/repositories/tasks-repo";
+import {
+  getTaskCountsMap,
+  listTaskFeatureKeys,
+} from "@/db/repositories/tasks-repo";
 import { resolveTemplateDetail } from "@/db/repositories/templates-repo";
 import { projectIdInputSchema } from "@/lib/schemas/project";
 import { formatMcpError, formatMcpSuccess } from "@/mcp/format";
@@ -38,13 +47,23 @@ export const getProjectStatusTool: McpToolDefinition<
       Boolean(project.executionApprovedAt) ||
       stageAtLeast(project.stage, "implementation");
 
-    const [questionCount, prdCompleteness, countsMap, templateDetail] =
-      await Promise.all([
-        countQuestionsForProject(project.id),
-        getPrdCompletenessForProject(project.id),
-        getTaskCountsMap([project.id]),
-        resolveTemplateDetail(project.templateSlug),
-      ]);
+    const [
+      questionCount,
+      prdCompleteness,
+      countsMap,
+      templateDetail,
+      parentFeatureKeys,
+      taskFeatureKeys,
+      syncEvents,
+    ] = await Promise.all([
+      countQuestionsForProject(project.id),
+      getPrdCompletenessForProject(project.id),
+      getTaskCountsMap([project.id]),
+      resolveTemplateDetail(project.templateSlug),
+      listParentFeatureKeys(project.id),
+      listTaskFeatureKeys(project.id),
+      getLatestSyncEventIds(project.id),
+    ]);
     const hasQuestions = questionCount > 0;
     const prdDone = prdCompleteness.done;
     const prdMissing = prdCompleteness.missing;
@@ -54,9 +73,25 @@ export const getProjectStatusTool: McpToolDefinition<
       done: 0,
       failed: 0,
     };
+    const totalTasks =
+      counts.todo + counts.in_progress + counts.done + counts.failed;
+    const hasStartedTasks = counts.done > 0 || counts.in_progress > 0;
+    const uncoveredFeatures = findUncoveredFeatureKeys(
+      parentFeatureKeys,
+      taskFeatureKeys,
+    );
+    const syncState = computeProjectSyncState({
+      stage: project.stage,
+      prdDoneCount: prdDone.length,
+      totalTasks,
+      uncoveredFeatures,
+      events: syncEvents,
+    });
 
     return formatMcpSuccess({
-      summary: `Status project "${project.title}": tahap ${project.stage}.`,
+      summary: syncState.needsSync
+        ? `Status project "${project.title}": tahap ${project.stage} (ada pembaruan perlu disinkronkan ke PRD/Task).`
+        : `Status project "${project.title}": tahap ${project.stage}.`,
       data: {
         title: project.title,
         idea: project.idea,
@@ -73,6 +108,14 @@ export const getProjectStatusTool: McpToolDefinition<
         execution_approved: executionApproved,
         prd_sections_done: prdDone,
         prd_sections_missing: prdMissing,
+        uncovered_features: syncState.uncoveredFeatures,
+        sync_required: {
+          needs_sync: syncState.needsSync,
+          answers_updated: syncState.answersUpdated,
+          structure_updated: syncState.structureUpdated,
+          prd_needs_update: syncState.prdNeedsUpdate,
+          tasks_needs_update: syncState.tasksNeedsUpdate,
+        },
       },
       nextSteps: getStatusNextSteps({
         language: project.language,
@@ -84,6 +127,8 @@ export const getProjectStatusTool: McpToolDefinition<
         prdApproved,
         executionApproved,
         prdMissing,
+        syncState,
+        hasStartedTasks,
         answerUrl: `${ctx.appBaseUrl}/app/p/${project.id}/questions`,
         mapUrl: `${ctx.appBaseUrl}/app/p/${project.id}/map`,
         prdUrl: `${ctx.appBaseUrl}/app/p/${project.id}/prd`,

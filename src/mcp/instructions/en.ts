@@ -44,6 +44,48 @@ export const EN_INSTRUCTIONS: InstructionPack = {
     `Tasks are ready on the Kanban board! Tell the user to review the tasks at ${tasksUrl ?? "the Kanban page (/tasks)"}, then click "Kerjakan Agent".`,
     'Ask the user to reply "lanjut" or "continue" after clicking "Kerjakan Agent". DO NOT call get_next_task before the user clicks "Kerjakan Agent".',
   ],
+  syncNextSteps: ({ projectId, stage, syncState, hasStartedTasks }) => {
+    const steps: string[] = [];
+    const readTools: string[] = [];
+    if (syncState.answersUpdated) readTools.push("get_answers");
+    readTools.push("get_structure");
+    if (syncState.tasksNeedsUpdate || stage === "tasks" || stage === "implementation" || stage === "done") {
+      readTools.push("list_tasks");
+    }
+
+    steps.push(
+      `Upstream updates detected (${syncState.answersUpdated ? "clarification answers" : "feature structure"}). Call ${readTools.join(", ")} for project_id "${projectId}" to inspect the latest changes.`,
+    );
+
+    if (stage === "structure" && syncState.answersUpdated && !syncState.tasksNeedsUpdate) {
+      steps.push(
+        "Update the feature structure via save_structure if no tasks exist yet, then ask the user to review on /map.",
+      );
+      return steps;
+    }
+
+    if (syncState.prdNeedsUpdate || syncState.answersUpdated || syncState.structureUpdated) {
+      steps.push(
+        "Update affected PRD sections (e.g. requirements, core_features, user_flow, database_schema) using save_prd_section.",
+      );
+    }
+
+    if (syncState.tasksNeedsUpdate || syncState.uncoveredFeatures.length > 0) {
+      const uncoveredNote =
+        syncState.uncoveredFeatures.length > 0
+          ? ` Features without tasks yet: ${syncState.uncoveredFeatures.join(", ")}.`
+          : "";
+      const modeGuidance = hasStartedTasks
+        ? 'Some tasks are already in_progress or done: you MUST use create_tasks with mode "append" and sequential T-xxx keys so completed progress is preserved.'
+        : 'No tasks have started yet: use create_tasks (mode "append" to add tasks for new features, or "replace" if replanning todo tasks).';
+      steps.push(`${modeGuidance}${uncoveredNote}`);
+    }
+
+    steps.push(
+      "Once PRD and tasks are synchronized, call get_project_status to resume the active stage.",
+    );
+    return steps;
+  },
   implementationLoopSteps: () => [
     "Work ONLY on the claimed task following context.tech_stack and context.rules.",
     "Run project checks (build/lint/test) and verify every acceptance criterion.",

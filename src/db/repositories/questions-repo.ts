@@ -240,7 +240,7 @@ export async function submitAnswersTx(userId: string, projectId: string) {
     const [updated] = await tx
       .update(projects)
       .set({
-        answersSubmittedAt: project.answersSubmittedAt ?? now,
+        answersSubmittedAt: now,
         updatedAt: now,
       })
       .where(eq(projects.id, projectId))

@@ -30,10 +30,21 @@ vi.mock("@/db/repositories/prd-repo", () => ({
 
 vi.mock("@/db/repositories/tasks-repo", () => ({
   getTaskCountsMap: getTaskCountsMapMock,
+  listTaskFeatureKeys: vi.fn().mockResolvedValue([]),
 }));
 
 vi.mock("@/db/repositories/features-repo", () => ({
   getProjectStructure: getProjectStructureMock,
+  listParentFeatureKeys: vi.fn().mockResolvedValue([]),
+}));
+
+vi.mock("@/db/repositories/events-repo", () => ({
+  getLatestSyncEventIds: vi.fn().mockResolvedValue({
+    answersSubmittedId: 0,
+    structureSavedId: 0,
+    prdUpdatedId: 0,
+    tasksCreatedId: 0,
+  }),
 }));
 
 describe("Starter templates catalog", () => {

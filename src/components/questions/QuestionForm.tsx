@@ -63,6 +63,7 @@ export function QuestionForm({
   initialStage,
   initialSubmittedAt,
   structureReady = false,
+  initialAnswersUpdated = false,
   platforms = [],
   storageMode = null,
   questions,
@@ -71,6 +72,7 @@ export function QuestionForm({
   initialStage: ProjectStage;
   initialSubmittedAt: string | null;
   structureReady?: boolean;
+  initialAnswersUpdated?: boolean;
   platforms?: TargetPlatform[];
   storageMode?: StorageMode | null;
   questions: QuestionWithAnswerItem[];
@@ -83,6 +85,14 @@ export function QuestionForm({
   const [saveState, setSaveState] = useState<"idle" | "saving" | "saved" | "error">("idle");
   const [submittedAtLocal, setSubmittedAtLocal] = useState<string | null>(null);
   const submittedAt = submittedAtLocal ?? initialSubmittedAt;
+  const [answersUpdatedLocal, setAnswersUpdatedLocal] = useState(false);
+  const [prevInitialAnswersUpdated, setPrevInitialAnswersUpdated] = useState(
+    initialAnswersUpdated,
+  );
+  if (initialAnswersUpdated !== prevInitialAnswersUpdated) {
+    setPrevInitialAnswersUpdated(initialAnswersUpdated);
+    setAnswersUpdatedLocal(initialAnswersUpdated);
+  }
   const [submitting, setSubmitting] = useState(false);
   const [submitError, setSubmitError] = useState<string | null>(null);
   const timersRef = useRef<Map<string, ReturnType<typeof setTimeout>>>(new Map());
@@ -103,11 +113,14 @@ export function QuestionForm({
     structureReady ||
     (initialStage !== "idea" && initialStage !== "questions");
 
+  const answersUpdatedAfterSync = answersUpdatedLocal || initialAnswersUpdated;
+
   const bannerState = deriveQuestionsBannerState({
     stage: initialStage,
     questionCount: questions.length,
     answersSubmitted: Boolean(submittedAt),
     structureReady: isStructureReady,
+    answersUpdatedAfterSync,
   });
 
   useEffect(() => {
@@ -359,6 +372,9 @@ export function QuestionForm({
         return;
       }
       setSubmittedAtLocal(json.project?.answersSubmittedAt ?? new Date().toISOString());
+      if (isStructureReady) {
+        setAnswersUpdatedLocal(true);
+      }
       router.refresh();
     } catch {
       setSubmitError("Gagal terhubung ke server.");
@@ -375,12 +391,17 @@ export function QuestionForm({
         statusLabel={bannerState.statusLabel}
         title={bannerState.title}
         description={bannerState.description}
-        compact={!submittedAt || isStructureReady}
-        showPrompt={Boolean(submittedAt) && !isStructureReady}
+        compact={!submittedAt || (isStructureReady && !answersUpdatedAfterSync)}
+        showPrompt={
+          (Boolean(submittedAt) && !isStructureReady) ||
+          (isStructureReady && answersUpdatedAfterSync)
+        }
         promptText={
-          submittedAt && !isStructureReady
-            ? `lanjut (project ${projectId})`
-            : undefined
+          isStructureReady && answersUpdatedAfterSync
+            ? `Sinkronkan perubahan jawaban klarifikasi pada project ${projectId}: panggil get_project_status dan get_answers, lalu perbarui Struktur, PRD, dan Task yang terdampak.`
+            : submittedAt && !isStructureReady
+              ? `lanjut (project ${projectId})`
+              : undefined
         }
         action={
           isStructureReady ? (
@@ -630,7 +651,7 @@ export function QuestionForm({
           {submitting
             ? "Menyimpan..."
             : submittedAt
-              ? "Perbarui Jawaban"
+              ? "Kirim Jawaban"
               : "Bikin Struktur"}
         </Button>
       </div>

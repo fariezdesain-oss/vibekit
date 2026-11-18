@@ -60,16 +60,27 @@ vi.mock("@/db/repositories/prd-repo", () => ({
 
 vi.mock("@/db/repositories/features-repo", () => ({
   getProjectStructure: getProjectStructureMock,
+  listParentFeatureKeys: vi.fn().mockResolvedValue([]),
   replaceProjectStructureTx: vi.fn(),
 }));
 
 vi.mock("@/db/repositories/tasks-repo", () => ({
   listTasksForProject: listTasksForProjectMock,
+  listTaskFeatureKeys: vi.fn().mockResolvedValue([]),
   getTaskCountsMap: vi.fn().mockResolvedValue(new Map()),
   createTasksTx: vi.fn(),
   claimNextTaskTx: vi.fn(),
   completeTaskTx: vi.fn(),
   failTaskTx: vi.fn(),
+}));
+
+vi.mock("@/db/repositories/events-repo", () => ({
+  getLatestSyncEventIds: vi.fn().mockResolvedValue({
+    answersSubmittedId: 0,
+    structureSavedId: 0,
+    prdUpdatedId: 0,
+    tasksCreatedId: 0,
+  }),
 }));
 
 describe("Cross-user authorization isolation", () => {

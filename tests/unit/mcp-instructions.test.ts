@@ -170,5 +170,32 @@ describe("MCP instruction templates", () => {
     expect(rules).toHaveLength(4);
     expect(rules[0]).toContain("Jangan mengubah file di luar lingkup task");
   });
+
+  it("prioritizes syncing PRD and tasks when upstream updates or uncovered features exist", () => {
+    const stepsStarted = getStatusNextSteps({
+      language: "id",
+      projectId: "p1",
+      stage: "implementation",
+      hasQuestions: true,
+      answersSubmitted: true,
+      prdMissing: [],
+      hasStartedTasks: true,
+      syncState: {
+        needsSync: true,
+        answersUpdated: true,
+        structureUpdated: false,
+        prdNeedsUpdate: true,
+        tasksNeedsUpdate: true,
+        uncoveredFeatures: ["fitur-diskon"],
+      },
+    }).join("\n");
+
+    expect(stepsStarted).toContain("get_answers");
+    expect(stepsStarted).toContain("get_structure");
+    expect(stepsStarted).toContain("save_prd_section");
+    expect(stepsStarted).toContain("append");
+    expect(stepsStarted).toContain("fitur-diskon");
+    expect(stepsStarted).not.toContain("Panggil get_next_task");
+  });
 });
 

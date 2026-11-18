@@ -1,4 +1,4 @@
-import { and, asc, count, eq } from "drizzle-orm";
+import { and, asc, count, eq, isNull } from "drizzle-orm";
 import { getDb, withTransaction } from "@/db/client";
 import { recordEventInTx } from "@/db/repositories/events-repo";
 import { features, projects, tasks } from "@/db/schema";
@@ -63,6 +63,18 @@ export function buildStructureTree(rows: FlatFeatureRow[]): FeatureTreeNode[] {
       })),
     };
   });
+}
+
+export async function listParentFeatureKeys(
+  projectId: string,
+): Promise<string[]> {
+  const rows = await getDb()
+    .select({ key: features.key })
+    .from(features)
+    .where(and(eq(features.projectId, projectId), isNull(features.parentId)))
+    .orderBy(asc(features.position));
+
+  return rows.map((r) => r.key);
 }
 
 export async function getProjectStructure(userId: string, projectId: string) {

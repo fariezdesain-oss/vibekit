@@ -15,6 +15,7 @@ export function deriveQuestionsBannerState(params: {
   questionCount: number;
   answersSubmitted: boolean;
   structureReady: boolean;
+  answersUpdatedAfterSync?: boolean;
 }): AgentProgressBannerState {
   if (params.questionCount === 0) {
     return {
@@ -26,6 +27,16 @@ export function deriveQuestionsBannerState(params: {
       description:
         "Tempelkan prompt di bawah ke AI agent kamu agar agent menyusun 5 pertanyaan klarifikasi khusus untuk idemu.",
       statusLabel: "Sinkronisasi otomatis 3 dtk",
+    };
+  }
+
+  if (params.structureReady && params.answersUpdatedAfterSync) {
+    return {
+      status: "loading",
+      title: "Jawaban diperbarui! Menunggu agent menyinkronkan PRD & Task...",
+      description:
+        'Salin prompt di bawah ke chat AI agent kamu agar perubahan jawaban ini ikut memperbarui Struktur, PRD, dan daftar Task.',
+      statusLabel: "Perlu sinkronisasi",
     };
   }
 
@@ -63,6 +74,8 @@ export function deriveMapBannerState(params: {
   prdDoneCount: number;
   totalPrdSections?: number;
   structureApproved?: boolean;
+  uncoveredFeatureCount?: number;
+  structureUpdatedAfterSync?: boolean;
 }): AgentProgressBannerState {
   const totalSections = params.totalPrdSections ?? 7;
 
@@ -73,6 +86,20 @@ export function deriveMapBannerState(params: {
       description:
         "Agent akan menyusun peta fitur melalui tool save_structure setelah kamu menjawab pertanyaan klarifikasi.",
       statusLabel: "Sinkronisasi otomatis 3 dtk",
+    };
+  }
+
+  const uncoveredCount = params.uncoveredFeatureCount ?? 0;
+  if (uncoveredCount > 0 || params.structureUpdatedAfterSync) {
+    return {
+      status: "loading",
+      title:
+        uncoveredCount > 0
+          ? `${uncoveredCount} fitur tambahan belum memiliki task di Kanban!`
+          : "Perubahan struktur tersimpan! Menunggu sinkronisasi agent...",
+      description:
+        'Salin prompt di bawah ke chat AI agent kamu agar agent membaca fitur terbaru, memperbarui PRD, dan menambahkan task baru tanpa menghapus task yang sudah selesai.',
+      statusLabel: "Perlu sinkronisasi",
     };
   }
 
