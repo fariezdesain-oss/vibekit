@@ -2,8 +2,7 @@
 
 import { Moon, Sun } from "lucide-react";
 import { useSyncExternalStore } from "react";
-
-const THEME_STORAGE_KEY = "vibekit-theme";
+import { THEME_STORAGE_KEY } from "@/components/layout/ThemeScript";
 
 function subscribeDarkClass(callback: () => void) {
   if (typeof document === "undefined") {
