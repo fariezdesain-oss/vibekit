@@ -14,7 +14,7 @@ const jetbrainsMono = JetBrains_Mono({
 });
 
 export const metadata: Metadata = {
-  title: "VibeKit — Dari Ide ke Kode Terstruktur Bersama AI Agent",
+  title: "VibeKit - Dari Ide ke Kode Terstruktur Bersama AI Agent",
   description:
     "Platform pemandu vibecoding untuk pemula: ubah ide aplikasi menjadi pertanyaan klarifikasi, peta fitur, PRD, dan daftar task siap dikerjakan agent via MCP.",
 };

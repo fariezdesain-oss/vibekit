@@ -23,6 +23,7 @@ interface TaskDetailDrawerProps {
   projectId: string;
   task: KanbanTaskItem;
   featureTitle: string;
+  actionError?: string | null;
   onUpdate: (key: string, patch: ManualTaskPatchInput) => Promise<void>;
   onDelete: (key: string) => Promise<void>;
   onClose: () => void;
@@ -32,6 +33,7 @@ export function TaskDetailDrawer({
   projectId,
   task,
   featureTitle,
+  actionError,
   onUpdate,
   onDelete,
   onClose,
@@ -75,13 +77,21 @@ export function TaskDetailDrawer({
           type="button"
           onClick={onClose}
           aria-label="Tutup detail task"
-          className="rounded-lg p-1.5 text-muted hover:text-foreground hover:bg-surface-elevated cursor-pointer"
+          className="inline-flex min-h-[44px] min-w-[44px] sm:min-h-8 sm:min-w-8 items-center justify-center rounded-lg p-1.5 text-muted hover:text-foreground hover:bg-surface-elevated cursor-pointer"
         >
-          <X className="h-4 w-4" />
+          <X className="h-4 w-4" aria-hidden="true" />
         </button>
       </div>
 
       <div className="flex-1 overflow-y-auto p-5 space-y-5">
+        {actionError && (
+          <div
+            role="alert"
+            className="rounded-[10px] border border-danger/40 bg-danger/10 px-3 py-2 text-xs text-danger"
+          >
+            {actionError}
+          </div>
+        )}
         <div>
           <label className="mb-1.5 block text-xs font-medium text-muted">
             Judul Task
@@ -255,14 +265,20 @@ export function TaskDetailDrawer({
         <Button
           variant="danger"
           size="sm"
+          className="min-h-[44px] sm:min-h-8"
           onClick={() => onDelete(task.key)}
         >
-          <Trash2 className="h-3.5 w-3.5" />
+          <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
           Hapus Task
         </Button>
 
-        <Button size="sm" disabled={saving} onClick={handleSave}>
-          <Save className="h-3.5 w-3.5" />
+        <Button
+          size="sm"
+          className="min-h-[44px] sm:min-h-8"
+          disabled={saving}
+          onClick={handleSave}
+        >
+          <Save className="h-3.5 w-3.5" aria-hidden="true" />
           {saving ? "Menyimpan..." : "Simpan"}
         </Button>
       </div>

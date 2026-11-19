@@ -120,7 +120,7 @@ export function PageFrame({
         <button
           type="button"
           onClick={() => onFocus(page.key)}
-          className="text-left font-semibold text-foreground hover:text-accent truncate max-w-[60%]"
+          className="inline-flex min-h-[44px] sm:min-h-0 items-center gap-1 text-left font-semibold text-foreground hover:text-accent truncate max-w-[60%]"
         >
           {page.title}{" "}
           <span className="font-mono text-[10px] text-muted">
@@ -165,26 +165,26 @@ export function PageFrame({
       </div>
 
       <div
-        className="relative overflow-hidden rounded-[10px] border border-border bg-background"
+        className="relative rounded-[10px] border border-border bg-background"
         style={{ width: `${scaledWidth}px`, height: `${scaledHeight}px` }}
       >
-        {platform === "mobile" && (
-          <div className="flex items-center justify-between bg-black/80 px-3 py-1 text-[10px] font-mono text-white">
-            <span>09:41</span>
-            <span>5G · 100%</span>
-          </div>
-        )}
+        <div className="h-full w-full overflow-hidden rounded-[9px]">
+          {platform === "mobile" && (
+            <div className="flex items-center justify-between bg-black/80 px-3 py-1 text-[10px] font-mono text-white">
+              <span>09:41</span>
+              <span>5G · 100%</span>
+            </div>
+          )}
 
-        {!renderedSrcDoc ? (
-          <div className="flex h-full items-center justify-center p-4 text-center text-xs text-muted">
-            Menunggu agent merancang halaman &ldquo;{page.title}&rdquo;...
-          </div>
-        ) : !inView ? (
-          <div className="flex h-full items-center justify-center p-4 text-center text-xs text-muted">
-            Pratinjau dijeda di luar viewport...
-          </div>
-        ) : (
-          <div className="relative h-full w-full">
+          {!renderedSrcDoc ? (
+            <div className="flex h-full items-center justify-center p-4 text-center text-xs text-muted">
+              Menunggu agent merancang halaman &ldquo;{page.title}&rdquo;...
+            </div>
+          ) : !inView ? (
+            <div className="flex h-full items-center justify-center p-4 text-center text-xs text-muted">
+              Pratinjau dijeda di luar viewport...
+            </div>
+          ) : (
             <iframe
               ref={iframeRef}
               title={`Pratinjau ${page.title}`}
@@ -206,40 +206,43 @@ export function PageFrame({
                 );
               }}
             />
-            {!commentMode &&
-              comments
-                .filter((c) => c.status === "open")
-                .map((comment, idx) => {
-                  const pos = computeScaledPinPosition(
-                    comment.rect,
-                    scale,
-                    scaledWidth,
-                    scaledHeight,
-                  );
-                  return (
-                    <button
-                      key={comment.id}
-                      type="button"
-                      onClick={() => onSelectComment?.(comment.id)}
-                      aria-label={`Komentar #${idx + 1} pada ${comment.tag}`}
-                      title={comment.text}
-                      style={{ left: `${pos.left}px`, top: `${pos.top}px` }}
-                      className="absolute z-10 flex h-6 w-6 items-center justify-center rounded-full border border-white/60 bg-accent text-[11px] font-bold text-accent-foreground shadow hover:scale-110 transition-transform focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent cursor-pointer after:absolute after:-inset-2.5 after:content-['']"
-                    >
-                      {idx + 1}
-                    </button>
-                  );
-                })}
-          </div>
-        )}
+          )}
+        </div>
+
+        {renderedSrcDoc &&
+          inView &&
+          !commentMode &&
+          comments
+            .filter((c) => c.status === "open")
+            .map((comment, idx) => {
+              const pos = computeScaledPinPosition(
+                comment.rect,
+                scale,
+                scaledWidth,
+                scaledHeight,
+              );
+              return (
+                <button
+                  key={comment.id}
+                  type="button"
+                  onClick={() => onSelectComment?.(comment.id)}
+                  aria-label={`Komentar #${idx + 1} pada ${comment.tag}`}
+                  title={comment.text}
+                  style={{ left: `${pos.left}px`, top: `${pos.top}px` }}
+                  className="absolute z-10 flex h-6 w-6 items-center justify-center rounded-full border border-white/60 bg-accent text-[11px] font-bold text-accent-foreground shadow hover:scale-110 transition-transform focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent cursor-pointer after:absolute after:-inset-2.5 after:content-['']"
+                >
+                  {idx + 1}
+                </button>
+              );
+            })}
       </div>
 
       <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
         <a
           href={`/api/designkit/projects/${projectId}/export/${page.key}.html`}
-          className="inline-flex items-center gap-1 text-[11px] text-muted hover:text-foreground"
+          className="inline-flex min-h-[44px] sm:min-h-0 items-center gap-1 px-1.5 text-[11px] text-muted hover:text-foreground"
         >
-          <Download className="h-3 w-3" />
+          <Download className="h-3 w-3" aria-hidden="true" />
           .html
         </a>
 
@@ -248,9 +251,10 @@ export function PageFrame({
             <Button
               variant="primary"
               size="sm"
+              className="min-h-[44px] sm:min-h-8"
               onClick={() => onApprove(page.key)}
             >
-              <CheckCircle2 className="h-3.5 w-3.5" />
+              <CheckCircle2 className="h-3.5 w-3.5" aria-hidden="true" />
               Setujui
             </Button>
           )}
@@ -258,9 +262,10 @@ export function PageFrame({
             <Button
               variant="ghost"
               size="sm"
+              className="min-h-[44px] sm:min-h-8"
               onClick={() => onRequestRevision(page.key)}
             >
-              <RotateCcw className="h-3.5 w-3.5" />
+              <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
               Minta revisi
             </Button>
           )}

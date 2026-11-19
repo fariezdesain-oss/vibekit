@@ -7,11 +7,11 @@
   --vk-border: #d5deed;
   --vk-text: #0f172a;
   --vk-text-muted: #52607a;
-  --vk-accent: #0a7c63;
+  --vk-accent: #065f4b;
   --vk-accent-foreground: #ffffff;
-  --vk-warning: #b45309;
-  --vk-danger: #dc2626;
-  --vk-success: #15803d;
+  --vk-warning: #92400e;
+  --vk-danger: #991b1b;
+  --vk-success: #146331;
 }
 
 .dark {
@@ -24,7 +24,7 @@
   --vk-accent: #22d3a6;
   --vk-accent-foreground: #06211a;
   --vk-warning: #f59e0b;
-  --vk-danger: #ef4444;
+  --vk-danger: #fca5a5;
   --vk-success: #22c55e;
 }
 

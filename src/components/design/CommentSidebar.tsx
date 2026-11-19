@@ -145,10 +145,10 @@ export function CommentSidebar({
           <button
             type="button"
             onClick={() => setFilter("open")}
-            className={`rounded px-2 py-0.5 text-xs ${
+            className={`inline-flex min-h-[44px] sm:min-h-0 items-center justify-center rounded px-2.5 py-0.5 text-xs ${
               filter === "open"
-                ? "bg-accent/15 text-accent font-medium"
-                : "text-muted"
+                ? "bg-accent/15 text-foreground font-medium"
+                : "text-muted hover:text-foreground"
             }`}
           >
             Terbuka
@@ -156,10 +156,10 @@ export function CommentSidebar({
           <button
             type="button"
             onClick={() => setFilter("resolved")}
-            className={`rounded px-2 py-0.5 text-xs ${
+            className={`inline-flex min-h-[44px] sm:min-h-0 items-center justify-center rounded px-2.5 py-0.5 text-xs ${
               filter === "resolved"
-                ? "bg-accent/15 text-accent font-medium"
-                : "text-muted"
+                ? "bg-accent/15 text-foreground font-medium"
+                : "text-muted hover:text-foreground"
             }`}
           >
             Selesai
@@ -184,9 +184,9 @@ export function CommentSidebar({
               type="button"
               onClick={onClearTarget}
               aria-label="Batal pilih elemen"
-              className="text-muted hover:text-foreground"
+              className="inline-flex min-h-[44px] min-w-[44px] sm:min-h-7 sm:min-w-7 items-center justify-center rounded text-muted hover:text-foreground"
             >
-              <X className="h-3.5 w-3.5" />
+              <X className="h-3.5 w-3.5" aria-hidden="true" />
             </button>
           </div>
           {pendingTarget.element.text && (
@@ -236,7 +236,7 @@ export function CommentSidebar({
                   <button
                     type="button"
                     onClick={() => onSelectComment?.(c.id)}
-                    className="inline-flex min-h-[44px] sm:min-h-0 items-center font-mono text-[10px] text-foreground underline decoration-accent/60 hover:text-accent text-left cursor-pointer focus-visible:outline-2 focus-visible:outline-accent rounded"
+                    className="inline-flex min-h-[44px] min-w-[44px] sm:min-h-0 sm:min-w-0 items-center font-mono text-[10px] text-foreground underline decoration-accent/60 hover:text-accent text-left cursor-pointer focus-visible:outline-2 focus-visible:outline-accent rounded"
                   >
                     {c.pageKey} · {c.vkId}
                   </button>
@@ -267,6 +267,7 @@ export function CommentSidebar({
                   <Button
                     size="sm"
                     variant="ghost"
+                    className="min-h-[44px] sm:min-h-8"
                     onClick={() => toggleStatus(c)}
                   >
                     {c.status === "open" ? (
@@ -283,7 +284,7 @@ export function CommentSidebar({
                     size="icon"
                     variant="ghost"
                     onClick={() => removeComment(c.id)}
-                    className="text-danger"
+                    className="min-h-[44px] min-w-[44px] sm:min-h-9 sm:min-w-9 text-danger"
                     aria-label="Hapus komentar"
                   >
                     <Trash2 className="h-3 w-3" aria-hidden="true" />

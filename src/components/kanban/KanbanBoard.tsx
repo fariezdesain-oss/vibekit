@@ -25,7 +25,7 @@ import {
   reconcileSelectedKeys,
   reconcileTasksOnRefresh,
 } from "@/lib/live-sync";
-import { readApiErrorMessage } from "@/lib/http-client";
+import { readApiErrorMessage, readJsonSafe } from "@/lib/http-client";
 import type { DesignProjectStatus } from "@/lib/schemas/design";
 import type { ManualTaskPatchInput, TaskStatus } from "@/lib/schemas/task";
 import { KanbanColumn } from "./KanbanColumn";
@@ -210,8 +210,44 @@ export function KanbanBoard({
         );
         return;
       }
+      const json = await readJsonSafe<{ task?: Partial<KanbanTaskItem> }>(res);
+      const serverTask = json?.task;
+      const mergedPatch: Partial<KanbanTaskItem> = {
+        ...localPatch,
+        ...(serverTask?.title !== undefined ? { title: serverTask.title } : {}),
+        ...(serverTask?.description !== undefined
+          ? { description: serverTask.description }
+          : {}),
+        ...(serverTask?.status !== undefined
+          ? { status: serverTask.status }
+          : {}),
+        ...(serverTask?.designStale !== undefined
+          ? { designStale: serverTask.designStale }
+          : {}),
+        ...(serverTask?.designVersion !== undefined
+          ? { designVersion: serverTask.designVersion }
+          : {}),
+        ...(serverTask?.designPageKey !== undefined
+          ? { designPageKey: serverTask.designPageKey }
+          : {}),
+        ...(serverTask?.claimedAt !== undefined
+          ? { claimedAt: serverTask.claimedAt }
+          : {}),
+        ...(serverTask?.completedAt !== undefined
+          ? { completedAt: serverTask.completedAt }
+          : {}),
+        ...(serverTask?.attempts !== undefined
+          ? { attempts: serverTask.attempts }
+          : {}),
+        ...(serverTask?.retryable !== undefined
+          ? { retryable: serverTask.retryable }
+          : {}),
+      };
+      setTasks((prev) =>
+        prev.map((t) => (t.key === key ? { ...t, ...mergedPatch } : t)),
+      );
       setDetailTask((prev) =>
-        prev && prev.key === key ? { ...prev, ...localPatch } : prev,
+        prev && prev.key === key ? { ...prev, ...mergedPatch } : prev,
       );
       router.refresh();
     } catch {
@@ -491,7 +527,10 @@ export function KanbanBoard({
               featureTitleMap={featureTitleMap}
               selectedKeys={selectedKeys}
               onToggleSelect={toggleSelect}
-              onOpenDetail={(task) => setDetailTask(task)}
+              onOpenDetail={(task) => {
+                setActionError(null);
+                setDetailTask(task);
+              }}
             />
           ))}
         </div>
@@ -505,9 +544,13 @@ export function KanbanBoard({
           featureTitle={
             featureTitleMap.get(detailTask.featureKey) ?? detailTask.featureKey
           }
+          actionError={actionError}
           onUpdate={updateTask}
           onDelete={handleDeleteTask}
-          onClose={() => setDetailTask(null)}
+          onClose={() => {
+            setActionError(null);
+            setDetailTask(null);
+          }}
         />
       )}
 

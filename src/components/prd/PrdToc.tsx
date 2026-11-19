@@ -20,7 +20,7 @@ export function PrdToc({
   return (
     <nav aria-label="Daftar isi PRD" className="space-y-1">
       <p className="px-2 pb-2 text-xs font-semibold uppercase tracking-wider text-muted">
-        PRD — Dokumen Spesifikasi
+        PRD - Dokumen Spesifikasi
       </p>
       {PRD_SECTION_ORDER.map((section) => {
         const isActive = activeSection === section;

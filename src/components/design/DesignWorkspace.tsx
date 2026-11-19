@@ -194,7 +194,7 @@ export function DesignWorkspace({
               key={id}
               type="button"
               onClick={() => setTab(id)}
-              className={`rounded-full px-3 py-1 text-xs font-medium transition-colors ${
+              className={`inline-flex min-h-[44px] sm:min-h-0 items-center rounded-full px-3 py-1 text-xs font-medium transition-colors ${
                 tab === id
                   ? "bg-accent/15 text-accent border border-accent/40"
                   : "text-muted hover:text-foreground"
@@ -241,7 +241,7 @@ export function DesignWorkspace({
               title={
                 canComplete
                   ? "Selesaikan desain"
-                  : "Semua halaman harus minimal drafted dan 0 komentar terbuka"
+                  : "Semua halaman harus minimal berstatus draft dan 0 komentar terbuka"
               }
             >
               <CheckCircle2 className="h-3.5 w-3.5" />

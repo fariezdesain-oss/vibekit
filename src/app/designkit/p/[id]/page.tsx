@@ -15,6 +15,7 @@ import {
 import { getDesignProjectSummaryForUser } from "@/db/repositories/design-projects-repo";
 import { hasUserConnectedScope } from "@/db/repositories/tokens-repo";
 import { generateDesignMd } from "@/design/design-md";
+import { DEFAULT_DESIGN_FOUNDATIONS } from "@/design/foundations/catalog";
 import { renderFrameHtml } from "@/design/render";
 import { resolveDesignTokens } from "@/design/tokens";
 import { isValidUuid } from "@/lib/api-response";
@@ -60,8 +61,8 @@ export default async function DesignKitProjectPage({
                 href={`/app/p/${summary.project.id}/prd`}
                 className={buttonVariants({ variant: "primary", size: "sm" })}
               >
-                <ArrowLeft className="h-3.5 w-3.5" />
-                ← Kembali ke VibeKit
+                <ArrowLeft className="h-3.5 w-3.5" aria-hidden="true" />
+                Kembali ke VibeKit
               </Link>
             </div>
           </Card>
@@ -95,7 +96,9 @@ export default async function DesignKitProjectPage({
     }),
   ]);
 
-  const activeFoundation = foundation ?? foundations[0]!;
+  const activeFoundation =
+    foundation ?? foundations[0] ?? DEFAULT_DESIGN_FOUNDATIONS[0];
+  if (!activeFoundation) notFound();
   const tokens = resolveDesignTokens(
     activeFoundation,
     summary.design.tokensOverride,

@@ -49,7 +49,7 @@ export function DeviceToggle({ platform, value, onChange }: DeviceToggleProps) {
           type="button"
           onClick={() => onChange(opt.key)}
           className={cn(
-            "inline-flex items-center gap-1.5 rounded-[8px] px-2.5 py-1 text-xs font-medium transition-colors",
+            "inline-flex min-h-[44px] sm:min-h-0 items-center gap-1.5 rounded-[8px] px-2.5 py-1 text-xs font-medium transition-colors",
             value === opt.key
               ? "bg-accent/15 text-accent"
               : "text-muted hover:text-foreground",

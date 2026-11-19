@@ -287,7 +287,7 @@ export function PageFocusModal({
                     </Button>
                   </div>
                 ) : (
-                  "Halaman ini masih berstatus planned dan belum memiliki HTML dari agent."
+                  "Halaman ini masih berstatus direncanakan dan belum memiliki HTML dari agent."
                 )}
               </div>
             ) : (

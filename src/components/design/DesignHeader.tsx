@@ -22,8 +22,8 @@ export function DesignHeader({ projectId, projectTitle }: DesignHeaderProps) {
             href={backHref}
             className={buttonVariants({ variant: "ghost", size: "sm" })}
           >
-            <ArrowLeft className="h-3.5 w-3.5" />
-            <span>← VibeKit</span>
+            <ArrowLeft className="h-3.5 w-3.5" aria-hidden="true" />
+            <span>VibeKit</span>
           </Link>
           <span className="text-border" aria-hidden="true">
             |
