@@ -24,6 +24,8 @@ import { getNextTaskTool } from "@/mcp/tools/get-next-task";
 import { getPrdTool } from "@/mcp/tools/get-prd";
 import { getProjectStatusTool } from "@/mcp/tools/get-project-status";
 import { getStructureTool } from "@/mcp/tools/get-structure";
+import { getTaskDesignTool } from "@/mcp/tools/get-task-design";
+import { linkTasksToDesignTool } from "@/mcp/tools/link-tasks-to-design";
 import { listProjectsTool } from "@/mcp/tools/list-projects";
 import { listTasksTool } from "@/mcp/tools/list-tasks";
 import { pingTool } from "@/mcp/tools/ping";
@@ -49,6 +51,8 @@ const REGISTERED_TOOLS: McpToolDefinition[] = [
   getNextTaskTool as unknown as McpToolDefinition,
   completeTaskTool as unknown as McpToolDefinition,
   failTaskTool as unknown as McpToolDefinition,
+  getTaskDesignTool as unknown as McpToolDefinition,
+  linkTasksToDesignTool as unknown as McpToolDefinition,
 ];
 
 export function createVibeKitMcpServer(ctx: McpToolExecutionContext): Server {

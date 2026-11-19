@@ -6,6 +6,7 @@ import { formatMcpError, formatMcpSuccess } from "@/mcp/format";
 import {
   getImplementationLoopSteps,
   getImplementationRules,
+  getNoNextTaskSteps,
 } from "@/mcp/instructions";
 import type { McpToolDefinition } from "@/mcp/types";
 
@@ -53,29 +54,44 @@ export const getNextTaskTool: McpToolDefinition<typeof projectIdInputSchema> = {
     }
 
     if (!claimed.task) {
-      const reasonSteps: Record<
-        "all_done" | "blocked" | "waiting_in_progress",
-        string[]
-      > = {
-        all_done: [
-          "Semua task telah selesai! Beri tahu user bahwa project sudah rampung.",
-        ],
-        waiting_in_progress: [
-          "Masih ada task yang sedang dikerjakan agent lain. Tunggu hingga selesai atau cek dengan list_tasks.",
-        ],
-        blocked: [
-          "Task yang tersisa terblokir oleh dependensi yang gagal (retryable=false). Jelaskan kendalanya kepada user untuk mendapat keputusan.",
-        ],
-      };
-
+      if (claimed.reason === "waiting_design") {
+        const waitingPages = claimed.waitingPages ?? [];
+        const designUrl = `${ctx.appBaseUrl}/designkit/p/${project.id}`;
+        return formatMcpSuccess({
+          summary: `Task UI menunggu persetujuan halaman desain (${waitingPages.join(", ")}).`,
+          data: {
+            task: null,
+            reason: "waiting_design",
+            waiting_pages: waitingPages,
+          },
+          nextSteps: [
+            `Beri tahu user: setujui halaman desain ini (${waitingPages.join(", ")}) di DesignKit (${designUrl}) agar task UI bisa dikerjakan. Sementara itu tidak ada task lain yang bisa dikerjakan.`,
+          ],
+        });
+      }
       return formatMcpSuccess({
         summary: `Tidak ada task yang dapat diambil saat ini (${claimed.reason}).`,
         data: { task: null, reason: claimed.reason },
-        nextSteps: reasonSteps[claimed.reason],
+        nextSteps: getNoNextTaskSteps(project.language, claimed.reason),
       });
     }
 
     const rules = [...getImplementationRules(project.language)];
+    if (claimed.context.design) {
+      rules.push(
+        "Implementasikan UI mengikuti desain: struktur, teks, urutan bagian, dan token dari DESIGN.md. Terjemahkan variabel --vk-* ke sistem styling proyek. Jangan menambah elemen yang tidak ada di desain tanpa alasan. Pratinjau desain adalah HTML; untuk Mobile (Expo) ikuti token dan struktur, bukan menyalin HTML mentah.",
+      );
+      if (claimed.context.design.page.html_omitted) {
+        rules.push(
+          `HTML halaman "${claimed.context.design.page.key}" > 40 KB sehingga tidak disisipkan langsung. Panggil get_task_design dengan page_key="${claimed.context.design.page.key}" untuk membaca HTML lengkapnya.`,
+        );
+      }
+    }
+    if (claimed.context.deletedDesignPageWarning) {
+      rules.push(
+        "Peringatan: halaman desain tertaut pada task ini sudah dihapus di DesignKit, sehingga task dikerjakan tanpa gerbang desain.",
+      );
+    }
     if (claimed.isFirstTask) {
       rules.unshift(
         project.language === "en"
@@ -120,6 +136,7 @@ export const getNextTaskTool: McpToolDefinition<typeof projectIdInputSchema> = {
           template: claimed.context.templateRepoUrl
             ? { repo_url: claimed.context.templateRepoUrl }
             : {},
+          ...(claimed.context.design ? { design: claimed.context.design } : {}),
           rules,
         },
       },

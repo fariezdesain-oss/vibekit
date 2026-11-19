@@ -25,6 +25,12 @@ Project VibeKit: **${params.projectTitle}** · project_id: \`${params.projectId}
    lalu \`complete_task\` (atau \`fail_task\` dengan alasan). Lanjutkan sampai tidak ada task tersisa.
 6. Jangan menyimpan token/API key di repo. Jangan mengubah file di luar lingkup task.
 7. Tulis kode mengikuti tech stack di PRD (bagian tech_stack).
+
+## Desain (DesignKit)
+- Jika project punya desain (\`get_project_status.design != null\`): sebelum mengerjakan task UI, baca \`context.design\` pada task atau panggil \`get_task_design\`. Ikuti \`DESIGN.md\` dan HTML halaman; jangan menyimpang dari struktur & token.
+- Jangan membuat task UI sebelum user memilih antara "desain dulu" atau "langsung task".
+- Untuk MEMBUAT/MEREVISI desain: gunakan MCP \`designkit\` (\`get_design_status\`, lalu ikuti LANGKAH_BERIKUTNYA). Jika tool designkit tidak tersedia, minta user memasangnya lewat \`/designkit/connect\`.
+- Jangan mengarang jawaban/persetujuan user (rencana desain, persetujuan halaman). Tunggu user.
 `;
 
   return { filename, content };
@@ -50,6 +56,12 @@ export function renderStarterAgentRules(format: AgentRulesFormat): {
    lalu \`complete_task\` (atau \`fail_task\` dengan alasan). Lanjutkan sampai tidak ada task tersisa.
 6. Jangan menyimpan token/API key di repo. Jangan mengubah file di luar lingkup task.
 7. Tulis kode mengikuti tech stack di PRD (bagian tech_stack).
+
+## Desain (DesignKit)
+- Jika project punya desain (\`get_project_status.design != null\`): sebelum mengerjakan task UI, baca \`context.design\` pada task atau panggil \`get_task_design\`. Ikuti \`DESIGN.md\` dan HTML halaman; jangan menyimpang dari struktur & token.
+- Jangan membuat task UI sebelum user memilih antara "desain dulu" atau "langsung task".
+- Untuk MEMBUAT/MEREVISI desain: gunakan MCP \`designkit\` (\`get_design_status\`, lalu ikuti LANGKAH_BERIKUTNYA). Jika tool designkit tidak tersedia, minta user memasangnya lewat \`/designkit/connect\`.
+- Jangan mengarang jawaban/persetujuan user (rencana desain, persetujuan halaman). Tunggu user.
 `;
 
   return { filename, content };

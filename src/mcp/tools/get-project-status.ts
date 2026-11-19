@@ -3,6 +3,7 @@ import {
   computeProjectSyncState,
   findUncoveredFeatureKeys,
 } from "@/core/sync-state";
+import { getDesignProjectSummaryForUser } from "@/db/repositories/design-projects-repo";
 import { getLatestSyncEventIds } from "@/db/repositories/events-repo";
 import { listParentFeatureKeys } from "@/db/repositories/features-repo";
 import { getPrdCompletenessForProject } from "@/db/repositories/prd-repo";
@@ -11,6 +12,7 @@ import { countQuestionsForProject } from "@/db/repositories/questions-repo";
 import {
   getTaskCountsMap,
   listTaskFeatureKeys,
+  listTasksForProject,
 } from "@/db/repositories/tasks-repo";
 import { resolveTemplateDetail } from "@/db/repositories/templates-repo";
 import { projectIdInputSchema } from "@/lib/schemas/project";
@@ -55,6 +57,8 @@ export const getProjectStatusTool: McpToolDefinition<
       parentFeatureKeys,
       taskFeatureKeys,
       syncEvents,
+      designSummary,
+      tasksList,
     ] = await Promise.all([
       countQuestionsForProject(project.id),
       getPrdCompletenessForProject(project.id),
@@ -63,7 +67,32 @@ export const getProjectStatusTool: McpToolDefinition<
       listParentFeatureKeys(project.id),
       listTaskFeatureKeys(project.id),
       getLatestSyncEventIds(project.id),
+      getDesignProjectSummaryForUser(ctx.auth.userId, project.id),
+      listTasksForProject(ctx.auth.userId, project.id),
     ]);
+
+    const designInfo = designSummary?.design
+      ? {
+          status: designSummary.design.status,
+          platform: designSummary.design.platform,
+          foundation: designSummary.design.foundationSlug,
+          approved_pages: designSummary.counts.approved,
+          total_pages: designSummary.pages.length,
+        }
+      : null;
+
+    const pageStatusMap = new Map(
+      (designSummary?.pages ?? []).map((p) => [p.key, p.status]),
+    );
+    const allTasks = tasksList?.allTasks ?? [];
+    const tasksWaitingDesign = allTasks.filter(
+      (t) =>
+        t.status === "todo" &&
+        t.designPageKey &&
+        pageStatusMap.get(t.designPageKey) &&
+        pageStatusMap.get(t.designPageKey) !== "approved",
+    ).length;
+    const tasksDesignChanged = allTasks.filter((t) => t.designStale).length;
     const hasQuestions = questionCount > 0;
     const prdDone = prdCompleteness.done;
     const prdMissing = prdCompleteness.missing;
@@ -108,6 +137,9 @@ export const getProjectStatusTool: McpToolDefinition<
         execution_approved: executionApproved,
         prd_sections_done: prdDone,
         prd_sections_missing: prdMissing,
+        design: designInfo,
+        tasks_waiting_design: tasksWaitingDesign,
+        tasks_design_changed: tasksDesignChanged,
         uncovered_features: syncState.uncoveredFeatures,
         sync_required: {
           needs_sync: syncState.needsSync,

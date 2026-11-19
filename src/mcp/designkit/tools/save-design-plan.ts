@@ -1,0 +1,93 @@
+import { assertAllowedDesignStage } from "@/core/design-state";
+import { saveDesignPlanTx } from "@/db/repositories/design-pages-repo";
+import { getDesignProjectSummaryForUser } from "@/db/repositories/design-projects-repo";
+import { saveDesignPlanSchema } from "@/lib/schemas/design";
+import { formatMcpError, formatMcpSuccess } from "@/mcp/format";
+import type { McpToolDefinition } from "@/mcp/types";
+
+export const saveDesignPlanTool: McpToolDefinition<
+  typeof saveDesignPlanSchema
+> = {
+  name: "save_design_plan",
+  description:
+    "Menyimpan rencana daftar halaman/layar (3-12 Web, 3-10 Mobile) yang mencakup seluruh fitur Fase 1.",
+  inputSchema: saveDesignPlanSchema,
+  fixHint:
+    "Pastikan 3-12 halaman (maks 10 untuk Mobile), key kebab-case unik, semua feature_keys valid, dan semua fitur Fase 1 tercakup.",
+  example: {
+    project_id: "<uuid>",
+    pages: [
+      {
+        key: "layar-kasir",
+        title: "Layar Kasir",
+        purpose: "Mencatat transaksi penjualan harian dengan cepat.",
+        route: "/kasir",
+        feature_keys: ["layar-kasir"],
+        sections: ["Header navigasi", "Pencarian barang", "Keranjang & bayar"],
+        states: ["empty", "loading"],
+      },
+    ],
+  },
+  async execute(input, ctx) {
+    const summary = await getDesignProjectSummaryForUser(
+      ctx.auth.userId,
+      input.project_id,
+    );
+    if (!summary) {
+      return formatMcpError({
+        code: "NOT_FOUND",
+        problem: `Project "${input.project_id}" tidak ditemukan.`,
+        fix: "Periksa project_id melalui MCP VibeKit (list_projects).",
+      });
+    }
+
+    const stageCheck = assertAllowedDesignStage(
+      summary.design?.status ?? "not_started",
+      "save_design_plan",
+    );
+    if (!stageCheck.allowed) {
+      return formatMcpError({
+        code: stageCheck.code,
+        problem: stageCheck.problem,
+        fix: stageCheck.fix,
+      });
+    }
+
+    const saved = await saveDesignPlanTx({
+      userId: ctx.auth.userId,
+      projectId: summary.project.id,
+      pages: input.pages,
+      source: "mcp",
+    });
+
+    if (!saved.ok) {
+      return formatMcpError({
+        code: saved.code,
+        problem: saved.errors.join("\n"),
+        fix: "Perbaiki daftar halaman sesuai masalah di atas lalu panggil ulang save_design_plan.",
+        example: saveDesignPlanTool.example,
+      });
+    }
+
+    const designUrl = `${ctx.appBaseUrl}/designkit/p/${summary.project.id}`;
+    return formatMcpSuccess({
+      summary: `Rencana desain berisi ${saved.pages.length} halaman tersimpan (status: plan_ready).`,
+      data: {
+        page_count: saved.pages.length,
+        status: saved.status,
+        design_url: designUrl,
+      },
+      nextSteps:
+        summary.project.language === "en"
+          ? [
+              `Tell the user to review and approve the plan at ${designUrl} ("Setujui rencana").`,
+              "DO NOT draft any page until the user approves the plan and replies to continue.",
+            ]
+          : [
+              `Beri tahu user untuk meninjau dan menyetujui rencana halaman di ${designUrl} ("Setujui rencana").`,
+              "JANGAN membuat halaman sebelum user menyetujui rencana dan meminta lanjut.",
+            ],
+    });
+  },
+};
+

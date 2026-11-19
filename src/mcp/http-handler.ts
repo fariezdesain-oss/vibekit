@@ -1,11 +1,17 @@
+import type { Server } from "@modelcontextprotocol/sdk/server/index.js";
 import { WebStandardStreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/webStandardStreamableHttp.js";
 import { NextResponse } from "next/server";
 import { listProjectsForUser } from "@/db/repositories/projects-repo";
 import { getTaskCountsMap } from "@/db/repositories/tasks-repo";
-import { authenticateBearerToken } from "@/db/repositories/tokens-repo";
+import {
+  authenticateBearerToken,
+  authenticateBearerTokenForScope,
+  type ScopedTokenAuthResult,
+} from "@/db/repositories/tokens-repo";
 import { checkMcpRateLimit } from "@/lib/ratelimit";
+import type { TokenScope } from "@/lib/schemas/token";
 import { createVibeKitMcpServer } from "@/mcp/server";
-import type { McpRuntimeDeps } from "@/mcp/types";
+import type { McpRuntimeDeps, McpToolExecutionContext } from "@/mcp/types";
 
 const MAX_MCP_BODY_BYTES = 1_048_576; // 1 MB (§9.1)
 
@@ -56,8 +62,18 @@ const defaultDeps: McpRuntimeDeps = {
   },
 };
 
-export async function handleMcpHttpRequest(
+export interface ScopedMcpHandlerOptions {
+  requiredScope: TokenScope;
+  createServer: (ctx: McpToolExecutionContext) => Server;
+  authenticateScoped?: (
+    authorizationHeader: string | null | undefined,
+    requiredScope: TokenScope,
+  ) => Promise<ScopedTokenAuthResult>;
+}
+
+export async function handleScopedMcpHttpRequest(
   request: Request,
+  options: ScopedMcpHandlerOptions,
   deps: McpRuntimeDeps = defaultDeps,
 ): Promise<Response> {
   if (!isAllowedOrigin(request, deps.appBaseUrl)) {
@@ -85,24 +101,70 @@ export async function handleMcpHttpRequest(
     );
   }
 
-  const authContext = await deps.authenticate(
-    request.headers.get("authorization"),
-  );
-  if (!authContext) {
-    return NextResponse.json(
-      {
-        error: {
-          code: "UNAUTHORIZED",
-          message: "Token Bearer tidak valid atau sudah dicabut.",
-        },
-      },
-      {
-        status: 401,
-        headers: {
-          "WWW-Authenticate": "Bearer",
-        },
-      },
+  let authContext = null;
+  if (deps !== defaultDeps && !options.authenticateScoped) {
+    const legacyAuth = await deps.authenticate(
+      request.headers.get("authorization"),
     );
+    if (!legacyAuth) {
+      return NextResponse.json(
+        {
+          error: {
+            code: "UNAUTHORIZED",
+            message: "Token Bearer tidak valid atau sudah dicabut.",
+          },
+        },
+        { status: 401, headers: { "WWW-Authenticate": "Bearer" } },
+      );
+    }
+    if (
+      legacyAuth.scopes &&
+      !legacyAuth.scopes.includes(options.requiredScope)
+    ) {
+      return NextResponse.json(
+        {
+          error: {
+            code: "FORBIDDEN_SCOPE",
+            message: `Token ini tidak memiliki scope "${options.requiredScope}". Tambahkan scope di halaman Koneksi Agent.`,
+          },
+        },
+        { status: 403 },
+      );
+    }
+    authContext = legacyAuth;
+  } else {
+    const authResult = await (
+      options.authenticateScoped ?? authenticateBearerTokenForScope
+    )(request.headers.get("authorization"), options.requiredScope);
+
+    if (!authResult.ok) {
+      if (authResult.status === 403) {
+        return NextResponse.json(
+          {
+            error: {
+              code: "FORBIDDEN_SCOPE",
+              message: `Token ini tidak memiliki scope "${options.requiredScope}". Tambahkan scope di halaman Koneksi Agent.`,
+            },
+          },
+          { status: 403 },
+        );
+      }
+      return NextResponse.json(
+        {
+          error: {
+            code: "UNAUTHORIZED",
+            message: "Token Bearer tidak valid atau sudah dicabut.",
+          },
+        },
+        {
+          status: 401,
+          headers: {
+            "WWW-Authenticate": "Bearer",
+          },
+        },
+      );
+    }
+    authContext = authResult.context;
   }
 
   if (request.method !== "POST") {
@@ -178,7 +240,7 @@ export async function handleMcpHttpRequest(
     maxRequestBodySize: MAX_MCP_BODY_BYTES,
   });
 
-  const server = createVibeKitMcpServer({
+  const server = options.createServer({
     auth: authContext,
     appBaseUrl,
     deps,
@@ -191,4 +253,18 @@ export async function handleMcpHttpRequest(
   } finally {
     await server.close();
   }
+}
+
+export async function handleMcpHttpRequest(
+  request: Request,
+  deps: McpRuntimeDeps = defaultDeps,
+): Promise<Response> {
+  return handleScopedMcpHttpRequest(
+    request,
+    {
+      requiredScope: "vibekit",
+      createServer: createVibeKitMcpServer,
+    },
+    deps,
+  );
 }

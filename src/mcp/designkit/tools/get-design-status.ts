@@ -1,0 +1,138 @@
+import { getDesignProjectSummaryForUser } from "@/db/repositories/design-projects-repo";
+import { projectIdInputSchema } from "@/lib/schemas/project";
+import { formatMcpError, formatMcpSuccess } from "@/mcp/format";
+import type { McpToolDefinition } from "@/mcp/types";
+
+export const getDesignStatusTool: McpToolDefinition<
+  typeof projectIdInputSchema
+> = {
+  name: "get_design_status",
+  description:
+    "Mengambil status desain terkini di DesignKit beserta daftar halaman, komentar terbuka, dan LANGKAH_BERIKUTNYA.",
+  inputSchema: projectIdInputSchema,
+  fixHint: "Berikan project_id berupa UUID yang valid.",
+  example: { project_id: "11111111-1111-4111-8111-111111111111" },
+  async execute(input, ctx) {
+    const summary = await getDesignProjectSummaryForUser(
+      ctx.auth.userId,
+      input.project_id,
+    );
+    if (!summary) {
+      return formatMcpError({
+        code: "NOT_FOUND",
+        problem: `Project "${input.project_id}" tidak ditemukan atau bukan milik Anda.`,
+        fix: "Periksa project_id melalui MCP VibeKit (list_projects).",
+      });
+    }
+
+    const designUrl = `${ctx.appBaseUrl}/designkit/p/${summary.project.id}`;
+    const isEn = summary.project.language === "en";
+
+    if (!summary.prdComplete) {
+      return formatMcpSuccess({
+        summary: `PRD project "${summary.project.title}" belum lengkap (${summary.prdCompleteness.done.length}/7 bagian).`,
+        data: {
+          status: "not_started",
+          prd_complete: false,
+          prd_missing: summary.prdCompleteness.missing,
+          platform: null,
+          foundation: null,
+          plan_approved: false,
+          pages: [],
+          counts: summary.counts,
+        },
+        nextSteps: isEn
+          ? [
+              `Ask the user to finish all 7 PRD sections in VibeKit first (missing: ${summary.prdCompleteness.missing.join(", ")}). Stop until the PRD is complete.`,
+            ]
+          : [
+              `Minta user menyelesaikan seluruh 7 bagian PRD di VibeKit terlebih dahulu (belum ada: ${summary.prdCompleteness.missing.join(", ")}). Berhenti sampai PRD lengkap.`,
+            ],
+      });
+    }
+
+    if (!summary.design) {
+      return formatMcpSuccess({
+        summary: `Desain untuk "${summary.project.title}" belum dimulai.`,
+        data: {
+          status: "not_started",
+          platform: null,
+          foundation: null,
+          plan_approved: false,
+          pages: [],
+          counts: summary.counts,
+          design_url: designUrl,
+        },
+        nextSteps: isEn
+          ? [
+              `Ask the user to open ${designUrl}, pick Web/Mobile and a design foundation, then click "Mulai desain".`,
+              "Wait until the user confirms they have started the design, then call get_design_status again.",
+            ]
+          : [
+              `Minta user membuka ${designUrl}, memilih platform Web/Mobile dan fondasi desain, lalu menekan tombol "Mulai desain".`,
+              "Berhenti sampai user bilang sudah memulai desain, lalu panggil get_design_status lagi.",
+            ],
+      });
+    }
+
+    const status = summary.design.status;
+    let nextSteps: string[];
+    if (status === "planning") {
+      nextSteps = isEn
+        ? [
+            `Call get_design_context with project_id "${summary.project.id}".`,
+            "Plan the pages/screens covering all Phase 1 features and call save_design_plan.",
+          ]
+        : [
+            `Panggil get_design_context dengan project_id "${summary.project.id}".`,
+            "Susun rencana halaman/layar yang mencakup seluruh fitur Fase 1, lalu panggil save_design_plan.",
+          ];
+    } else if (status === "plan_ready") {
+      nextSteps = isEn
+        ? [
+            `Tell the user to review and approve the page plan at ${designUrl} ("Setujui rencana").`,
+            "DO NOT draft any page until the user approves the plan.",
+          ]
+        : [
+            `Beri tahu user untuk meninjau & menyetujui rencana halaman di ${designUrl} ("Setujui rencana").`,
+            "JANGAN membuat halaman sebelum user menyetujui rencana.",
+          ];
+    } else if (status === "building") {
+      nextSteps = isEn
+        ? [
+            `Call get_next_design_work with project_id "${summary.project.id}" and follow the returned draft/revise instructions.`,
+          ]
+        : [
+            `Panggil get_next_design_work dengan project_id "${summary.project.id}" dan ikuti instruksi draft/revise yang dikembalikan.`,
+          ];
+    } else {
+      nextSteps = isEn
+        ? [
+            "Design is complete! Ask the user to return to VibeKit and create implementation tasks with design_page_key via MCP vibekit.",
+          ]
+        : [
+            "Desain selesai! Minta user kembali ke VibeKit agar agent VibeKit membuat task dengan design_page_key lewat MCP vibekit.",
+          ];
+    }
+
+    return formatMcpSuccess({
+      summary: `Status DesignKit "${summary.project.title}": ${status}.`,
+      data: {
+        status,
+        platform: summary.design.platform,
+        foundation: summary.design.foundationSlug,
+        plan_approved: summary.design.planApprovedAt !== null,
+        pages: summary.pages.map((p) => ({
+          key: p.key,
+          title: p.title,
+          status: p.status,
+          open_comments: p.openComments,
+        })),
+        counts: summary.counts,
+        design_url: designUrl,
+      },
+      nextSteps,
+    });
+  },
+};
+

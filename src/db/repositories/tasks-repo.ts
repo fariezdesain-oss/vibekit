@@ -4,25 +4,29 @@ import {
   type ProjectStage,
 } from "@/core/state-machine";
 import {
+  MAX_RETRYABLE_ATTEMPTS,
   pickNextEligibleTask,
   STALE_CLAIM_MS,
-  type TaskCandidate,
-  type TaskPickResult,
 } from "@/core/task-picker";
 import {
   validateSingleTaskDependencies,
   validateTasksBatch,
 } from "@/core/task-validator";
 import { getDb, withTransaction, type DbTransaction } from "@/db/client";
+import { resolveDesignFoundationBySlug } from "@/db/repositories/design-foundations-repo";
 import { recordEventInTx } from "@/db/repositories/events-repo";
 import { DEFAULT_STARTER_TEMPLATES } from "@/db/repositories/templates-repo";
 import {
+  designPages,
+  designProjects,
   features,
   prdSections,
   projects,
   tasks,
   templates,
 } from "@/db/schema";
+import { generateDesignMd } from "@/design/design-md";
+import { renderCssVariables, resolveDesignTokens } from "@/design/tokens";
 import type { FeaturePriority } from "@/lib/schemas/structure";
 import type { TaskItemInput, TaskStatus } from "@/lib/schemas/task";
 
@@ -220,6 +224,41 @@ export async function createTasksTx(params: {
       };
     }
 
+    const designPageVersionsByKey = new Map<string, number>();
+    const requestedPageKeys = [
+      ...new Set(
+        params.items
+          .map((item) => item.design_page_key)
+          .filter((k): k is string => Boolean(k)),
+      ),
+    ];
+    if (requestedPageKeys.length > 0) {
+      const pageRows = await tx
+        .select({ key: designPages.key, version: designPages.version })
+        .from(designPages)
+        .where(
+          and(
+            eq(designPages.projectId, params.projectId),
+            inArray(designPages.key, requestedPageKeys),
+          ),
+        );
+      for (const row of pageRows) {
+        designPageVersionsByKey.set(row.key, row.version);
+      }
+      const missingPages = requestedPageKeys.filter(
+        (k) => !designPageVersionsByKey.has(k),
+      );
+      if (missingPages.length > 0) {
+        return {
+          ok: false as const,
+          code: "VALIDATION_FAILED" as const,
+          errors: [
+            `design_page_key tidak ditemukan di DesignKit: ${missingPages.join(", ")}.`,
+          ],
+        };
+      }
+    }
+
     let startPosition = 0;
     if (params.mode === "replace") {
       await tx.delete(tasks).where(eq(tasks.projectId, params.projectId));
@@ -244,6 +283,10 @@ export async function createTasksTx(params: {
           dependsOn: item.depends_on,
           status: "todo" as const,
           position: startPosition + idx,
+          designPageKey: item.design_page_key ?? null,
+          designVersion: item.design_page_key
+            ? (designPageVersionsByKey.get(item.design_page_key) ?? 0)
+            : null,
         })),
       )
       .returning();
@@ -301,15 +344,16 @@ export async function claimNextTaskTx(userId: string, projectId: string) {
       status: TaskStatus;
       attempts: number;
       position: number;
+      design_page_key: string | null;
     }>(sql`
       SELECT t.id, t.key, t.title, t.description, t.feature_key, t.sub_feature_key,
              t.phase, t.priority, t.acceptance_criteria, t.depends_on, t.status,
-             t.attempts, t.position
+             t.attempts, t.position, t.design_page_key
       FROM tasks t
       WHERE t.project_id = ${projectId}
         AND (
           t.status = 'todo'
-          OR (t.status = 'failed' AND t.retryable = true)
+          OR (t.status = 'failed' AND t.retryable = true AND t.attempts < ${MAX_RETRYABLE_ATTEMPTS})
           OR (t.status = 'in_progress' AND (t.claimed_at IS NULL OR t.claimed_at < ${staleCutoff}))
         )
         AND NOT EXISTS (
@@ -318,7 +362,18 @@ export async function claimNextTaskTx(userId: string, projectId: string) {
           LEFT JOIN tasks dt ON dt.project_id = t.project_id AND dt.key = dep.dep_key
           WHERE dt.id IS NULL OR dt.status <> 'done'
         )
-      ORDER BY t.phase ASC,
+        AND (
+          t.design_page_key IS NULL
+          OR NOT EXISTS (
+            SELECT 1
+            FROM design_pages dp
+            WHERE dp.project_id = t.project_id
+              AND dp.key = t.design_page_key
+              AND dp.status <> 'approved'
+          )
+        )
+      ORDER BY CASE WHEN t.status = 'failed' THEN 1 ELSE 0 END ASC,
+               t.phase ASC,
                CASE t.priority WHEN 'high' THEN 3 WHEN 'medium' THEN 2 ELSE 1 END DESC,
                t.position ASC
       LIMIT 1
@@ -328,28 +383,121 @@ export async function claimNextTaskTx(userId: string, projectId: string) {
     const claimedRow = lockedResult.rows[0];
 
     if (!claimedRow) {
-      const allRows = await tx
-        .select({
-          id: tasks.id,
-          key: tasks.key,
-          phase: tasks.phase,
-          priority: tasks.priority,
-          position: tasks.position,
-          status: tasks.status,
-          dependsOn: tasks.dependsOn,
-          claimedAt: tasks.claimedAt,
-          retryable: tasks.retryable,
-        })
-        .from(tasks)
-        .where(eq(tasks.projectId, projectId));
+      const [allRows, pageStatusRows] = await Promise.all([
+        tx
+          .select({
+            id: tasks.id,
+            key: tasks.key,
+            phase: tasks.phase,
+            priority: tasks.priority,
+            position: tasks.position,
+            status: tasks.status,
+            dependsOn: tasks.dependsOn,
+            claimedAt: tasks.claimedAt,
+            retryable: tasks.retryable,
+            attempts: tasks.attempts,
+            designPageKey: tasks.designPageKey,
+          })
+          .from(tasks)
+          .where(eq(tasks.projectId, projectId)),
+        tx
+          .select({ key: designPages.key, status: designPages.status })
+          .from(designPages)
+          .where(eq(designPages.projectId, projectId)),
+      ]);
 
-      const picked = pickNextEligibleTask(allRows, now);
+      const pageStatusMap = new Map(pageStatusRows.map((p) => [p.key, p.status]));
+      const picked = pickNextEligibleTask(
+        allRows.map((r) => ({
+          ...r,
+          designPageStatus: r.designPageKey
+            ? (pageStatusMap.get(r.designPageKey) ?? null)
+            : null,
+        })),
+        now,
+      );
       return {
         ok: true as const,
         project,
         task: null,
         reason: picked.task === null ? picked.reason : ("waiting_in_progress" as const),
+        waitingPages: picked.task === null ? picked.waitingPages : undefined,
       };
+    }
+
+    let designContext:
+      | {
+          platform: string;
+          design_md: string;
+          css_variables: string;
+          page: {
+            key: string;
+            title: string;
+            route: string;
+            sections: string[];
+            states: string[];
+            version: number;
+            html?: string;
+            html_omitted?: boolean;
+          };
+        }
+      | undefined;
+    let deletedDesignPageWarning = false;
+    let claimedDesignVersion: number | null = null;
+
+    if (claimedRow.design_page_key) {
+      const [designProj] = await tx
+        .select()
+        .from(designProjects)
+        .where(eq(designProjects.projectId, projectId))
+        .limit(1);
+      const allDesignPages = await tx
+        .select()
+        .from(designPages)
+        .where(eq(designPages.projectId, projectId))
+        .orderBy(asc(designPages.position));
+      const matchedPage = allDesignPages.find(
+        (p) => p.key === claimedRow.design_page_key,
+      );
+
+      if (!matchedPage || !designProj) {
+        deletedDesignPageWarning = true;
+      } else {
+        claimedDesignVersion = matchedPage.version;
+        const foundation = await resolveDesignFoundationBySlug(
+          designProj.foundationSlug,
+        );
+        if (foundation) {
+          const tokens = resolveDesignTokens(
+            foundation,
+            designProj.tokensOverride,
+          );
+          const rawHtml = matchedPage.html ?? "";
+          const htmlBytes = Buffer.byteLength(rawHtml, "utf8");
+          const omitHtml = htmlBytes > 40_960;
+          designContext = {
+            platform: designProj.platform,
+            design_md: generateDesignMd({
+              projectTitle: project.title,
+              platform: designProj.platform,
+              foundation,
+              tokens,
+              pages: allDesignPages,
+              designNotes: designProj.designNotes,
+            }),
+            css_variables: renderCssVariables(tokens, designProj.platform),
+            page: {
+              key: matchedPage.key,
+              title: matchedPage.title,
+              route: matchedPage.route,
+              sections: matchedPage.sections,
+              states: matchedPage.states,
+              version: matchedPage.version,
+              ...(omitHtml ? { html_omitted: true } : { html: rawHtml }),
+            },
+          };
+        }
+      }
     }
 
     const [updatedTask] = await tx
@@ -358,6 +506,9 @@ export async function claimNextTaskTx(userId: string, projectId: string) {
         status: "in_progress",
         claimedAt: now,
         attempts: claimedRow.attempts + 1,
+        ...(claimedDesignVersion !== null
+          ? { designVersion: claimedDesignVersion }
+          : {}),
       })
       .where(eq(tasks.id, claimedRow.id))
       .returning();
@@ -421,8 +572,77 @@ export async function claimNextTaskTx(userId: string, projectId: string) {
           2000,
         ),
         templateRepoUrl,
+        design: designContext,
+        deletedDesignPageWarning,
       },
     };
+  });
+}
+
+export async function linkTasksToDesignTx(params: {
+  userId: string;
+  projectId: string;
+  links: Array<{ task_key: string; design_page_key: string }>;
+}) {
+  return withTransaction(async (tx) => {
+    const [project] = await tx
+      .select({ id: projects.id })
+      .from(projects)
+      .where(
+        and(eq(projects.id, params.projectId), eq(projects.userId, params.userId)),
+      )
+      .limit(1);
+    if (!project) return { ok: false as const, code: "NOT_FOUND" as const };
+
+    const [taskRows, pageRows] = await Promise.all([
+      tx
+        .select({ id: tasks.id, key: tasks.key })
+        .from(tasks)
+        .where(eq(tasks.projectId, params.projectId)),
+      tx
+        .select({ key: designPages.key, version: designPages.version })
+        .from(designPages)
+        .where(eq(designPages.projectId, params.projectId)),
+    ]);
+
+    const taskByKey = new Map(taskRows.map((t) => [t.key, t.id]));
+    const pageVerByKey = new Map(pageRows.map((p) => [p.key, p.version]));
+
+    let linkedCount = 0;
+    const failed: Array<{ task_key: string; design_page_key: string; reason: string }> = [];
+
+    for (const link of params.links) {
+      const taskId = taskByKey.get(link.task_key);
+      const pageVersion = pageVerByKey.get(link.design_page_key);
+      if (!taskId) {
+        failed.push({ ...link, reason: `Task "${link.task_key}" tidak ditemukan.` });
+        continue;
+      }
+      if (pageVersion === undefined) {
+        failed.push({
+          ...link,
+          reason: `Halaman desain "${link.design_page_key}" tidak ditemukan.`,
+        });
+        continue;
+      }
+      await tx
+        .update(tasks)
+        .set({
+          designPageKey: link.design_page_key,
+          designVersion: pageVersion,
+          designStale: false,
+        })
+        .where(eq(tasks.id, taskId));
+      linkedCount += 1;
+    }
+
+    if (linkedCount > 0) {
+      await recordEventInTx(tx, params.projectId, "tasks.design_linked", {
+        linkedCount,
+      });
+    }
+
+    return { ok: true as const, linkedCount, failed };
   });
 }
 
@@ -536,37 +756,6 @@ export async function failTaskTx(params: {
 
     return { ok: true as const, project, task: updated };
   });
-}
-
-/**
- * In-memory atomic lock simulator verifying the exact SKIP LOCKED claiming
- * invariant for concurrent callers when running unit/integration tests without a live DB.
- */
-export async function simulateParallelClaims(
-  candidates: TaskCandidate[],
-  callerCount: number,
-  now: Date = new Date(),
-): Promise<TaskPickResult[]> {
-  const state = candidates.map((c) => ({ ...c }));
-  const lockedIds = new Set<string>();
-
-  const attemptClaim = async (): Promise<TaskPickResult> => {
-    await Promise.resolve();
-    const unlocked = state.filter((t) => !lockedIds.has(t.id));
-    const picked = pickNextEligibleTask(unlocked, now);
-    if (!picked.task) {
-      return picked;
-    }
-    lockedIds.add(picked.task.id);
-    const target = state.find((t) => t.id === picked.task!.id);
-    if (target) {
-      target.status = "in_progress";
-      target.claimedAt = now;
-    }
-    return { task: picked.task };
-  };
-
-  return Promise.all(Array.from({ length: callerCount }, () => attemptClaim()));
 }
 
 export async function createManualTaskTx(params: {
@@ -739,6 +928,7 @@ export async function updateManualTaskTx(params: {
     acceptance_criteria?: string[];
     depends_on?: string[];
     retryable?: boolean;
+    design_stale?: boolean;
   };
 }) {
   return withTransaction(async (tx) => {
@@ -788,6 +978,8 @@ export async function updateManualTaskTx(params: {
       updateSet.dependsOn = params.patch.depends_on;
     if (params.patch.retryable !== undefined)
       updateSet.retryable = params.patch.retryable;
+    if (params.patch.design_stale !== undefined)
+      updateSet.designStale = params.patch.design_stale;
     if (params.patch.status !== undefined) {
       updateSet.status = params.patch.status;
       updateSet.completedAt = params.patch.status === "done" ? now : null;
