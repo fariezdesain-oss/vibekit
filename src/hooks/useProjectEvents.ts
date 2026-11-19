@@ -13,6 +13,7 @@ export interface ProjectEventItem {
 export interface EventsPollResponse {
   stage: string;
   answersSubmittedAt: string | null;
+  latestEventId?: number;
   events: ProjectEventItem[];
 }
 
@@ -39,10 +40,10 @@ export function useProjectEvents(
     refetchInterval: 3_000,
     refetchIntervalInBackground: false,
     queryFn: async () => {
-      const res = await fetch(
-        `/api/app/projects/${projectId}/events?after=${lastIdRef.current}`,
-        { cache: "no-store" },
-      );
+      const url = !initializedRef.current
+        ? `/api/app/projects/${projectId}/events?tail=1`
+        : `/api/app/projects/${projectId}/events?after=${lastIdRef.current}`;
+      const res = await fetch(url, { cache: "no-store" });
       if (!res.ok) {
         throw new Error("Polling gagal");
       }
@@ -50,7 +51,9 @@ export function useProjectEvents(
 
       if (!initializedRef.current) {
         initializedRef.current = true;
-        if (data.events.length > 0) {
+        if (typeof data.latestEventId === "number") {
+          lastIdRef.current = data.latestEventId;
+        } else if (data.events.length > 0) {
           lastIdRef.current = data.events[data.events.length - 1]!.id;
         }
         const stageChangedSinceSsr =

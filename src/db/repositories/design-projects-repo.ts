@@ -1,4 +1,4 @@
-import { and, asc, count, eq } from "drizzle-orm";
+import { and, asc, count, eq, inArray } from "drizzle-orm";
 import { canModifyDesignSetup } from "@/core/design-state";
 import { getDb, withTransaction } from "@/db/client";
 import {
@@ -11,6 +11,7 @@ import {
   designComments,
   designPages,
   designProjects,
+  prdSections,
   projects,
 } from "@/db/schema";
 import { pickReadableContrast } from "@/design/contrast";
@@ -18,6 +19,7 @@ import type {
   DesignPlatform,
   DesignTokensOverride,
 } from "@/lib/schemas/design";
+import { computePrdCompleteness } from "@/lib/schemas/prd";
 
 export async function getDesignProjectSummaryForUser(
   userId: string,
@@ -91,12 +93,86 @@ export async function listUserDesignProjects(userId: string) {
     .from(projects)
     .where(eq(projects.userId, userId));
 
-  const results = await Promise.all(
-    userProjects.map((p) => getDesignProjectSummaryForUser(userId, p.id)),
+  if (userProjects.length === 0) {
+    return [];
+  }
+
+  const projectIds = userProjects.map((p) => p.id);
+
+  const [designRows, pageRows, openCommentRows, prdRows] = await Promise.all([
+    getDb()
+      .select()
+      .from(designProjects)
+      .where(inArray(designProjects.projectId, projectIds)),
+    getDb()
+      .select()
+      .from(designPages)
+      .where(inArray(designPages.projectId, projectIds))
+      .orderBy(asc(designPages.position)),
+    getDb()
+      .select({
+        pageId: designComments.pageId,
+        total: count(),
+      })
+      .from(designComments)
+      .innerJoin(designPages, eq(designComments.pageId, designPages.id))
+      .where(
+        and(
+          inArray(designPages.projectId, projectIds),
+          eq(designComments.status, "open"),
+        ),
+      )
+      .groupBy(designComments.pageId),
+    getDb()
+      .select({
+        projectId: prdSections.projectId,
+        section: prdSections.section,
+      })
+      .from(prdSections)
+      .where(inArray(prdSections.projectId, projectIds)),
+  ]);
+
+  const designByProjectId = new Map(designRows.map((d) => [d.projectId, d]));
+  const openCommentsByPageId = new Map(
+    openCommentRows.map((r) => [r.pageId, Number(r.total)]),
   );
 
-  return results
-    .filter((item): item is NonNullable<typeof item> => item !== null)
+  const pagesByProjectId = new Map<string, typeof pageRows>();
+  for (const page of pageRows) {
+    const list = pagesByProjectId.get(page.projectId) ?? [];
+    list.push(page);
+    pagesByProjectId.set(page.projectId, list);
+  }
+
+  const prdSectionsByProjectId = new Map<string, string[]>();
+  for (const row of prdRows) {
+    const list = prdSectionsByProjectId.get(row.projectId) ?? [];
+    list.push(row.section);
+    prdSectionsByProjectId.set(row.projectId, list);
+  }
+
+  return userProjects
+    .map((project) => {
+      const projectPages = pagesByProjectId.get(project.id) ?? [];
+      const counts = { planned: 0, drafted: 0, revising: 0, approved: 0 };
+      for (const p of projectPages) {
+        counts[p.status] += 1;
+      }
+      const prdCompleteness = computePrdCompleteness(
+        prdSectionsByProjectId.get(project.id) ?? [],
+      );
+      return {
+        project,
+        prdComplete: prdCompleteness.missing.length === 0,
+        prdCompleteness,
+        design: designByProjectId.get(project.id) ?? null,
+        pages: projectPages.map((p) => ({
+          ...p,
+          openComments: openCommentsByPageId.get(p.id) ?? 0,
+        })),
+        counts,
+      };
+    })
     .sort(
       (a, b) =>
         b.project.updatedAt.getTime() - a.project.updatedAt.getTime(),

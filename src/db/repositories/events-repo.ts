@@ -53,6 +53,19 @@ export async function getProjectEventsAfter(
   return rows;
 }
 
+export async function getLatestEventId(
+  userId: string,
+  projectId: string,
+): Promise<number> {
+  const [row] = await getDb()
+    .select({ latestId: max(events.id) })
+    .from(events)
+    .innerJoin(projects, eq(events.projectId, projects.id))
+    .where(and(eq(projects.id, projectId), eq(projects.userId, userId)));
+
+  return Number(row?.latestId ?? 0);
+}
+
 const SYNC_EVENT_TYPES = [
   "answers.submitted",
   "structure.saved",

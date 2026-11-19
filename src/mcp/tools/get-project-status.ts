@@ -3,17 +3,14 @@ import {
   computeProjectSyncState,
   findUncoveredFeatureKeys,
 } from "@/core/sync-state";
+import { MAX_RETRYABLE_ATTEMPTS } from "@/core/task-picker";
 import { getDesignProjectSummaryForUser } from "@/db/repositories/design-projects-repo";
 import { getLatestSyncEventIds } from "@/db/repositories/events-repo";
 import { listParentFeatureKeys } from "@/db/repositories/features-repo";
 import { getPrdCompletenessForProject } from "@/db/repositories/prd-repo";
 import { getProjectForUser } from "@/db/repositories/projects-repo";
 import { countQuestionsForProject } from "@/db/repositories/questions-repo";
-import {
-  getTaskCountsMap,
-  listTaskFeatureKeys,
-  listTasksForProject,
-} from "@/db/repositories/tasks-repo";
+import { listTasksForProject } from "@/db/repositories/tasks-repo";
 import { resolveTemplateDetail } from "@/db/repositories/templates-repo";
 import { projectIdInputSchema } from "@/lib/schemas/project";
 import { formatMcpError, formatMcpSuccess } from "@/mcp/format";
@@ -52,20 +49,16 @@ export const getProjectStatusTool: McpToolDefinition<
     const [
       questionCount,
       prdCompleteness,
-      countsMap,
       templateDetail,
       parentFeatureKeys,
-      taskFeatureKeys,
       syncEvents,
       designSummary,
       tasksList,
     ] = await Promise.all([
       countQuestionsForProject(project.id),
       getPrdCompletenessForProject(project.id),
-      getTaskCountsMap([project.id]),
       resolveTemplateDetail(project.templateSlug),
       listParentFeatureKeys(project.id),
-      listTaskFeatureKeys(project.id),
       getLatestSyncEventIds(project.id),
       getDesignProjectSummaryForUser(ctx.auth.userId, project.id),
       listTasksForProject(ctx.auth.userId, project.id),
@@ -85,9 +78,13 @@ export const getProjectStatusTool: McpToolDefinition<
       (designSummary?.pages ?? []).map((p) => [p.key, p.status]),
     );
     const allTasks = tasksList?.allTasks ?? [];
+    const taskFeatureKeys = [...new Set(allTasks.map((t) => t.featureKey))];
     const tasksWaitingDesign = allTasks.filter(
       (t) =>
-        t.status === "todo" &&
+        (t.status === "todo" ||
+          (t.status === "failed" &&
+            t.retryable &&
+            (t.attempts ?? 0) < MAX_RETRYABLE_ATTEMPTS)) &&
         t.designPageKey &&
         pageStatusMap.get(t.designPageKey) &&
         pageStatusMap.get(t.designPageKey) !== "approved",
@@ -96,7 +93,7 @@ export const getProjectStatusTool: McpToolDefinition<
     const hasQuestions = questionCount > 0;
     const prdDone = prdCompleteness.done;
     const prdMissing = prdCompleteness.missing;
-    const counts = countsMap.get(project.id) ?? {
+    const counts = tasksList?.counts ?? {
       todo: 0,
       in_progress: 0,
       done: 0,

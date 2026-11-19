@@ -1,5 +1,8 @@
 import { NextResponse } from "next/server";
-import { getProjectEventsAfter } from "@/db/repositories/events-repo";
+import {
+  getLatestEventId,
+  getProjectEventsAfter,
+} from "@/db/repositories/events-repo";
 import { getProjectForUser } from "@/db/repositories/projects-repo";
 import { apiError, isValidUuid } from "@/lib/api-response";
 import { requireSession } from "@/lib/auth";
@@ -24,13 +27,25 @@ export async function GET(
   }
 
   const url = new URL(request.url);
+  if (url.searchParams.get("tail") === "1") {
+    const latestEventId = await getLatestEventId(session.user.id, id);
+    return NextResponse.json({
+      stage: project.stage,
+      answersSubmittedAt: project.answersSubmittedAt,
+      latestEventId,
+      events: [],
+    });
+  }
+
   const afterRaw = url.searchParams.get("after");
   const afterId = afterRaw ? Math.max(0, Number.parseInt(afterRaw, 10) || 0) : 0;
 
   const events = await getProjectEventsAfter(session.user.id, id, afterId);
+  const latestEventId = events[events.length - 1]?.id ?? afterId;
   return NextResponse.json({
     stage: project.stage,
     answersSubmittedAt: project.answersSubmittedAt,
+    latestEventId,
     events,
   });
 }
