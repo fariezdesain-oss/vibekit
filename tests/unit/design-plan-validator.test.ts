@@ -1,6 +1,10 @@
 import { describe, expect, it } from "vitest";
 import { validateDesignPlan } from "@/core/design-plan-validator";
-import type { DesignPlanPageInput } from "@/lib/schemas/design";
+import {
+  saveDesignPlanSchema,
+  type DesignPlanPageInput,
+} from "@/lib/schemas/design";
+import { buildSmokeDesignPlanPages } from "../../scripts/smoke-design";
 
 function makePage(overrides: Partial<DesignPlanPageInput>): DesignPlanPageInput {
   return {
@@ -67,6 +71,24 @@ describe("Design plan validator", () => {
       phase1FeatureKeys: ["kasir"],
     });
     expect(mobileRes.valid).toBe(false);
+  });
+
+  it("distributes up to 8 phase-1 features across smoke plan pages without violating feature_keys max(6)", () => {
+    const phase1 = Array.from({ length: 8 }, (_, idx) => `fitur-${idx + 1}`);
+    const pages = buildSmokeDesignPlanPages(phase1);
+    const parsed = saveDesignPlanSchema.safeParse({
+      project_id: "11111111-1111-4111-8111-111111111111",
+      pages,
+    });
+    expect(parsed.success).toBe(true);
+    if (parsed.success) {
+      const validation = validateDesignPlan(parsed.data.pages, {
+        platform: "web",
+        validFeatureKeys: new Set(phase1),
+        phase1FeatureKeys: phase1,
+      });
+      expect(validation).toEqual({ valid: true });
+    }
   });
 });
 

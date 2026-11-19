@@ -206,14 +206,25 @@ function decodeCssEscapes(input: string): string {
 const IMAGE_SET_FUNCTIONS = new Set(["image-set", "-webkit-image-set"]);
 const DIRECT_URL_FUNCTIONS = new Set(["url", "src"]);
 
-function extractFunctionUrlTarget(fnNode: csstree.FunctionNode): string {
-  const rawArg = csstree.generate(fnNode);
-  const inner = rawArg
-    .replace(/^[^(]+\(/, "")
-    .replace(/\)$/, "")
-    .trim();
-  const firstToken = inner.split(/\s+/)[0] ?? "";
-  return decodeCssEscapes(firstToken.replace(/^['"]|['"]$/g, "").trim());
+function extractSingleSafeUrlTarget(fnNode: csstree.FunctionNode): string | null {
+  let target: string | null = null;
+  for (const child of fnNode.children) {
+    if (child.type === "WhiteSpace") {
+      continue;
+    }
+    if (child.type === "String" || child.type === "Url") {
+      if (target !== null) {
+        return null;
+      }
+      target = decodeCssEscapes(child.value).trim();
+      continue;
+    }
+    return null;
+  }
+  if (!target || !isSafeDataUri(target)) {
+    return null;
+  }
+  return target;
 }
 
 function isSafeTypeDescriptor(fnNode: csstree.FunctionNode): boolean {
@@ -257,8 +268,7 @@ function isSafeImageSetFunction(fnNode: csstree.FunctionNode): boolean {
         continue;
       }
       if (DIRECT_URL_FUNCTIONS.has(childName)) {
-        const target = extractFunctionUrlTarget(child);
-        if (!isSafeDataUri(target)) return false;
+        if (!extractSingleSafeUrlTarget(child)) return false;
         candidateCount += 1;
         continue;
       }
@@ -298,8 +308,7 @@ function sanitizeOrRejectCssValue(
           return csstree.walk.skip;
         }
         if (DIRECT_URL_FUNCTIONS.has(fnName)) {
-          const target = extractFunctionUrlTarget(valNode);
-          if (!isSafeDataUri(target)) {
+          if (!extractSingleSafeUrlTarget(valNode)) {
             recordRemoval(counts, `${prefix}external-url`);
             if (fnName === "url" && valList && valItem) {
               valList.replace(
@@ -311,6 +320,7 @@ function sanitizeOrRejectCssValue(
             unsafe = true;
             return csstree.walk.break;
           }
+          return csstree.walk.skip;
         }
       }
 

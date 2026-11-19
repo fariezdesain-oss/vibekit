@@ -1,6 +1,46 @@
 import assert from "node:assert/strict";
+import path from "node:path";
+import { pathToFileURL } from "node:url";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
+
+export function buildSmokeDesignPlanPages(phase1FeatureKeys: string[]) {
+  const uniqueKeys = [...new Set(phase1FeatureKeys)];
+  const primaryFeatureKey = uniqueKeys[0] ?? "fitur-utama";
+  const page1Keys = uniqueKeys.slice(0, 6);
+  const page2Keys = uniqueKeys.slice(6, 12);
+  const page3Keys = uniqueKeys.slice(12, 18);
+
+  return [
+    {
+      key: "halaman-utama",
+      title: "Halaman Utama",
+      purpose: "Menampilkan ringkasan fitur utama aplikasi.",
+      route: "/",
+      feature_keys: page1Keys.length > 0 ? page1Keys : [primaryFeatureKey],
+      sections: ["Header", "Ringkasan"],
+      states: ["empty", "loading"] as const,
+    },
+    {
+      key: "halaman-kedua",
+      title: "Halaman Kedua",
+      purpose: "Menampilkan daftar data inti pengguna.",
+      route: "/data",
+      feature_keys: page2Keys.length > 0 ? page2Keys : [primaryFeatureKey],
+      sections: ["Filter", "Tabel"],
+      states: ["empty"] as const,
+    },
+    {
+      key: "halaman-pengaturan",
+      title: "Pengaturan",
+      purpose: "Mengelola preferensi akun dan tampilan.",
+      route: "/settings",
+      feature_keys: page3Keys.length > 0 ? page3Keys : [primaryFeatureKey],
+      sections: ["Profil", "Preferensi"],
+      states: ["success"] as const,
+    },
+  ];
+}
 
 function parseArgs(argv: string[]) {
   const args: Record<string, string> = {};
@@ -189,35 +229,7 @@ async function main() {
       name: "save_design_plan",
       arguments: {
         project_id: projectId,
-        pages: [
-          {
-            key: "halaman-utama",
-            title: "Halaman Utama",
-            purpose: "Menampilkan ringkasan fitur utama aplikasi.",
-            route: "/",
-            feature_keys: phase1FeatureKeys,
-            sections: ["Header", "Ringkasan"],
-            states: ["empty", "loading"],
-          },
-          {
-            key: "halaman-kedua",
-            title: "Halaman Kedua",
-            purpose: "Menampilkan daftar data inti pengguna.",
-            route: "/data",
-            feature_keys: [primaryFeatureKey],
-            sections: ["Filter", "Tabel"],
-            states: ["empty"],
-          },
-          {
-            key: "halaman-pengaturan",
-            title: "Pengaturan",
-            purpose: "Mengelola preferensi akun dan tampilan.",
-            route: "/settings",
-            feature_keys: [primaryFeatureKey],
-            sections: ["Profil", "Preferensi"],
-            states: ["success"],
-          },
-        ],
+        pages: buildSmokeDesignPlanPages(phase1FeatureKeys),
       },
     }),
   );
@@ -463,7 +475,13 @@ async function main() {
   await vkClient.close();
 }
 
-main().catch((err) => {
-  console.error("[FAIL] smoke-design error:", err);
-  process.exit(1);
-});
+const entryArg = process.argv[1];
+if (
+  entryArg &&
+  import.meta.url === pathToFileURL(path.resolve(entryArg)).href
+) {
+  main().catch((err) => {
+    console.error("[FAIL] smoke-design error:", err);
+    process.exit(1);
+  });
+}

@@ -109,5 +109,28 @@ describe("DesignKit HTML/CSS allowlist sanitizer (XSS corpus)", () => {
       true,
     );
   });
+
+  it("blocks multi-argument and nested url/expression/escaped calls inside src() and url()", () => {
+    const payload = `
+      <style>
+        .s1 { background-image: image-set("data:image/png;base64,AAA" 1x, src("data:image/png;base64,BBB" url("https://evil.com/x.png")) 2x); color: red; }
+        .s2 { background-image: src("data:image/png;base64,BBB" "https://evil.com/y.png"); }
+        .s3 { background-image: src("data:image/png;base64,BBB" expression(alert(1))); }
+        .ok { background-image: src("data:image/png;base64,CCCC"); color: green; }
+      </style>
+      <style>.s4 { background-image: src(\\75rl("https://evil.com/z.png")); }</style>
+      <style>.s5 { background-image: url("data:image/png;base64,BBB" "https://evil.com/w.png"); color: blue; }</style>
+      <main><p>Konten halaman aman.</p></main>
+    `;
+
+    const result = sanitizeDesignHtml(payload);
+
+    expect(result.html).not.toMatch(/evil\.com/i);
+    expect(result.html).not.toMatch(/expression/i);
+    expect(result.html).not.toMatch(/url\("https/i);
+    expect(result.html).toContain("color:red");
+    expect(result.html).toContain("color:green");
+    expect(result.html).toContain("data:image/png;base64,CCCC");
+  });
 });
 
