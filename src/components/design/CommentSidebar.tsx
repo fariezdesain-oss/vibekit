@@ -6,6 +6,7 @@ import type { SelectedElementPayload } from "@/components/design/PageFrame";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
+import { readApiErrorMessage } from "@/lib/http-client";
 
 export interface DesignCommentViewItem {
   id: string;
@@ -76,8 +77,7 @@ export function CommentSidebar({
         },
       );
       if (!res.ok) {
-        const json = (await res.json()) as { error?: { message: string } };
-        setError(json.error?.message ?? "Gagal menambah komentar.");
+        setError(await readApiErrorMessage(res, "Gagal menambah komentar."));
         return;
       }
       setDraft("");
@@ -91,21 +91,47 @@ export function CommentSidebar({
   }
 
   async function toggleStatus(c: DesignCommentViewItem) {
-    await fetch(`/api/designkit/projects/${projectId}/comments/${c.id}`, {
-      method: "PATCH",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        status: c.status === "open" ? "resolved" : "open",
-      }),
-    });
-    onChanged();
+    setError(null);
+    try {
+      const res = await fetch(
+        `/api/designkit/projects/${projectId}/comments/${c.id}`,
+        {
+          method: "PATCH",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            status: c.status === "open" ? "resolved" : "open",
+          }),
+        },
+      );
+      if (!res.ok) {
+        setError(
+          await readApiErrorMessage(res, "Gagal memperbarui status komentar."),
+        );
+        return;
+      }
+      onChanged();
+    } catch {
+      setError("Gagal terhubung ke server.");
+    }
   }
 
   async function removeComment(cid: string) {
-    await fetch(`/api/designkit/projects/${projectId}/comments/${cid}`, {
-      method: "DELETE",
-    });
-    onChanged();
+    setError(null);
+    try {
+      const res = await fetch(
+        `/api/designkit/projects/${projectId}/comments/${cid}`,
+        {
+          method: "DELETE",
+        },
+      );
+      if (!res.ok) {
+        setError(await readApiErrorMessage(res, "Gagal menghapus komentar."));
+        return;
+      }
+      onChanged();
+    } catch {
+      setError("Gagal terhubung ke server.");
+    }
   }
 
   return (
@@ -141,6 +167,12 @@ export function CommentSidebar({
         </div>
       </div>
 
+      {error && (
+        <p role="alert" className="text-xs text-danger">
+          {error}
+        </p>
+      )}
+
       {pendingTarget && (
         <div className="rounded-[10px] border border-accent/50 bg-accent/10 p-3 space-y-2">
           <div className="flex items-center justify-between text-xs">
@@ -169,7 +201,6 @@ export function CommentSidebar({
             onChange={(e) => setDraft(e.target.value)}
             maxLength={500}
           />
-          {error && <p className="text-[11px] text-danger">{error}</p>}
           <Button
             size="sm"
             variant="primary"

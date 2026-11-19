@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { getAppRedirectPath } from "@/lib/auth-guard";
+import { getAppRedirectPath, sanitizePostLoginRedirect } from "@/lib/auth-guard";
 
 describe("App route auth guard", () => {
   it("redirects unauthenticated user on /app and /designkit to /login with next param", () => {
@@ -20,6 +20,27 @@ describe("App route auth guard", () => {
   it("ignores non-/app paths", () => {
     expect(getAppRedirectPath(false, "/")).toBeNull();
     expect(getAppRedirectPath(false, "/login")).toBeNull();
+  });
+
+  it("preserves valid /app and /designkit post-login redirects while blocking open redirects", () => {
+    expect(sanitizePostLoginRedirect("/app")).toBe("/app");
+    expect(sanitizePostLoginRedirect("/app/p/123/tasks")).toBe("/app/p/123/tasks");
+    expect(sanitizePostLoginRedirect("/app?tab=recent")).toBe("/app?tab=recent");
+    expect(sanitizePostLoginRedirect("/designkit")).toBe("/designkit");
+    expect(sanitizePostLoginRedirect("/designkit/p/123")).toBe("/designkit/p/123");
+    expect(sanitizePostLoginRedirect("/designkit/connect?projectId=123")).toBe(
+      "/designkit/connect?projectId=123",
+    );
+
+    expect(sanitizePostLoginRedirect("//evil.com")).toBe("/app");
+    expect(sanitizePostLoginRedirect("https://evil.com")).toBe("/app");
+    expect(sanitizePostLoginRedirect("/app\\evil")).toBe("/app");
+    expect(sanitizePostLoginRedirect("/application")).toBe("/app");
+    expect(sanitizePostLoginRedirect("/designkit-evil")).toBe("/app");
+    expect(sanitizePostLoginRedirect("/app\n/evil")).toBe("/app");
+    expect(sanitizePostLoginRedirect("")).toBe("/app");
+    expect(sanitizePostLoginRedirect(undefined)).toBe("/app");
+    expect(sanitizePostLoginRedirect(null)).toBe("/app");
   });
 });
 

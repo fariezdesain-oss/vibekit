@@ -6,6 +6,8 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
+import { formatDateId, formatDateTimeId } from "@/lib/format-date";
+import { readApiErrorMessage, readJsonSafe } from "@/lib/http-client";
 import { removeRevokedToken } from "@/lib/live-sync";
 import type { TokenScope } from "@/lib/schemas/token";
 
@@ -70,12 +72,12 @@ export function TokenManager({
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ scopes: next }),
       });
-      const json = (await res.json()) as {
+      const json = await readJsonSafe<{
         token?: TokenListItem;
-        error?: { message: string };
-      };
-      if (!res.ok || !json.token) {
-        setError(json.error?.message ?? "Gagal mengubah scope token.");
+        error?: { message?: string };
+      }>(res);
+      if (!res.ok || !json?.token) {
+        setError(json?.error?.message ?? "Gagal mengubah scope token.");
         return;
       }
       setTokens((prev) =>
@@ -101,13 +103,13 @@ export function TokenManager({
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ name: name.trim(), scopes: selectedScopes }),
       });
-      const json = (await res.json()) as {
+      const json = await readJsonSafe<{
         token?: TokenListItem;
         plaintext?: string;
-        error?: { message: string };
-      };
-      if (!res.ok || !json.token || !json.plaintext) {
-        setError(json.error?.message ?? "Gagal membuat token.");
+        error?: { message?: string };
+      }>(res);
+      if (!res.ok || !json?.token || !json.plaintext) {
+        setError(json?.error?.message ?? "Gagal membuat token.");
         return;
       }
 
@@ -133,7 +135,7 @@ export function TokenManager({
     try {
       const res = await fetch(`/api/app/tokens/${id}`, { method: "DELETE" });
       if (!res.ok) {
-        setError("Gagal mencabut token.");
+        setError(await readApiErrorMessage(res, "Gagal mencabut token."));
         return;
       }
       setTokens((prev) => removeRevokedToken(prev, id));
@@ -288,11 +290,9 @@ export function TokenManager({
                     })}
                   </div>
                   <p className="text-[11px] text-muted">
-                    Dibuat:{" "}
-                    {new Date(tok.createdAt).toLocaleDateString("id-ID")} ·
-                    Terakhir dipakai:{" "}
+                    Dibuat: {formatDateId(tok.createdAt)} · Terakhir dipakai:{" "}
                     {tok.lastUsedAt
-                      ? new Date(tok.lastUsedAt).toLocaleString("id-ID")
+                      ? formatDateTimeId(tok.lastUsedAt)
                       : "Belum pernah"}
                   </p>
                 </div>

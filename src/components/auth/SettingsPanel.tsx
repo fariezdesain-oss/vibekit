@@ -20,9 +20,18 @@ export function SettingsPanel({ name, email }: SettingsPanelProps) {
   const [error, setError] = useState<string | null>(null);
 
   async function handleSignOut() {
-    await authClient.signOut();
-    router.push("/login");
-    router.refresh();
+    setError(null);
+    try {
+      const res = await authClient.signOut();
+      if (res && typeof res === "object" && "error" in res && res.error) {
+        setError("Gagal keluar dari akun. Silakan coba lagi.");
+        return;
+      }
+      router.push("/login");
+      router.refresh();
+    } catch {
+      setError("Terjadi kesalahan jaringan saat keluar dari akun.");
+    }
   }
 
   async function handleDeleteAccount() {

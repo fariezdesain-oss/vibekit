@@ -6,6 +6,7 @@ import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
+import { readApiErrorMessage } from "@/lib/http-client";
 import type { FeaturePriority } from "@/lib/schemas/structure";
 
 interface TaskCreateModalProps {
@@ -50,9 +51,8 @@ export function TaskCreateModal({
             .filter((line) => line.length >= 5),
         }),
       });
-      const json = (await res.json()) as { error?: { message: string } };
       if (!res.ok) {
-        setError(json.error?.message ?? "Gagal menambah task.");
+        setError(await readApiErrorMessage(res, "Gagal menambah task."));
         return;
       }
       onCreated();

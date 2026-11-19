@@ -6,6 +6,7 @@ import { useState } from "react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
+import { readApiErrorMessage } from "@/lib/http-client";
 import type { DesignPageState } from "@/lib/schemas/design";
 
 export interface DesignPageViewItem {
@@ -44,9 +45,15 @@ export function PlanEditor({
   canEdit,
 }: PlanEditorProps) {
   const router = useRouter();
+  const [prevInitialPages, setPrevInitialPages] = useState(initialPages);
   const [pages, setPages] = useState(initialPages);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+
+  if (initialPages !== prevInitialPages) {
+    setPrevInitialPages(initialPages);
+    setPages(initialPages);
+  }
 
   function movePage(index: number, delta: -1 | 1) {
     const target = index + delta;
@@ -85,9 +92,10 @@ export function PlanEditor({
           })),
         }),
       });
-      const json = (await res.json()) as { error?: { message: string } };
       if (!res.ok) {
-        setError(json.error?.message ?? "Gagal menyimpan perubahan rencana.");
+        setError(
+          await readApiErrorMessage(res, "Gagal menyimpan perubahan rencana."),
+        );
         return;
       }
       router.refresh();
@@ -107,8 +115,7 @@ export function PlanEditor({
         { method: "POST" },
       );
       if (!res.ok) {
-        const json = (await res.json()) as { error?: { message: string } };
-        setError(json.error?.message ?? "Gagal memproses rencana.");
+        setError(await readApiErrorMessage(res, "Gagal memproses rencana."));
         return;
       }
       router.refresh();

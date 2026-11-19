@@ -17,6 +17,7 @@ import {
 } from "@/core/templates";
 import { useProjectEvents } from "@/hooks/useProjectEvents";
 import { deriveQuestionsBannerState } from "@/lib/agent-progress";
+import { readJsonSafe } from "@/lib/http-client";
 import {
   addCustomMultiSelectOption,
   buildQuestionAnswerState,
@@ -363,15 +364,15 @@ export function QuestionForm({
       const res = await fetch(`/api/app/projects/${projectId}/answers/submit`, {
         method: "POST",
       });
-      const json = (await res.json()) as {
+      const json = await readJsonSafe<{
         project?: { answersSubmittedAt?: string };
-        error?: { message: string };
-      };
+        error?: { message?: string };
+      }>(res);
       if (!res.ok) {
-        setSubmitError(json.error?.message ?? "Gagal mengirim jawaban.");
+        setSubmitError(json?.error?.message ?? "Gagal mengirim jawaban.");
         return;
       }
-      setSubmittedAtLocal(json.project?.answersSubmittedAt ?? new Date().toISOString());
+      setSubmittedAtLocal(json?.project?.answersSubmittedAt ?? new Date().toISOString());
       if (isStructureReady) {
         setAnswersUpdatedLocal(true);
       }

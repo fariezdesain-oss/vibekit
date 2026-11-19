@@ -9,6 +9,7 @@ import { Button, buttonVariants } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import type { DesignFoundationSeed } from "@/design/foundations/catalog";
+import { readApiErrorMessage } from "@/lib/http-client";
 import type {
   DesignPlatform,
   DesignRadiusPreset,
@@ -68,9 +69,8 @@ export function DesignSetup({
             Object.keys(override).length > 0 ? override : undefined,
         }),
       });
-      const json = (await res.json()) as { error?: { message: string } };
       if (!res.ok) {
-        setError(json.error?.message ?? "Gagal memulai desain.");
+        setError(await readApiErrorMessage(res, "Gagal memulai desain."));
         return;
       }
       router.refresh();

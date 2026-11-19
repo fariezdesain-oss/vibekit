@@ -3,6 +3,7 @@
 import { History, X } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { formatDateTimeId } from "@/lib/format-date";
 
 export interface PrdRevisionItem {
   id: string;
@@ -70,7 +71,7 @@ export function PrdRevisionDrawer({
                   </Badge>
                 </div>
                 <span className="text-[11px] text-muted">
-                  {new Date(rev.createdAt).toLocaleString("id-ID")}
+                  {formatDateTimeId(rev.createdAt)}
                 </span>
               </div>
 

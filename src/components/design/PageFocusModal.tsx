@@ -22,6 +22,8 @@ import {
   getDesignPageStatusLabel,
   summarizeLintIssues,
 } from "@/design/focus-helpers";
+import { formatDateTimeId } from "@/lib/format-date";
+import { readJsonSafe } from "@/lib/http-client";
 import type { DesignPlatform } from "@/lib/schemas/design";
 
 interface VersionItem {
@@ -95,7 +97,11 @@ export function PageFocusModal({
       if (!res.ok) {
         throw new Error("Gagal memuat riwayat versi halaman desain.");
       }
-      return (await res.json()) as PageVersionResponse;
+      const data = await readJsonSafe<PageVersionResponse>(res);
+      if (!data) {
+        throw new Error("Respons versi halaman desain tidak valid.");
+      }
+      return data;
     },
   });
 
@@ -415,7 +421,7 @@ export function PageFocusModal({
                             Versi {v.version}
                           </span>
                           <span className="text-[11px] text-muted">
-                            {new Date(v.createdAt).toLocaleString("id-ID")}
+                            {formatDateTimeId(v.createdAt)}
                           </span>
                         </div>
                         <p className="mt-1 text-muted leading-snug">{v.summary}</p>

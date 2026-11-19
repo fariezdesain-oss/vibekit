@@ -36,6 +36,8 @@ import {
   type TargetPlatform,
 } from "@/core/templates";
 import type { StarterTemplateItem } from "@/db/repositories/templates-repo";
+import { formatDateId } from "@/lib/format-date";
+import { readApiErrorMessage, readJsonSafe } from "@/lib/http-client";
 import { reconcileProjectsOnRefresh } from "@/lib/live-sync";
 import { IDEA_MAX_LENGTH, IDEA_MIN_LENGTH } from "@/lib/schemas/project";
 import { cn } from "@/lib/utils";
@@ -171,13 +173,13 @@ export function IdeaHomeClient({
         }),
       });
 
-      const json = (await res.json()) as {
+      const json = await readJsonSafe<{
         project?: DashboardProjectItem;
-        error?: { message: string };
-      };
+        error?: { message?: string };
+      }>(res);
 
-      if (!res.ok || !json.project) {
-        setError(json.error?.message ?? "Gagal membuat project.");
+      if (!res.ok || !json?.project) {
+        setError(json?.error?.message ?? "Gagal membuat project.");
         return;
       }
 
@@ -193,16 +195,23 @@ export function IdeaHomeClient({
   async function handleRename(id: string) {
     const trimmed = editingTitle.trim();
     if (!trimmed) return;
-    const res = await fetch(`/api/app/projects/${id}`, {
-      method: "PATCH",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ title: trimmed }),
-    });
-    if (res.ok) {
+    setError(null);
+    try {
+      const res = await fetch(`/api/app/projects/${id}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ title: trimmed }),
+      });
+      if (!res.ok) {
+        setError(await readApiErrorMessage(res, "Gagal mengubah nama project."));
+        return;
+      }
       setProjects((prev) =>
         prev.map((p) => (p.id === id ? { ...p, title: trimmed } : p)),
       );
       setEditingId(null);
+    } catch {
+      setError("Gagal terhubung ke server saat mengubah nama project.");
     }
   }
 
@@ -212,9 +221,16 @@ export function IdeaHomeClient({
     );
     if (!confirmed) return;
 
-    const res = await fetch(`/api/app/projects/${id}`, { method: "DELETE" });
-    if (res.ok) {
+    setError(null);
+    try {
+      const res = await fetch(`/api/app/projects/${id}`, { method: "DELETE" });
+      if (!res.ok) {
+        setError(await readApiErrorMessage(res, "Gagal menghapus project."));
+        return;
+      }
       setProjects((prev) => prev.filter((p) => p.id !== id));
+    } catch {
+      setError("Gagal terhubung ke server saat menghapus project.");
     }
   }
 
@@ -461,14 +477,7 @@ export function IdeaHomeClient({
                         {proj.taskProgress.done}/{proj.taskProgress.total} task selesai
                       </span>
                     )}
-                    <span>
-                      Diubah{" "}
-                      {new Date(proj.updatedAt).toLocaleDateString("id-ID", {
-                        day: "numeric",
-                        month: "short",
-                        year: "numeric",
-                      })}
-                    </span>
+                    <span>Diubah {formatDateId(proj.updatedAt)}</span>
                   </div>
                 </div>
 

@@ -23,6 +23,7 @@ import {
   buildProjectSyncPrompt,
   deriveMapBannerState,
 } from "@/lib/agent-progress";
+import { readApiErrorMessage } from "@/lib/http-client";
 import {
   reconcileFeaturesOnRefresh,
   reconcileTasksOnRefresh,
@@ -261,10 +262,11 @@ export function MindMapCanvas({
           features: nextFeatures,
         }),
       });
-      const json = (await res.json()) as { error?: { message: string } };
       if (!res.ok) {
-        const errorMessage =
-          json.error?.message ?? "Gagal menyimpan perubahan struktur.";
+        const errorMessage = await readApiErrorMessage(
+          res,
+          "Gagal menyimpan perubahan struktur.",
+        );
         setError(errorMessage);
         return { ok: false, errorMessage };
       }
@@ -391,9 +393,8 @@ export function MindMapCanvas({
           body: JSON.stringify({ gate: "structure" }),
         });
         if (!res.ok) {
-          const json = (await res.json()) as { error?: { message: string } };
           setError(
-            json.error?.message ?? "Gagal mengonfirmasi lanjut ke PRD.",
+            await readApiErrorMessage(res, "Gagal mengonfirmasi lanjut ke PRD."),
           );
           return;
         }

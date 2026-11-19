@@ -15,6 +15,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
+import { formatDateTimeId } from "@/lib/format-date";
 import type { ManualTaskPatchInput, TaskStatus } from "@/lib/schemas/task";
 import type { KanbanTaskItem } from "./TaskCard";
 
@@ -242,10 +243,10 @@ export function TaskDetailDrawer({
         <div className="text-xs text-muted border-t border-border pt-3 space-y-1">
           <p>Percobaan agent: {task.attempts} kali</p>
           {task.claimedAt && (
-            <p>Terakhir diambil: {new Date(task.claimedAt).toLocaleString("id-ID")}</p>
+            <p>Terakhir diambil: {formatDateTimeId(task.claimedAt)}</p>
           )}
           {task.completedAt && (
-            <p>Selesai pada: {new Date(task.completedAt).toLocaleString("id-ID")}</p>
+            <p>Selesai pada: {formatDateTimeId(task.completedAt)}</p>
           )}
         </div>
       </div>

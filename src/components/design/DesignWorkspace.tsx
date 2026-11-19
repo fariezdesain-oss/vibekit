@@ -34,6 +34,7 @@ import { WaitingAgentBanner } from "@/components/layout/WaitingAgentBanner";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { getDesignProjectStatusLabel } from "@/design/focus-helpers";
 import { useProjectEvents } from "@/hooks/useProjectEvents";
+import { readApiErrorMessage } from "@/lib/http-client";
 import type {
   DesignPlatform,
   DesignProjectStatus,
@@ -111,11 +112,11 @@ export function DesignWorkspace({
         { method: "POST" },
       );
       if (!res.ok) {
-        const json = (await res.json().catch(() => null)) as {
-          error?: { message?: string };
-        } | null;
         setActionError(
-          json?.error?.message ?? "Gagal memperbarui status halaman desain.",
+          await readApiErrorMessage(
+            res,
+            "Gagal memperbarui status halaman desain.",
+          ),
         );
         return false;
       }
@@ -136,11 +137,14 @@ export function DesignWorkspace({
         { method: "POST" },
       );
       if (!res.ok) {
-        const json = (await res.json()) as { error?: { message: string } };
-        setActionError(json.error?.message ?? "Gagal memperbarui status desain.");
+        setActionError(
+          await readApiErrorMessage(res, "Gagal memperbarui status desain."),
+        );
         return;
       }
       router.refresh();
+    } catch {
+      setActionError("Gagal terhubung ke server.");
     } finally {
       setBusy(false);
     }

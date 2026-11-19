@@ -26,6 +26,8 @@ import {
   buildProjectSyncPrompt,
   derivePrdBannerState,
 } from "@/lib/agent-progress";
+import { formatDateTimeId } from "@/lib/format-date";
+import { readApiErrorMessage, readJsonSafe } from "@/lib/http-client";
 import { reconcilePrdOnRefresh } from "@/lib/live-sync";
 import {
   PRD_SECTION_LABELS,
@@ -153,14 +155,13 @@ export function PrdViewer({
           body: JSON.stringify({ content_markdown: draftContent }),
         },
       );
-      const json = (await res.json()) as {
-        version?: number;
-        error?: { message: string };
-      };
       if (!res.ok) {
-        setError(json.error?.message ?? "Gagal menyimpan perubahan PRD.");
+        setError(
+          await readApiErrorMessage(res, "Gagal menyimpan perubahan PRD."),
+        );
         return;
       }
+      const json = await readJsonSafe<{ version?: number }>(res);
 
       const nowIso = new Date().toISOString();
       setSections((prev) => {
@@ -171,7 +172,7 @@ export function PrdViewer({
             id: currentRecord?.id ?? activeSection,
             section: activeSection,
             content: draftContent,
-            version: json.version ?? (currentRecord?.version ?? 0) + 1,
+            version: json?.version ?? (currentRecord?.version ?? 0) + 1,
             updatedBy: "user",
             updatedAt: nowIso,
           },
@@ -217,9 +218,11 @@ export function PrdViewer({
           body: JSON.stringify({ gate: "prd" }),
         });
         if (!res.ok) {
-          const json = (await res.json()) as { error?: { message: string } };
           setError(
-            json.error?.message ?? "Gagal mengonfirmasi lanjut ke Kanban Task.",
+            await readApiErrorMessage(
+              res,
+              "Gagal mengonfirmasi lanjut ke Kanban Task.",
+            ),
           );
           return;
         }
@@ -336,10 +339,7 @@ export function PrdViewer({
                   >
                     Oleh {currentRecord.updatedBy === "user" ? "User" : "Agent"}
                   </Badge>
-                  <span>
-                    Diubah{" "}
-                    {new Date(currentRecord.updatedAt).toLocaleString("id-ID")}
-                  </span>
+                  <span>Diubah {formatDateTimeId(currentRecord.updatedAt)}</span>
                 </div>
               )}
             </div>

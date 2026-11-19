@@ -25,6 +25,7 @@ import {
   reconcileSelectedKeys,
   reconcileTasksOnRefresh,
 } from "@/lib/live-sync";
+import { readApiErrorMessage } from "@/lib/http-client";
 import type { DesignProjectStatus } from "@/lib/schemas/design";
 import type { ManualTaskPatchInput, TaskStatus } from "@/lib/schemas/task";
 import { KanbanColumn } from "./KanbanColumn";
@@ -127,9 +128,11 @@ export function KanbanBoard({
         body: JSON.stringify({ gate: "execution" }),
       });
       if (!res.ok) {
-        const json = (await res.json()) as { error?: { message: string } };
         setActionError(
-          json.error?.message ?? "Gagal mengonfirmasi pengerjaan task oleh agent.",
+          await readApiErrorMessage(
+            res,
+            "Gagal mengonfirmasi pengerjaan task oleh agent.",
+          ),
         );
         return;
       }
@@ -201,11 +204,10 @@ export function KanbanBoard({
         body: JSON.stringify(patch),
       });
       if (!res.ok) {
-        const json = (await res.json().catch(() => null)) as {
-          error?: { message?: string };
-        } | null;
         setTasks(snapshot);
-        setActionError(json?.error?.message ?? "Gagal memperbarui task.");
+        setActionError(
+          await readApiErrorMessage(res, "Gagal memperbarui task."),
+        );
         return;
       }
       setDetailTask((prev) =>
@@ -237,7 +239,9 @@ export function KanbanBoard({
       });
       if (!res.ok) {
         setTasks(snapshot);
-        setActionError("Gagal memperbarui status task massal.");
+        setActionError(
+          await readApiErrorMessage(res, "Gagal memperbarui status task massal."),
+        );
         return;
       }
       router.refresh();
@@ -254,7 +258,7 @@ export function KanbanBoard({
         method: "DELETE",
       });
       if (!res.ok) {
-        setActionError("Gagal menghapus task.");
+        setActionError(await readApiErrorMessage(res, "Gagal menghapus task."));
         return;
       }
       setTasks((prev) => prev.filter((t) => t.key !== key));

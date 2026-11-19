@@ -2,6 +2,7 @@
 
 import { useQuery } from "@tanstack/react-query";
 import { useEffect, useRef } from "react";
+import { readJsonSafe } from "@/lib/http-client";
 
 export interface ProjectEventItem {
   id: number;
@@ -47,7 +48,10 @@ export function useProjectEvents(
       if (!res.ok) {
         throw new Error("Polling gagal");
       }
-      const data = (await res.json()) as EventsPollResponse;
+      const data = await readJsonSafe<EventsPollResponse>(res);
+      if (!data) {
+        throw new Error("Polling gagal");
+      }
 
       if (!initializedRef.current) {
         initializedRef.current = true;

@@ -7,6 +7,7 @@ import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { authClient } from "@/lib/auth-client";
+import { sanitizePostLoginRedirect } from "@/lib/auth-guard";
 import { loginSchema } from "@/lib/schemas/auth";
 
 export function LoginForm({ nextUrl }: { nextUrl: string }) {
@@ -38,7 +39,7 @@ export function LoginForm({ nextUrl }: { nextUrl: string }) {
         return;
       }
 
-      const safeNext = nextUrl.startsWith("/app") ? nextUrl : "/app";
+      const safeNext = sanitizePostLoginRedirect(nextUrl);
       router.push(safeNext);
       router.refresh();
     } catch {
