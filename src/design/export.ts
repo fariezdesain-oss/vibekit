@@ -1,0 +1,86 @@
+import { strToU8, zipSync } from "fflate";
+import type {
+  DesignFoundationSeed,
+  DesignTokens,
+} from "@/design/foundations/catalog";
+import { generateDesignMd } from "@/design/design-md";
+import { renderFrameHtml } from "@/design/render";
+import type { DesignPlatform } from "@/lib/schemas/design";
+
+export interface ExportDesignPageInput {
+  key: string;
+  title: string;
+  route: string;
+  purpose: string;
+  status: string;
+  version: number;
+  html: string | null;
+}
+
+export function renderStandalonePageHtml(params: {
+  sanitizedHtml: string;
+  tokens: DesignTokens;
+  platform: DesignPlatform;
+  language?: string;
+}): string {
+  return renderFrameHtml({
+    sanitizedHtml: params.sanitizedHtml,
+    tokens: params.tokens,
+    platform: params.platform,
+    language: params.language,
+    includeInspector: false,
+  }).html;
+}
+
+export function buildDesignExportZip(params: {
+  projectTitle: string;
+  platform: DesignPlatform;
+  foundation: DesignFoundationSeed;
+  tokens: DesignTokens;
+  pages: readonly ExportDesignPageInput[];
+  designNotes?: string | null;
+  language?: string;
+}): Uint8Array {
+  const designMd = generateDesignMd({
+    projectTitle: params.projectTitle,
+    platform: params.platform,
+    foundation: params.foundation,
+    tokens: params.tokens,
+    pages: params.pages,
+    designNotes: params.designNotes,
+  });
+
+  const manifest = {
+    projectTitle: params.projectTitle,
+    platform: params.platform,
+    foundation: params.foundation.slug,
+    exportedAt: new Date().toISOString(),
+    pages: params.pages.map((p) => ({
+      key: p.key,
+      title: p.title,
+      route: p.route,
+      status: p.status,
+      version: p.version,
+      file: `pages/${p.key}.html`,
+    })),
+  };
+
+  const files: Record<string, Uint8Array> = {
+    "DESIGN.md": strToU8(designMd),
+    "manifest.json": strToU8(JSON.stringify(manifest, null, 2)),
+  };
+
+  for (const page of params.pages) {
+    const standalone = renderStandalonePageHtml({
+      sanitizedHtml:
+        page.html ?? `<main><h1>${page.title}</h1><p>${page.purpose}</p></main>`,
+      tokens: params.tokens,
+      platform: params.platform,
+      language: params.language,
+    });
+    files[`pages/${page.key}.html`] = strToU8(standalone);
+  }
+
+  return zipSync(files);
+}
+
