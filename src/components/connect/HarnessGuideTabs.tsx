@@ -1,49 +1,41 @@
 "use client";
 
 import { Check, Copy, Terminal } from "lucide-react";
-import { useState } from "react";
+import { useId, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
+import {
+  buildMcpHarnessSnippets,
+  HARNESS_TAB_ORDER,
+  type HarnessTab,
+  type McpServerName,
+} from "@/lib/mcp-harness-guides";
 import { cn } from "@/lib/utils";
-
-type HarnessTab = "claude" | "codex" | "ide" | "bridge";
 
 interface HarnessGuideTabsProps {
   mcpUrl: string;
   activeToken: string | null;
+  serverName?: McpServerName;
+  title?: string;
+  description?: string;
 }
 
 export function HarnessGuideTabs({
   mcpUrl,
   activeToken,
+  serverName = "vibekit",
+  title = "Langkah 2 · Hubungkan Agent Harness",
+  description = "Pilih aplikasi AI agent yang kamu gunakan lalu salin konfigurasi MCP di bawah ini.",
 }: HarnessGuideTabsProps) {
   const [tab, setTab] = useState<HarnessTab>("claude");
   const [copied, setCopied] = useState(false);
+  const tabIdPrefix = useId();
 
-  const tokenDisplay = activeToken ?? "<TOKEN_API_KAMU>";
-
-  const snippets: Record<HarnessTab, { label: string; note: string; code: string }> = {
-    claude: {
-      label: "Claude Code",
-      note: "Jalankan perintah berikut di terminal repo proyek kamu:",
-      code: `claude mcp add --transport http vibekit ${mcpUrl} --header "Authorization: Bearer ${tokenDisplay}"`,
-    },
-    codex: {
-      label: "Codex CLI",
-      note: "Tambahkan ke ~/.codex/config.toml (sesuaikan dengan versi Codex terpasang):",
-      code: `[mcp_servers.vibekit]\nurl = "${mcpUrl}"\nbearer_token_env_var = "VIBEKIT_TOKEN"\n\n# Di shell sebelum menjalankan codex:\nexport VIBEKIT_TOKEN="${tokenDisplay}"`,
-    },
-    ide: {
-      label: "Antigravity / IDE",
-      note: "Tambahkan server MCP bertipe Streamable HTTP (stateless POST-only) pada konfigurasi MCP harness kamu:",
-      code: `{\n  "mcpServers": {\n    "vibekit": {\n      "url": "${mcpUrl}",\n      "headers": {\n        "Authorization": "Bearer ${tokenDisplay}"\n      }\n    }\n  }\n}`,
-    },
-    bridge: {
-      label: "Jembatan mcp-remote",
-      note: "Gunakan ini bila harness belum mendukung Streamable HTTP atau header custom secara langsung:",
-      code: `{\n  "mcpServers": {\n    "vibekit": {\n      "command": "npx",\n      "args": [\n        "-y",\n        "mcp-remote",\n        "${mcpUrl}",\n        "--transport",\n        "http-only",\n        "--header",\n        "Authorization: Bearer ${tokenDisplay}"\n      ]\n    }\n  }\n}`,
-    },
-  };
+  const snippets = buildMcpHarnessSnippets({
+    serverName,
+    mcpUrl,
+    activeToken,
+  });
 
   async function copySnippet() {
     try {
@@ -55,60 +47,80 @@ export function HarnessGuideTabs({
     }
   }
 
+  const activeSnippet = snippets[tab];
+
   return (
     <Card className="space-y-4">
       <div>
         <h2 className="flex items-center gap-2 text-base font-semibold">
-          <Terminal className="h-4 w-4 text-accent" />
-          Langkah 2 · Hubungkan Agent Harness
+          <Terminal className="h-4 w-4 text-accent" aria-hidden="true" />
+          {title}
         </h2>
-        <p className="mt-1 text-xs text-muted">
-          Pilih aplikasi AI agent yang kamu gunakan lalu salin konfigurasi MCP di
-          bawah ini.
-        </p>
+        <p className="mt-1 text-xs text-muted">{description}</p>
       </div>
 
-      <div className="flex flex-wrap gap-2">
-        {(Object.keys(snippets) as HarnessTab[]).map((key) => (
-          <button
-            key={key}
-            type="button"
-            onClick={() => setTab(key)}
-            className={cn(
-              "rounded-full border px-3.5 py-1.5 text-xs font-medium transition-colors cursor-pointer",
-              tab === key
-                ? "border-accent bg-accent/15 text-accent"
-                : "border-border bg-background text-muted hover:text-foreground",
-            )}
-          >
-            {snippets[key].label}
-          </button>
-        ))}
+      <div
+        role="tablist"
+        aria-label={`Pilih agent harness untuk server ${serverName}`}
+        className="flex flex-wrap gap-2"
+      >
+        {HARNESS_TAB_ORDER.map((key) => {
+          const selected = tab === key;
+          return (
+            <button
+              key={key}
+              id={`${tabIdPrefix}-tab-${key}`}
+              role="tab"
+              type="button"
+              aria-selected={selected}
+              aria-controls={`${tabIdPrefix}-panel-${key}`}
+              onClick={() => {
+                setTab(key);
+                setCopied(false);
+              }}
+              className={cn(
+                "inline-flex min-h-[44px] sm:min-h-0 items-center rounded-full border px-3.5 py-1.5 text-xs font-medium transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent",
+                selected
+                  ? "border-accent bg-accent/15 text-foreground"
+                  : "border-border bg-background text-muted hover:text-foreground",
+              )}
+            >
+              {snippets[key].label}
+            </button>
+          );
+        })}
       </div>
 
-      <div className="space-y-2">
-        <p className="text-xs text-muted">{snippets[tab].note}</p>
-        <div className="relative rounded-[10px] border border-border bg-background p-4">
-          <Button
-            size="sm"
-            variant="secondary"
-            onClick={copySnippet}
-            className="absolute right-3 top-3 h-7 px-2.5 text-xs"
-          >
-            {copied ? (
-              <>
-                <Check className="h-3.5 w-3.5 text-success" />
-                Tersalin
-              </>
-            ) : (
-              <>
-                <Copy className="h-3.5 w-3.5" />
-                Salin
-              </>
-            )}
-          </Button>
-          <pre className="overflow-x-auto pr-20 font-mono text-xs text-foreground leading-relaxed">
-            {snippets[tab].code}
+      <div
+        id={`${tabIdPrefix}-panel-${tab}`}
+        role="tabpanel"
+        aria-labelledby={`${tabIdPrefix}-tab-${tab}`}
+        className="space-y-2"
+      >
+        <div className="overflow-hidden rounded-[10px] border border-border bg-background">
+          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border/70 px-3.5 py-2">
+            <p className="text-xs text-muted">{activeSnippet.note}</p>
+            <Button
+              size="sm"
+              variant="secondary"
+              onClick={copySnippet}
+              className="min-h-[44px] sm:min-h-8 shrink-0 px-2.5 text-xs"
+            >
+              {copied ? (
+                <>
+                  <Check className="h-3.5 w-3.5 text-success" aria-hidden="true" />
+                  Tersalin
+                </>
+              ) : (
+                <>
+                  <Copy className="h-3.5 w-3.5" aria-hidden="true" />
+                  Salin
+                </>
+              )}
+            </Button>
+          </div>
+          <pre className="overflow-x-auto p-4 font-mono text-xs text-foreground leading-relaxed">
+            {activeSnippet.code}
           </pre>
         </div>
       </div>

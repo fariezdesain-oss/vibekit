@@ -1,13 +1,15 @@
 "use client";
 
-import { Check, Copy, Plug } from "lucide-react";
+import { Check, Copy, Plug, Sparkles } from "lucide-react";
 import { useState } from "react";
+import { HarnessGuideTabs } from "@/components/connect/HarnessGuideTabs";
 import {
   TokenManager,
   type TokenListItem,
 } from "@/components/connect/TokenManager";
-import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
+import { Card } from "@/components/ui/card";
+import { normalizeAppOrigin } from "@/lib/mcp-harness-guides";
 
 interface DesignConnectClientProps {
   appOrigin: string;
@@ -23,22 +25,19 @@ export function DesignConnectClient({
   initialTokens,
 }: DesignConnectClientProps) {
   const [freshToken, setFreshToken] = useState<string | null>(null);
-  const [copiedCmd, setCopiedCmd] = useState(false);
   const [copiedPrompt, setCopiedPrompt] = useState(false);
 
-  const tokenDisplay = freshToken ?? "<TOKEN_ANDA>";
-  const designMcpUrl = `${appOrigin}/api/designkit/mcp`;
-  const claudeCmd = `claude mcp add --transport http designkit ${designMcpUrl} --header "Authorization: Bearer ${tokenDisplay}"`;
-  const remoteCmd = `npx -y mcp-remote ${designMcpUrl} --transport http-only --header "Authorization: Bearer ${tokenDisplay}"`;
+  const normalizedOrigin = normalizeAppOrigin(appOrigin);
+  const designMcpUrl = `${normalizedOrigin}/api/designkit/mcp`;
   const starterPrompt = projectId
     ? `Lanjutkan desain project VibeKit ${projectId} memakai MCP \`designkit\`: panggil get_design_status dan ikuti LANGKAH_BERIKUTNYA di setiap balasan.`
     : `Lanjutkan desain project VibeKit <project_id> memakai MCP \`designkit\`: panggil get_design_status dan ikuti LANGKAH_BERIKUTNYA di setiap balasan.`;
 
-  async function copyText(value: string, setFlag: (v: boolean) => void) {
+  async function copyStarterPrompt() {
     try {
-      await navigator.clipboard.writeText(value);
-      setFlag(true);
-      setTimeout(() => setFlag(false), 1800);
+      await navigator.clipboard.writeText(starterPrompt);
+      setCopiedPrompt(true);
+      setTimeout(() => setCopiedPrompt(false), 1800);
     } catch {
       // ignore clipboard errors
     }
@@ -60,7 +59,7 @@ export function DesignConnectClient({
 
       {!hasDesignKitConnected && (
         <Card className="flex items-start gap-3 border-warning/40 bg-warning/10 p-4">
-          <Plug className="mt-0.5 h-4 w-4 text-warning shrink-0" />
+          <Plug className="mt-0.5 h-4 w-4 text-warning shrink-0" aria-hidden="true" />
           <div className="text-xs text-foreground">
             <p className="font-semibold">Belum ada agent terhubung ke DesignKit</p>
             <p className="mt-0.5 text-muted">
@@ -79,42 +78,18 @@ export function DesignConnectClient({
         onTokenCreated={(plaintext) => setFreshToken(plaintext)}
       />
 
-      <Card className="space-y-4 p-5">
-        <h2 className="text-base font-semibold text-foreground">
-          2. Daftarkan Server MCP <code className="font-mono">designkit</code>
-        </h2>
-        <div className="space-y-2">
-          <p className="text-xs font-medium text-muted">Claude Code (HTTP):</p>
-          <pre className="overflow-x-auto rounded-[10px] border border-border bg-background p-3 font-mono text-xs text-foreground">
-            {claudeCmd}
-          </pre>
-          <Button
-            variant="secondary"
-            size="sm"
-            onClick={() => copyText(claudeCmd, setCopiedCmd)}
-          >
-            {copiedCmd ? (
-              <Check className="h-3.5 w-3.5 text-success" />
-            ) : (
-              <Copy className="h-3.5 w-3.5" />
-            )}
-            {copiedCmd ? "Tersalin" : "Salin perintah Claude Code"}
-          </Button>
-        </div>
-
-        <div className="space-y-2 border-t border-border pt-3">
-          <p className="text-xs font-medium text-muted">
-            Fallback Stdio (Cursor / IDE / Codex via mcp-remote):
-          </p>
-          <pre className="overflow-x-auto rounded-[10px] border border-border bg-background p-3 font-mono text-xs text-foreground">
-            {remoteCmd}
-          </pre>
-        </div>
-      </Card>
+      <HarnessGuideTabs
+        mcpUrl={designMcpUrl}
+        activeToken={freshToken}
+        serverName="designkit"
+        title="Langkah 2 · Daftarkan Server MCP designkit"
+        description="Pilih aplikasi AI agent yang kamu gunakan lalu salin konfigurasi MCP designkit di bawah ini. Satu token dual-scope dapat dipakai bersamaan dengan server vibekit."
+      />
 
       <Card className="space-y-3 p-5">
-        <h2 className="text-base font-semibold text-foreground">
-          3. Prompt Awal Agent DesignKit
+        <h2 className="flex items-center gap-2 text-base font-semibold text-foreground">
+          <Sparkles className="h-4 w-4 text-accent" aria-hidden="true" />
+          Langkah 3 · Prompt Awal Agent DesignKit
         </h2>
         <pre className="overflow-x-auto whitespace-pre-wrap rounded-[10px] border border-border bg-background p-3 font-mono text-xs text-foreground">
           {starterPrompt}
@@ -122,12 +97,13 @@ export function DesignConnectClient({
         <Button
           variant="primary"
           size="sm"
-          onClick={() => copyText(starterPrompt, setCopiedPrompt)}
+          className="min-h-[44px] sm:min-h-8"
+          onClick={copyStarterPrompt}
         >
           {copiedPrompt ? (
-            <Check className="h-3.5 w-3.5" />
+            <Check className="h-3.5 w-3.5" aria-hidden="true" />
           ) : (
-            <Copy className="h-3.5 w-3.5" />
+            <Copy className="h-3.5 w-3.5" aria-hidden="true" />
           )}
           {copiedPrompt ? "Prompt tersalin" : "Salin prompt DesignKit"}
         </Button>
