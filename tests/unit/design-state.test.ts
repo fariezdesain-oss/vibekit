@@ -1,0 +1,40 @@
+import { describe, expect, it } from "vitest";
+import {
+  assertAllowedDesignStage,
+  canModifyDesignSetup,
+  DESIGN_PROJECT_STATUSES,
+  inferDefaultDesignPlatform,
+} from "@/core/design-state";
+
+describe("DesignKit state machine", () => {
+  it("defines the 4 ordered design project statuses", () => {
+    expect(DESIGN_PROJECT_STATUSES).toEqual([
+      "planning",
+      "plan_ready",
+      "building",
+      "done",
+    ]);
+  });
+
+  it("enforces allowed stages for DesignKit MCP tools", () => {
+    expect(assertAllowedDesignStage("not_started", "get_design_status").allowed).toBe(true);
+    expect(assertAllowedDesignStage("not_started", "get_design_context").allowed).toBe(false);
+    expect(assertAllowedDesignStage("planning", "get_design_context").allowed).toBe(true);
+    expect(assertAllowedDesignStage("planning", "save_design_plan").allowed).toBe(true);
+    expect(assertAllowedDesignStage("plan_ready", "save_design_plan").allowed).toBe(true);
+    expect(assertAllowedDesignStage("building", "save_design_plan").allowed).toBe(false);
+    expect(assertAllowedDesignStage("plan_ready", "get_next_design_work").allowed).toBe(false);
+    expect(assertAllowedDesignStage("building", "get_next_design_work").allowed).toBe(true);
+    expect(assertAllowedDesignStage("building", "save_design_page").allowed).toBe(true);
+    expect(assertAllowedDesignStage("done", "save_design_page").allowed).toBe(false);
+  });
+
+  it("locks design setup once any page is drafted and infers platform from ADR-0001 platforms", () => {
+    expect(canModifyDesignSetup(0)).toBe(true);
+    expect(canModifyDesignSetup(1)).toBe(false);
+    expect(inferDefaultDesignPlatform(["mobile"])).toBe("mobile");
+    expect(inferDefaultDesignPlatform(["web", "mobile"])).toBe("web");
+    expect(inferDefaultDesignPlatform([])).toBe("web");
+  });
+});
+

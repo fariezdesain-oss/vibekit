@@ -12,13 +12,13 @@ Dokumen ini mencatat dukungan transport Streamable HTTP, autentikasi Bearer head
 
 ## Matriks Kompatibilitas (§19.3)
 
-| Harness | Transport Didukung | Header `Authorization` | Hasil `tools/list` | Catatan / Jembatan |
-|---|---|---|---|---|
-| `@modelcontextprotocol/sdk` (`WebStandardStreamableHTTPServerTransport`) | Streamable HTTP | Ya (`Bearer vk_...`) | Lulus (`tests/integration/mcp-auth.test.ts`) | Terverifikasi lokal secara otomatis |
-| Claude Code | HTTP (`--transport http`) | Ya (`--header`) | Menunggu uji deploy staging/produksi | Perintah: `claude mcp add --transport http vibekit https://<domain>/api/mcp --header "Authorization: Bearer <TOKEN>"` |
-| Codex CLI | HTTP (`[mcp_servers.vibekit]`) | Ya (bearer token / env var) | Menunggu uji deploy staging/produksi | Cek field versi terpasang di `~/.codex/config.toml` |
-| Antigravity (CLI / IDE) | Streamable HTTP / stdio bridge | Ya | Menunggu uji deploy staging/produksi | Tambahkan server MCP tipe HTTP di konfigurasi MCP; gunakan `mcp-remote` jika versi harness hanya mendukung stdio |
-| IDE lain (Cursor / VS Code / Windsurf) | HTTP / `mcp-remote` | Bervariasi per versi | Menunggu uji deploy staging/produksi | Gunakan jembatan `mcp-remote` bila HTTP header belum didukung |
+| Harness | Transport Didukung | Header `Authorization` | Hasil `tools/list` | Dua Server Terdaftar Bersamaan (`vibekit` + `designkit`) | Catatan / Jembatan |
+|---|---|---|---|---|---|
+| `@modelcontextprotocol/sdk` (`WebStandardStreamableHTTPServerTransport`) | Streamable HTTP | Ya (`Bearer vk_...`) | Lulus (`tests/integration/mcp-auth.test.ts` & `designkit-mcp-auth.test.ts`) | Lulus otomatis (scope isolation 403/200) | Terverifikasi lokal secara otomatis |
+| Claude Code | HTTP (`--transport http`) | Ya (`--header`) | Menunggu uji deploy staging/produksi | Menunggu uji deploy | Tambah `vibekit` (`/api/mcp`) dan `designkit` (`/api/designkit/mcp`) dengan token dual-scope |
+| Codex CLI | HTTP (`[mcp_servers.vibekit]`) | Ya (bearer token / env var) | Menunggu uji deploy staging/produksi | Menunggu uji deploy | Tambah `[mcp_servers.designkit]` memakai token yang sama |
+| Antigravity (CLI / IDE) | Streamable HTTP / stdio bridge | Ya | Menunggu uji deploy staging/produksi | Menunggu uji deploy | Daftarkan dua server MCP (`vibekit` & `designkit`) |
+| IDE lain (Cursor / VS Code / Windsurf) | HTTP / `mcp-remote` | Bervariasi per versi | Menunggu uji deploy staging/produksi | Menunggu uji deploy | Gunakan dua entri `mcp-remote --transport http-only` |
 
 ## Jembatan `mcp-remote` (Fallback Stdio)
 Jika harness belum mendukung Streamable HTTP remote atau custom header `Authorization` secara langsung, gunakan jembatan stdio resmi:

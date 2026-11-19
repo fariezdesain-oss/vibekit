@@ -38,10 +38,11 @@ Platform web + server MCP remote untuk membantu pemula vibecoding: dari **ide �
    pnpm drizzle-kit migrate
    ```
 
-4. Seed template starter bawaan (`nextjs-fullstack`, `expo-mobile`, `monorepo-express-tanstack`):
+4. Seed katalog 18 starter template adaptif (platform `web`/`desktop`/`mobile` & storage `local`/`non_local`):
    ```bash
    pnpm tsx scripts/seed-templates.ts
    ```
+   *(Catatan: 18 starter template bawaan juga tersedia otomatis dari fallback katalog meski seed manual belum dijalankan ulang, dan setiap transisi tahap Struktur → PRD → Kanban → Eksekusi dijaga oleh Human-in-the-Loop Approval Gates.)*
 
 5. Jalankan server pengembangan:
    ```bash

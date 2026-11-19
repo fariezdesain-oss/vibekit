@@ -1,0 +1,71 @@
+import { unzipSync, strFromU8 } from "fflate";
+import { describe, expect, it } from "vitest";
+import { buildDesignExportZip } from "@/design/export";
+import { DEFAULT_DESIGN_FOUNDATIONS } from "@/design/foundations/catalog";
+import { renderFrameHtml } from "@/design/render";
+import { renderCssVariables, resolveDesignTokens } from "@/design/tokens";
+
+describe("DesignKit tokens, renderer, and ZIP export", () => {
+  const foundation = DEFAULT_DESIGN_FOUNDATIONS[0]!;
+
+  it("renders frame HTML with CSP, unique nonce, tokens, and inspector script", () => {
+    const tokens = resolveDesignTokens(foundation, {
+      primary: "#0F766E",
+      radiusPreset: "round",
+    });
+    const r1 = renderFrameHtml({
+      sanitizedHtml: '<main data-vk-id="v1"><h1>Kasir</h1></main>',
+      tokens,
+      platform: "web",
+    });
+    const r2 = renderFrameHtml({
+      sanitizedHtml: '<main data-vk-id="v1"><h1>Kasir</h1></main>',
+      tokens,
+      platform: "web",
+    });
+
+    expect(r1.nonce).not.toBe(r2.nonce);
+    expect(r1.html).toContain("Content-Security-Policy");
+    expect(r1.html).toContain(`nonce-${r1.nonce}`);
+    expect(r1.html).toContain("--vk-color-primary: #0F766E;");
+    expect(r1.html).toContain('id="vk-inspector"');
+  });
+
+  it("builds offline ZIP with DESIGN.md matching CSS variables, manifest.json, and script-free pages", () => {
+    const tokens = resolveDesignTokens(foundation, null);
+    const zipBytes = buildDesignExportZip({
+      projectTitle: "Kasir Warung",
+      platform: "web",
+      foundation,
+      tokens,
+      pages: [
+        {
+          key: "layar-kasir",
+          title: "Layar Kasir",
+          route: "/kasir",
+          purpose: "Mencatat penjualan harian.",
+          status: "approved",
+          version: 2,
+          html: '<main data-vk-id="v1"><h1>Layar Kasir</h1></main>',
+        },
+      ],
+      designNotes: "Gunakan tabel ringkas untuk keranjang.",
+    });
+
+    const files = unzipSync(zipBytes);
+    expect(Object.keys(files).sort()).toEqual([
+      "DESIGN.md",
+      "manifest.json",
+      "pages/layar-kasir.html",
+    ]);
+
+    const designMd = strFromU8(files["DESIGN.md"]!);
+    expect(designMd).toContain(renderCssVariables(tokens, "web"));
+    expect(designMd).toContain("Gunakan tabel ringkas");
+
+    const pageHtml = strFromU8(files["pages/layar-kasir.html"]!);
+    expect(pageHtml).not.toContain("<script");
+    expect(pageHtml).toContain("Layar Kasir");
+  });
+});
+
