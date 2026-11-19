@@ -187,37 +187,155 @@ function isSafeDataUri(val: string): boolean {
   );
 }
 
+const ALLOWED_CSS_ATRULES = new Set([
+  "media",
+  "supports",
+  "keyframes",
+  "-webkit-keyframes",
+  "layer",
+  "container",
+  "page",
+]);
+
+function decodeCssEscapes(input: string): string {
+  return input
+    .replace(/\\([0-9a-fA-F]{1,6})\s?/g, (_m, hex: string) => {
+      const code = Number.parseInt(hex, 16);
+      if (!Number.isFinite(code) || code <= 0 || code > 0x10ffff) {
+        return "";
+      }
+      return String.fromCodePoint(code);
+    })
+    .replace(/\\([^\da-fA-F\r\n])/g, "$1");
+}
+
+function sanitizeCssAst(
+  ast: csstree.CssNode,
+  counts: Map<string, number>,
+  prefix: string,
+): void {
+  const outerWalk: csstree.WalkOptionsNoVisit = {
+    enter(node, item, list) {
+      if (node.type === "Atrule") {
+        const name = decodeCssEscapes(node.name).toLowerCase();
+        if (!ALLOWED_CSS_ATRULES.has(name)) {
+          recordRemoval(counts, name === "import" ? "@import" : `@${name}`);
+          if (list && item) {
+            list.remove(item);
+          }
+          return csstree.walk.skip;
+        }
+        return;
+      }
+
+      if (node.type === "Declaration") {
+        const prop = decodeCssEscapes(node.property).toLowerCase();
+        if (
+          prop === "behavior" ||
+          prop === "-moz-binding" ||
+          prop === "-webkit-binding"
+        ) {
+          recordRemoval(counts, `${prefix}behavior`);
+          if (list && item) {
+            list.remove(item);
+          }
+          return csstree.walk.skip;
+        }
+
+        let dropDeclaration = false;
+        let dropReason = "";
+
+        const valueWalk: csstree.WalkOptionsNoVisit = {
+          enter(valNode, valItem, valList) {
+            if (valNode.type === "Function") {
+              const fnName = decodeCssEscapes(valNode.name).toLowerCase();
+              if (fnName === "expression") {
+                dropDeclaration = true;
+                dropReason = `${prefix}expression()`;
+                return csstree.walk.break;
+              }
+              if (fnName === "url" || fnName === "image-set") {
+                const rawArg = csstree.generate(valNode);
+                const inner = rawArg
+                  .replace(/^[^(]+\(/, "")
+                  .replace(/\)$/, "")
+                  .replace(/^['"]|['"]$/g, "")
+                  .trim();
+                const decodedInner = decodeCssEscapes(inner);
+                if (!isSafeDataUri(decodedInner)) {
+                  recordRemoval(counts, `${prefix}external-url`);
+                  if (valList && valItem) {
+                    valList.replace(
+                      valItem,
+                      valList.createItem({
+                        type: "Identifier",
+                        name: "none",
+                      }),
+                    );
+                  } else {
+                    dropDeclaration = true;
+                    dropReason = `${prefix}external-url`;
+                  }
+                  return csstree.walk.skip;
+                }
+              }
+            }
+
+            if (valNode.type === "Url") {
+              const decodedUrl = decodeCssEscapes(valNode.value).trim();
+              if (!isSafeDataUri(decodedUrl)) {
+                recordRemoval(counts, `${prefix}external-url`);
+                if (valList && valItem) {
+                  valList.replace(
+                    valItem,
+                    valList.createItem({
+                      type: "Identifier",
+                      name: "none",
+                    }),
+                  );
+                } else {
+                  dropDeclaration = true;
+                  dropReason = `${prefix}external-url`;
+                }
+              }
+            }
+
+            if (valNode.type === "Raw") {
+              const decodedRaw = decodeCssEscapes(valNode.value);
+              if (/url\s*\(|expression\s*\(|javascript\s*:/i.test(decodedRaw)) {
+                dropDeclaration = true;
+                dropReason = `${prefix}unsafe-raw-css`;
+                return csstree.walk.break;
+              }
+            }
+          },
+        };
+        csstree.walk(node.value, valueWalk);
+
+        if (dropDeclaration) {
+          recordRemoval(counts, dropReason);
+          if (list && item) {
+            list.remove(item);
+          }
+          return csstree.walk.skip;
+        }
+      }
+    },
+  };
+  csstree.walk(ast, outerWalk);
+}
+
 export function sanitizeCssText(
   rawCss: string,
   counts: Map<string, number>,
 ): string {
-  let cleaned = rawCss;
-  if (/@import\b/i.test(cleaned)) {
-    recordRemoval(counts, "@import");
-    cleaned = cleaned.replace(/@import[^;]*;?/gi, "");
-  }
-  if (/expression\s*\(/i.test(cleaned)) {
-    recordRemoval(counts, "expression()");
-    cleaned = cleaned.replace(/expression\s*\([^)]*\)/gi, "none");
-  }
-  if (/behavior\s*:/i.test(cleaned)) {
-    recordRemoval(counts, "behavior");
-    cleaned = cleaned.replace(/behavior\s*:[^;]*(;|$)/gi, "");
-  }
-  cleaned = cleaned.replace(/url\(\s*(['"]?)([^)'"]+)\1\s*\)/gi, (_m, _q, target: string) => {
-    const trimmed = target.trim();
-    if (trimmed.toLowerCase().startsWith("data:")) {
-      return `url("${trimmed}")`;
-    }
-    recordRemoval(counts, "external-url");
-    return "none";
-  });
-
   try {
-    const ast = csstree.parse(cleaned, { parseAtrulePrelude: true });
+    const ast = csstree.parse(rawCss, { parseAtrulePrelude: true });
+    sanitizeCssAst(ast, counts, "");
     return csstree.generate(ast);
   } catch {
-    return cleaned;
+    recordRemoval(counts, "invalid-css");
+    return "";
   }
 }
 
@@ -225,23 +343,16 @@ function sanitizeInlineStyle(
   rawStyle: string,
   counts: Map<string, number>,
 ): string {
-  let cleaned = rawStyle;
-  if (/expression\s*\(/i.test(cleaned)) {
-    recordRemoval(counts, "style-expression");
-    cleaned = cleaned.replace(/expression\s*\([^)]*\)/gi, "");
+  const trimmed = rawStyle.trim();
+  if (!trimmed) return "";
+  try {
+    const ast = csstree.parse(trimmed, { context: "declarationList" });
+    sanitizeCssAst(ast, counts, "style-");
+    return csstree.generate(ast).trim();
+  } catch {
+    recordRemoval(counts, "style-invalid-css");
+    return "";
   }
-  if (/behavior\s*:/i.test(cleaned)) {
-    recordRemoval(counts, "style-behavior");
-    cleaned = cleaned.replace(/behavior\s*:[^;]*(;|$)/gi, "");
-  }
-  cleaned = cleaned.replace(/url\(\s*(['"]?)([^)'"]+)\1\s*\)/gi, (_m, _q, target: string) => {
-    if (target.trim().toLowerCase().startsWith("data:")) {
-      return `url("${target.trim()}")`;
-    }
-    recordRemoval(counts, "style-external-url");
-    return "none";
-  });
-  return cleaned.trim();
 }
 
 function isElement(node: Node): node is Element {

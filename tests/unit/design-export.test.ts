@@ -67,5 +67,32 @@ describe("DesignKit tokens, renderer, and ZIP export", () => {
     expect(pageHtml).not.toContain("<script");
     expect(pageHtml).toContain("Layar Kasir");
   });
+
+  it("escapes HTML characters in fallback title and purpose when page html is null", () => {
+    const tokens = resolveDesignTokens(foundation, null);
+    const zipBytes = buildDesignExportZip({
+      projectTitle: "Kasir Warung",
+      platform: "web",
+      foundation,
+      tokens,
+      pages: [
+        {
+          key: "halaman-kosong",
+          title: 'Kasir <img src=x onerror=alert(1)>',
+          route: "/kosong",
+          purpose: 'A & B "quoted"',
+          status: "planned",
+          version: 0,
+          html: null,
+        },
+      ],
+    });
+
+    const files = unzipSync(zipBytes);
+    const pageHtml = strFromU8(files["pages/halaman-kosong.html"]!);
+    expect(pageHtml).not.toContain("<img src=x");
+    expect(pageHtml).toContain("&lt;img src=x onerror=alert(1)&gt;");
+    expect(pageHtml).toContain("A &amp; B &quot;quoted&quot;");
+  });
 });
 

@@ -44,5 +44,26 @@ describe("DesignKit HTML/CSS allowlist sanitizer (XSS corpus)", () => {
     expect(result.html).toContain('data-vk-id="v');
     expect(result.sanitized.length).toBeGreaterThan(0);
   });
+
+  it("blocks obfuscated CSS @import, commented url(), non-image data URIs, and inline style expression via AST", () => {
+    const obfuscated = `
+      <style>
+        @\\69mport "https://evil.example/escaped.css";
+        .a { background: url(/*comment*/https://evil.example/a.png); color: var(--vk-color-text); }
+        .b { background-image: url("data:text/html,<script>alert(1)</script>"); }
+        .c { background-image: url("data:image/png;base64,iVBORw0KGgo="); }
+      </style>
+      <div style="background: url(/*x*/https://evil.example/t.png); width: expression(alert(1)); color: red">Aman</div>
+    `;
+
+    const result = sanitizeDesignHtml(obfuscated);
+
+    expect(result.html).not.toMatch(/evil\.example/i);
+    expect(result.html).not.toMatch(/@import|@\\69mport/i);
+    expect(result.html).not.toMatch(/data:text\/html/i);
+    expect(result.html).not.toMatch(/expression/i);
+    expect(result.html).toContain("data:image/png;base64");
+    expect(result.html).toContain("color:red");
+  });
 });
 

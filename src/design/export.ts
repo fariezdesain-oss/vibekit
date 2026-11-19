@@ -17,6 +17,15 @@ export interface ExportDesignPageInput {
   html: string | null;
 }
 
+function escapeHtml(input: string): string {
+  return input
+    .replaceAll("&", "&amp;")
+    .replaceAll("<", "&lt;")
+    .replaceAll(">", "&gt;")
+    .replaceAll('"', "&quot;")
+    .replaceAll("'", "&#39;");
+}
+
 export function renderStandalonePageHtml(params: {
   sanitizedHtml: string;
   tokens: DesignTokens;
@@ -73,7 +82,8 @@ export function buildDesignExportZip(params: {
   for (const page of params.pages) {
     const standalone = renderStandalonePageHtml({
       sanitizedHtml:
-        page.html ?? `<main><h1>${page.title}</h1><p>${page.purpose}</p></main>`,
+        page.html ??
+        `<main><h1>${escapeHtml(page.title)}</h1><p>${escapeHtml(page.purpose)}</p></main>`,
       tokens: params.tokens,
       platform: params.platform,
       language: params.language,
