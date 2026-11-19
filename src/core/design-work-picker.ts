@@ -39,8 +39,11 @@ export function pickNextDesignWork(
   const available = pages.filter((p) => isDesignClaimStale(p.claimedAt, now));
 
   const reviseCandidates = available
-    .filter((p) => p.openCommentCount > 0)
+    .filter((p) => p.openCommentCount > 0 || p.status === "revising")
     .sort((a, b) => {
+      const hasOpenA = a.openCommentCount > 0 ? 0 : 1;
+      const hasOpenB = b.openCommentCount > 0 ? 0 : 1;
+      if (hasOpenA !== hasOpenB) return hasOpenA - hasOpenB;
       const timeA = a.oldestOpenCommentAt?.getTime() ?? Number.MAX_SAFE_INTEGER;
       const timeB = b.oldestOpenCommentAt?.getTime() ?? Number.MAX_SAFE_INTEGER;
       if (timeA !== timeB) return timeA - timeB;

@@ -91,13 +91,28 @@ export function DesignWorkspace({
   async function handlePageAction(
     pageKey: string,
     action: "approve" | "request-revision",
-  ) {
+  ): Promise<boolean> {
     setActionError(null);
-    await fetch(
-      `/api/designkit/projects/${projectId}/pages/${pageKey}/${action}`,
-      { method: "POST" },
-    );
-    router.refresh();
+    try {
+      const res = await fetch(
+        `/api/designkit/projects/${projectId}/pages/${pageKey}/${action}`,
+        { method: "POST" },
+      );
+      if (!res.ok) {
+        const json = (await res.json().catch(() => null)) as {
+          error?: { message?: string };
+        } | null;
+        setActionError(
+          json?.error?.message ?? "Gagal memperbarui status halaman desain.",
+        );
+        return false;
+      }
+      router.refresh();
+      return true;
+    } catch {
+      setActionError("Gagal terhubung ke server.");
+      return false;
+    }
   }
 
   async function handleDesignStatusAction(action: "complete" | "reopen") {

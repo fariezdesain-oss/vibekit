@@ -13,14 +13,20 @@ export async function POST(
   const { id, key } = await context.params;
   if (!isValidUuid(id)) return apiError("VALIDATION_FAILED", "ID project tidak valid.", 400);
 
-  const updated = await setDesignPageApprovalTx({
+  const result = await setDesignPageApprovalTx({
     userId: session.user.id,
     projectId: id,
     pageKey: key,
     action: "approve",
   });
-  if (!updated) return apiError("NOT_FOUND", "Halaman desain tidak ditemukan.", 404);
+  if (!result.ok) {
+    return apiError(
+      result.code,
+      result.message,
+      result.code === "CONFLICT" ? 409 : 404,
+    );
+  }
 
-  return NextResponse.json({ page: updated });
+  return NextResponse.json({ page: result.page });
 }
 

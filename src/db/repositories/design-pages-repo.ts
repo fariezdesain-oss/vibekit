@@ -17,7 +17,7 @@ import {
 } from "@/db/schema";
 import { lintDesignPage } from "@/design/lint";
 import { sanitizeDesignHtml } from "@/design/sanitize";
-import type { DesignPlanPageInput } from "@/lib/schemas/design";
+import type { DesignPageState, DesignPlanPageInput } from "@/lib/schemas/design";
 
 const MAX_PAGE_VERSIONS = 20;
 
@@ -208,16 +208,19 @@ export async function saveDesignPageTx(params: {
       return { ok: false as const, code: "DESIGN_NOT_READY" as const };
     }
 
-    const [page] = await tx
-      .select()
-      .from(designPages)
-      .where(
-        and(
-          eq(designPages.projectId, params.projectId),
-          eq(designPages.key, params.pageKey),
-        ),
-      )
-      .limit(1);
+    const lockedPage = await tx.execute<{
+      id: string;
+      key: string;
+      version: number;
+      states: DesignPageState[];
+    }>(sql`
+      SELECT id, key, version, states
+      FROM design_pages
+      WHERE project_id = ${params.projectId} AND key = ${params.pageKey}
+      LIMIT 1
+      FOR UPDATE
+    `);
+    const page = lockedPage.rows[0];
     if (!page) return { ok: false as const, code: "NOT_FOUND" as const };
 
     const clean = sanitizeDesignHtml(params.rawHtml);
@@ -389,7 +392,7 @@ export async function claimNextDesignWorkTx(userId: string, projectId: string) {
       work_type: "revise" | "draft";
     }>(sql`
       SELECT dp.id,
-             CASE WHEN EXISTS (
+             CASE WHEN dp.status = 'revising' OR EXISTS (
                SELECT 1 FROM design_comments dc
                WHERE dc.page_id = dp.id AND dc.status = 'open'
              ) THEN 'revise' ELSE 'draft' END AS work_type
@@ -397,17 +400,22 @@ export async function claimNextDesignWorkTx(userId: string, projectId: string) {
       WHERE dp.project_id = ${projectId}
         AND (dp.claimed_at IS NULL OR dp.claimed_at < ${staleCutoff})
         AND (
-          EXISTS (
+          dp.status = 'revising'
+          OR EXISTS (
             SELECT 1 FROM design_comments dc
             WHERE dc.page_id = dp.id AND dc.status = 'open'
           )
           OR dp.status = 'planned'
         )
       ORDER BY
-        CASE WHEN EXISTS (
-          SELECT 1 FROM design_comments dc
-          WHERE dc.page_id = dp.id AND dc.status = 'open'
-        ) THEN 0 ELSE 1 END ASC,
+        CASE
+          WHEN EXISTS (
+            SELECT 1 FROM design_comments dc
+            WHERE dc.page_id = dp.id AND dc.status = 'open'
+          ) THEN 0
+          WHEN dp.status = 'revising' THEN 1
+          ELSE 2
+        END ASC,
         COALESCE(
           (SELECT MIN(dc.created_at) FROM design_comments dc WHERE dc.page_id = dp.id AND dc.status = 'open'),
           '9999-12-31'::timestamptz
@@ -513,28 +521,89 @@ export async function setDesignPageApprovalTx(params: {
         and(eq(projects.id, params.projectId), eq(projects.userId, params.userId)),
       )
       .limit(1);
-    if (!project) return null;
+    if (!project) {
+      return {
+        ok: false as const,
+        code: "NOT_FOUND" as const,
+        message: "Project tidak ditemukan.",
+      };
+    }
 
-    const nextStatus = params.action === "approve" ? "approved" : "revising";
-    const [updated] = await tx
-      .update(designPages)
-      .set({ status: nextStatus, updatedAt: new Date() })
+    const [page] = await tx
+      .select()
+      .from(designPages)
       .where(
         and(
           eq(designPages.projectId, params.projectId),
           eq(designPages.key, params.pageKey),
         ),
       )
+      .limit(1);
+    if (!page) {
+      return {
+        ok: false as const,
+        code: "NOT_FOUND" as const,
+        message: "Halaman desain tidak ditemukan.",
+      };
+    }
+
+    if (params.action === "approve") {
+      if (page.status === "planned" || !page.html) {
+        return {
+          ok: false as const,
+          code: "CONFLICT" as const,
+          message:
+            "Halaman belum bisa disetujui karena belum pernah dibuat (masih planned).",
+        };
+      }
+      const [openComment] = await tx
+        .select({ id: designComments.id })
+        .from(designComments)
+        .where(
+          and(
+            eq(designComments.pageId, page.id),
+            eq(designComments.status, "open"),
+          ),
+        )
+        .limit(1);
+      if (openComment) {
+        return {
+          ok: false as const,
+          code: "CONFLICT" as const,
+          message:
+            "Masih ada komentar terbuka pada halaman ini. Selesaikan semua komentar terlebih dahulu.",
+        };
+      }
+    } else if (page.status === "planned") {
+      return {
+        ok: false as const,
+        code: "CONFLICT" as const,
+        message:
+          "Halaman belum bisa diminta revisi karena belum dibuat oleh agent.",
+      };
+    }
+
+    const nextStatus = params.action === "approve" ? "approved" : "revising";
+    const [updated] = await tx
+      .update(designPages)
+      .set({ status: nextStatus, updatedAt: new Date() })
+      .where(eq(designPages.id, page.id))
       .returning();
 
-    if (!updated) return null;
+    if (!updated) {
+      return {
+        ok: false as const,
+        code: "NOT_FOUND" as const,
+        message: "Halaman desain tidak ditemukan.",
+      };
+    }
 
     await recordEventInTx(tx, params.projectId, "design.page_status_changed", {
       pageKey: updated.key,
       status: updated.status,
     });
 
-    return updated;
+    return { ok: true as const, page: updated };
   });
 }
 

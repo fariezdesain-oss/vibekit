@@ -48,6 +48,36 @@ describe("Design work picker & parallel concurrency", () => {
     }
   });
 
+  it("picks revising page without open comments as revise work ahead of planned draft", () => {
+    const picked = pickNextDesignWork(
+      [
+        {
+          id: "1",
+          key: "halaman-planned",
+          position: 0,
+          status: "planned",
+          claimedAt: null,
+          openCommentCount: 0,
+          oldestOpenCommentAt: null,
+        },
+        {
+          id: "2",
+          key: "halaman-revising-no-comment",
+          position: 1,
+          status: "revising",
+          claimedAt: null,
+          openCommentCount: 0,
+          oldestOpenCommentAt: null,
+        },
+      ],
+      now,
+    );
+    expect(picked.type).toBe("revise");
+    if (picked.type) {
+      expect(picked.page.key).toBe("halaman-revising-no-comment");
+    }
+  });
+
   it("returns design_done when all pages are approved with 0 open comments", () => {
     expect(
       pickNextDesignWork(

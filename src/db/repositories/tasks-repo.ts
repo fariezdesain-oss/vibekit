@@ -675,6 +675,7 @@ export async function completeTaskTx(params: {
         resultSummary: params.summary,
         filesChanged: params.filesChanged,
         failReason: null,
+        designStale: false,
       })
       .where(
         and(
