@@ -28,19 +28,36 @@ export const ID_INSTRUCTIONS: InstructionPack = {
     `Beri tahu user: buka ${mapUrl ?? "halaman Struktur (/map)"} untuk meninjau atau mengedit peta fitur, lalu tekan tombol "Lanjut ke PRD".`,
     'Minta user kembali ke sini dan mengetik "lanjut" setelah menekan tombol tersebut. JANGAN mulai menulis PRD sebelum user menekan "Lanjut ke PRD" dan bilang lanjut.',
   ],
-  prdNextSectionSteps: (missing: string[], prdUrl?: string) =>
+  prdNextSectionSteps: (missing: string[], prdUrl?: string, designUrl?: string) =>
     missing.length > 0
       ? [
           `Lanjutkan menulis bagian PRD berikutnya: "${missing[0]}" menggunakan save_prd_section. Bagian tersisa: ${missing.join(", ")}.`,
         ]
       : [
-          `Seluruh 7 bagian PRD sudah lengkap! Beri tahu user untuk meninjau atau mengedit dokumen PRD di ${prdUrl ?? "halaman PRD (/prd)"}, lalu tekan tombol "Buka Kanban Task".`,
-          'Minta user kembali ke sini dan mengetik "lanjut" setelah menekan "Buka Kanban Task". JANGAN memanggil create_tasks sebelum user menekan tombol tersebut dan bilang lanjut.',
+          `Seluruh 7 bagian PRD sudah lengkap! Beri tahu user untuk meninjau atau mengedit dokumen PRD di ${prdUrl ?? "halaman PRD (/prd)"}.`,
+          `Tanyakan apakah user ingin merancang tampilan di DesignKit dulu (disarankan untuk project ber-UI via ${designUrl ?? "DesignKit (/designkit)"}) atau langsung menekan tombol "Buka Kanban Task".`,
+          'Minta user kembali ke sini dan mengetik "lanjut" setelah menekan "Buka Kanban Task" (atau selesai di DesignKit). JANGAN memanggil create_tasks sebelum user memilih dan menekan tombol tersebut.',
         ],
-  prdReadyForTasksSteps: () => [
-    "User sudah menyetujui PRD! Panggil get_prd dan get_structure.",
-    "Pecah menjadi task kecil (~15-60 menit kerja agent per task) dengan key T-001.., acceptance_criteria 1-8 butir, dan depends_on yang valid (task pertama fase 1 wajib setup proyek).",
-    "Panggil create_tasks (maks 100 task per panggilan).",
+  prdReadyForTasksSteps: (hasDesign?: boolean) =>
+    hasDesign
+      ? [
+          "User sudah menyetujui PRD dan desain DesignKit sudah tersedia! Panggil get_prd, get_structure, dan get_task_design terlebih dahulu untuk membaca DESIGN.md serta daftar halaman desain.",
+          'Pastikan bagian "architecture" PRD memuat kontrak API. Pecah task dengan pola potongan per fitur (UI dengan data contoh + design_page_key -> API -> Integrasi UI ke API), key T-001.., acceptance_criteria 1-8 butir, dan depends_on yang valid.',
+          "Panggil create_tasks (maks 100 task per panggilan).",
+        ]
+      : [
+          "User sudah menyetujui PRD! Panggil get_prd dan get_structure.",
+          "Pecah menjadi task kecil (~15-60 menit kerja agent per task) dengan pola potongan per fitur (UI dengan data contoh -> API -> Integrasi UI ke API), key T-001.., acceptance_criteria 1-8 butir, dan depends_on yang valid (task pertama fase 1 wajib setup proyek).",
+          "Panggil create_tasks (maks 100 task per panggilan).",
+        ],
+  designInProgressBeforeTasksSteps: (design, designUrl) => [
+    `Desain DesignKit masih berlangsung (status: ${design.status}, ${design.approved_pages}/${design.total_pages} halaman disetujui). Disarankan menyelesaikan desain di ${designUrl} memakai MCP \`designkit\` sebelum memanggil create_tasks, atau konfirmasi jika user ingin langsung membuat task.`,
+  ],
+  designChangedSteps: (changedCount, projectId, designUrl) => [
+    `Peringatan: ada ${changedCount} task dengan penanda "Desain berubah" karena halaman di DesignKit (${designUrl}) direvisi setelah task dikerjakan. Panggil list_tasks dan get_task_design untuk project_id "${projectId}", lalu beri tahu user dan tawarkan membuat task pembaruan UI (create_tasks mode: append) atau minta user mengabaikan di dashboard.`,
+  ],
+  tasksWaitingDesignSteps: (waitingCount, designUrl) => [
+    `Catatan: ada ${waitingCount} task UI yang menunggu persetujuan halaman desain di DesignKit (${designUrl}).`,
   ],
   createTasksNextSteps: (tasksUrl?: string) => [
     `Daftar task sudah siap di papan Kanban! Beri tahu user untuk memeriksa daftar task di ${tasksUrl ?? "halaman Kanban (/tasks)"}, lalu tekan tombol "Kerjakan Agent".`,

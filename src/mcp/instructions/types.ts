@@ -10,6 +10,12 @@ export interface SyncInstructionInput {
 
 export type NoNextTaskReason = "all_done" | "blocked" | "waiting_in_progress";
 
+export interface DesignStatusSummaryInput {
+  status: string;
+  approved_pages: number;
+  total_pages: number;
+}
+
 export interface InstructionPack {
   startProjectSteps: (projectId: string) => string[];
   saveQuestionsNextSteps: (answerUrl: string) => string[];
@@ -17,8 +23,22 @@ export interface InstructionPack {
   fetchAnswersStep: (projectId: string) => string;
   answeredAnswersSteps: () => string[];
   saveStructureNextSteps: (mapUrl?: string) => string[];
-  prdNextSectionSteps: (missing: string[], prdUrl?: string) => string[];
-  prdReadyForTasksSteps: () => string[];
+  prdNextSectionSteps: (
+    missing: string[],
+    prdUrl?: string,
+    designUrl?: string,
+  ) => string[];
+  prdReadyForTasksSteps: (hasDesign?: boolean) => string[];
+  designInProgressBeforeTasksSteps: (
+    design: DesignStatusSummaryInput,
+    designUrl: string,
+  ) => string[];
+  designChangedSteps: (
+    changedCount: number,
+    projectId: string,
+    designUrl: string,
+  ) => string[];
+  tasksWaitingDesignSteps: (waitingCount: number, designUrl: string) => string[];
   createTasksNextSteps: (tasksUrl?: string) => string[];
   syncNextSteps: (input: SyncInstructionInput) => string[];
   startImplementationSteps: (projectId: string) => string[];

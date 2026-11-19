@@ -28,19 +28,36 @@ export const EN_INSTRUCTIONS: InstructionPack = {
     `Tell the user to review/edit the feature map at ${mapUrl ?? "the Structure page (/map)"}, then click "Lanjut ke PRD".`,
     'Ask the user to reply "lanjut" or "continue" after clicking. DO NOT start writing the PRD until the user clicks "Lanjut ke PRD" and confirms.',
   ],
-  prdNextSectionSteps: (missing: string[], prdUrl?: string) =>
+  prdNextSectionSteps: (missing: string[], prdUrl?: string, designUrl?: string) =>
     missing.length > 0
       ? [
           `Write the next missing PRD section: "${missing[0]}" via save_prd_section. Remaining: ${missing.join(", ")}.`,
         ]
       : [
-          `All 7 PRD sections are complete! Tell the user to review/edit the PRD at ${prdUrl ?? "the PRD page (/prd)"}, then click "Buka Kanban Task".`,
-          'Ask the user to reply "lanjut" or "continue" after clicking. DO NOT call create_tasks until the user clicks "Buka Kanban Task" and confirms.',
+          `All 7 PRD sections are complete! Tell the user to review/edit the PRD at ${prdUrl ?? "the PRD page (/prd)"}.`,
+          `Ask if the user wants to design the UI in DesignKit first (recommended for UI projects at ${designUrl ?? "DesignKit (/designkit)"}) or proceed by clicking "Buka Kanban Task".`,
+          'Ask the user to reply "lanjut" or "continue" after clicking. DO NOT call create_tasks until the user chooses and confirms.',
         ],
-  prdReadyForTasksSteps: () => [
-    "PRD approved by user! Call get_prd and get_structure.",
-    "Break work into small verifiable tasks (T-001.., 1-8 acceptance_criteria, valid depends_on, first phase 1 task = project setup).",
-    "Call create_tasks (max 100 tasks per call).",
+  prdReadyForTasksSteps: (hasDesign?: boolean) =>
+    hasDesign
+      ? [
+          "PRD approved and DesignKit pages are ready! Call get_prd, get_structure, and get_task_design first to read DESIGN.md and the approved design pages.",
+          'Ensure the PRD "architecture" section specifies API contracts. Break tasks into vertical feature slices (UI with sample data + design_page_key -> API -> UI-to-API integration), keys T-001.., 1-8 acceptance_criteria, and valid depends_on.',
+          "Call create_tasks (max 100 tasks per call).",
+        ]
+      : [
+          "PRD approved by user! Call get_prd and get_structure.",
+          "Break work into small verifiable tasks using vertical feature slices (UI with sample data -> API -> UI-to-API integration), keys T-001.., 1-8 acceptance_criteria, valid depends_on, first phase 1 task = project setup.",
+          "Call create_tasks (max 100 tasks per call).",
+        ],
+  designInProgressBeforeTasksSteps: (design, designUrl) => [
+    `DesignKit is currently in progress (status: ${design.status}, ${design.approved_pages}/${design.total_pages} pages approved). Recommend finishing the design at ${designUrl} with MCP \`designkit\` before calling create_tasks, or ask the user if they want to skip straight to tasks.`,
+  ],
+  designChangedSteps: (changedCount, projectId, designUrl) => [
+    `Notice: ${changedCount} task(s) are marked "Desain berubah" because linked DesignKit pages (${designUrl}) were revised after work started. Call list_tasks and get_task_design for project_id "${projectId}", inform the user, and offer to create UI update tasks (create_tasks mode: append).`,
+  ],
+  tasksWaitingDesignSteps: (waitingCount, designUrl) => [
+    `Note: ${waitingCount} UI task(s) are waiting for design page approval in DesignKit (${designUrl}).`,
   ],
   createTasksNextSteps: (tasksUrl?: string) => [
     `Tasks are ready on the Kanban board! Tell the user to review the tasks at ${tasksUrl ?? "the Kanban page (/tasks)"}, then click "Kerjakan Agent".`,

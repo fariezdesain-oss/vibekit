@@ -229,5 +229,75 @@ describe("MCP instruction templates", () => {
     expect(getFailTaskNextSteps("en", false).join(" ")).toContain("retryable=false");
     expect(getFailTaskNextSteps("id", true).join(" ")).toContain("Panggil get_next_task");
   });
+
+  it("includes DesignKit workflow choice, design_stale warning, and vertical-slice instructions when design context is passed", () => {
+    const prdOfferDesign = getStatusNextSteps({
+      language: "id",
+      projectId: "p1",
+      stage: "prd",
+      hasQuestions: true,
+      answersSubmitted: true,
+      structureApproved: true,
+      prdApproved: false,
+      prdMissing: [],
+      design: null,
+      designUrl: "http://localhost:3000/designkit/p/p1",
+    }).join(" ");
+    expect(prdOfferDesign).toContain("DesignKit");
+    expect(prdOfferDesign).toContain("Buka Kanban Task");
+    expect(prdOfferDesign).toContain("JANGAN memanggil create_tasks");
+
+    const prdWithDesignDone = getStatusNextSteps({
+      language: "id",
+      projectId: "p1",
+      stage: "prd",
+      hasQuestions: true,
+      answersSubmitted: true,
+      structureApproved: true,
+      prdApproved: true,
+      prdMissing: [],
+      design: {
+        status: "done",
+        approved_pages: 4,
+        total_pages: 4,
+      },
+    }).join(" ");
+    expect(prdWithDesignDone).toContain("get_task_design");
+    expect(prdWithDesignDone).toContain("design_page_key");
+    expect(prdWithDesignDone).toContain("create_tasks");
+
+    const designChangedSteps = getStatusNextSteps({
+      language: "id",
+      projectId: "p1",
+      stage: "implementation",
+      hasQuestions: true,
+      answersSubmitted: true,
+      prdMissing: [],
+      tasksDesignChanged: 2,
+      tasksWaitingDesign: 1,
+      designUrl: "http://localhost:3000/designkit/p/p1",
+    }).join(" ");
+    expect(designChangedSteps).toContain("Desain berubah");
+    expect(designChangedSteps).toContain("get_task_design");
+    expect(designChangedSteps).toContain("DesignKit");
+
+    const enWithDesignDone = getStatusNextSteps({
+      language: "en",
+      projectId: "p1",
+      stage: "prd",
+      hasQuestions: true,
+      answersSubmitted: true,
+      structureApproved: true,
+      prdApproved: true,
+      prdMissing: [],
+      design: {
+        status: "done",
+        approved_pages: 3,
+        total_pages: 3,
+      },
+    }).join(" ");
+    expect(enWithDesignDone).toContain("get_task_design");
+    expect(enWithDesignDone).toContain("design_page_key");
+  });
 });
 

@@ -2,7 +2,11 @@ import type { ProjectStage } from "@/core/state-machine";
 import type { ProjectSyncState } from "@/core/sync-state";
 import { EN_INSTRUCTIONS } from "./en";
 import { ID_INSTRUCTIONS } from "./id";
-import type { InstructionPack, NoNextTaskReason } from "./types";
+import type {
+  DesignStatusSummaryInput,
+  InstructionPack,
+  NoNextTaskReason,
+} from "./types";
 
 export type SupportedLanguage = "id" | "en";
 
@@ -98,10 +102,14 @@ export function getStatusNextSteps(params: {
   prdMissing: string[];
   syncState?: ProjectSyncState;
   hasStartedTasks?: boolean;
+  design?: DesignStatusSummaryInput | null;
+  tasksWaitingDesign?: number;
+  tasksDesignChanged?: number;
   answerUrl?: string;
   mapUrl?: string;
   prdUrl?: string;
   tasksUrl?: string;
+  designUrl?: string;
 }): string[] {
   const pack = getPack(params.language);
   const answerUrl =
@@ -109,6 +117,7 @@ export function getStatusNextSteps(params: {
   const mapUrl = params.mapUrl ?? `/app/p/${params.projectId}/map`;
   const prdUrl = params.prdUrl ?? `/app/p/${params.projectId}/prd`;
   const tasksUrl = params.tasksUrl ?? `/app/p/${params.projectId}/tasks`;
+  const designUrl = params.designUrl ?? `/designkit/p/${params.projectId}`;
 
   if (
     params.syncState?.needsSync &&
@@ -124,6 +133,22 @@ export function getStatusNextSteps(params: {
       syncState: params.syncState,
       hasStartedTasks: Boolean(params.hasStartedTasks),
     });
+  }
+
+  const designNoticeSteps: string[] = [];
+  if ((params.tasksDesignChanged ?? 0) > 0) {
+    designNoticeSteps.push(
+      ...pack.designChangedSteps(
+        params.tasksDesignChanged ?? 0,
+        params.projectId,
+        designUrl,
+      ),
+    );
+  }
+  if ((params.tasksWaitingDesign ?? 0) > 0) {
+    designNoticeSteps.push(
+      ...pack.tasksWaitingDesignSteps(params.tasksWaitingDesign ?? 0, designUrl),
+    );
   }
 
   switch (params.stage) {
@@ -144,29 +169,39 @@ export function getStatusNextSteps(params: {
       if (!params.structureApproved) {
         return pack.saveStructureNextSteps(mapUrl);
       }
-      return pack.prdNextSectionSteps(params.prdMissing, prdUrl);
+      return pack.prdNextSectionSteps(params.prdMissing, prdUrl, designUrl);
     case "prd":
       if (params.prdMissing.length === 0) {
-        if (params.prdApproved === false) {
-          return pack.prdNextSectionSteps([], prdUrl);
+        if (params.design && params.design.status !== "done") {
+          return pack.designInProgressBeforeTasksSteps(params.design, designUrl);
         }
-        return pack.prdReadyForTasksSteps();
+        if (params.prdApproved === false) {
+          return pack.prdNextSectionSteps([], prdUrl, designUrl);
+        }
+        return pack.prdReadyForTasksSteps(params.design?.status === "done");
       }
-      return pack.prdNextSectionSteps(params.prdMissing, prdUrl);
+      return pack.prdNextSectionSteps(params.prdMissing, prdUrl, designUrl);
     case "tasks":
       if (params.executionApproved === false) {
-        return pack.createTasksNextSteps(tasksUrl);
+        return [
+          ...designNoticeSteps,
+          ...pack.createTasksNextSteps(tasksUrl),
+        ];
       }
       return [
+        ...designNoticeSteps,
         ...pack.startImplementationSteps(params.projectId),
         ...pack.implementationLoopSteps(),
       ];
     case "implementation":
       return [
+        ...designNoticeSteps,
         ...pack.startImplementationSteps(params.projectId),
         ...pack.implementationLoopSteps(),
       ];
     case "done":
-      return pack.doneSteps();
+      return designNoticeSteps.length > 0
+        ? [...designNoticeSteps, ...pack.doneSteps()]
+        : pack.doneSteps();
   }
 }
