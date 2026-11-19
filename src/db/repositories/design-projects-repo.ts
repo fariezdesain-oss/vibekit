@@ -21,6 +21,30 @@ import type {
 } from "@/lib/schemas/design";
 import { computePrdCompleteness } from "@/lib/schemas/prd";
 
+function assembleDesignProjectSummary(params: {
+  project: typeof projects.$inferSelect;
+  design: typeof designProjects.$inferSelect | null;
+  pages: Array<typeof designPages.$inferSelect>;
+  openCommentsByPageId: Map<string, number>;
+  prdCompleteness: ReturnType<typeof computePrdCompleteness>;
+}) {
+  const counts = { planned: 0, drafted: 0, revising: 0, approved: 0 };
+  for (const p of params.pages) {
+    counts[p.status] += 1;
+  }
+  return {
+    project: params.project,
+    prdComplete: params.prdCompleteness.missing.length === 0,
+    prdCompleteness: params.prdCompleteness,
+    design: params.design,
+    pages: params.pages.map((p) => ({
+      ...p,
+      openComments: params.openCommentsByPageId.get(p.id) ?? 0,
+    })),
+    counts,
+  };
+}
+
 export async function getDesignProjectSummaryForUser(
   userId: string,
   projectId: string,
@@ -66,25 +90,15 @@ export async function getDesignProjectSummaryForUser(
   const openCommentsByPageId = new Map(
     openCommentRows.map((r) => [r.pageId, Number(r.total)]),
   );
-
-  const counts = { planned: 0, drafted: 0, revising: 0, approved: 0 };
-  for (const p of pages) {
-    counts[p.status] += 1;
-  }
-
   const prdCompleteness = await getPrdCompletenessForProject(projectId);
 
-  return {
+  return assembleDesignProjectSummary({
     project,
-    prdComplete: prdCompleteness.missing.length === 0,
-    prdCompleteness,
     design: design ?? null,
-    pages: pages.map((p) => ({
-      ...p,
-      openComments: openCommentsByPageId.get(p.id) ?? 0,
-    })),
-    counts,
-  };
+    pages,
+    openCommentsByPageId,
+    prdCompleteness,
+  });
 }
 
 export async function listUserDesignProjects(userId: string) {
@@ -152,27 +166,17 @@ export async function listUserDesignProjects(userId: string) {
   }
 
   return userProjects
-    .map((project) => {
-      const projectPages = pagesByProjectId.get(project.id) ?? [];
-      const counts = { planned: 0, drafted: 0, revising: 0, approved: 0 };
-      for (const p of projectPages) {
-        counts[p.status] += 1;
-      }
-      const prdCompleteness = computePrdCompleteness(
-        prdSectionsByProjectId.get(project.id) ?? [],
-      );
-      return {
+    .map((project) =>
+      assembleDesignProjectSummary({
         project,
-        prdComplete: prdCompleteness.missing.length === 0,
-        prdCompleteness,
         design: designByProjectId.get(project.id) ?? null,
-        pages: projectPages.map((p) => ({
-          ...p,
-          openComments: openCommentsByPageId.get(p.id) ?? 0,
-        })),
-        counts,
-      };
-    })
+        pages: pagesByProjectId.get(project.id) ?? [],
+        openCommentsByPageId,
+        prdCompleteness: computePrdCompleteness(
+          prdSectionsByProjectId.get(project.id) ?? [],
+        ),
+      }),
+    )
     .sort(
       (a, b) =>
         b.project.updatedAt.getTime() - a.project.updatedAt.getTime(),

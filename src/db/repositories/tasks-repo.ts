@@ -979,8 +979,42 @@ export async function updateManualTaskTx(params: {
       updateSet.dependsOn = params.patch.depends_on;
     if (params.patch.retryable !== undefined)
       updateSet.retryable = params.patch.retryable;
-    if (params.patch.design_stale !== undefined)
+    if (params.patch.design_stale !== undefined) {
       updateSet.designStale = params.patch.design_stale;
+      if (params.patch.design_stale === false) {
+        const [existingTask] = await tx
+          .select({ designPageKey: tasks.designPageKey })
+          .from(tasks)
+          .where(
+            and(
+              eq(tasks.projectId, params.projectId),
+              eq(tasks.key, params.taskKey),
+            ),
+          )
+          .limit(1);
+
+        if (!existingTask) {
+          return { ok: false as const, code: "NOT_FOUND" as const };
+        }
+
+        if (existingTask.designPageKey) {
+          const [linkedPage] = await tx
+            .select({ version: designPages.version })
+            .from(designPages)
+            .where(
+              and(
+                eq(designPages.projectId, params.projectId),
+                eq(designPages.key, existingTask.designPageKey),
+              ),
+            )
+            .limit(1);
+
+          if (linkedPage) {
+            updateSet.designVersion = linkedPage.version;
+          }
+        }
+      }
+    }
     if (params.patch.status !== undefined) {
       updateSet.status = params.patch.status;
       updateSet.completedAt = params.patch.status === "done" ? now : null;
