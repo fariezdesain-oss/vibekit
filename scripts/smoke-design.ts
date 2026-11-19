@@ -17,13 +17,41 @@ function parseArgs(argv: string[]) {
   return args;
 }
 
+function parseToolPayload(result: unknown): {
+  status: string;
+  code?: string;
+  data?: Record<string, unknown>;
+  text: string;
+} {
+  const res = result as {
+    isError?: boolean;
+    content?: Array<{ type: string; text?: string }>;
+    structuredContent?: {
+      status?: string;
+      code?: string;
+      data?: Record<string, unknown>;
+    };
+  };
+  const text = res.content?.[0]?.text ?? "";
+  return {
+    status: res.structuredContent?.status ?? (res.isError ? "error" : "ok"),
+    code: res.structuredContent?.code,
+    data: res.structuredContent?.data,
+    text,
+  };
+}
+
 async function main() {
   const args = parseArgs(process.argv.slice(2));
   const baseUrl = (args.url ?? "http://localhost:3000").replace(/\/+$/, "");
   const token = args.token ?? process.env.VIBEKIT_SMOKE_TOKEN;
+  const vibekitOnlyToken = args["vibekit-only-token"];
+  const projectId = args["project-id"];
+  const cookie = args.cookie ?? process.env.VIBEKIT_SMOKE_COOKIE ?? "";
+
   if (!token) {
     console.error(
-      "Usage: pnpm tsx scripts/smoke-design.ts --url http://localhost:3000 --token vk_...",
+      "Usage: pnpm tsx scripts/smoke-design.ts --url http://localhost:3000 --token vk_... [--vibekit-only-token vk_...] [--project-id <uuid> --cookie \"...\"]",
     );
     process.exit(1);
   }
@@ -42,8 +70,28 @@ async function main() {
     body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "tools/list" }),
   });
   assert.equal(unauth.status, 401, "Invalid token must return 401");
+  console.log("[PASS] Invalid token rejected with 401");
 
-  // 2. Connect official MCP client to DesignKit
+  // 2. Optional scope isolation check (vibekit-only token rejected 403 by /api/designkit/mcp)
+  if (vibekitOnlyToken) {
+    const forbiddenScope = await fetch(designMcpUrl, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Accept: "application/json, text/event-stream",
+        Authorization: `Bearer ${vibekitOnlyToken}`,
+      },
+      body: JSON.stringify({ jsonrpc: "2.0", id: 2, method: "tools/list" }),
+    });
+    assert.equal(
+      forbiddenScope.status,
+      403,
+      "Token without designkit scope must return 403",
+    );
+    console.log("[PASS] Token without designkit scope rejected with 403");
+  }
+
+  // 3. Connect official MCP client to DesignKit
   const dkClient = new Client({ name: "designkit-smoke", version: "1.0.0" });
   await dkClient.connect(
     new StreamableHTTPClientTransport(new URL(designMcpUrl), {
@@ -67,7 +115,7 @@ async function main() {
   }
   console.log(`[PASS] DesignKit MCP exposes all ${dkTools.tools.length} tools`);
 
-  // 3. Connect official MCP client to VibeKit and verify new additive tools
+  // 4. Connect official MCP client to VibeKit and verify additive tools
   const vkClient = new Client({ name: "vibekit-smoke", version: "1.0.0" });
   await vkClient.connect(
     new StreamableHTTPClientTransport(new URL(vibeMcpUrl), {
@@ -81,15 +129,203 @@ async function main() {
     vkNames.has("link_tasks_to_design"),
     "Missing VibeKit tool link_tasks_to_design",
   );
-  console.log(`[PASS] VibeKit MCP exposes design sync tools (${vkTools.tools.length} total)`);
+  console.log(
+    `[PASS] VibeKit MCP exposes design sync tools (${vkTools.tools.length} total)`,
+  );
+
+  // 5. Optional full E2E workflow when --project-id and --cookie are supplied
+  if (!projectId || !cookie) {
+    console.log(
+      "[INFO] Skipping full DesignKit E2E flow because --project-id and/or --cookie were not supplied.",
+    );
+    await dkClient.close();
+    await vkClient.close();
+    return;
+  }
+
+  const startRes = await fetch(`${baseUrl}/api/designkit/projects/${projectId}`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json", Cookie: cookie },
+    body: JSON.stringify({
+      platform: "web",
+      foundation_slug: "netral-bersih",
+    }),
+  });
+  assert.ok(
+    startRes.status === 201 || startRes.status === 409,
+    `Expected 201 or 409 starting DesignKit, got ${startRes.status}`,
+  );
+  console.log(`[PASS] DesignKit started/active for project ${projectId}`);
+
+  const contextRes = parseToolPayload(
+    await dkClient.callTool({
+      name: "get_design_context",
+      arguments: { project_id: projectId },
+    }),
+  );
+  assert.equal(contextRes.status, "ok", "get_design_context must succeed");
+  const structRes = parseToolPayload(
+    await vkClient.callTool({
+      name: "get_structure",
+      arguments: { project_id: projectId },
+    }),
+  );
+  const features =
+    (structRes.data?.features as Array<{ key: string; phase: number }>) ?? [];
+  const phase1FeatureKey =
+    features.find((f) => f.phase === 1)?.key ?? features[0]?.key;
+  assert.ok(phase1FeatureKey, "Project must have at least one structure feature");
+
+  const planRes = parseToolPayload(
+    await dkClient.callTool({
+      name: "save_design_plan",
+      arguments: {
+        project_id: projectId,
+        pages: [
+          {
+            key: "halaman-utama",
+            title: "Halaman Utama",
+            purpose: "Menampilkan ringkasan fitur utama aplikasi.",
+            route: "/",
+            feature_keys: [phase1FeatureKey],
+            sections: ["Header", "Ringkasan"],
+            states: ["empty", "loading"],
+          },
+          {
+            key: "halaman-kedua",
+            title: "Halaman Kedua",
+            purpose: "Menampilkan daftar data inti pengguna.",
+            route: "/data",
+            feature_keys: [phase1FeatureKey],
+            sections: ["Filter", "Tabel"],
+            states: ["empty"],
+          },
+          {
+            key: "halaman-pengaturan",
+            title: "Pengaturan",
+            purpose: "Mengelola preferensi akun dan tampilan.",
+            route: "/settings",
+            feature_keys: [phase1FeatureKey],
+            sections: ["Profil", "Preferensi"],
+            states: ["success"],
+          },
+        ],
+      },
+    }),
+  );
+  assert.equal(planRes.status, "ok", "save_design_plan must succeed");
+  console.log("[PASS] save_design_plan saved 3 pages");
+
+  const approvePlanRes = await fetch(
+    `${baseUrl}/api/designkit/projects/${projectId}/plan/approve`,
+    { method: "POST", headers: { Cookie: cookie } },
+  );
+  assert.equal(approvePlanRes.status, 200, "Plan approval must return 200");
+  console.log("[PASS] Plan approved -> building");
+
+  for (const pageKey of ["halaman-utama", "halaman-kedua", "halaman-pengaturan"]) {
+    const work = parseToolPayload(
+      await dkClient.callTool({
+        name: "get_next_design_work",
+        arguments: { project_id: projectId },
+      }),
+    );
+    assert.equal(work.status, "ok");
+    const savePage = parseToolPayload(
+      await dkClient.callTool({
+        name: "save_design_page",
+        arguments: {
+          project_id: projectId,
+          page_key: pageKey,
+          html: `<main class="vk-screen"><h1>${pageKey}</h1><section data-state="empty"><p>Belum ada data untuk ${pageKey}. Silakan tambahkan item baru.</p></section><section data-state="loading"><p>Memuat data...</p></section><section data-state="success"><p>Data berhasil ditampilkan.</p></section></main>`,
+          summary: `Draft awal halaman ${pageKey}`,
+        },
+      }),
+    );
+    assert.equal(savePage.status, "ok", `save_design_page failed for ${pageKey}`);
+  }
+  console.log("[PASS] Drafted all 3 design pages");
+
+  const commentRes = await fetch(
+    `${baseUrl}/api/designkit/projects/${projectId}/pages/halaman-utama/comments`,
+    {
+      method: "POST",
+      headers: { "Content-Type": "application/json", Cookie: cookie },
+      body: JSON.stringify({
+        vk_id: "v1",
+        tag: "h1",
+        text_snippet: "halaman-utama",
+        rect: { x: 24, y: 24, width: 200, height: 32 },
+        text: "Perjelas judul utama agar lebih informatif.",
+      }),
+    },
+  );
+  assert.equal(commentRes.status, 201, "Comment creation must return 201");
+  const commentJson = (await commentRes.json()) as { comment: { id: string } };
+
+  const reviseWork = parseToolPayload(
+    await dkClient.callTool({
+      name: "get_next_design_work",
+      arguments: { project_id: projectId },
+    }),
+  );
+  const revisePayload = reviseWork.data?.work as { type?: string } | undefined;
+  assert.equal(revisePayload?.type, "revise", "Next work must prioritize revise");
+
+  const revisedSave = parseToolPayload(
+    await dkClient.callTool({
+      name: "save_design_page",
+      arguments: {
+        project_id: projectId,
+        page_key: "halaman-utama",
+        html: '<main class="vk-screen"><h1>Ringkasan Harian Aplikasi</h1><section data-state="empty"><p>Belum ada catatan hari ini. Tekan Tambah untuk memulai.</p></section><section data-state="loading"><p>Memuat ringkasan...</p></section></main>',
+        summary: "Revisi judul utama sesuai komentar review.",
+      },
+    }),
+  );
+  assert.equal(revisedSave.status, "ok");
+
+  const resolveRes = parseToolPayload(
+    await dkClient.callTool({
+      name: "resolve_design_comment",
+      arguments: {
+        project_id: projectId,
+        comment_id: commentJson.comment.id,
+        note: "Judul utama telah diperjelas.",
+      },
+    }),
+  );
+  assert.equal(resolveRes.status, "ok");
+  console.log("[PASS] Comment revision cycle verified");
+
+  for (const pageKey of ["halaman-utama", "halaman-kedua", "halaman-pengaturan"]) {
+    const approvePage = await fetch(
+      `${baseUrl}/api/designkit/projects/${projectId}/pages/${pageKey}/approve`,
+      { method: "POST", headers: { Cookie: cookie } },
+    );
+    assert.equal(approvePage.status, 200, `Approving ${pageKey} must succeed`);
+  }
+
+  const completeRes = await fetch(
+    `${baseUrl}/api/designkit/projects/${projectId}/complete`,
+    { method: "POST", headers: { Cookie: cookie } },
+  );
+  assert.equal(completeRes.status, 200, "Completing design must succeed");
+
+  const taskDesign = parseToolPayload(
+    await vkClient.callTool({
+      name: "get_task_design",
+      arguments: { project_id: projectId, page_key: "halaman-utama" },
+    }),
+  );
+  assert.equal(taskDesign.status, "ok", "VibeKit get_task_design must succeed");
+  console.log("[PASS] Full DesignKit E2E workflow verified!");
 
   await dkClient.close();
   await vkClient.close();
-  console.log("[PASS] DesignKit dual-MCP smoke check succeeded!");
 }
 
 main().catch((err) => {
   console.error("[FAIL] smoke-design error:", err);
   process.exit(1);
 });
-
