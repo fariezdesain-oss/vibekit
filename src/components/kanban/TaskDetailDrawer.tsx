@@ -15,22 +15,14 @@ import { Badge } from "@/components/ui/badge";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
-import type { TaskStatus } from "@/lib/schemas/task";
+import type { ManualTaskPatchInput, TaskStatus } from "@/lib/schemas/task";
 import type { KanbanTaskItem } from "./TaskCard";
 
 interface TaskDetailDrawerProps {
   projectId: string;
   task: KanbanTaskItem;
   featureTitle: string;
-  onUpdate: (
-    key: string,
-    patch: {
-      title?: string;
-      description?: string;
-      status?: TaskStatus;
-      design_stale?: boolean;
-    },
-  ) => Promise<void>;
+  onUpdate: (key: string, patch: ManualTaskPatchInput) => Promise<void>;
   onDelete: (key: string) => Promise<void>;
   onClose: () => void;
 }
@@ -147,7 +139,7 @@ export function TaskDetailDrawer({
                 <Palette className="h-3.5 w-3.5 text-accent" aria-hidden="true" />
                 <span>Tautan Desain</span>
               </div>
-              <Badge variant="accent" className="font-mono">
+              <Badge variant="accent" className="font-mono text-foreground">
                 {task.designPageKey} (v{task.designVersion ?? 0})
               </Badge>
             </div>
@@ -163,7 +155,7 @@ export function TaskDetailDrawer({
                 className={buttonVariants({
                   variant: "secondary",
                   size: "sm",
-                  className: "flex-1",
+                  className: "flex-1 min-h-[44px] sm:min-h-8",
                 })}
               >
                 <Palette className="h-3.5 w-3.5" aria-hidden="true" />
@@ -173,6 +165,7 @@ export function TaskDetailDrawer({
                 <Button
                   variant="ghost"
                   size="sm"
+                  className="min-h-[44px] sm:min-h-8"
                   disabled={saving}
                   onClick={async () => {
                     setSaving(true);

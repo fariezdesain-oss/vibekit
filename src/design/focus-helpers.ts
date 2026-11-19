@@ -1,4 +1,31 @@
+import type { DesignStatusOrNotStarted } from "@/core/design-state";
 import type { DesignCommentRect, DesignLintResultJson } from "@/db/schema";
+import type { DesignPageStatus } from "@/lib/schemas/design";
+
+const PAGE_STATUS_LABELS: Record<DesignPageStatus, string> = {
+  planned: "Direncanakan",
+  drafted: "Draft siap",
+  revising: "Perlu revisi",
+  approved: "Disetujui",
+};
+
+const PROJECT_STATUS_LABELS: Record<DesignStatusOrNotStarted, string> = {
+  not_started: "Belum dimulai",
+  planning: "Menyusun rencana",
+  plan_ready: "Rencana siap",
+  building: "Membangun halaman",
+  done: "Selesai",
+};
+
+export function getDesignPageStatusLabel(status: DesignPageStatus): string {
+  return PAGE_STATUS_LABELS[status];
+}
+
+export function getDesignProjectStatusLabel(
+  status: DesignStatusOrNotStarted,
+): string {
+  return PROJECT_STATUS_LABELS[status];
+}
 
 export interface ScaledPinPosition {
   left: number;

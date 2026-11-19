@@ -25,7 +25,8 @@ import {
   reconcileSelectedKeys,
   reconcileTasksOnRefresh,
 } from "@/lib/live-sync";
-import type { TaskStatus } from "@/lib/schemas/task";
+import type { DesignProjectStatus } from "@/lib/schemas/design";
+import type { ManualTaskPatchInput, TaskStatus } from "@/lib/schemas/task";
 import { KanbanColumn } from "./KanbanColumn";
 import type { KanbanTaskItem } from "./TaskCard";
 import { TaskCreateModal } from "./TaskCreateModal";
@@ -37,7 +38,7 @@ interface KanbanBoardProps {
   initialExecutionApproved?: boolean;
   syncState?: ProjectSyncState;
   designSummary?: {
-    status: string;
+    status: DesignProjectStatus;
     approvedPages: number;
     totalPages: number;
   } | null;
@@ -178,12 +179,7 @@ export function KanbanBoard({
 
   async function updateTask(
     key: string,
-    patch: {
-      title?: string;
-      description?: string;
-      status?: TaskStatus;
-      design_stale?: boolean;
-    },
+    patch: ManualTaskPatchInput,
   ) {
     setActionError(null);
     const snapshot = tasks;
@@ -282,6 +278,45 @@ export function KanbanBoard({
     }
   }
 
+  const designBannerNode = designBanner ? (
+    <div
+      className={`flex flex-wrap items-center justify-between gap-3 rounded-[12px] border px-4 py-3 text-xs ${
+        designBanner.kind === "stale"
+          ? "border-warning/40 bg-warning/10"
+          : "border-border bg-surface"
+      }`}
+    >
+      <div className="flex items-start gap-2.5">
+        {designBanner.kind === "stale" ? (
+          <AlertTriangle
+            className="mt-0.5 h-4 w-4 shrink-0 text-warning"
+            aria-hidden="true"
+          />
+        ) : (
+          <Palette
+            className="mt-0.5 h-4 w-4 shrink-0 text-accent"
+            aria-hidden="true"
+          />
+        )}
+        <div className="space-y-0.5">
+          <p className="font-semibold text-foreground">{designBanner.title}</p>
+          <p className="text-muted">{designBanner.description}</p>
+        </div>
+      </div>
+      <Link
+        href={`/designkit/p/${projectId}`}
+        className={buttonVariants({
+          variant: "secondary",
+          size: "sm",
+          className: "min-h-[44px] sm:min-h-8",
+        })}
+      >
+        <Palette className="h-3.5 w-3.5" aria-hidden="true" />
+        Buka DesignKit
+      </Link>
+    </div>
+  ) : null;
+
   if (tasks.length === 0) {
     return (
       <div className="mx-auto w-full max-w-4xl px-4 py-10 space-y-4">
@@ -293,6 +328,7 @@ export function KanbanBoard({
           description={bannerState.description}
           isDisconnected={isDisconnected}
         />
+        {designBannerNode}
         <div className="flex justify-end">
           <Button variant="secondary" onClick={() => setShowCreateModal(true)}>
             <Plus className="h-4 w-4" />
@@ -356,40 +392,7 @@ export function KanbanBoard({
         isDisconnected={isDisconnected}
       />
 
-      {designBanner && (
-        <div
-          className={`flex flex-wrap items-center justify-between gap-3 rounded-[12px] border px-4 py-3 text-xs ${
-            designBanner.kind === "stale"
-              ? "border-warning/40 bg-warning/10"
-              : "border-border bg-surface"
-          }`}
-        >
-          <div className="flex items-start gap-2.5">
-            {designBanner.kind === "stale" ? (
-              <AlertTriangle
-                className="mt-0.5 h-4 w-4 shrink-0 text-warning"
-                aria-hidden="true"
-              />
-            ) : (
-              <Palette
-                className="mt-0.5 h-4 w-4 shrink-0 text-accent"
-                aria-hidden="true"
-              />
-            )}
-            <div className="space-y-0.5">
-              <p className="font-semibold text-foreground">{designBanner.title}</p>
-              <p className="text-muted">{designBanner.description}</p>
-            </div>
-          </div>
-          <Link
-            href={`/designkit/p/${projectId}`}
-            className={buttonVariants({ variant: "secondary", size: "sm" })}
-          >
-            <Palette className="h-3.5 w-3.5" aria-hidden="true" />
-            Buka DesignKit
-          </Link>
-        </div>
-      )}
+      {designBannerNode}
 
       <div className="flex flex-col gap-3">
         <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-muted">

@@ -26,6 +26,8 @@ interface CommentSidebarProps {
   comments: DesignCommentViewItem[];
   pendingTarget: { pageKey: string; element: SelectedElementPayload } | null;
   activeCommentId?: string | null;
+  filter?: "open" | "resolved";
+  onFilterChange?: (filter: "open" | "resolved") => void;
   onSelectComment?: (commentId: string) => void;
   onClearTarget: () => void;
   onChanged: () => void;
@@ -36,11 +38,18 @@ export function CommentSidebar({
   comments,
   pendingTarget,
   activeCommentId = null,
+  filter: controlledFilter,
+  onFilterChange,
   onSelectComment,
   onClearTarget,
   onChanged,
 }: CommentSidebarProps) {
-  const [filter, setFilter] = useState<"open" | "resolved">("open");
+  const [localFilter, setLocalFilter] = useState<"open" | "resolved">("open");
+  const filter = controlledFilter ?? localFilter;
+  const setFilter = (next: "open" | "resolved") => {
+    setLocalFilter(next);
+    onFilterChange?.(next);
+  };
   const [draft, setDraft] = useState("");
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -196,7 +205,7 @@ export function CommentSidebar({
                   <button
                     type="button"
                     onClick={() => onSelectComment?.(c.id)}
-                    className="font-mono text-[10px] text-accent hover:underline text-left cursor-pointer focus-visible:outline-2 focus-visible:outline-accent rounded"
+                    className="inline-flex min-h-[44px] sm:min-h-0 items-center font-mono text-[10px] text-foreground underline decoration-accent/60 hover:text-accent text-left cursor-pointer focus-visible:outline-2 focus-visible:outline-accent rounded"
                   >
                     {c.pageKey} · {c.vkId}
                   </button>

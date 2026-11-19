@@ -18,7 +18,10 @@ import {
 import type { DesignPageViewItem } from "@/components/design/PlanEditor";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { summarizeLintIssues } from "@/design/focus-helpers";
+import {
+  getDesignPageStatusLabel,
+  summarizeLintIssues,
+} from "@/design/focus-helpers";
 import type { DesignPlatform } from "@/lib/schemas/design";
 
 interface VersionItem {
@@ -70,10 +73,21 @@ export function PageFocusModal({
     onCloseRef.current = onClose;
   }, [onClose]);
 
+  const effectiveSelectedVersion =
+    selectedVersion > 0 ? selectedVersion : page.version;
+
   const versionQuery = useQuery<PageVersionResponse>({
-    queryKey: ["designkit-page-version", projectId, page.key, selectedVersion],
+    queryKey: [
+      "designkit-page-version",
+      projectId,
+      page.key,
+      effectiveSelectedVersion,
+    ],
     queryFn: async () => {
-      const query = selectedVersion > 0 ? `?version=${selectedVersion}` : "";
+      const query =
+        effectiveSelectedVersion > 0
+          ? `?version=${effectiveSelectedVersion}`
+          : "";
       const res = await fetch(
         `/api/designkit/projects/${projectId}/pages/${page.key}${query}`,
         { cache: "no-store" },
@@ -121,11 +135,11 @@ export function PageFocusModal({
   }, []);
 
   const versions = versionQuery.data?.versions ?? [];
-  const activeVersion = versionQuery.data?.version ?? selectedVersion;
+  const activeVersion = versionQuery.data?.version ?? effectiveSelectedVersion;
   const activeLint = versionQuery.data?.lint ?? page.lint;
   const activeRenderedHtml =
     versionQuery.data?.renderedHtml ??
-    (selectedVersion === page.version ? initialRenderedHtml : null);
+    (effectiveSelectedVersion === page.version ? initialRenderedHtml : null);
 
   const dims = DEVICE_DIMENSIONS[viewport];
   const lintSummary = summarizeLintIssues(activeLint);
@@ -182,7 +196,7 @@ export function PageFocusModal({
                 }
                 className="text-foreground"
               >
-                {page.status}
+                {getDesignPageStatusLabel(page.status)}
               </Badge>
               <Badge variant="neutral" className="text-foreground">
                 v{activeVersion}
@@ -194,7 +208,7 @@ export function PageFocusModal({
           <div className="flex flex-wrap items-center gap-2">
             <a
               href={`/api/designkit/projects/${projectId}/export/${page.key}.html`}
-              className="inline-flex min-h-[36px] items-center gap-1.5 rounded-[10px] border border-border bg-surface-elevated px-3 text-xs font-medium text-foreground hover:border-accent/50"
+              className="inline-flex min-h-[44px] sm:min-h-[36px] items-center gap-1.5 rounded-[10px] border border-border bg-surface-elevated px-3 text-xs font-medium text-foreground hover:border-accent/50"
             >
               <Download className="h-3.5 w-3.5" aria-hidden="true" />
               Unduh HTML
@@ -204,6 +218,7 @@ export function PageFocusModal({
               <Button
                 variant="primary"
                 size="sm"
+                className="min-h-[44px] sm:min-h-8"
                 disabled={actionBusy}
                 onClick={() => void runAction("approve")}
               >
@@ -215,6 +230,7 @@ export function PageFocusModal({
               <Button
                 variant="secondary"
                 size="sm"
+                className="min-h-[44px] sm:min-h-8"
                 disabled={actionBusy}
                 onClick={() => void runAction("request-revision")}
               >
@@ -228,7 +244,7 @@ export function PageFocusModal({
               type="button"
               onClick={() => onCloseRef.current()}
               aria-label="Tutup mode fokus"
-              className="inline-flex h-10 w-10 items-center justify-center rounded-[10px] text-foreground hover:bg-surface-elevated focus-visible:outline-2 focus-visible:outline-accent cursor-pointer"
+              className="inline-flex h-11 w-11 sm:h-10 sm:w-10 items-center justify-center rounded-[10px] text-foreground hover:bg-surface-elevated focus-visible:outline-2 focus-visible:outline-accent cursor-pointer"
             >
               <X className="h-4 w-4" aria-hidden="true" />
             </button>
@@ -258,6 +274,7 @@ export function PageFocusModal({
                     <Button
                       size="sm"
                       variant="secondary"
+                      className="min-h-[44px] sm:min-h-8"
                       onClick={() => void versionQuery.refetch()}
                     >
                       Coba lagi
@@ -362,6 +379,7 @@ export function PageFocusModal({
                   <Button
                     size="xs"
                     variant="secondary"
+                    className="min-h-[44px] sm:min-h-7"
                     onClick={() => void versionQuery.refetch()}
                   >
                     Coba lagi

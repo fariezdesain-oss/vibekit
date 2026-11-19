@@ -1,4 +1,5 @@
 import type { ProjectStage } from "@/core/state-machine";
+import type { DesignProjectStatus } from "@/lib/schemas/design";
 import type { TaskStatus } from "@/lib/schemas/task";
 
 export type AgentWaitStatus = "loading" | "completed" | "blocked";
@@ -328,7 +329,7 @@ export interface KanbanDesignBannerState {
 
 export function deriveKanbanDesignBanner(params: {
   designSummary: {
-    status: string;
+    status: DesignProjectStatus;
     approvedPages: number;
     totalPages: number;
   } | null;

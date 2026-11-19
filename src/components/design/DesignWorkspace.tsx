@@ -32,6 +32,7 @@ import {
 } from "@/components/design/PlanEditor";
 import { WaitingAgentBanner } from "@/components/layout/WaitingAgentBanner";
 import { Button, buttonVariants } from "@/components/ui/button";
+import { getDesignProjectStatusLabel } from "@/design/focus-helpers";
 import { useProjectEvents } from "@/hooks/useProjectEvents";
 import type {
   DesignPlatform,
@@ -75,6 +76,9 @@ export function DesignWorkspace({
   const [actionError, setActionError] = useState<string | null>(null);
   const [focusedPageKey, setFocusedPageKey] = useState<string | null>(null);
   const [activeCommentId, setActiveCommentId] = useState<string | null>(null);
+  const [commentFilter, setCommentFilter] = useState<"open" | "resolved">(
+    "open",
+  );
 
   const { isDisconnected } = useProjectEvents(projectId, {
     onNewEvents: (data) => {
@@ -85,6 +89,7 @@ export function DesignWorkspace({
   });
 
   const handleCloseFocus = useCallback(() => {
+    setActionError(null);
     setFocusedPageKey(null);
   }, []);
 
@@ -156,7 +161,7 @@ export function DesignWorkspace({
       <WaitingAgentBanner
         projectId={projectId}
         status={status === "done" ? "completed" : "loading"}
-        statusLabel={`DesignKit · ${status}`}
+        statusLabel={`DesignKit · ${getDesignProjectStatusLabel(status)}`}
         title={
           status === "planning"
             ? "Menunggu agent menyusun rencana halaman"
@@ -330,13 +335,19 @@ export function DesignWorkspace({
                             viewport={viewport}
                             commentMode={commentMode}
                             comments={comments.filter((c) => c.pageKey === page.key)}
-                            onSelectComment={(cid) => setActiveCommentId(cid)}
+                            onSelectComment={(cid) => {
+                              setCommentFilter("open");
+                              setActiveCommentId(cid);
+                            }}
                             onSelectElement={handleSelectElement}
                             onApprove={(k) => handlePageAction(k, "approve")}
                             onRequestRevision={(k) =>
                               handlePageAction(k, "request-revision")
                             }
-                            onFocus={(k) => setFocusedPageKey(k)}
+                            onFocus={(k) => {
+                              setActionError(null);
+                              setFocusedPageKey(k);
+                            }}
                           />
                         ))}
                       </div>
@@ -352,6 +363,8 @@ export function DesignWorkspace({
             comments={comments}
             pendingTarget={pendingTarget}
             activeCommentId={activeCommentId}
+            filter={commentFilter}
+            onFilterChange={setCommentFilter}
             onSelectComment={(cid) => setActiveCommentId(cid)}
             onClearTarget={() => setPendingTarget(null)}
             onChanged={() => router.refresh()}

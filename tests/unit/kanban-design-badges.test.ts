@@ -25,6 +25,20 @@ describe("Kanban DesignKit banner & stale badge helpers", () => {
     expect(banner?.title).toContain("2/5");
   });
 
+  it("returns informative non-blocking banner even when Kanban tasks list is empty", () => {
+    const banner = deriveKanbanDesignBanner({
+      designSummary: {
+        status: "building",
+        approvedPages: 1,
+        totalPages: 3,
+      },
+      tasks: [],
+    });
+    expect(banner).not.toBeNull();
+    expect(banner?.kind).toBe("in_progress");
+    expect(banner?.title).toContain("1/3");
+  });
+
   it("prioritizes stale warning when tasks are marked designStale", () => {
     const banner = deriveKanbanDesignBanner({
       designSummary: {

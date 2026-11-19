@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
 import {
   computeScaledPinPosition,
+  getDesignPageStatusLabel,
+  getDesignProjectStatusLabel,
   summarizeLintIssues,
 } from "@/design/focus-helpers";
 
@@ -55,5 +57,18 @@ describe("DesignKit focus modal & comment pin helpers", () => {
     expect(summary.totalIssues).toBe(1);
     expect(summary.warnings).toHaveLength(1);
     expect(summary.info).toHaveLength(1);
+  });
+
+  it("maps DesignKit page and project statuses to Indonesian UI labels", () => {
+    expect(getDesignPageStatusLabel("planned")).toBe("Direncanakan");
+    expect(getDesignPageStatusLabel("drafted")).toBe("Draft siap");
+    expect(getDesignPageStatusLabel("revising")).toBe("Perlu revisi");
+    expect(getDesignPageStatusLabel("approved")).toBe("Disetujui");
+
+    expect(getDesignProjectStatusLabel("not_started")).toBe("Belum dimulai");
+    expect(getDesignProjectStatusLabel("planning")).toBe("Menyusun rencana");
+    expect(getDesignProjectStatusLabel("plan_ready")).toBe("Rencana siap");
+    expect(getDesignProjectStatusLabel("building")).toBe("Membangun halaman");
+    expect(getDesignProjectStatusLabel("done")).toBe("Selesai");
   });
 });

@@ -18,7 +18,10 @@ import {
 import type { DesignPageViewItem } from "@/components/design/PlanEditor";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { computeScaledPinPosition } from "@/design/focus-helpers";
+import {
+  computeScaledPinPosition,
+  getDesignPageStatusLabel,
+} from "@/design/focus-helpers";
 import type { DesignPlatform } from "@/lib/schemas/design";
 
 const vkSelectMessageSchema = z.object({
@@ -134,22 +137,24 @@ export function PageFrame({
                   ? "warning"
                   : "neutral"
             }
+            className="text-foreground"
           >
-            {page.status}
+            {getDesignPageStatusLabel(page.status)}
           </Badge>
           {warnCount > 0 && (
-            <Badge variant="warning">
+            <Badge variant="warning" className="text-foreground">
               <AlertTriangle className="h-3 w-3" /> {warnCount}
             </Badge>
           )}
           {page.openComments > 0 && (
-            <Badge variant="accent">
+            <Badge variant="accent" className="text-foreground">
               <MessageSquare className="h-3 w-3" aria-hidden="true" /> {page.openComments}
             </Badge>
           )}
           <Button
             variant="ghost"
             size="xs"
+            className="min-h-[44px] min-w-[44px] sm:min-h-7 sm:min-w-7"
             onClick={() => onFocus(page.key)}
             aria-label={`Perbesar ${page.title}`}
             title="Mode fokus & riwayat versi"
@@ -219,7 +224,7 @@ export function PageFrame({
                       aria-label={`Komentar #${idx + 1} pada ${comment.tag}`}
                       title={comment.text}
                       style={{ left: `${pos.left}px`, top: `${pos.top}px` }}
-                      className="absolute z-10 flex h-6 w-6 items-center justify-center rounded-full border border-white/60 bg-accent text-[11px] font-bold text-accent-foreground shadow hover:scale-110 transition-transform focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent cursor-pointer"
+                      className="absolute z-10 flex h-6 w-6 items-center justify-center rounded-full border border-white/60 bg-accent text-[11px] font-bold text-accent-foreground shadow hover:scale-110 transition-transform focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent cursor-pointer after:absolute after:-inset-2.5 after:content-['']"
                     >
                       {idx + 1}
                     </button>

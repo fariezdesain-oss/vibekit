@@ -126,4 +126,5 @@ export const dashboardBulkTasksSchema = z.object({
 export type TaskStatus = z.infer<typeof taskStatusSchema>;
 export type TaskItemInput = z.infer<typeof taskItemInputSchema>;
 export type CreateTasksInput = z.infer<typeof createTasksSchema>;
+export type ManualTaskPatchInput = z.input<typeof dashboardUpdateTaskSchema>;
 
