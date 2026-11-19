@@ -16,6 +16,8 @@ export const EN_INSTRUCTIONS: InstructionPack = {
     `The user has not submitted answers yet. Ask them to open ${answerUrl}, complete or skip questions, and submit.`,
     "DO NOT invent answers yourself. Wait for user confirmation, then call get_answers again.",
   ],
+  fetchAnswersStep: (projectId: string) =>
+    `Call get_answers with project_id "${projectId}".`,
   answeredAnswersSteps: () => [
     "Read the idea and all answers (for skipped items, pick the simplest reasonable assumption).",
     "Organize 4-8 main features (2-5 sub-features each) across phases 1-4 (Phase 1 = minimum usable foundation).",
@@ -112,6 +114,37 @@ export const EN_INSTRUCTIONS: InstructionPack = {
     "Make small, clear commits after completing each task.",
     "When requirements are ambiguous, choose the simplest option and note assumptions in summary.",
   ],
+  noNextTaskSteps: (reason) => {
+    switch (reason) {
+      case "all_done":
+        return [
+          "All tasks are complete! Inform the user that the project is finished.",
+        ];
+      case "waiting_in_progress":
+        return [
+          "Other tasks are currently in progress by another agent. Wait until they finish or inspect with list_tasks.",
+        ];
+      case "blocked":
+        return [
+          "Remaining tasks are blocked by failed dependencies (retryable=false or max retry attempts reached). Explain the blocker to the user for guidance.",
+        ];
+    }
+  },
+  completeTaskNextSteps: (allDone) =>
+    allDone
+      ? [
+          "All tasks are done! Share a final summary of the completed work with the user.",
+        ]
+      : [
+          "Call get_next_task to claim the next task.",
+          ...EN_INSTRUCTIONS.implementationLoopSteps(),
+        ],
+  failTaskNextSteps: (retryable) =>
+    retryable
+      ? ["Call get_next_task to continue with another available task."]
+      : [
+          "This task needs user input (retryable=false). Explain the blocker to the user, then call get_next_task if other independent tasks exist.",
+        ],
   doneSteps: () => [
     "All tasks are complete! Inform the user that the project is finished and ready for review on the dashboard.",
   ],

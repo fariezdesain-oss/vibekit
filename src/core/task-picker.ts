@@ -2,6 +2,7 @@ import type { FeaturePriority } from "@/lib/schemas/structure";
 import type { TaskStatus } from "@/lib/schemas/task";
 
 export const STALE_CLAIM_MS = 2 * 60 * 60 * 1000; // 2 hours (§7.2)
+export const MAX_RETRYABLE_ATTEMPTS = 3;
 
 export interface TaskCandidate {
   id: string;
@@ -13,11 +14,18 @@ export interface TaskCandidate {
   dependsOn: string[];
   claimedAt: Date | null;
   retryable: boolean;
+  attempts?: number;
+  designPageKey?: string | null;
+  designPageStatus?: "planned" | "drafted" | "revising" | "approved" | null;
 }
 
 export type TaskPickResult =
   | { task: TaskCandidate }
-  | { task: null; reason: "all_done" | "blocked" | "waiting_in_progress" };
+  | {
+      task: null;
+      reason: "all_done" | "blocked" | "waiting_in_progress" | "waiting_design";
+      waitingPages?: string[];
+    };
 
 const PRIORITY_WEIGHT: Record<FeaturePriority, number> = {
   high: 3,
@@ -30,6 +38,12 @@ export function isStaleClaim(claimedAt: Date | null, now: Date): boolean {
   return now.getTime() - claimedAt.getTime() > STALE_CLAIM_MS;
 }
 
+export function isTaskGatedByDesign(task: TaskCandidate): boolean {
+  if (!task.designPageKey) return false;
+  if (!task.designPageStatus) return false; // deleted page -> not gated (§13.2)
+  return task.designPageStatus !== "approved";
+}
+
 export function isTaskEligible(
   task: TaskCandidate,
   statusByKey: Map<string, TaskStatus>,
@@ -37,10 +51,16 @@ export function isTaskEligible(
 ): boolean {
   const statusEligible =
     task.status === "todo" ||
-    (task.status === "failed" && task.retryable) ||
+    (task.status === "failed" &&
+      task.retryable &&
+      (task.attempts ?? 0) < MAX_RETRYABLE_ATTEMPTS) ||
     (task.status === "in_progress" && isStaleClaim(task.claimedAt, now));
 
   if (!statusEligible) {
+    return false;
+  }
+
+  if (isTaskGatedByDesign(task)) {
     return false;
   }
 
@@ -48,6 +68,11 @@ export function isTaskEligible(
 }
 
 export function compareTaskOrder(a: TaskCandidate, b: TaskCandidate): number {
+  const statusTierA = a.status === "failed" ? 1 : 0;
+  const statusTierB = b.status === "failed" ? 1 : 0;
+  if (statusTierA !== statusTierB) {
+    return statusTierA - statusTierB;
+  }
   if (a.phase !== b.phase) {
     return a.phase - b.phase;
   }
@@ -82,9 +107,34 @@ export function pickNextEligibleTask(
     (t) => t.status === "in_progress" && !isStaleClaim(t.claimedAt, now),
   );
 
+  if (hasActiveInProgress) {
+    return { task: null, reason: "waiting_in_progress" };
+  }
+
+  const waitingPages = [
+    ...new Set(
+      tasks
+        .filter(
+          (t) =>
+            (t.status === "todo" ||
+              (t.status === "failed" &&
+                t.retryable &&
+                (t.attempts ?? 0) < MAX_RETRYABLE_ATTEMPTS)) &&
+            t.dependsOn.every((depKey) => statusByKey.get(depKey) === "done") &&
+            isTaskGatedByDesign(t) &&
+            Boolean(t.designPageKey),
+        )
+        .map((t) => t.designPageKey!),
+    ),
+  ];
+
+  if (waitingPages.length > 0) {
+    return { task: null, reason: "waiting_design", waitingPages };
+  }
+
   return {
     task: null,
-    reason: hasActiveInProgress ? "waiting_in_progress" : "blocked",
+    reason: "blocked",
   };
 }
 

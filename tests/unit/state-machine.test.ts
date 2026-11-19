@@ -154,5 +154,19 @@ describe("Project state machine", () => {
       "implementation",
     );
   });
+
+  it("allows save_prd_section and create_tasks on done stage for upstream sync reopening", () => {
+    expect(
+      assertAllowedStageForTool("done", "save_prd_section", {
+        structureApproved: true,
+      }).allowed,
+    ).toBe(true);
+
+    expect(
+      assertAllowedStageForTool("done", "create_tasks", {
+        prdApproved: true,
+      }).allowed,
+    ).toBe(true);
+  });
 });
 

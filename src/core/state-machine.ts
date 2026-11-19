@@ -126,7 +126,8 @@ export function assertAllowedStageForTool(
         (stage === "structure" && ctx.structureApproved) ||
         stage === "prd" ||
         stage === "tasks" ||
-        stage === "implementation"
+        stage === "implementation" ||
+        stage === "done"
       ) {
         return { allowed: true };
       }
@@ -163,7 +164,8 @@ export function assertAllowedStageForTool(
       if (
         (stage === "prd" && ctx.prdApproved !== false) ||
         stage === "tasks" ||
-        stage === "implementation"
+        stage === "implementation" ||
+        stage === "done"
       ) {
         return { allowed: true };
       }

@@ -31,6 +31,11 @@ vi.mock("@/db/repositories/prd-repo", () => ({
 vi.mock("@/db/repositories/tasks-repo", () => ({
   getTaskCountsMap: getTaskCountsMapMock,
   listTaskFeatureKeys: vi.fn().mockResolvedValue([]),
+  listTasksForProject: vi.fn().mockResolvedValue({ allTasks: [] }),
+}));
+
+vi.mock("@/db/repositories/design-projects-repo", () => ({
+  getDesignProjectSummaryForUser: vi.fn().mockResolvedValue(null),
 }));
 
 vi.mock("@/db/repositories/features-repo", () => ({

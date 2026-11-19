@@ -3,7 +3,7 @@ import { getProjectForUser } from "@/db/repositories/projects-repo";
 import { completeTaskTx } from "@/db/repositories/tasks-repo";
 import { completeTaskSchema } from "@/lib/schemas/task";
 import { formatMcpError, formatMcpSuccess } from "@/mcp/format";
-import { getImplementationLoopSteps } from "@/mcp/instructions";
+import { getCompleteTaskNextSteps } from "@/mcp/instructions";
 import type { McpToolDefinition } from "@/mcp/types";
 
 export const completeTaskTool: McpToolDefinition<typeof completeTaskSchema> = {
@@ -71,14 +71,7 @@ export const completeTaskTool: McpToolDefinition<typeof completeTaskSchema> = {
         status: completed.task.status,
         all_done: completed.allDone,
       },
-      nextSteps: completed.allDone
-        ? [
-            "Seluruh task sudah berstatus done! Laporkan ringkasan hasil akhir ke pengguna.",
-          ]
-        : [
-            "Panggil get_next_task untuk mengambil task berikutnya.",
-            ...getImplementationLoopSteps(project.language),
-          ],
+      nextSteps: getCompleteTaskNextSteps(project.language, completed.allDone),
     });
   },
 };

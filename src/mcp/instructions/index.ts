@@ -2,7 +2,7 @@ import type { ProjectStage } from "@/core/state-machine";
 import type { ProjectSyncState } from "@/core/sync-state";
 import { EN_INSTRUCTIONS } from "./en";
 import { ID_INSTRUCTIONS } from "./id";
-import type { InstructionPack } from "./types";
+import type { InstructionPack, NoNextTaskReason } from "./types";
 
 export type SupportedLanguage = "id" | "en";
 
@@ -65,6 +65,27 @@ export function getImplementationRules(language?: string): string[] {
   return getPack(language).implementationRules;
 }
 
+export function getNoNextTaskSteps(
+  language: string | undefined,
+  reason: NoNextTaskReason,
+): string[] {
+  return getPack(language).noNextTaskSteps(reason);
+}
+
+export function getCompleteTaskNextSteps(
+  language: string | undefined,
+  allDone: boolean,
+): string[] {
+  return getPack(language).completeTaskNextSteps(allDone);
+}
+
+export function getFailTaskNextSteps(
+  language: string | undefined,
+  retryable: boolean,
+): string[] {
+  return getPack(language).failTaskNextSteps(retryable);
+}
+
 export function getStatusNextSteps(params: {
   language?: string;
   projectId: string;
@@ -116,7 +137,7 @@ export function getStatusNextSteps(params: {
         return pack.pendingAnswersSteps(answerUrl);
       }
       return [
-        `Panggil get_answers dengan project_id "${params.projectId}".`,
+        pack.fetchAnswersStep(params.projectId),
         ...pack.answeredAnswersSteps(),
       ];
     case "structure":

@@ -16,6 +16,8 @@ export const ID_INSTRUCTIONS: InstructionPack = {
     `User belum menekan "Bikin Struktur". Minta user membuka ${answerUrl}, mengisi jawaban (atau klik Lewati), lalu menekan "Bikin Struktur".`,
     "JANGAN membuat jawaban sendiri. Tunggu sampai user mengetik 'lanjut', lalu panggil get_answers lagi.",
   ],
+  fetchAnswersStep: (projectId: string) =>
+    `Panggil get_answers dengan project_id "${projectId}".`,
   answeredAnswersSteps: () => [
     "Baca idea dan seluruh jawaban user (untuk jawaban yang dilewati, gunakan asumsi paling masuk akal).",
     "Susun 4-8 fitur utama (masing-masing 2-5 sub-fitur) dengan fase 1-4: Fase 1 = fondasi agar produk bisa dipakai pertama kali; Fase 2 = pelengkap fitur inti; Fase 3 = laporan/keamanan/nilai tambah; Fase 4 = penyesuaian & polesan.",
@@ -112,6 +114,37 @@ export const ID_INSTRUCTIONS: InstructionPack = {
     "Commit kecil dengan pesan jelas setelah task selesai.",
     "Jika persyaratan ambigu, pilih opsi paling sederhana dan tulis asumsinya di summary.",
   ],
+  noNextTaskSteps: (reason) => {
+    switch (reason) {
+      case "all_done":
+        return [
+          "Semua task telah selesai! Beri tahu user bahwa project sudah rampung.",
+        ];
+      case "waiting_in_progress":
+        return [
+          "Masih ada task yang sedang dikerjakan agent lain. Tunggu hingga selesai atau cek dengan list_tasks.",
+        ];
+      case "blocked":
+        return [
+          "Task yang tersisa terblokir oleh dependensi yang gagal (retryable=false atau batas percobaan tercapai). Jelaskan kendalanya kepada user untuk mendapat keputusan.",
+        ];
+    }
+  },
+  completeTaskNextSteps: (allDone) =>
+    allDone
+      ? [
+          "Seluruh task sudah berstatus done! Laporkan ringkasan hasil akhir ke pengguna.",
+        ]
+      : [
+          "Panggil get_next_task untuk mengambil task berikutnya.",
+          ...ID_INSTRUCTIONS.implementationLoopSteps(),
+        ],
+  failTaskNextSteps: (retryable) =>
+    retryable
+      ? ["Panggil get_next_task untuk melanjutkan ke task lain."]
+      : [
+          "Task memerlukan bantuan user (retryable=false). Jelaskan masalahnya ke user, lalu panggil get_next_task jika ada task lain yang independen.",
+        ],
   doneSteps: () => [
     "Seluruh task sudah selesai! Beri tahu user bahwa project telah selesai dan arahkan untuk meninjau hasilnya di dashboard.",
   ],

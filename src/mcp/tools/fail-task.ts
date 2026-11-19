@@ -3,6 +3,7 @@ import { getProjectForUser } from "@/db/repositories/projects-repo";
 import { failTaskTx } from "@/db/repositories/tasks-repo";
 import { failTaskSchema } from "@/lib/schemas/task";
 import { formatMcpError, formatMcpSuccess } from "@/mcp/format";
+import { getFailTaskNextSteps } from "@/mcp/instructions";
 import type { McpToolDefinition } from "@/mcp/types";
 
 export const failTaskTool: McpToolDefinition<typeof failTaskSchema> = {
@@ -64,11 +65,7 @@ export const failTaskTool: McpToolDefinition<typeof failTaskSchema> = {
         status: failed.task.status,
         retryable: failed.task.retryable,
       },
-      nextSteps: failed.task.retryable
-        ? ["Panggil get_next_task untuk melanjutkan ke task lain."]
-        : [
-            "Task memerlukan bantuan user (retryable=false). Jelaskan masalahnya ke user, lalu panggil get_next_task jika ada task lain yang independen.",
-          ],
+      nextSteps: getFailTaskNextSteps(project.language, failed.task.retryable),
     });
   },
 };

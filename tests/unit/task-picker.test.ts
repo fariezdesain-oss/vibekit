@@ -95,5 +95,46 @@ describe("Task picker deterministic rules", () => {
       ),
     ).toEqual({ task: null, reason: "blocked" });
   });
+
+  it("prioritizes todo tasks over retryable failed tasks to avoid immediate retry loops", () => {
+    const tasks: TaskCandidate[] = [
+      candidate({
+        key: "T-001",
+        phase: 1,
+        priority: "high",
+        position: 0,
+        status: "failed",
+        retryable: true,
+        attempts: 1,
+      }),
+      candidate({
+        key: "T-002",
+        phase: 2,
+        priority: "low",
+        position: 1,
+        status: "todo",
+        attempts: 0,
+      }),
+    ];
+
+    const res = pickNextEligibleTask(tasks, now);
+    expect(res.task?.key).toBe("T-002");
+  });
+
+  it("stops reclaiming retryable failed tasks once MAX_RETRYABLE_ATTEMPTS is reached", () => {
+    const tasks: TaskCandidate[] = [
+      candidate({
+        key: "T-001",
+        status: "failed",
+        retryable: true,
+        attempts: 3,
+      }),
+    ];
+
+    expect(pickNextEligibleTask(tasks, now)).toEqual({
+      task: null,
+      reason: "blocked",
+    });
+  });
 });
 

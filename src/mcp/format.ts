@@ -7,7 +7,8 @@ export type McpErrorCode =
   | "FORBIDDEN_STAGE"
   | "CONFLICT"
   | "RATE_LIMITED"
-  | "UNAUTHORIZED";
+  | "UNAUTHORIZED"
+  | "DESIGN_NOT_READY";
 
 export interface McpSuccessInput<T = unknown> {
   summary: string;

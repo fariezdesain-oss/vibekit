@@ -1,7 +1,10 @@
 import { describe, expect, it } from "vitest";
 import {
+  getCompleteTaskNextSteps,
   getCreateTasksNextSteps,
+  getFailTaskNextSteps,
   getImplementationRules,
+  getNoNextTaskSteps,
   getPrdSectionNextSteps,
   getSaveStructureNextSteps,
   getStartProjectSteps,
@@ -199,6 +202,32 @@ describe("MCP instruction templates", () => {
     expect(stepsStarted).toContain("append");
     expect(stepsStarted).toContain("fitur-diskon");
     expect(stepsStarted).not.toContain("Panggil get_next_task");
+  });
+
+  it("localizes status, empty next-task, complete_task, and fail_task nextSteps for en and id", () => {
+    const enAnswered = getStatusNextSteps({
+      language: "en",
+      projectId: "p1",
+      stage: "questions",
+      hasQuestions: true,
+      answersSubmitted: true,
+      prdMissing: [],
+    }).join(" ");
+    expect(enAnswered).toContain("Call get_answers");
+    expect(enAnswered).not.toContain("Panggil");
+
+    expect(getNoNextTaskSteps("en", "all_done").join(" ")).toContain("All tasks are complete");
+    expect(getNoNextTaskSteps("en", "waiting_in_progress").join(" ")).toContain("list_tasks");
+    expect(getNoNextTaskSteps("en", "blocked").join(" ")).toContain("retryable=false");
+    expect(getNoNextTaskSteps("id", "all_done").join(" ")).toContain("Semua task");
+
+    expect(getCompleteTaskNextSteps("en", true).join(" ")).toContain("All tasks are done");
+    expect(getCompleteTaskNextSteps("en", false).join(" ")).toContain("Call get_next_task");
+    expect(getCompleteTaskNextSteps("id", false).join(" ")).toContain("Panggil get_next_task");
+
+    expect(getFailTaskNextSteps("en", true).join(" ")).toContain("Call get_next_task");
+    expect(getFailTaskNextSteps("en", false).join(" ")).toContain("retryable=false");
+    expect(getFailTaskNextSteps("id", true).join(" ")).toContain("Panggil get_next_task");
   });
 });
 
