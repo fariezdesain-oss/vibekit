@@ -298,6 +298,25 @@ describe("MCP instruction templates", () => {
     }).join(" ");
     expect(enWithDesignDone).toContain("get_task_design");
     expect(enWithDesignDone).toContain("design_page_key");
+
+    const prdApprovedWhileDesignBuilding = getStatusNextSteps({
+      language: "id",
+      projectId: "p1",
+      stage: "prd",
+      hasQuestions: true,
+      answersSubmitted: true,
+      structureApproved: true,
+      prdApproved: true,
+      prdMissing: [],
+      design: {
+        status: "building",
+        approved_pages: 1,
+        total_pages: 3,
+      },
+    }).join(" ");
+    expect(prdApprovedWhileDesignBuilding).toContain("get_prd");
+    expect(prdApprovedWhileDesignBuilding).toContain("get_structure");
+    expect(prdApprovedWhileDesignBuilding).toContain("create_tasks");
   });
 });
 

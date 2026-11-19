@@ -178,13 +178,7 @@ function recordRemoval(counts: Map<string, number>, key: string) {
 
 function isSafeDataUri(val: string): boolean {
   const normalized = val.trim().toLowerCase();
-  return (
-    normalized.startsWith("data:image/png") ||
-    normalized.startsWith("data:image/jpeg") ||
-    normalized.startsWith("data:image/webp") ||
-    normalized.startsWith("data:image/gif") ||
-    normalized.startsWith("data:image/svg+xml")
-  );
+  return /^data:image\/(png|jpeg|webp|gif|svg\+xml)[;,]/.test(normalized);
 }
 
 const ALLOWED_CSS_ATRULES = new Set([
@@ -209,6 +203,82 @@ function decodeCssEscapes(input: string): string {
     .replace(/\\([^\da-fA-F\r\n])/g, "$1");
 }
 
+const DANGEROUS_URL_FUNCTIONS = new Set([
+  "url",
+  "image-set",
+  "-webkit-image-set",
+  "src",
+]);
+
+function extractFunctionUrlTarget(fnNode: csstree.FunctionNode): string {
+  const rawArg = csstree.generate(fnNode);
+  const inner = rawArg
+    .replace(/^[^(]+\(/, "")
+    .replace(/\)$/, "")
+    .trim();
+  const firstToken = inner.split(/\s+/)[0] ?? "";
+  return decodeCssEscapes(firstToken.replace(/^['"]|['"]$/g, "").trim());
+}
+
+function containsUnsafeCssValue(
+  root: csstree.CssNode,
+  counts: Map<string, number>,
+  prefix: string,
+): boolean {
+  let unsafe = false;
+  const checkWalk: csstree.WalkOptionsNoVisit = {
+    enter(valNode, valItem, valList) {
+      if (valNode.type === "Function") {
+        const fnName = decodeCssEscapes(valNode.name).toLowerCase();
+        if (fnName === "expression") {
+          recordRemoval(counts, `${prefix}expression()`);
+          unsafe = true;
+          return csstree.walk.break;
+        }
+        if (DANGEROUS_URL_FUNCTIONS.has(fnName)) {
+          const target = extractFunctionUrlTarget(valNode);
+          if (!isSafeDataUri(target)) {
+            recordRemoval(counts, `${prefix}external-url`);
+            if (fnName === "url" && valList && valItem) {
+              valList.replace(
+                valItem,
+                valList.createItem({ type: "Identifier", name: "none" }),
+              );
+              return csstree.walk.skip;
+            }
+            unsafe = true;
+            return csstree.walk.break;
+          }
+        }
+      }
+
+      if (valNode.type === "Url") {
+        const decodedUrl = decodeCssEscapes(valNode.value).trim();
+        if (!isSafeDataUri(decodedUrl)) {
+          recordRemoval(counts, `${prefix}external-url`);
+          if (valList && valItem) {
+            valList.replace(
+              valItem,
+              valList.createItem({ type: "Identifier", name: "none" }),
+            );
+          } else {
+            unsafe = true;
+            return csstree.walk.break;
+          }
+        }
+      }
+
+      if (valNode.type === "Raw") {
+        recordRemoval(counts, `${prefix}unsafe-raw-css`);
+        unsafe = true;
+        return csstree.walk.break;
+      }
+    },
+  };
+  csstree.walk(root, checkWalk);
+  return unsafe;
+}
+
 function sanitizeCssAst(
   ast: csstree.CssNode,
   counts: Map<string, number>,
@@ -216,10 +286,24 @@ function sanitizeCssAst(
 ): void {
   const outerWalk: csstree.WalkOptionsNoVisit = {
     enter(node, item, list) {
+      if (node.type === "Raw") {
+        recordRemoval(counts, `${prefix}unsafe-raw-css`);
+        if (list && item) {
+          list.remove(item);
+        }
+        return csstree.walk.skip;
+      }
+
       if (node.type === "Atrule") {
         const name = decodeCssEscapes(node.name).toLowerCase();
         if (!ALLOWED_CSS_ATRULES.has(name)) {
           recordRemoval(counts, name === "import" ? "@import" : `@${name}`);
+          if (list && item) {
+            list.remove(item);
+          }
+          return csstree.walk.skip;
+        }
+        if (node.prelude && containsUnsafeCssValue(node.prelude, counts, prefix)) {
           if (list && item) {
             list.remove(item);
           }
@@ -242,78 +326,7 @@ function sanitizeCssAst(
           return csstree.walk.skip;
         }
 
-        let dropDeclaration = false;
-        let dropReason = "";
-
-        const valueWalk: csstree.WalkOptionsNoVisit = {
-          enter(valNode, valItem, valList) {
-            if (valNode.type === "Function") {
-              const fnName = decodeCssEscapes(valNode.name).toLowerCase();
-              if (fnName === "expression") {
-                dropDeclaration = true;
-                dropReason = `${prefix}expression()`;
-                return csstree.walk.break;
-              }
-              if (fnName === "url" || fnName === "image-set") {
-                const rawArg = csstree.generate(valNode);
-                const inner = rawArg
-                  .replace(/^[^(]+\(/, "")
-                  .replace(/\)$/, "")
-                  .replace(/^['"]|['"]$/g, "")
-                  .trim();
-                const decodedInner = decodeCssEscapes(inner);
-                if (!isSafeDataUri(decodedInner)) {
-                  recordRemoval(counts, `${prefix}external-url`);
-                  if (valList && valItem) {
-                    valList.replace(
-                      valItem,
-                      valList.createItem({
-                        type: "Identifier",
-                        name: "none",
-                      }),
-                    );
-                  } else {
-                    dropDeclaration = true;
-                    dropReason = `${prefix}external-url`;
-                  }
-                  return csstree.walk.skip;
-                }
-              }
-            }
-
-            if (valNode.type === "Url") {
-              const decodedUrl = decodeCssEscapes(valNode.value).trim();
-              if (!isSafeDataUri(decodedUrl)) {
-                recordRemoval(counts, `${prefix}external-url`);
-                if (valList && valItem) {
-                  valList.replace(
-                    valItem,
-                    valList.createItem({
-                      type: "Identifier",
-                      name: "none",
-                    }),
-                  );
-                } else {
-                  dropDeclaration = true;
-                  dropReason = `${prefix}external-url`;
-                }
-              }
-            }
-
-            if (valNode.type === "Raw") {
-              const decodedRaw = decodeCssEscapes(valNode.value);
-              if (/url\s*\(|expression\s*\(|javascript\s*:/i.test(decodedRaw)) {
-                dropDeclaration = true;
-                dropReason = `${prefix}unsafe-raw-css`;
-                return csstree.walk.break;
-              }
-            }
-          },
-        };
-        csstree.walk(node.value, valueWalk);
-
-        if (dropDeclaration) {
-          recordRemoval(counts, dropReason);
+        if (containsUnsafeCssValue(node.value, counts, prefix)) {
           if (list && item) {
             list.remove(item);
           }
@@ -330,9 +343,14 @@ export function sanitizeCssText(
   counts: Map<string, number>,
 ): string {
   try {
-    const ast = csstree.parse(rawCss, { parseAtrulePrelude: true });
+    const ast = csstree.parse(rawCss, {
+      parseAtrulePrelude: true,
+      onParseError: (err) => {
+        throw err;
+      },
+    });
     sanitizeCssAst(ast, counts, "");
-    return csstree.generate(ast);
+    return csstree.generate(ast).replaceAll("<", "\\3c ");
   } catch {
     recordRemoval(counts, "invalid-css");
     return "";
@@ -346,9 +364,14 @@ function sanitizeInlineStyle(
   const trimmed = rawStyle.trim();
   if (!trimmed) return "";
   try {
-    const ast = csstree.parse(trimmed, { context: "declarationList" });
+    const ast = csstree.parse(trimmed, {
+      context: "declarationList",
+      onParseError: (err) => {
+        throw err;
+      },
+    });
     sanitizeCssAst(ast, counts, "style-");
-    return csstree.generate(ast).trim();
+    return csstree.generate(ast).replaceAll("<", "\\3c ").trim();
   } catch {
     recordRemoval(counts, "style-invalid-css");
     return "";

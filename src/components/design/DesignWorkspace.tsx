@@ -84,6 +84,10 @@ export function DesignWorkspace({
     },
   });
 
+  const handleCloseFocus = useCallback(() => {
+    setFocusedPageKey(null);
+  }, []);
+
   const handleSelectElement = useCallback(
     (pageKey: string, element: SelectedElementPayload) => {
       setPendingTarget({ pageKey, element });
@@ -160,7 +164,7 @@ export function DesignWorkspace({
               ? "Rencana halaman siap ditinjau dan disetujui"
               : status === "building"
                 ? `Canvas aktif (${pages.filter((p) => p.status === "approved").length}/${pages.length} halaman disetujui)`
-                : "Desain selesai — siap dipakai implementasi di VibeKit"
+                : "Desain selesai, siap dipakai implementasi di VibeKit"
         }
         description={`Platform: ${platform.toUpperCase()} · Fondasi: ${foundationName}`}
         showPrompt={status !== "done"}
@@ -365,7 +369,7 @@ export function DesignWorkspace({
           actionError={actionError}
           onApprove={(k) => handlePageAction(k, "approve")}
           onRequestRevision={(k) => handlePageAction(k, "request-revision")}
-          onClose={() => setFocusedPageKey(null)}
+          onClose={handleCloseFocus}
         />
       )}
 
@@ -374,7 +378,7 @@ export function DesignWorkspace({
         acuan struktur, teks, urutan bagian, warna, font, dan jarak (token{" "}
         <code className="font-mono">DESIGN.md</code>). Implementasi nyata di
         framework proyek{platform === "mobile" ? " (terutama Mobile native)" : ""}{" "}
-        dapat memiliki penyesuaian perilaku kecil — periksa hasil tiap halaman.
+        dapat memiliki penyesuaian perilaku kecil. Periksa hasil tiap halaman.
       </p>
     </main>
   );

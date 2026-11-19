@@ -125,14 +125,14 @@ export function TaskCard({
         {(task.designPageKey || task.designStale) && (
           <div className="mt-2 flex flex-wrap items-center gap-1.5 text-[11px]">
             {task.designPageKey && (
-              <span className="inline-flex items-center gap-1 rounded-[6px] border border-accent/35 bg-accent/10 px-1.5 py-0.5 font-mono text-accent">
-                <Palette className="h-3 w-3 shrink-0" aria-hidden="true" />
+              <span className="inline-flex items-center gap-1 rounded-[6px] border border-accent/45 bg-accent/10 px-1.5 py-0.5 font-mono text-foreground">
+                <Palette className="h-3 w-3 shrink-0 text-accent" aria-hidden="true" />
                 {task.designPageKey}
               </span>
             )}
             {task.designStale && (
-              <span className="inline-flex items-center gap-1 rounded-[6px] border border-warning/40 bg-warning/15 px-1.5 py-0.5 font-medium text-warning">
-                <AlertTriangle className="h-3 w-3 shrink-0" aria-hidden="true" />
+              <span className="inline-flex items-center gap-1 rounded-[6px] border border-warning/50 bg-warning/15 px-1.5 py-0.5 font-medium text-foreground">
+                <AlertTriangle className="h-3 w-3 shrink-0 text-warning" aria-hidden="true" />
                 Desain berubah
               </span>
             )}

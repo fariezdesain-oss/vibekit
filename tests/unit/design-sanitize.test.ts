@@ -65,5 +65,27 @@ describe("DesignKit HTML/CSS allowlist sanitizer (XSS corpus)", () => {
     expect(result.html).toContain("data:image/png;base64");
     expect(result.html).toContain("color:red");
   });
+
+  it("blocks </style> escape breakouts, malformed CSS raw nodes, -webkit-image-set/src(), @supports url(), and fake image MIME data URIs", () => {
+    const bypassCorpus = `
+      <style>
+        .breakout { content: "\\3c/style><form action=https://evil.example><input></form><style>"; }
+        .webkit { background: -webkit-image-set("https://evil.example/w.png" 1x); }
+        .srcfn { background: src("https://evil.example/s.png"); }
+        .badmime { background: url("data:image/pngx,<script>alert(1)</script>"); }
+        @supports (url("https://evil.example/at.png")) { .ok2 { color: red; } }
+      </style>
+      <style>@@@ {{{ background: url("https://evil.example/raw1.png"); }}</style>
+      <style>div[x=y { background: url("https://evil.example/raw2.png"); } .ok3 { color: blue; }</style>
+      <main><p>Teks halaman kasir warung yang lengkap dan informatif untuk diuji sanitizer.</p></main>
+    `;
+
+    const result = sanitizeDesignHtml(bypassCorpus);
+
+    expect(result.html).not.toMatch(/<\/style>.*<form/i);
+    expect(result.html).not.toMatch(/evil\.example/i);
+    expect(result.html).not.toMatch(/data:image\/pngx/i);
+    expect(result.html).toContain("Teks halaman kasir warung");
+  });
 });
 

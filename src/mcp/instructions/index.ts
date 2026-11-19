@@ -172,13 +172,22 @@ export function getStatusNextSteps(params: {
       return pack.prdNextSectionSteps(params.prdMissing, prdUrl, designUrl);
     case "prd":
       if (params.prdMissing.length === 0) {
-        if (params.design && params.design.status !== "done") {
-          return pack.designInProgressBeforeTasksSteps(params.design, designUrl);
-        }
         if (params.prdApproved === false) {
+          if (params.design && params.design.status !== "done") {
+            return pack.designInProgressBeforeTasksSteps(params.design, designUrl);
+          }
           return pack.prdNextSectionSteps([], prdUrl, designUrl);
         }
-        return pack.prdReadyForTasksSteps(params.design?.status === "done");
+        const taskSteps = pack.prdReadyForTasksSteps(
+          params.design?.status === "done",
+        );
+        if (params.design && params.design.status !== "done") {
+          return [
+            ...pack.designInProgressBeforeTasksSteps(params.design, designUrl),
+            ...taskSteps,
+          ];
+        }
+        return taskSteps;
       }
       return pack.prdNextSectionSteps(params.prdMissing, prdUrl, designUrl);
     case "tasks":

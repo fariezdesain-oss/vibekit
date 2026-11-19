@@ -26,6 +26,8 @@ describe("DesignKit tokens, renderer, and ZIP export", () => {
 
     expect(r1.nonce).not.toBe(r2.nonce);
     expect(r1.html).toContain("Content-Security-Policy");
+    expect(r1.html).toContain("form-action 'none'");
+    expect(r1.html).toContain("base-uri 'none'");
     expect(r1.html).toContain(`nonce-${r1.nonce}`);
     expect(r1.html).toContain("--vk-color-primary: #0F766E;");
     expect(r1.html).toContain('id="vk-inspector"');

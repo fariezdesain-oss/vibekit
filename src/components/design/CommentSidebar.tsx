@@ -201,7 +201,14 @@ export function CommentSidebar({
                     {c.pageKey} · {c.vkId}
                   </button>
                   <div className="flex items-center gap-1">
-                    {isSelected && <Badge variant="accent">Dipilih</Badge>}
+                    {isSelected && (
+                      <Badge
+                        variant="accent"
+                        className="border-accent/60 bg-surface text-foreground"
+                      >
+                        Dipilih
+                      </Badge>
+                    )}
                     <Badge variant="neutral">dari v{c.fromVersion}</Badge>
                   </div>
                 </div>

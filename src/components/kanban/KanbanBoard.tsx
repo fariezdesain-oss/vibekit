@@ -178,12 +178,25 @@ export function KanbanBoard({
 
   async function updateTask(
     key: string,
-    patch: { title?: string; description?: string; status?: TaskStatus },
+    patch: {
+      title?: string;
+      description?: string;
+      status?: TaskStatus;
+      design_stale?: boolean;
+    },
   ) {
     setActionError(null);
     const snapshot = tasks;
+    const localPatch: Partial<KanbanTaskItem> = {
+      ...(patch.title !== undefined ? { title: patch.title } : {}),
+      ...(patch.description !== undefined ? { description: patch.description } : {}),
+      ...(patch.status !== undefined ? { status: patch.status } : {}),
+      ...(patch.design_stale !== undefined
+        ? { designStale: patch.design_stale }
+        : {}),
+    };
     setTasks((prev) =>
-      prev.map((t) => (t.key === key ? { ...t, ...patch } : t)),
+      prev.map((t) => (t.key === key ? { ...t, ...localPatch } : t)),
     );
     try {
       const res = await fetch(`/api/app/projects/${projectId}/tasks/${key}`, {
@@ -200,7 +213,7 @@ export function KanbanBoard({
         return;
       }
       setDetailTask((prev) =>
-        prev && prev.key === key ? { ...prev, ...patch } : prev,
+        prev && prev.key === key ? { ...prev, ...localPatch } : prev,
       );
       router.refresh();
     } catch {

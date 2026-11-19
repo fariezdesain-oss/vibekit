@@ -62,7 +62,13 @@ export function PageFocusModal({
 }: PageFocusModalProps) {
   const [selectedVersion, setSelectedVersion] = useState<number>(page.version);
   const [actionBusy, setActionBusy] = useState(false);
+  const dialogRef = useRef<HTMLElement | null>(null);
   const closeButtonRef = useRef<HTMLButtonElement | null>(null);
+  const onCloseRef = useRef(onClose);
+
+  useEffect(() => {
+    onCloseRef.current = onClose;
+  }, [onClose]);
 
   const versionQuery = useQuery<PageVersionResponse>({
     queryKey: ["designkit-page-version", projectId, page.key, selectedVersion],
@@ -88,7 +94,23 @@ export function PageFocusModal({
 
     function handleKeyDown(ev: KeyboardEvent) {
       if (ev.key === "Escape") {
-        onClose();
+        onCloseRef.current();
+        return;
+      }
+      if (ev.key === "Tab" && dialogRef.current) {
+        const focusables = dialogRef.current.querySelectorAll<HTMLElement>(
+          'a[href], button:not([disabled]), textarea, input, select, [tabindex]:not([tabindex="-1"])',
+        );
+        if (focusables.length === 0) return;
+        const first = focusables[0]!;
+        const last = focusables[focusables.length - 1]!;
+        if (ev.shiftKey && document.activeElement === first) {
+          ev.preventDefault();
+          last.focus();
+        } else if (!ev.shiftKey && document.activeElement === last) {
+          ev.preventDefault();
+          first.focus();
+        }
       }
     }
     window.addEventListener("keydown", handleKeyDown);
@@ -96,7 +118,7 @@ export function PageFocusModal({
       window.removeEventListener("keydown", handleKeyDown);
       previouslyFocused?.focus();
     };
-  }, [onClose]);
+  }, []);
 
   const versions = versionQuery.data?.versions ?? [];
   const activeVersion = versionQuery.data?.version ?? selectedVersion;
@@ -116,7 +138,7 @@ export function PageFocusModal({
           ? await onApprove(page.key)
           : await onRequestRevision(page.key);
       if (ok) {
-        onClose();
+        onCloseRef.current();
       }
     } finally {
       setActionBusy(false);
@@ -128,16 +150,17 @@ export function PageFocusModal({
       className="fixed inset-0 z-50 flex items-center justify-center bg-black/65 p-3 sm:p-6"
       role="presentation"
       onClick={(e) => {
-        if (e.target === e.currentTarget) onClose();
+        if (e.target === e.currentTarget) onCloseRef.current();
       }}
     >
       <section
+        ref={dialogRef}
         role="dialog"
         aria-modal="true"
         aria-labelledby="focus-modal-title"
         className="flex max-h-[92vh] w-full max-w-6xl flex-col overflow-hidden rounded-[14px] border border-border bg-surface shadow-2xl"
       >
-        <header className="flex flex-wrap items-center justify-between gap-3 border-b border-border px-4 py-3 sm:px-5">
+        <header className="flex shrink-0 flex-wrap items-center justify-between gap-3 border-b border-border px-4 py-3 sm:px-5">
           <div className="min-w-0">
             <div className="flex flex-wrap items-center gap-2">
               <h2
@@ -146,7 +169,7 @@ export function PageFocusModal({
               >
                 {page.title}
               </h2>
-              <code className="rounded bg-surface-elevated px-1.5 py-0.5 font-mono text-xs text-accent">
+              <code className="rounded bg-surface-elevated px-1.5 py-0.5 font-mono text-xs text-foreground">
                 {page.route}
               </code>
               <Badge
@@ -157,10 +180,13 @@ export function PageFocusModal({
                       ? "warning"
                       : "neutral"
                 }
+                className="text-foreground"
               >
                 {page.status}
               </Badge>
-              <Badge variant="neutral">v{activeVersion}</Badge>
+              <Badge variant="neutral" className="text-foreground">
+                v{activeVersion}
+              </Badge>
             </div>
             <p className="mt-0.5 text-xs text-muted">{page.purpose}</p>
           </div>
@@ -200,9 +226,9 @@ export function PageFocusModal({
             <button
               ref={closeButtonRef}
               type="button"
-              onClick={onClose}
+              onClick={() => onCloseRef.current()}
               aria-label="Tutup mode fokus"
-              className="inline-flex h-10 w-10 items-center justify-center rounded-[10px] text-muted hover:bg-surface-elevated hover:text-foreground focus-visible:outline-2 focus-visible:outline-accent cursor-pointer"
+              className="inline-flex h-10 w-10 items-center justify-center rounded-[10px] text-foreground hover:bg-surface-elevated focus-visible:outline-2 focus-visible:outline-accent cursor-pointer"
             >
               <X className="h-4 w-4" aria-hidden="true" />
             </button>
@@ -212,19 +238,34 @@ export function PageFocusModal({
         {actionError && (
           <div
             role="alert"
-            className="border-b border-danger/30 bg-danger/10 px-5 py-2 text-xs text-danger"
+            className="shrink-0 border-b border-danger/40 bg-danger/10 px-5 py-2 text-xs font-medium text-foreground"
           >
             {actionError}
           </div>
         )}
 
-        <div className="flex flex-1 flex-col overflow-hidden lg:flex-row">
-          <div className="flex-1 overflow-auto bg-background p-4 sm:p-6">
+        <div className="flex flex-1 flex-col overflow-y-auto lg:flex-row lg:overflow-hidden">
+          <div className="min-h-[300px] flex-1 overflow-auto bg-background p-4 sm:p-6">
             {!activeRenderedHtml ? (
               <div className="flex h-72 items-center justify-center rounded-[12px] border border-dashed border-border p-6 text-center text-sm text-muted">
-                {versionQuery.isLoading
-                  ? "Memuat pratinjau versi halaman..."
-                  : "Halaman ini masih berstatus planned dan belum memiliki HTML dari agent."}
+                {versionQuery.isLoading ? (
+                  "Memuat pratinjau versi halaman..."
+                ) : versionQuery.isError ? (
+                  <div className="space-y-2">
+                    <p className="text-foreground">
+                      Gagal memuat pratinjau versi halaman desain.
+                    </p>
+                    <Button
+                      size="sm"
+                      variant="secondary"
+                      onClick={() => void versionQuery.refetch()}
+                    >
+                      Coba lagi
+                    </Button>
+                  </div>
+                ) : (
+                  "Halaman ini masih berstatus planned dan belum memiliki HTML dari agent."
+                )}
               </div>
             ) : (
               <div className="mx-auto w-fit max-w-full overflow-auto rounded-[12px] border border-border bg-surface shadow">
@@ -265,12 +306,23 @@ export function PageFocusModal({
                 </p>
               ) : (
                 <div className="space-y-2">
+                  {lintSummary.errors.map((err, idx) => (
+                    <div
+                      key={`${err.rule}-${idx}`}
+                      className="rounded-[10px] border border-danger/45 bg-danger/10 p-2.5 text-xs space-y-1"
+                    >
+                      <p className="font-semibold text-foreground">
+                        {err.rule}: {err.message}
+                      </p>
+                      <p className="text-muted">{err.hint}</p>
+                    </div>
+                  ))}
                   {lintSummary.warnings.map((w, idx) => (
                     <div
                       key={`${w.rule}-${idx}`}
-                      className="rounded-[10px] border border-warning/35 bg-warning/10 p-2.5 text-xs space-y-1"
+                      className="rounded-[10px] border border-warning/45 bg-warning/10 p-2.5 text-xs space-y-1"
                     >
-                      <p className="font-semibold text-warning">
+                      <p className="font-semibold text-foreground">
                         {w.rule}: {w.message}
                       </p>
                       <p className="text-muted">{w.hint}</p>
@@ -305,7 +357,7 @@ export function PageFocusModal({
               )}
 
               {versionQuery.isError && (
-                <div className="rounded-[10px] border border-danger/35 bg-danger/10 p-3 space-y-2 text-xs text-danger">
+                <div className="rounded-[10px] border border-danger/45 bg-danger/10 p-3 space-y-2 text-xs text-foreground">
                   <p>Gagal memuat riwayat versi halaman desain.</p>
                   <Button
                     size="xs"

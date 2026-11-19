@@ -24,7 +24,12 @@ interface TaskDetailDrawerProps {
   featureTitle: string;
   onUpdate: (
     key: string,
-    patch: { title?: string; description?: string; status?: TaskStatus },
+    patch: {
+      title?: string;
+      description?: string;
+      status?: TaskStatus;
+      design_stale?: boolean;
+    },
   ) => Promise<void>;
   onDelete: (key: string) => Promise<void>;
   onClose: () => void;
@@ -147,22 +152,41 @@ export function TaskDetailDrawer({
               </Badge>
             </div>
             {task.designStale && (
-              <p className="flex items-center gap-1.5 text-xs text-warning">
-                <AlertTriangle className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+              <p className="flex items-center gap-1.5 text-xs text-foreground">
+                <AlertTriangle className="h-3.5 w-3.5 shrink-0 text-warning" aria-hidden="true" />
                 Desain halaman ini telah direvisi setelah task dikerjakan.
               </p>
             )}
-            <Link
-              href={`/designkit/p/${projectId}`}
-              className={buttonVariants({
-                variant: "secondary",
-                size: "sm",
-                className: "w-full",
-              })}
-            >
-              <Palette className="h-3.5 w-3.5" aria-hidden="true" />
-              Buka di DesignKit
-            </Link>
+            <div className="flex flex-wrap gap-2">
+              <Link
+                href={`/designkit/p/${projectId}`}
+                className={buttonVariants({
+                  variant: "secondary",
+                  size: "sm",
+                  className: "flex-1",
+                })}
+              >
+                <Palette className="h-3.5 w-3.5" aria-hidden="true" />
+                Buka di DesignKit
+              </Link>
+              {task.designStale && (
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  disabled={saving}
+                  onClick={async () => {
+                    setSaving(true);
+                    try {
+                      await onUpdate(task.key, { design_stale: false });
+                    } finally {
+                      setSaving(false);
+                    }
+                  }}
+                >
+                  Abaikan
+                </Button>
+              )}
+            </div>
           </div>
         )}
 
