@@ -7,16 +7,18 @@ import {
   useSensors,
   type DragEndEvent,
 } from "@dnd-kit/core";
-import { CheckSquare, Play, Plus } from "lucide-react";
+import { AlertTriangle, CheckSquare, Palette, Play, Plus } from "lucide-react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useMemo, useState } from "react";
 import { WaitingAgentBanner } from "@/components/layout/WaitingAgentBanner";
-import { Button } from "@/components/ui/button";
+import { Button, buttonVariants } from "@/components/ui/button";
 import type { ProjectStage } from "@/core/state-machine";
 import { EMPTY_SYNC_STATE, type ProjectSyncState } from "@/core/sync-state";
 import { useProjectEvents } from "@/hooks/useProjectEvents";
 import {
   buildProjectSyncPrompt,
+  deriveKanbanDesignBanner,
   deriveTasksBannerState,
 } from "@/lib/agent-progress";
 import {
@@ -34,6 +36,11 @@ interface KanbanBoardProps {
   initialStage?: ProjectStage;
   initialExecutionApproved?: boolean;
   syncState?: ProjectSyncState;
+  designSummary?: {
+    status: string;
+    approvedPages: number;
+    totalPages: number;
+  } | null;
   initialTasks: KanbanTaskItem[];
   features: Array<{ key: string; title: string }>;
 }
@@ -54,6 +61,7 @@ export function KanbanBoard({
   initialStage,
   initialExecutionApproved = false,
   syncState = EMPTY_SYNC_STATE,
+  designSummary = null,
   initialTasks,
   features,
 }: KanbanBoardProps) {
@@ -103,6 +111,10 @@ export function KanbanBoard({
     executionApproved: executionStarted,
     syncState,
   });
+  const designBanner = useMemo(
+    () => deriveKanbanDesignBanner({ designSummary, tasks }),
+    [designSummary, tasks],
+  );
 
   async function handleApproveExecution() {
     setActionError(null);
@@ -331,6 +343,41 @@ export function KanbanBoard({
         isDisconnected={isDisconnected}
       />
 
+      {designBanner && (
+        <div
+          className={`flex flex-wrap items-center justify-between gap-3 rounded-[12px] border px-4 py-3 text-xs ${
+            designBanner.kind === "stale"
+              ? "border-warning/40 bg-warning/10"
+              : "border-border bg-surface"
+          }`}
+        >
+          <div className="flex items-start gap-2.5">
+            {designBanner.kind === "stale" ? (
+              <AlertTriangle
+                className="mt-0.5 h-4 w-4 shrink-0 text-warning"
+                aria-hidden="true"
+              />
+            ) : (
+              <Palette
+                className="mt-0.5 h-4 w-4 shrink-0 text-accent"
+                aria-hidden="true"
+              />
+            )}
+            <div className="space-y-0.5">
+              <p className="font-semibold text-foreground">{designBanner.title}</p>
+              <p className="text-muted">{designBanner.description}</p>
+            </div>
+          </div>
+          <Link
+            href={`/designkit/p/${projectId}`}
+            className={buttonVariants({ variant: "secondary", size: "sm" })}
+          >
+            <Palette className="h-3.5 w-3.5" aria-hidden="true" />
+            Buka DesignKit
+          </Link>
+        </div>
+      )}
+
       <div className="flex flex-col gap-3">
         <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-muted">
           <span>
@@ -433,6 +480,7 @@ export function KanbanBoard({
       {detailTask && (
         <TaskDetailDrawer
           key={`${detailTask.key}:${detailTask.status}:${detailTask.title}`}
+          projectId={projectId}
           task={detailTask}
           featureTitle={
             featureTitleMap.get(detailTask.featureKey) ?? detailTask.featureKey

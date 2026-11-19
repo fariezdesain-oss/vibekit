@@ -1,15 +1,25 @@
 "use client";
 
-import { CheckCircle2, FileCode2, Save, Trash2, X } from "lucide-react";
-import { useState } from "react";
+import {
+  AlertTriangle,
+  CheckCircle2,
+  FileCode2,
+  Palette,
+  Save,
+  Trash2,
+  X,
+} from "lucide-react";
+import Link from "next/link";
+import { useEffect, useState } from "react";
 import { Badge } from "@/components/ui/badge";
-import { Button } from "@/components/ui/button";
+import { Button, buttonVariants } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import type { TaskStatus } from "@/lib/schemas/task";
 import type { KanbanTaskItem } from "./TaskCard";
 
 interface TaskDetailDrawerProps {
+  projectId: string;
   task: KanbanTaskItem;
   featureTitle: string;
   onUpdate: (
@@ -21,6 +31,7 @@ interface TaskDetailDrawerProps {
 }
 
 export function TaskDetailDrawer({
+  projectId,
   task,
   featureTitle,
   onUpdate,
@@ -31,6 +42,14 @@ export function TaskDetailDrawer({
   const [description, setDescription] = useState(task.description);
   const [status, setStatus] = useState<TaskStatus>(task.status);
   const [saving, setSaving] = useState(false);
+
+  useEffect(() => {
+    function onKeyDown(e: KeyboardEvent) {
+      if (e.key === "Escape") onClose();
+    }
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [onClose]);
 
   async function handleSave() {
     setSaving(true);
@@ -115,6 +134,37 @@ export function TaskDetailDrawer({
             ))}
           </ul>
         </div>
+
+        {task.designPageKey && (
+          <div className="rounded-[10px] border border-border bg-background p-3 space-y-2">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex items-center gap-1.5 text-xs font-semibold text-foreground">
+                <Palette className="h-3.5 w-3.5 text-accent" aria-hidden="true" />
+                <span>Tautan Desain</span>
+              </div>
+              <Badge variant="accent" className="font-mono">
+                {task.designPageKey} (v{task.designVersion ?? 0})
+              </Badge>
+            </div>
+            {task.designStale && (
+              <p className="flex items-center gap-1.5 text-xs text-warning">
+                <AlertTriangle className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                Desain halaman ini telah direvisi setelah task dikerjakan.
+              </p>
+            )}
+            <Link
+              href={`/designkit/p/${projectId}`}
+              className={buttonVariants({
+                variant: "secondary",
+                size: "sm",
+                className: "w-full",
+              })}
+            >
+              <Palette className="h-3.5 w-3.5" aria-hidden="true" />
+              Buka di DesignKit
+            </Link>
+          </div>
+        )}
 
         {task.dependsOn.length > 0 && (
           <div>

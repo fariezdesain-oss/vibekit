@@ -2,7 +2,7 @@
 
 import { useDraggable } from "@dnd-kit/core";
 import { CSS } from "@dnd-kit/utilities";
-import { GripVertical } from "lucide-react";
+import { AlertTriangle, GripVertical, Palette } from "lucide-react";
 import type { FeaturePriority } from "@/lib/schemas/structure";
 import type { TaskStatus } from "@/lib/schemas/task";
 import { cn } from "@/lib/utils";
@@ -27,6 +27,9 @@ export interface KanbanTaskItem {
   retryable: boolean;
   attempts: number;
   position: number;
+  designPageKey?: string | null;
+  designVersion?: number | null;
+  designStale?: boolean;
 }
 
 const PRIORITY_META: Record<
@@ -119,6 +122,22 @@ export function TaskCard({
         <p className="text-sm font-medium text-foreground leading-snug line-clamp-2">
           {task.title}
         </p>
+        {(task.designPageKey || task.designStale) && (
+          <div className="mt-2 flex flex-wrap items-center gap-1.5 text-[11px]">
+            {task.designPageKey && (
+              <span className="inline-flex items-center gap-1 rounded-[6px] border border-accent/35 bg-accent/10 px-1.5 py-0.5 font-mono text-accent">
+                <Palette className="h-3 w-3 shrink-0" aria-hidden="true" />
+                {task.designPageKey}
+              </span>
+            )}
+            {task.designStale && (
+              <span className="inline-flex items-center gap-1 rounded-[6px] border border-warning/40 bg-warning/15 px-1.5 py-0.5 font-medium text-warning">
+                <AlertTriangle className="h-3 w-3 shrink-0" aria-hidden="true" />
+                Desain berubah
+              </span>
+            )}
+          </div>
+        )}
       </button>
     </div>
   );

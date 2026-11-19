@@ -318,3 +318,42 @@ export function deriveTasksBannerState(params: {
     statusLabel: "Sinkronisasi otomatis 3 dtk",
   };
 }
+
+export interface KanbanDesignBannerState {
+  kind: "stale" | "in_progress";
+  title: string;
+  description: string;
+  staleCount: number;
+}
+
+export function deriveKanbanDesignBanner(params: {
+  designSummary: {
+    status: string;
+    approvedPages: number;
+    totalPages: number;
+  } | null;
+  tasks: Array<{ designPageKey?: string | null; designStale?: boolean }>;
+}): KanbanDesignBannerState | null {
+  const staleCount = params.tasks.filter((t) => Boolean(t.designStale)).length;
+  if (staleCount > 0) {
+    return {
+      kind: "stale",
+      staleCount,
+      title: `${staleCount} task UI ditandai Desain berubah`,
+      description:
+        "Halaman di DesignKit direvisi setelah task terkait mulai dikerjakan. Tinjau perubahannya di DesignKit atau minta agent memperbarui UI.",
+    };
+  }
+
+  if (!params.designSummary || params.designSummary.status === "done") {
+    return null;
+  }
+
+  return {
+    kind: "in_progress",
+    staleCount: 0,
+    title: `DesignKit belum selesai (${params.designSummary.approvedPages}/${params.designSummary.totalPages} halaman disetujui)`,
+    description:
+      "Task non-UI tetap bisa dikerjakan. Task UI yang tertaut ke halaman DesignKit menunggu halaman disetujui terlebih dahulu.",
+  };
+}

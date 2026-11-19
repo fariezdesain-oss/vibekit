@@ -2,6 +2,7 @@ import { notFound, redirect } from "next/navigation";
 import { KanbanBoard } from "@/components/kanban/KanbanBoard";
 import { AppHeader } from "@/components/layout/AppHeader";
 import { stageAtLeast } from "@/core/state-machine";
+import { getDesignProjectSummaryForUser } from "@/db/repositories/design-projects-repo";
 import { getProjectStructure } from "@/db/repositories/features-repo";
 import { getProjectSyncStateForProject } from "@/db/repositories/project-sync-repo";
 import { listTasksForProject } from "@/db/repositories/tasks-repo";
@@ -23,9 +24,10 @@ export default async function ProjectTasksPage({
     notFound();
   }
 
-  const [tasksData, structureData] = await Promise.all([
+  const [tasksData, structureData, designProjectSummary] = await Promise.all([
     listTasksForProject(session.user.id, id),
     getProjectStructure(session.user.id, id),
+    getDesignProjectSummaryForUser(session.user.id, id),
   ]);
 
   if (!tasksData) {
@@ -48,6 +50,14 @@ export default async function ProjectTasksPage({
     title: f.title,
   }));
 
+  const designSummary = designProjectSummary?.design
+    ? {
+        status: designProjectSummary.design.status,
+        approvedPages: designProjectSummary.counts.approved,
+        totalPages: designProjectSummary.pages.length,
+      }
+    : null;
+
   return (
     <div className="min-h-screen flex flex-col bg-background">
       <AppHeader
@@ -64,6 +74,7 @@ export default async function ProjectTasksPage({
           stageAtLeast(tasksData.project.stage, "implementation")
         }
         syncState={syncState}
+        designSummary={designSummary}
         initialTasks={serializedTasks}
         features={features}
       />
