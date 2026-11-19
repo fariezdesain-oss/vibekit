@@ -1,0 +1,206 @@
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { designPages, designProjects, projects } from "@/db/schema";
+
+const {
+  mockSelect,
+  mockDelete,
+  mockGetPrdCompleteness,
+  mockEnsureFoundation,
+} = vi.hoisted(() => ({
+  mockSelect: vi.fn(),
+  mockDelete: vi.fn(),
+  mockGetPrdCompleteness: vi.fn(),
+  mockEnsureFoundation: vi.fn(),
+}));
+
+vi.mock("@/db/client", () => ({
+  getDb: vi.fn(),
+  withTransaction: async (fn: (tx: unknown) => Promise<unknown>) =>
+    fn({
+      select: mockSelect,
+      delete: mockDelete,
+      insert: vi.fn(),
+      update: vi.fn(),
+    }),
+}));
+
+vi.mock("@/db/repositories/prd-repo", () => ({
+  getPrdCompletenessForProject: mockGetPrdCompleteness,
+}));
+
+vi.mock("@/db/repositories/design-foundations-repo", () => ({
+  resolveDesignFoundationBySlug: vi.fn().mockResolvedValue({
+    slug: "netral-bersih",
+    name: "Netral Bersih",
+    description: "Bersih",
+    platform: "both",
+    tokens: {
+      mode: "light",
+      color: {
+        bg: "#FFFFFF",
+        surface: "#F7F7F8",
+        surfaceAlt: "#EEF0F3",
+        text: "#111827",
+        muted: "#6B7280",
+        border: "#E5E7EB",
+        primary: "#2563EB",
+        primaryContrast: "#FFFFFF",
+        accent: "#0EA5E9",
+        success: "#15803D",
+        warning: "#B45309",
+        danger: "#B91C1C",
+      },
+      font: { display: "Inter", body: "Inter", mono: "JetBrains Mono" },
+      radius: { sm: 8, md: 12, lg: 16 },
+      space: [4, 8, 12, 16, 24, 32, 48, 64],
+      shadow: { s1: "none", s2: "none" },
+      text: { xs: 12, sm: 14, md: 16, lg: 20, xl: 24, "2xl": 32, "3xl": 44 },
+    },
+    rulesMd: "- Bersih",
+    sortOrder: 0,
+    active: true,
+  }),
+  ensureFoundationRowInDb: mockEnsureFoundation,
+}));
+
+import { saveDesignPlanTx } from "@/db/repositories/design-pages-repo";
+import { startDesignProjectTx } from "@/db/repositories/design-projects-repo";
+
+const VALID_PAGES = [
+  {
+    key: "beranda",
+    title: "Beranda",
+    purpose: "Ringkasan aktivitas utama pengguna.",
+    route: "/",
+    feature_keys: ["layar-kasir"],
+    sections: ["Header", "Ringkasan"],
+    states: ["empty" as const],
+  },
+  {
+    key: "kasir",
+    title: "Kasir",
+    purpose: "Mencatat transaksi penjualan harian.",
+    route: "/kasir",
+    feature_keys: ["layar-kasir"],
+    sections: ["Keranjang"],
+    states: ["empty" as const],
+  },
+  {
+    key: "riwayat",
+    title: "Riwayat",
+    purpose: "Daftar transaksi yang sudah selesai.",
+    route: "/riwayat",
+    feature_keys: ["layar-kasir"],
+    sections: ["Tabel"],
+    states: ["empty" as const],
+  },
+];
+
+describe("DesignKit setup IDOR & plan edit guards", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    mockDelete.mockImplementation(() => ({
+      where: () => Promise.resolve([]),
+    }));
+  });
+
+  it("returns NOT_FOUND before checking PRD completeness when non-owner calls startDesignProjectTx", async () => {
+    mockSelect.mockImplementation(() => ({
+      from: (table: unknown) => ({
+        where: () => {
+          if (table === projects) {
+            return { limit: async () => [] };
+          }
+          return { limit: async () => [] };
+        },
+      }),
+    }));
+    mockGetPrdCompleteness.mockResolvedValue({
+      done: ["overview"],
+      missing: ["requirements"],
+    });
+
+    const result = await startDesignProjectTx({
+      userId: "attacker-user",
+      projectId: "victim-project-id",
+      platform: "web",
+      foundationSlug: "netral-bersih",
+    });
+
+    expect(result).toEqual({
+      ok: false,
+      code: "NOT_FOUND",
+      message: "Project tidak ditemukan.",
+    });
+    expect(mockGetPrdCompleteness).not.toHaveBeenCalled();
+    expect(mockEnsureFoundation).not.toHaveBeenCalled();
+  });
+
+  it("rejects source='user' in saveDesignPlanTx with CONFLICT when design status is building", async () => {
+    mockSelect.mockImplementation(() => ({
+      from: (table: unknown) => ({
+        where: () => {
+          if (table === projects) {
+            return { limit: async () => [{ id: "proj-1" }] };
+          }
+          if (table === designProjects) {
+            return {
+              limit: async () => [
+                { id: "dp-1", projectId: "proj-1", platform: "web", status: "building" },
+              ],
+            };
+          }
+          if (table === designPages) {
+            return Promise.resolve([{ status: "planned" }]);
+          }
+          return Promise.resolve([]);
+        },
+      }),
+    }));
+
+    const result = await saveDesignPlanTx({
+      userId: "user-1",
+      projectId: "proj-1",
+      pages: VALID_PAGES,
+      source: "user",
+    });
+
+    expect(result.ok).toBe(false);
+    expect(result.code).toBe("CONFLICT");
+    expect(mockDelete).not.toHaveBeenCalled();
+  });
+
+  it("rejects source='user' in saveDesignPlanTx with CONFLICT when any page is already drafted or approved", async () => {
+    mockSelect.mockImplementation(() => ({
+      from: (table: unknown) => ({
+        where: () => {
+          if (table === projects) {
+            return { limit: async () => [{ id: "proj-1" }] };
+          }
+          if (table === designProjects) {
+            return {
+              limit: async () => [
+                { id: "dp-1", projectId: "proj-1", platform: "web", status: "plan_ready" },
+              ],
+            };
+          }
+          if (table === designPages) {
+            return Promise.resolve([{ status: "planned" }, { status: "approved" }]);
+          }
+          return Promise.resolve([]);
+        },
+      }),
+    }));
+
+    const result = await saveDesignPlanTx({
+      userId: "user-1",
+      projectId: "proj-1",
+      pages: VALID_PAGES,
+      source: "user",
+    });
+
+    expect(result.ok).toBe(false);
+    expect(result.code).toBe("CONFLICT");
+    expect(mockDelete).not.toHaveBeenCalled();
+  });
+});

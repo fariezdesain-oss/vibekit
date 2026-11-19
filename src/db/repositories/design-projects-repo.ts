@@ -130,17 +130,6 @@ export async function startDesignProjectTx(params: {
     }
   }
 
-  const prd = await getPrdCompletenessForProject(params.projectId);
-  if (prd.missing.length > 0) {
-    return {
-      ok: false as const,
-      code: "DESIGN_NOT_READY" as const,
-      message: `PRD belum lengkap (${prd.done.length}/7 bagian). Selesaikan seluruh bagian PRD di VibeKit terlebih dahulu.`,
-    };
-  }
-
-  await ensureFoundationRowInDb(params.foundationSlug);
-
   return withTransaction(async (tx) => {
     const [project] = await tx
       .select()
@@ -158,6 +147,15 @@ export async function startDesignProjectTx(params: {
       };
     }
 
+    const prd = await getPrdCompletenessForProject(params.projectId);
+    if (prd.missing.length > 0) {
+      return {
+        ok: false as const,
+        code: "DESIGN_NOT_READY" as const,
+        message: `PRD belum lengkap (${prd.done.length}/7 bagian). Selesaikan seluruh bagian PRD di VibeKit terlebih dahulu.`,
+      };
+    }
+
     const [existing] = await tx
       .select()
       .from(designProjects)
@@ -171,6 +169,8 @@ export async function startDesignProjectTx(params: {
         message: "Desain untuk project ini sudah dimulai.",
       };
     }
+
+    await ensureFoundationRowInDb(params.foundationSlug);
 
     const [created] = await tx
       .insert(designProjects)

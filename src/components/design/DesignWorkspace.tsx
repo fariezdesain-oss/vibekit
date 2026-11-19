@@ -236,6 +236,10 @@ export function DesignWorkspace({
           projectId={projectId}
           pages={pages}
           canApprove={status === "plan_ready"}
+          canEdit={
+            (status === "planning" || status === "plan_ready") &&
+            pages.every((p) => p.status === "planned")
+          }
         />
       )}
 

@@ -34,9 +34,15 @@ interface PlanEditorProps {
   projectId: string;
   pages: DesignPageViewItem[];
   canApprove: boolean;
+  canEdit: boolean;
 }
 
-export function PlanEditor({ projectId, pages: initialPages, canApprove }: PlanEditorProps) {
+export function PlanEditor({
+  projectId,
+  pages: initialPages,
+  canApprove,
+  canEdit,
+}: PlanEditorProps) {
   const router = useRouter();
   const [pages, setPages] = useState(initialPages);
   const [busy, setBusy] = useState(false);
@@ -121,15 +127,18 @@ export function PlanEditor({ projectId, pages: initialPages, canApprove }: PlanE
             Rencana Halaman ({pages.length})
           </h2>
           <p className="text-xs text-muted">
-            Tinjau urutan dan cakupan fitur tiap halaman sebelum agent mulai
-            merancang HTML.
+            {canEdit
+              ? "Tinjau urutan dan cakupan fitur tiap halaman sebelum agent mulai merancang HTML."
+              : "Rencana terkunci karena pembuatan halaman sudah berjalan atau ada halaman yang telah dibuat."}
           </p>
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
-          <Button variant="secondary" size="sm" disabled={busy} onClick={saveOrder}>
-            Simpan Urutan
-          </Button>
+          {canEdit && (
+            <Button variant="secondary" size="sm" disabled={busy} onClick={saveOrder}>
+              Simpan Urutan
+            </Button>
+          )}
           {canApprove && (
             <>
               <Button
@@ -174,35 +183,37 @@ export function PlanEditor({ projectId, pages: initialPages, canApprove }: PlanE
                 <p className="mt-1 text-xs text-muted">{page.purpose}</p>
               </div>
 
-              <div className="flex items-center gap-1">
-                <Button
-                  variant="ghost"
-                  size="icon"
-                  disabled={idx === 0}
-                  onClick={() => movePage(idx, -1)}
-                  aria-label="Naikkan urutan"
-                >
-                  <ArrowUp className="h-3.5 w-3.5" />
-                </Button>
-                <Button
-                  variant="ghost"
-                  size="icon"
-                  disabled={idx === pages.length - 1}
-                  onClick={() => movePage(idx, 1)}
-                  aria-label="Turunkan urutan"
-                >
-                  <ArrowDown className="h-3.5 w-3.5" />
-                </Button>
-                <Button
-                  variant="ghost"
-                  size="icon"
-                  onClick={() => removePage(idx)}
-                  aria-label="Hapus halaman"
-                  className="text-danger"
-                >
-                  <Trash2 className="h-3.5 w-3.5" />
-                </Button>
-              </div>
+              {canEdit && (
+                <div className="flex items-center gap-1">
+                  <Button
+                    variant="ghost"
+                    size="icon"
+                    disabled={idx === 0}
+                    onClick={() => movePage(idx, -1)}
+                    aria-label="Naikkan urutan"
+                  >
+                    <ArrowUp className="h-3.5 w-3.5" />
+                  </Button>
+                  <Button
+                    variant="ghost"
+                    size="icon"
+                    disabled={idx === pages.length - 1}
+                    onClick={() => movePage(idx, 1)}
+                    aria-label="Turunkan urutan"
+                  >
+                    <ArrowDown className="h-3.5 w-3.5" />
+                  </Button>
+                  <Button
+                    variant="ghost"
+                    size="icon"
+                    onClick={() => removePage(idx)}
+                    aria-label="Hapus halaman"
+                    className="text-danger"
+                  >
+                    <Trash2 className="h-3.5 w-3.5" />
+                  </Button>
+                </div>
+              )}
             </div>
 
             <div className="flex flex-wrap items-center gap-1.5 text-[11px]">

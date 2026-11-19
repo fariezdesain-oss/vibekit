@@ -54,13 +54,15 @@ export async function saveDesignPlanTx(params: {
       .where(eq(designPages.projectId, params.projectId));
 
     if (
-      params.source === "mcp" &&
+      (design.status !== "planning" && design.status !== "plan_ready") ||
       existingPages.some((p) => p.status !== "planned")
     ) {
       return {
         ok: false as const,
         code: "CONFLICT" as const,
-        errors: ["Rencana tidak bisa ditimpa karena sudah ada halaman yang dibuat (drafted)."],
+        errors: [
+          "Rencana terkunci dan tidak bisa ditimpa karena pembuatan halaman sudah berjalan atau ada halaman yang telah dibuat.",
+        ],
       };
     }
 
