@@ -1,0 +1,97 @@
+import type { TargetPlatform } from "@/core/templates";
+import type {
+  DesignPlatform,
+  DesignProjectStatus,
+} from "@/lib/schemas/design";
+
+export const DESIGN_PROJECT_STATUSES = [
+  "planning",
+  "plan_ready",
+  "building",
+  "done",
+] as const;
+
+export type DesignStatusOrNotStarted = DesignProjectStatus | "not_started";
+
+export type DesignStageCheckResult =
+  | { allowed: true }
+  | {
+      allowed: false;
+      code: "FORBIDDEN_STAGE" | "DESIGN_NOT_READY";
+      problem: string;
+      fix: string;
+    };
+
+export function assertAllowedDesignStage(
+  status: DesignStatusOrNotStarted,
+  toolName: string,
+): DesignStageCheckResult {
+  if (toolName === "get_design_status") {
+    return { allowed: true };
+  }
+
+  if (status === "not_started") {
+    return {
+      allowed: false,
+      code: "DESIGN_NOT_READY",
+      problem: "Desain untuk project ini belum dimulai oleh user di DesignKit.",
+      fix: "Minta user membuka halaman DesignKit (/designkit/p/<project_id>), memilih platform & fondasi, lalu menekan Mulai desain.",
+    };
+  }
+
+  switch (toolName) {
+    case "get_design_context":
+    case "get_design_page":
+    case "list_design_comments":
+    case "save_design_notes":
+      return { allowed: true };
+
+    case "save_design_plan": {
+      if (status === "planning" || status === "plan_ready") {
+        return { allowed: true };
+      }
+      return {
+        allowed: false,
+        code: "FORBIDDEN_STAGE",
+        problem: `Rencana desain tidak bisa ditimpa pada status "${status}".`,
+        fix: "Panggil get_design_status untuk melihat tahap aktif atau minta user mengedit rencana di web.",
+      };
+    }
+
+    case "get_next_design_work":
+    case "save_design_page":
+    case "resolve_design_comment": {
+      if (status === "building") {
+        return { allowed: true };
+      }
+      return {
+        allowed: false,
+        code: "FORBIDDEN_STAGE",
+        problem: `Tool "${toolName}" hanya dapat dijalankan saat status desain "building" (saat ini: "${status}").`,
+        fix:
+          status === "plan_ready"
+            ? 'Minta user menyetujui rencana halaman ("Setujui rencana") di web terlebih dahulu.'
+            : status === "done"
+              ? 'Desain sudah selesai. Minta user menekan "Lanjutkan revisi" jika ingin merevisi.'
+              : "Selesaikan penyusunan rencana lewat save_design_plan terlebih dahulu.",
+      };
+    }
+
+    default:
+      return { allowed: true };
+  }
+}
+
+export function canModifyDesignSetup(draftedPageCount: number): boolean {
+  return draftedPageCount === 0;
+}
+
+export function inferDefaultDesignPlatform(
+  platforms: readonly TargetPlatform[] | null | undefined,
+): DesignPlatform {
+  if (platforms && platforms.length === 1 && platforms[0] === "mobile") {
+    return "mobile";
+  }
+  return "web";
+}
+

@@ -44,6 +44,13 @@ export const taskItemInputSchema = z.object({
     .max(20)
     .optional()
     .default([]),
+  design_page_key: z
+    .string()
+    .trim()
+    .regex(/^[a-z0-9]+(-[a-z0-9]+)*$/)
+    .max(60)
+    .nullable()
+    .optional(),
 });
 
 export const createTasksSchema = z.object({
@@ -104,6 +111,7 @@ export const dashboardUpdateTaskSchema = z
       .optional(),
     depends_on: z.array(z.string().trim().regex(TASK_KEY_REGEX)).max(20).optional(),
     retryable: z.boolean().optional(),
+    design_stale: z.boolean().optional(),
   })
   .refine(
     (val) => Object.values(val).some((field) => field !== undefined),

@@ -1,0 +1,168 @@
+import { z } from "zod";
+
+export const designPlatformSchema = z.enum(["web", "mobile"]);
+export const designProjectStatusSchema = z.enum([
+  "planning",
+  "plan_ready",
+  "building",
+  "done",
+]);
+export const designPageStatusSchema = z.enum([
+  "planned",
+  "drafted",
+  "revising",
+  "approved",
+]);
+export const designPageStateSchema = z.enum([
+  "empty",
+  "loading",
+  "error",
+  "success",
+]);
+export const designRadiusPresetSchema = z.enum(["sharp", "medium", "round"]);
+export const designCommentStatusSchema = z.enum(["open", "resolved"]);
+
+export const designTokensOverrideSchema = z
+  .object({
+    primary: z
+      .string()
+      .trim()
+      .regex(/^#[0-9a-fA-F]{6}$/, "Warna utama harus format hex 6 digit (#RRGGBB).")
+      .optional(),
+    radiusPreset: designRadiusPresetSchema.optional(),
+  })
+  .strict();
+
+export const startDesignProjectSchema = z.object({
+  platform: designPlatformSchema,
+  foundation_slug: z.string().trim().min(1).max(80),
+  tokens_override: designTokensOverrideSchema.nullable().optional(),
+});
+
+export const updateDesignSetupSchema = z
+  .object({
+    platform: designPlatformSchema.optional(),
+    foundation_slug: z.string().trim().min(1).max(80).optional(),
+    tokens_override: designTokensOverrideSchema.nullable().optional(),
+  })
+  .refine(
+    (v) =>
+      v.platform !== undefined ||
+      v.foundation_slug !== undefined ||
+      v.tokens_override !== undefined,
+    { message: "Minimal satu field perubahan setup desain wajib diisi." },
+  );
+
+const kebabKeySchema = z
+  .string()
+  .trim()
+  .min(2)
+  .max(60)
+  .regex(/^[a-z0-9]+(-[a-z0-9]+)*$/, "Key harus berformat kebab-case unik.");
+
+export const designPlanPageInputSchema = z.object({
+  key: kebabKeySchema,
+  title: z.string().trim().min(2).max(60),
+  purpose: z.string().trim().min(10).max(300),
+  route: z
+    .string()
+    .trim()
+    .min(1)
+    .max(80)
+    .regex(/^\//, 'Route halaman harus diawali "/".'),
+  feature_keys: z.array(kebabKeySchema).min(1).max(6),
+  sections: z.array(z.string().trim().min(2).max(80)).min(2).max(10),
+  states: z.array(designPageStateSchema).max(4).optional().default([]),
+  notes: z.string().trim().max(300).optional(),
+});
+
+export const saveDesignPlanSchema = z.object({
+  project_id: z.string().uuid("project_id harus berupa UUID yang valid."),
+  pages: z.array(designPlanPageInputSchema).min(3).max(12),
+});
+
+export const dashboardSaveDesignPlanSchema = z.object({
+  pages: z.array(designPlanPageInputSchema).min(3).max(12),
+});
+
+export const saveDesignPageSchema = z.object({
+  project_id: z.string().uuid("project_id harus berupa UUID yang valid."),
+  page_key: kebabKeySchema,
+  html: z.string().min(100, "HTML minimal 100 karakter.").max(204_800, "HTML maksimal 200 KB."),
+  summary: z.string().trim().min(5).max(500),
+});
+
+export const getDesignPageSchema = z.object({
+  project_id: z.string().uuid("project_id harus berupa UUID yang valid."),
+  page_key: kebabKeySchema,
+  version: z.number().int().positive().optional(),
+});
+
+export const listDesignCommentsSchema = z.object({
+  project_id: z.string().uuid("project_id harus berupa UUID yang valid."),
+  page_key: kebabKeySchema.optional(),
+  status: designCommentStatusSchema.optional(),
+});
+
+export const resolveDesignCommentSchema = z.object({
+  project_id: z.string().uuid("project_id harus berupa UUID yang valid."),
+  comment_id: z.string().uuid("comment_id harus berupa UUID yang valid."),
+  note: z.string().trim().min(3).max(300),
+});
+
+export const saveDesignNotesSchema = z.object({
+  project_id: z.string().uuid("project_id harus berupa UUID yang valid."),
+  notes_markdown: z.string().trim().min(20).max(20_000),
+});
+
+export const createDesignCommentSchema = z.object({
+  vk_id: z.string().trim().min(1).max(60),
+  tag: z.string().trim().min(1).max(40),
+  text_snippet: z.string().trim().max(80).default(""),
+  rect: z
+    .object({
+      x: z.number(),
+      y: z.number(),
+      width: z.number(),
+      height: z.number(),
+    })
+    .optional()
+    .default({ x: 0, y: 0, width: 0, height: 0 }),
+  text: z.string().trim().min(2).max(500),
+});
+
+export const updateDesignCommentSchema = z.object({
+  status: designCommentStatusSchema,
+  resolution_note: z.string().trim().max(300).optional(),
+});
+
+export const getTaskDesignSchema = z.object({
+  project_id: z.string().uuid("project_id harus berupa UUID yang valid."),
+  page_key: kebabKeySchema.optional(),
+  include: z
+    .array(z.enum(["design_md", "html", "tokens"]))
+    .optional(),
+});
+
+export const linkTasksToDesignSchema = z.object({
+  project_id: z.string().uuid("project_id harus berupa UUID yang valid."),
+  links: z
+    .array(
+      z.object({
+        task_key: z.string().trim().regex(/^T-\d{3}$/, "task_key harus berformat T-001.."),
+        design_page_key: kebabKeySchema,
+      }),
+    )
+    .min(1)
+    .max(100),
+});
+
+export type DesignPlatform = z.infer<typeof designPlatformSchema>;
+export type DesignProjectStatus = z.infer<typeof designProjectStatusSchema>;
+export type DesignPageStatus = z.infer<typeof designPageStatusSchema>;
+export type DesignPageState = z.infer<typeof designPageStateSchema>;
+export type DesignRadiusPreset = z.infer<typeof designRadiusPresetSchema>;
+export type DesignTokensOverride = z.infer<typeof designTokensOverrideSchema>;
+export type DesignPlanPageInput = z.infer<typeof designPlanPageInputSchema>;
+export type DesignCommentStatus = z.infer<typeof designCommentStatusSchema>;
+
