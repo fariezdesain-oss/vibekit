@@ -1,4 +1,5 @@
 import { redirect } from "next/navigation";
+import { QueryProvider } from "@/components/providers/QueryProvider";
 import { requireSession } from "@/lib/auth";
 
 export default async function DesignKitLayout({
@@ -11,6 +12,6 @@ export default async function DesignKitLayout({
     redirect("/login");
   }
 
-  return <>{children}</>;
+  return <QueryProvider>{children}</QueryProvider>;
 }
 
