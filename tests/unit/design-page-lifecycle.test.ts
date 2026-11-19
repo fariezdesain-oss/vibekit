@@ -175,6 +175,9 @@ describe("Design page lifecycle guards, row locking, and task designStale reset"
     });
 
     expect(mockExecute).toHaveBeenCalledTimes(1);
+    expect(JSON.stringify(mockExecute.mock.calls[0]?.[0])).toContain(
+      "FOR UPDATE",
+    );
     expect(saved.ok).toBe(true);
     if (saved.ok) {
       expect(saved.version).toBe(3);

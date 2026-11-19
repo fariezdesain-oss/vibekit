@@ -61,14 +61,16 @@ Platform web + server MCP remote untuk membantu pemula vibecoding: dari **ide â†
 ## Deployment Produksi (Vercel + Neon)
 1. Buat database PostgreSQL di **Neon** dan salin `DATABASE_URL`.
 2. Buat project **Vercel** dari repository ini dan isi seluruh env produksi (`DATABASE_URL`, `BETTER_AUTH_SECRET`, `BETTER_AUTH_URL`, `NEXT_PUBLIC_APP_URL` sesuai domain produksi).
-3. Jalankan migrasi database & seed template terhadap database produksi:
+3. Jalankan migrasi database & seed katalog terhadap database produksi:
    ```bash
    pnpm drizzle-kit migrate
    pnpm tsx scripts/seed-templates.ts
+   pnpm tsx scripts/seed-foundations.ts
    ```
-4. Verifikasi endpoint `/api/mcp` berjalan pada `runtime = "nodejs"` (`maxDuration = 60`).
+4. Verifikasi endpoint `/api/mcp` dan `/api/designkit/mcp` berjalan pada `runtime = "nodejs"` (`maxDuration = 60`).
 5. Buka `/app/connect`, buat token API baru, lalu jalankan smoke test terhadap domain produksi:
    ```bash
    pnpm tsx scripts/smoke-mcp.ts --url https://<domain-anda>/api/mcp --token vk_...
+   pnpm tsx scripts/smoke-design.ts --url https://<domain-anda> --token vk_...
    ```
 6. Uji kompatibilitas harness aktual dan perbarui tabel di [docs/compat.md](docs/compat.md).

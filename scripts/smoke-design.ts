@@ -172,9 +172,17 @@ async function main() {
   );
   const features =
     (structRes.data?.features as Array<{ key: string; phase: number }>) ?? [];
-  const phase1FeatureKey =
-    features.find((f) => f.phase === 1)?.key ?? features[0]?.key;
-  assert.ok(phase1FeatureKey, "Project must have at least one structure feature");
+  const filteredPhase1 = features
+    .filter((f) => f.phase === 1)
+    .map((f) => f.key);
+  const phase1FeatureKeys =
+    filteredPhase1.length > 0
+      ? filteredPhase1
+      : features[0]
+        ? [features[0].key]
+        : [];
+  const primaryFeatureKey = phase1FeatureKeys[0];
+  assert.ok(primaryFeatureKey, "Project must have at least one structure feature");
 
   const planRes = parseToolPayload(
     await dkClient.callTool({
@@ -187,7 +195,7 @@ async function main() {
             title: "Halaman Utama",
             purpose: "Menampilkan ringkasan fitur utama aplikasi.",
             route: "/",
-            feature_keys: [phase1FeatureKey],
+            feature_keys: phase1FeatureKeys,
             sections: ["Header", "Ringkasan"],
             states: ["empty", "loading"],
           },
@@ -196,7 +204,7 @@ async function main() {
             title: "Halaman Kedua",
             purpose: "Menampilkan daftar data inti pengguna.",
             route: "/data",
-            feature_keys: [phase1FeatureKey],
+            feature_keys: [primaryFeatureKey],
             sections: ["Filter", "Tabel"],
             states: ["empty"],
           },
@@ -205,7 +213,7 @@ async function main() {
             title: "Pengaturan",
             purpose: "Mengelola preferensi akun dan tampilan.",
             route: "/settings",
-            feature_keys: [phase1FeatureKey],
+            feature_keys: [primaryFeatureKey],
             sections: ["Profil", "Preferensi"],
             states: ["success"],
           },
@@ -298,6 +306,112 @@ async function main() {
   assert.equal(resolveRes.status, "ok");
   console.log("[PASS] Comment revision cycle verified");
 
+  let createdSmokeTask = false;
+  const statusBeforeApprove = parseToolPayload(
+    await vkClient.callTool({
+      name: "get_project_status",
+      arguments: { project_id: projectId },
+    }),
+  );
+  const taskCounts = (statusBeforeApprove.data?.counts ?? {}) as {
+    todo?: number;
+    in_progress?: number;
+    done?: number;
+    failed?: number;
+  };
+  const existingTaskCount =
+    (taskCounts.todo ?? 0) +
+    (taskCounts.in_progress ?? 0) +
+    (taskCounts.done ?? 0) +
+    (taskCounts.failed ?? 0);
+
+  if (existingTaskCount === 0) {
+    if (statusBeforeApprove.data?.prd_approved !== true) {
+      const approvePrdRes = await fetch(
+        `${baseUrl}/api/app/projects/${projectId}/approve`,
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json", Cookie: cookie },
+          body: JSON.stringify({ gate: "prd" }),
+        },
+      );
+      assert.equal(approvePrdRes.status, 200, "PRD gate approval must return 200");
+    }
+
+    const createTaskRes = parseToolPayload(
+      await vkClient.callTool({
+        name: "create_tasks",
+        arguments: {
+          project_id: projectId,
+          mode: "append",
+          tasks: [
+            {
+              key: "T-001",
+              title: "Bangun tampilan halaman utama",
+              description:
+                "Implementasikan tampilan halaman utama sesuai HTML dan token DesignKit.",
+              feature_key: primaryFeatureKey,
+              phase: 1,
+              priority: "high",
+              acceptance_criteria: [
+                "Struktur bagian dan token warna sesuai pratinjau DesignKit",
+              ],
+              depends_on: [],
+              design_page_key: "halaman-utama",
+            },
+          ],
+        },
+      }),
+    );
+    assert.equal(createTaskRes.status, "ok", "create_tasks for smoke task must succeed");
+
+    const approveExecRes = await fetch(
+      `${baseUrl}/api/app/projects/${projectId}/approve`,
+      {
+        method: "POST",
+        headers: { "Content-Type": "application/json", Cookie: cookie },
+        body: JSON.stringify({ gate: "execution" }),
+      },
+    );
+    assert.equal(
+      approveExecRes.status,
+      200,
+      "Execution gate approval must return 200",
+    );
+
+    const gatedNext = parseToolPayload(
+      await vkClient.callTool({
+        name: "get_next_task",
+        arguments: { project_id: projectId },
+      }),
+    );
+    assert.equal(gatedNext.status, "ok");
+    assert.equal(gatedNext.data?.task, null, "UI task must be gated before approval");
+    assert.equal(
+      gatedNext.data?.reason,
+      "waiting_design",
+      "get_next_task must report waiting_design before approval",
+    );
+    const waitingPages = (gatedNext.data?.waiting_pages as string[]) ?? [];
+    assert.ok(
+      waitingPages.includes("halaman-utama"),
+      "waiting_pages must include halaman-utama",
+    );
+
+    const statusWhileGated = parseToolPayload(
+      await vkClient.callTool({
+        name: "get_project_status",
+        arguments: { project_id: projectId },
+      }),
+    );
+    assert.ok(
+      Number(statusWhileGated.data?.tasks_waiting_design ?? 0) >= 1,
+      "get_project_status must report tasks_waiting_design >= 1",
+    );
+    createdSmokeTask = true;
+    console.log("[PASS] Verified waiting_design gating before page approval");
+  }
+
   for (const pageKey of ["halaman-utama", "halaman-kedua", "halaman-pengaturan"]) {
     const approvePage = await fetch(
       `${baseUrl}/api/designkit/projects/${projectId}/pages/${pageKey}/approve`,
@@ -319,6 +433,30 @@ async function main() {
     }),
   );
   assert.equal(taskDesign.status, "ok", "VibeKit get_task_design must succeed");
+
+  if (createdSmokeTask) {
+    const claimedTask = parseToolPayload(
+      await vkClient.callTool({
+        name: "get_next_task",
+        arguments: { project_id: projectId },
+      }),
+    );
+    assert.equal(claimedTask.status, "ok");
+    const taskObj = claimedTask.data?.task as { key?: string } | null | undefined;
+    const ctxObj = claimedTask.data?.context as
+      | { design?: unknown }
+      | undefined;
+    assert.equal(
+      taskObj?.key,
+      "T-001",
+      "Approved design page must unlock T-001 in get_next_task",
+    );
+    assert.ok(
+      Boolean(ctxObj?.design),
+      "Claimed UI task must carry context.design",
+    );
+    console.log("[PASS] Approved design unlocked T-001 with context.design");
+  }
   console.log("[PASS] Full DesignKit E2E workflow verified!");
 
   await dkClient.close();
