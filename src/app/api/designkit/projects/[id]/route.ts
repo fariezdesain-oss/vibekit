@@ -1,0 +1,151 @@
+import { NextResponse } from "next/server";
+import {
+  deleteDesignProjectTx,
+  getDesignProjectSummaryForUser,
+  startDesignProjectTx,
+  updateDesignSetupTx,
+} from "@/db/repositories/design-projects-repo";
+import { apiError, isValidUuid, parseJsonBody } from "@/lib/api-response";
+import { requireSession } from "@/lib/auth";
+import {
+  startDesignProjectSchema,
+  updateDesignSetupSchema,
+} from "@/lib/schemas/design";
+
+export async function GET(
+  _request: Request,
+  context: { params: Promise<{ id: string }> },
+) {
+  const session = await requireSession();
+  if (!session) {
+    return apiError("UNAUTHORIZED", "Silakan masuk terlebih dahulu.", 401);
+  }
+
+  const { id } = await context.params;
+  if (!isValidUuid(id)) {
+    return apiError("VALIDATION_FAILED", "ID project tidak valid.", 400);
+  }
+
+  const summary = await getDesignProjectSummaryForUser(session.user.id, id);
+  if (!summary) {
+    return apiError("NOT_FOUND", "Project tidak ditemukan.", 404);
+  }
+
+  return NextResponse.json(summary);
+}
+
+export async function POST(
+  request: Request,
+  context: { params: Promise<{ id: string }> },
+) {
+  const session = await requireSession();
+  if (!session) {
+    return apiError("UNAUTHORIZED", "Silakan masuk terlebih dahulu.", 401);
+  }
+
+  const { id } = await context.params;
+  if (!isValidUuid(id)) {
+    return apiError("VALIDATION_FAILED", "ID project tidak valid.", 400);
+  }
+
+  const bodyResult = await parseJsonBody(request);
+  if (!bodyResult.ok) return bodyResult.response;
+
+  const parsed = startDesignProjectSchema.safeParse(bodyResult.data);
+  if (!parsed.success) {
+    return apiError(
+      "VALIDATION_FAILED",
+      parsed.error.issues[0]?.message ?? "Data setup desain tidak valid.",
+      400,
+    );
+  }
+
+  const created = await startDesignProjectTx({
+    userId: session.user.id,
+    projectId: id,
+    platform: parsed.data.platform,
+    foundationSlug: parsed.data.foundation_slug,
+    tokensOverride: parsed.data.tokens_override ?? null,
+  });
+
+  if (!created.ok) {
+    const statusMap = {
+      VALIDATION_FAILED: 400,
+      DESIGN_NOT_READY: 409,
+      CONFLICT: 409,
+      NOT_FOUND: 404,
+    } as const;
+    return apiError(created.code, created.message, statusMap[created.code]);
+  }
+
+  return NextResponse.json({ design: created.design }, { status: 201 });
+}
+
+export async function PATCH(
+  request: Request,
+  context: { params: Promise<{ id: string }> },
+) {
+  const session = await requireSession();
+  if (!session) {
+    return apiError("UNAUTHORIZED", "Silakan masuk terlebih dahulu.", 401);
+  }
+
+  const { id } = await context.params;
+  if (!isValidUuid(id)) {
+    return apiError("VALIDATION_FAILED", "ID project tidak valid.", 400);
+  }
+
+  const bodyResult = await parseJsonBody(request);
+  if (!bodyResult.ok) return bodyResult.response;
+
+  const parsed = updateDesignSetupSchema.safeParse(bodyResult.data);
+  if (!parsed.success) {
+    return apiError(
+      "VALIDATION_FAILED",
+      parsed.error.issues[0]?.message ?? "Perubahan setup desain tidak valid.",
+      400,
+    );
+  }
+
+  const updated = await updateDesignSetupTx({
+    userId: session.user.id,
+    projectId: id,
+    platform: parsed.data.platform,
+    foundationSlug: parsed.data.foundation_slug,
+    tokensOverride: parsed.data.tokens_override,
+  });
+
+  if (!updated.ok) {
+    const statusMap = {
+      VALIDATION_FAILED: 400,
+      CONFLICT: 409,
+      NOT_FOUND: 404,
+    } as const;
+    return apiError(updated.code, updated.message, statusMap[updated.code]);
+  }
+
+  return NextResponse.json({ design: updated.design });
+}
+
+export async function DELETE(
+  _request: Request,
+  context: { params: Promise<{ id: string }> },
+) {
+  const session = await requireSession();
+  if (!session) {
+    return apiError("UNAUTHORIZED", "Silakan masuk terlebih dahulu.", 401);
+  }
+
+  const { id } = await context.params;
+  if (!isValidUuid(id)) {
+    return apiError("VALIDATION_FAILED", "ID project tidak valid.", 400);
+  }
+
+  const deleted = await deleteDesignProjectTx(session.user.id, id);
+  if (!deleted) {
+    return apiError("NOT_FOUND", "Desain tidak ditemukan.", 404);
+  }
+
+  return NextResponse.json({ deleted: true });
+}
+

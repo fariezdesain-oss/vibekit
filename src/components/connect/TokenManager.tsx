@@ -7,11 +7,13 @@ import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { removeRevokedToken } from "@/lib/live-sync";
+import type { TokenScope } from "@/lib/schemas/token";
 
 export interface TokenListItem {
   id: string;
   name: string;
   prefix: string;
+  scopes?: string[];
   lastUsedAt: string | null;
   revokedAt: string | null;
   createdAt: string;
@@ -19,20 +21,74 @@ export interface TokenListItem {
 
 interface TokenManagerProps {
   initialTokens: TokenListItem[];
+  defaultScopes?: TokenScope[];
   onTokenCreated: (plaintext: string) => void;
 }
 
 export function TokenManager({
   initialTokens,
+  defaultScopes = ["vibekit"],
   onTokenCreated,
 }: TokenManagerProps) {
   const [tokens, setTokens] = useState<TokenListItem[]>(initialTokens);
   const [name, setName] = useState("");
+  const [selectedScopes, setSelectedScopes] =
+    useState<TokenScope[]>(defaultScopes);
   const [creating, setCreating] = useState(false);
   const [revokingId, setRevokingId] = useState<string | null>(null);
+  const [updatingScopeId, setUpdatingScopeId] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [onceToken, setOnceToken] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
+
+  function toggleNewScope(scope: TokenScope) {
+    setSelectedScopes((prev) => {
+      if (prev.includes(scope)) {
+        return prev.length > 1 ? prev.filter((s) => s !== scope) : prev;
+      }
+      return [...prev, scope];
+    });
+  }
+
+  async function handleToggleExistingScope(
+    tok: TokenListItem,
+    scope: TokenScope,
+  ) {
+    const current = (tok.scopes ?? ["vibekit"]).filter(
+      (s): s is TokenScope => s === "vibekit" || s === "designkit",
+    );
+    const next = current.includes(scope)
+      ? current.filter((s) => s !== scope)
+      : [...current, scope];
+    if (next.length === 0) return;
+
+    setUpdatingScopeId(tok.id);
+    setError(null);
+    try {
+      const res = await fetch(`/api/app/tokens/${tok.id}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ scopes: next }),
+      });
+      const json = (await res.json()) as {
+        token?: TokenListItem;
+        error?: { message: string };
+      };
+      if (!res.ok || !json.token) {
+        setError(json.error?.message ?? "Gagal mengubah scope token.");
+        return;
+      }
+      setTokens((prev) =>
+        prev.map((item) =>
+          item.id === tok.id ? { ...item, scopes: json.token!.scopes } : item,
+        ),
+      );
+    } catch {
+      setError("Gagal terhubung ke server saat mengubah scope token.");
+    } finally {
+      setUpdatingScopeId(null);
+    }
+  }
 
   async function handleCreate(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
@@ -43,7 +99,7 @@ export function TokenManager({
       const res = await fetch("/api/app/tokens", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ name: name.trim() }),
+        body: JSON.stringify({ name: name.trim(), scopes: selectedScopes }),
       });
       const json = (await res.json()) as {
         token?: TokenListItem;
@@ -114,19 +170,38 @@ export function TokenManager({
         </div>
       </div>
 
-      <form onSubmit={handleCreate} className="flex flex-col gap-2 sm:flex-row">
-        <Input
-          aria-label="Nama token"
-          placeholder="Contoh: Laptop Kerja / Claude Code"
-          value={name}
-          onChange={(e) => setName(e.target.value)}
-          maxLength={80}
-          required
-        />
-        <Button type="submit" disabled={creating || !name.trim()}>
-          <Plus className="h-4 w-4" />
-          {creating ? "Membuat..." : "Buat Token"}
-        </Button>
+      <form onSubmit={handleCreate} className="space-y-2.5">
+        <div className="flex flex-col gap-2 sm:flex-row">
+          <Input
+            aria-label="Nama token"
+            placeholder="Contoh: Laptop Kerja / Claude Code"
+            value={name}
+            onChange={(e) => setName(e.target.value)}
+            maxLength={80}
+            required
+          />
+          <Button type="submit" disabled={creating || !name.trim()}>
+            <Plus className="h-4 w-4" />
+            {creating ? "Membuat..." : "Buat Token"}
+          </Button>
+        </div>
+        <div className="flex flex-wrap items-center gap-4 text-xs text-muted">
+          <span className="font-medium text-foreground">Scope token:</span>
+          {(["vibekit", "designkit"] as const).map((scope) => (
+            <label key={scope} className="inline-flex items-center gap-1.5 cursor-pointer">
+              <input
+                type="checkbox"
+                checked={selectedScopes.includes(scope)}
+                onChange={() => toggleNewScope(scope)}
+                className="accent-accent"
+              />
+              <code className="font-mono text-foreground">{scope}</code>
+            </label>
+          ))}
+          <span className="text-[11px]">
+            (Satu token bisa dipakai di dua server MCP sekaligus)
+          </span>
+        </div>
       </form>
 
       {error && <p className="text-xs text-danger">{error}</p>}
@@ -185,12 +260,32 @@ export function TokenManager({
                 className="flex flex-wrap items-center justify-between gap-3 px-3.5 py-2.5 text-xs"
               >
                 <div className="space-y-0.5">
-                  <div className="flex items-center gap-2">
+                  <div className="flex flex-wrap items-center gap-2">
                     <span className="font-medium text-foreground">
                       {tok.name}
                     </span>
                     <code className="font-mono text-muted">{tok.prefix}…</code>
                     <Badge variant="success">Aktif</Badge>
+                    {(["vibekit", "designkit"] as const).map((scope) => {
+                      const active = (tok.scopes ?? ["vibekit"]).includes(scope);
+                      return (
+                        <button
+                          key={scope}
+                          type="button"
+                          disabled={updatingScopeId === tok.id}
+                          onClick={() => handleToggleExistingScope(tok, scope)}
+                          title={`Klik untuk ${active ? "menonaktifkan" : "mengaktifkan"} scope ${scope}`}
+                          className={`rounded-full border px-2 py-0.5 font-mono text-[10px] transition-colors ${
+                            active
+                              ? "border-accent/50 bg-accent/15 text-accent"
+                              : "border-border bg-surface text-muted hover:text-foreground"
+                          }`}
+                        >
+                          {active ? "✓ " : "+ "}
+                          {scope}
+                        </button>
+                      );
+                    })}
                   </div>
                   <p className="text-[11px] text-muted">
                     Dibuat:{" "}

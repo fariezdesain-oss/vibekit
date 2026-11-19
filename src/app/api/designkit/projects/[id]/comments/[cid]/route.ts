@@ -1,0 +1,67 @@
+import { NextResponse } from "next/server";
+import {
+  deleteDesignCommentTx,
+  resolveOrUpdateDesignCommentTx,
+} from "@/db/repositories/design-comments-repo";
+import { apiError, isValidUuid, parseJsonBody } from "@/lib/api-response";
+import { requireSession } from "@/lib/auth";
+import { updateDesignCommentSchema } from "@/lib/schemas/design";
+
+export async function PATCH(
+  request: Request,
+  context: { params: Promise<{ id: string; cid: string }> },
+) {
+  const session = await requireSession();
+  if (!session) return apiError("UNAUTHORIZED", "Silakan masuk terlebih dahulu.", 401);
+
+  const { id, cid } = await context.params;
+  if (!isValidUuid(id) || !isValidUuid(cid)) {
+    return apiError("VALIDATION_FAILED", "ID tidak valid.", 400);
+  }
+
+  const bodyResult = await parseJsonBody(request);
+  if (!bodyResult.ok) return bodyResult.response;
+
+  const parsed = updateDesignCommentSchema.safeParse(bodyResult.data);
+  if (!parsed.success) {
+    return apiError(
+      "VALIDATION_FAILED",
+      parsed.error.issues[0]?.message ?? "Status komentar tidak valid.",
+      400,
+    );
+  }
+
+  const updated = await resolveOrUpdateDesignCommentTx({
+    userId: session.user.id,
+    projectId: id,
+    commentId: cid,
+    status: parsed.data.status,
+    note: parsed.data.resolution_note,
+  });
+  if (!updated) return apiError("NOT_FOUND", "Komentar tidak ditemukan.", 404);
+
+  return NextResponse.json(updated);
+}
+
+export async function DELETE(
+  _request: Request,
+  context: { params: Promise<{ id: string; cid: string }> },
+) {
+  const session = await requireSession();
+  if (!session) return apiError("UNAUTHORIZED", "Silakan masuk terlebih dahulu.", 401);
+
+  const { id, cid } = await context.params;
+  if (!isValidUuid(id) || !isValidUuid(cid)) {
+    return apiError("VALIDATION_FAILED", "ID tidak valid.", 400);
+  }
+
+  const deleted = await deleteDesignCommentTx({
+    userId: session.user.id,
+    projectId: id,
+    commentId: cid,
+  });
+  if (!deleted) return apiError("NOT_FOUND", "Komentar tidak ditemukan.", 404);
+
+  return NextResponse.json(deleted);
+}
+

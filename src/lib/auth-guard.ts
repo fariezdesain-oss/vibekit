@@ -2,7 +2,9 @@ export function getAppRedirectPath(
   hasSession: boolean,
   pathname: string,
 ): string | null {
-  if (!pathname.startsWith("/app")) {
+  const isProtected =
+    pathname.startsWith("/app") || pathname.startsWith("/designkit");
+  if (!isProtected) {
     return null;
   }
   if (hasSession) {

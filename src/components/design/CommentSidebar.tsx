@@ -1,0 +1,234 @@
+"use client";
+
+import { Check, MessageSquare, RotateCcw, Send, Trash2, X } from "lucide-react";
+import { useState } from "react";
+import type { SelectedElementPayload } from "@/components/design/PageFrame";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { Textarea } from "@/components/ui/textarea";
+
+export interface DesignCommentViewItem {
+  id: string;
+  pageKey: string;
+  pageTitle: string;
+  vkId: string;
+  tag: string;
+  textSnippet: string;
+  fromVersion: number;
+  text: string;
+  status: "open" | "resolved";
+  resolutionNote: string | null;
+}
+
+interface CommentSidebarProps {
+  projectId: string;
+  comments: DesignCommentViewItem[];
+  pendingTarget: { pageKey: string; element: SelectedElementPayload } | null;
+  onClearTarget: () => void;
+  onChanged: () => void;
+}
+
+export function CommentSidebar({
+  projectId,
+  comments,
+  pendingTarget,
+  onClearTarget,
+  onChanged,
+}: CommentSidebarProps) {
+  const [filter, setFilter] = useState<"open" | "resolved">("open");
+  const [draft, setDraft] = useState("");
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  const visible = comments.filter((c) => c.status === filter);
+
+  async function submitComment() {
+    if (!pendingTarget || draft.trim().length < 2) return;
+    setSaving(true);
+    setError(null);
+    try {
+      const res = await fetch(
+        `/api/designkit/projects/${projectId}/pages/${pendingTarget.pageKey}/comments`,
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            vk_id: pendingTarget.element.vk_id,
+            tag: pendingTarget.element.tag,
+            text_snippet: pendingTarget.element.text.slice(0, 80),
+            rect: pendingTarget.element.rect,
+            text: draft.trim(),
+          }),
+        },
+      );
+      if (!res.ok) {
+        const json = (await res.json()) as { error?: { message: string } };
+        setError(json.error?.message ?? "Gagal menambah komentar.");
+        return;
+      }
+      setDraft("");
+      onClearTarget();
+      onChanged();
+    } catch {
+      setError("Gagal terhubung ke server.");
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  async function toggleStatus(c: DesignCommentViewItem) {
+    await fetch(`/api/designkit/projects/${projectId}/comments/${c.id}`, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        status: c.status === "open" ? "resolved" : "open",
+      }),
+    });
+    onChanged();
+  }
+
+  async function removeComment(cid: string) {
+    await fetch(`/api/designkit/projects/${projectId}/comments/${cid}`, {
+      method: "DELETE",
+    });
+    onChanged();
+  }
+
+  return (
+    <aside className="flex w-full flex-col gap-3 rounded-[12px] border border-border bg-surface p-4 lg:w-80 lg:shrink-0 max-h-[75vh] overflow-y-auto">
+      <div className="flex items-center justify-between gap-2">
+        <h2 className="flex items-center gap-1.5 text-sm font-semibold text-foreground">
+          <MessageSquare className="h-4 w-4 text-accent" />
+          Komentar ({comments.filter((c) => c.status === "open").length})
+        </h2>
+        <div className="flex items-center gap-1">
+          <button
+            type="button"
+            onClick={() => setFilter("open")}
+            className={`rounded px-2 py-0.5 text-xs ${
+              filter === "open"
+                ? "bg-accent/15 text-accent font-medium"
+                : "text-muted"
+            }`}
+          >
+            Terbuka
+          </button>
+          <button
+            type="button"
+            onClick={() => setFilter("resolved")}
+            className={`rounded px-2 py-0.5 text-xs ${
+              filter === "resolved"
+                ? "bg-accent/15 text-accent font-medium"
+                : "text-muted"
+            }`}
+          >
+            Selesai
+          </button>
+        </div>
+      </div>
+
+      {pendingTarget && (
+        <div className="rounded-[10px] border border-accent/50 bg-accent/10 p-3 space-y-2">
+          <div className="flex items-center justify-between text-xs">
+            <span className="font-mono text-accent">
+              {pendingTarget.pageKey} · &lt;{pendingTarget.element.tag}&gt; (
+              {pendingTarget.element.vk_id})
+            </span>
+            <button
+              type="button"
+              onClick={onClearTarget}
+              aria-label="Batal pilih elemen"
+              className="text-muted hover:text-foreground"
+            >
+              <X className="h-3.5 w-3.5" />
+            </button>
+          </div>
+          {pendingTarget.element.text && (
+            <p className="truncate text-[11px] text-muted">
+              &ldquo;{pendingTarget.element.text}&rdquo;
+            </p>
+          )}
+          <Textarea
+            rows={3}
+            placeholder="Tulis komentar revisi untuk elemen ini..."
+            value={draft}
+            onChange={(e) => setDraft(e.target.value)}
+            maxLength={500}
+          />
+          {error && <p className="text-[11px] text-danger">{error}</p>}
+          <Button
+            size="sm"
+            variant="primary"
+            disabled={saving || draft.trim().length < 2}
+            onClick={submitComment}
+            className="w-full"
+          >
+            <Send className="h-3.5 w-3.5" />
+            {saving ? "Mengirim..." : "Kirim Komentar"}
+          </Button>
+        </div>
+      )}
+
+      {visible.length === 0 ? (
+        <p className="py-6 text-center text-xs text-muted">
+          Belum ada komentar {filter === "open" ? "terbuka" : "selesai"}.
+          Aktifkan mode <strong>Komentar</strong> lalu klik elemen di frame.
+        </p>
+      ) : (
+        <div className="space-y-2">
+          {visible.map((c) => (
+            <div
+              key={c.id}
+              className="rounded-[10px] border border-border bg-background p-3 space-y-1.5 text-xs"
+            >
+              <div className="flex items-center justify-between gap-2">
+                <span className="font-mono text-[10px] text-accent">
+                  {c.pageKey} · {c.vkId}
+                </span>
+                <Badge variant="neutral">dari v{c.fromVersion}</Badge>
+              </div>
+              {c.textSnippet && (
+                <p className="truncate text-[11px] text-muted">
+                  &ldquo;{c.textSnippet}&rdquo;
+                </p>
+              )}
+              <p className="text-foreground leading-relaxed">{c.text}</p>
+              {c.resolutionNote && (
+                <p className="rounded bg-surface p-1.5 text-[11px] text-success">
+                  Catatan agent: {c.resolutionNote}
+                </p>
+              )}
+              <div className="flex items-center justify-end gap-1 pt-1">
+                <Button
+                  size="sm"
+                  variant="ghost"
+                  onClick={() => toggleStatus(c)}
+                >
+                  {c.status === "open" ? (
+                    <>
+                      <Check className="h-3 w-3" /> Selesaikan
+                    </>
+                  ) : (
+                    <>
+                      <RotateCcw className="h-3 w-3" /> Buka lagi
+                    </>
+                  )}
+                </Button>
+                <Button
+                  size="icon"
+                  variant="ghost"
+                  onClick={() => removeComment(c.id)}
+                  className="text-danger"
+                  aria-label="Hapus komentar"
+                >
+                  <Trash2 className="h-3 w-3" />
+                </Button>
+              </div>
+            </div>
+          ))}
+        </div>
+      )}
+    </aside>
+  );
+}
+

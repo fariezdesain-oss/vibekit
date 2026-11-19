@@ -52,6 +52,7 @@ export async function POST(request: Request) {
     session.user.id,
     parsed.data.name,
     parsed.data.projectId,
+    parsed.data.scopes,
   );
 
   return NextResponse.json(result, { status: 201 });

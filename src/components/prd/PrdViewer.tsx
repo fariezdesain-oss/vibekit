@@ -5,9 +5,11 @@ import {
   Download,
   Edit3,
   History,
+  Palette,
   Save,
   X,
 } from "lucide-react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useMemo, useState } from "react";
 import ReactMarkdown from "react-markdown";
@@ -277,6 +279,31 @@ export function PrdViewer({
               <Download className="h-3.5 w-3.5" />
               Unduh prd.md
             </a>
+
+            {allDone ? (
+              <Link
+                href={`/designkit/p/${projectId}`}
+                className={buttonVariants({
+                  variant: "secondary",
+                  size: "sm",
+                  className: "w-full border-accent/40 text-accent hover:bg-accent/10",
+                })}
+              >
+                <Palette className="h-3.5 w-3.5" />
+                Rancang desain di DesignKit
+              </Link>
+            ) : (
+              <Button
+                variant="secondary"
+                size="sm"
+                className="w-full"
+                disabled
+                title="Selesaikan seluruh 7 bagian PRD terlebih dahulu"
+              >
+                <Palette className="h-3.5 w-3.5" />
+                DesignKit (PRD belum lengkap)
+              </Button>
+            )}
 
             {(allDone || tasksReady) && (
               <Button

@@ -73,6 +73,19 @@ export function ProjectStepper({
             {index > 0 && (
               <span className="h-px w-4 sm:w-6 bg-border" aria-hidden="true" />
             )}
+            {step.id === "tasks" && projectId && unlockedRank >= 3 && (
+              <>
+                <Link
+                  href={`/designkit/p/${projectId}`}
+                  title="Opsional: rancang tampilan UI di DesignKit sebelum atau sambil mengerjakan task"
+                  className="inline-flex items-center gap-1 rounded-full border border-dashed border-accent/40 bg-accent/5 px-2 py-0.5 text-[11px] font-medium text-accent hover:bg-accent/15 transition-colors"
+                >
+                  DesignKit
+                  <span className="text-[9px] uppercase opacity-75">opsional</span>
+                </Link>
+                <span className="h-px w-3 sm:w-4 bg-border" aria-hidden="true" />
+              </>
+            )}
             {canNavigate && step.href ? (
               <Link
                 href={step.href}
