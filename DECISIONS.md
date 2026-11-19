@@ -55,3 +55,11 @@ Dokumen ini mencatat seluruh keputusan arsitektur, versi paket yang diverifikasi
     - Server MCP terpisah `POST /api/designkit/mcp` (scope `designkit`, 9 tools + 2 resources) berbagi transport stateless + `405` guard bersama `/api/mcp` (`src/mcp/http-handler.ts`).
     - Preview canvas terisolasi dengan `<iframe sandbox="allow-scripts" srcdoc=...>` (tanpa `allow-same-origin`), meta CSP ketat + nonce acak per render, lazy-render via `IntersectionObserver`, dan validasi `event.source` + Zod pada `postMessage`.
     - Integrasi ke VibeKit bersifat opsional & aditif: `get_task_design`, `link_tasks_to_design`, gerbang `waiting_design` pada `get_next_task`, penanda `design_stale` saat halaman direvisi, kartu/chip DesignKit, serta blok `## Desain (DesignKit)` di `agent-rules.ts`.
+15. **Pengerasan Keamanan, Konkurensi, Performa, & Kelengkapan Integrasi DesignKit (`docs/adr/0003-designkit-additive-dual-mcp.md`)**:
+    - `startDesignProjectTx` memverifikasi kepemilikan `projects.userId` sebelum mengecek kelengkapan PRD agar non-pemilik selalu menerima `404 NOT_FOUND`.
+    - `saveDesignPlanTx` mengunci rencana desain untuk `source: "user"` maupun `"mcp"` begitu status keluar dari `planning`/`plan_ready` atau ada halaman yang bukan `planned`.
+    - `pickNextDesignWork` & `claimNextDesignWorkTx` ikut memprioritaskan halaman berstatus `revising` meskipun belum memiliki komentar `open`; `setDesignPageApprovalTx` menolak `approve` (`409 CONFLICT`) pada halaman `planned` atau yang masih memiliki komentar `open`.
+    - `saveDesignPageTx` memakai row lock `FOR UPDATE` saat menaikkan versi halaman; `completeTaskTx` otomatis mereset `designStale: false`.
+    - Sanitasi CSS (`src/design/sanitize.ts`) dipindahkan penuh ke AST walker `css-tree` (fail-closed, decoding CSS escape, dan pembatasan `data:image/*`), serta fallback HTML export ZIP di-escape.
+    - `listUserDesignProjects` memakai 5 batch query konstan (`inArray`), `getProjectStatusTool` menghapus 2 query `tasks` redundan, dan `GET /api/app/projects/[id]/events?tail=1` dipakai untuk inisialisasi polling tanpa replay riwayat lama.
+    - Dilengkapi petunjuk `get_project_status` untuk DesignKit, lencana & banner desain di Kanban, `PageFocusModal` (riwayat versi + detail lint + pin komentar frame), dan E2E `scripts/smoke-design.ts`.

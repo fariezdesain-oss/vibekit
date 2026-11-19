@@ -38,11 +38,12 @@ Platform web + server MCP remote untuk membantu pemula vibecoding: dari **ide �
    pnpm drizzle-kit migrate
    ```
 
-4. Seed katalog 18 starter template adaptif (platform `web`/`desktop`/`mobile` & storage `local`/`non_local`):
+4. Seed katalog 18 starter template adaptif (platform `web`/`desktop`/`mobile` & storage `local`/`non_local`) dan 6 fondasi desain DesignKit:
    ```bash
    pnpm tsx scripts/seed-templates.ts
+   pnpm tsx scripts/seed-foundations.ts
    ```
-   *(Catatan: 18 starter template bawaan juga tersedia otomatis dari fallback katalog meski seed manual belum dijalankan ulang, dan setiap transisi tahap Struktur → PRD → Kanban → Eksekusi dijaga oleh Human-in-the-Loop Approval Gates.)*
+   *(Catatan: 18 starter template dan 6 fondasi desain bawaan juga tersedia otomatis dari fallback katalog meski seed manual belum dijalankan ulang. Transisi tahap Struktur -> PRD -> Kanban -> Eksekusi dijaga oleh Human-in-the-Loop Approval Gates, dan DesignKit berjalan opsional sebagai endpoint MCP terpisah `POST /api/designkit/mcp`.)*
 
 5. Jalankan server pengembangan:
    ```bash
@@ -54,7 +55,8 @@ Platform web + server MCP remote untuk membantu pemula vibecoding: dari **ide �
 - `pnpm lint` — ESLint
 - `pnpm test` — Unit & integration test (Vitest)
 - `pnpm build` — Build produksi Next.js
-- `pnpm tsx scripts/smoke-mcp.ts --url http://localhost:3000/api/mcp --token vk_... [--cookie "..."]` — Uji alur MCP end-to-end
+- `pnpm tsx scripts/smoke-mcp.ts --url http://localhost:3000/api/mcp --token vk_... [--cookie "..."]` — Uji alur MCP VibeKit end-to-end
+- `pnpm tsx scripts/smoke-design.ts --url http://localhost:3000 --token vk_... [--project-id <uuid> --cookie "..."]` — Uji dual-MCP & alur DesignKit end-to-end
 
 ## Deployment Produksi (Vercel + Neon)
 1. Buat database PostgreSQL di **Neon** dan salin `DATABASE_URL`.
