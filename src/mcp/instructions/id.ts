@@ -42,14 +42,19 @@ export const ID_INSTRUCTIONS: InstructionPack = {
     hasDesign
       ? [
           "User sudah menyetujui PRD dan desain DesignKit sudah tersedia! Panggil get_prd, get_structure, dan get_task_design terlebih dahulu untuk membaca DESIGN.md serta daftar halaman desain.",
-          'Pastikan bagian "architecture" PRD memuat kontrak API. Pecah task dengan pola potongan per fitur (UI dengan data contoh + design_page_key -> API -> Integrasi UI ke API), key T-001.., acceptance_criteria 1-8 butir, dan depends_on yang valid.',
+          'Pastikan bagian "architecture" PRD memuat kontrak API. Pecah task dengan pola potongan per fitur (UI dengan data contoh + design_page_key -> API -> Integrasi UI ke API), key T-001.., dan acceptance_criteria 1-8 butir yang merujuk desain.',
+          "Aturan depends_on dan lingkup: UI bergantung pada task tema; API bergantung pada skema DB; Integrasi bergantung pada UI dan API fitur yang sama. Task non-UI tidak memakai design_page_key. Untuk Mobile (Expo), ikuti token dan struktur desain HTML, bukan HTML mentah.",
           "Panggil create_tasks (maks 100 task per panggilan).",
         ]
       : [
           "User sudah menyetujui PRD! Panggil get_prd dan get_structure.",
-          "Pecah menjadi task kecil (~15-60 menit kerja agent per task) dengan pola potongan per fitur (UI dengan data contoh -> API -> Integrasi UI ke API), key T-001.., acceptance_criteria 1-8 butir, dan depends_on yang valid (task pertama fase 1 wajib setup proyek).",
+          "Pecah menjadi task kecil (~15-60 menit kerja agent per task) dengan pola potongan per fitur (UI dengan data contoh -> API -> Integrasi UI ke API), key T-001.., acceptance_criteria 1-8 butir, dan depends_on yang valid (UI bergantung tema, API bergantung skema DB, Integrasi bergantung UI+API; task pertama fase 1 wajib setup proyek; task non-UI tanpa design_page_key; Mobile Expo mengikuti struktur/token).",
           "Panggil create_tasks (maks 100 task per panggilan).",
         ],
+  prdCompleteWithDoneDesignSteps: (prdUrl, designUrl) => [
+    `PRD 7 bagian dan desain di DesignKit (${designUrl}) sudah siap! Beri tahu user untuk meninjau PRD di ${prdUrl}, lalu tekan tombol "Buka Kanban Task".`,
+    'Minta user kembali ke sini dan mengetik "lanjut" setelah menekan tombol "Buka Kanban Task". JANGAN memanggil create_tasks sebelum user menyetujui PRD.',
+  ],
   designInProgressBeforeTasksSteps: (design, designUrl) => [
     `Desain DesignKit masih berlangsung (status: ${design.status}, ${design.approved_pages}/${design.total_pages} halaman disetujui). Disarankan menyelesaikan desain di ${designUrl} memakai MCP \`designkit\` sebelum memanggil create_tasks, atau konfirmasi jika user ingin langsung membuat task.`,
   ],
@@ -58,6 +63,9 @@ export const ID_INSTRUCTIONS: InstructionPack = {
   ],
   tasksWaitingDesignSteps: (waitingCount, designUrl) => [
     `Catatan: ada ${waitingCount} task UI yang menunggu persetujuan halaman desain di DesignKit (${designUrl}).`,
+  ],
+  unlinkedDesignPagesSteps: (pageKeys, projectId) => [
+    `Catatan: ada halaman DesignKit yang belum tertaut ke task UI (${pageKeys.join(", ")}). Panggil link_tasks_to_design untuk project_id "${projectId}" atau tambahkan task UI yang kurang lewat create_tasks (mode: append).`,
   ],
   createTasksNextSteps: (tasksUrl?: string) => [
     `Daftar task sudah siap di papan Kanban! Beri tahu user untuk memeriksa daftar task di ${tasksUrl ?? "halaman Kanban (/tasks)"}, lalu tekan tombol "Kerjakan Agent".`,

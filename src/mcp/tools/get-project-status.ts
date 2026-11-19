@@ -90,6 +90,11 @@ export const getProjectStatusTool: McpToolDefinition<
         pageStatusMap.get(t.designPageKey) !== "approved",
     ).length;
     const tasksDesignChanged = allTasks.filter((t) => t.designStale).length;
+    const linkedPageKeys = new Set(
+      allTasks
+        .map((t) => t.designPageKey)
+        .filter((k): k is string => Boolean(k)),
+    );
     const hasQuestions = questionCount > 0;
     const prdDone = prdCompleteness.done;
     const prdMissing = prdCompleteness.missing;
@@ -101,6 +106,12 @@ export const getProjectStatusTool: McpToolDefinition<
     };
     const totalTasks =
       counts.todo + counts.in_progress + counts.done + counts.failed;
+    const unlinkedDesignPages =
+      designInfo && totalTasks > 0
+        ? (designSummary?.pages ?? [])
+            .filter((p) => !linkedPageKeys.has(p.key))
+            .map((p) => p.key)
+        : [];
     const hasStartedTasks = counts.done > 0 || counts.in_progress > 0;
     const uncoveredFeatures = findUncoveredFeatureKeys(
       parentFeatureKeys,
@@ -137,6 +148,7 @@ export const getProjectStatusTool: McpToolDefinition<
         design: designInfo,
         tasks_waiting_design: tasksWaitingDesign,
         tasks_design_changed: tasksDesignChanged,
+        unlinked_design_pages: unlinkedDesignPages,
         uncovered_features: syncState.uncoveredFeatures,
         sync_required: {
           needs_sync: syncState.needsSync,
@@ -162,6 +174,7 @@ export const getProjectStatusTool: McpToolDefinition<
         design: designInfo,
         tasksWaitingDesign,
         tasksDesignChanged,
+        unlinkedDesignPages,
         answerUrl: `${ctx.appBaseUrl}/app/p/${project.id}/questions`,
         mapUrl: `${ctx.appBaseUrl}/app/p/${project.id}/map`,
         prdUrl: `${ctx.appBaseUrl}/app/p/${project.id}/prd`,

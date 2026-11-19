@@ -50,8 +50,9 @@ export function getPrdSectionNextSteps(
   language: string | undefined,
   missing: string[],
   prdUrl?: string,
+  designUrl?: string,
 ): string[] {
-  return getPack(language).prdNextSectionSteps(missing, prdUrl);
+  return getPack(language).prdNextSectionSteps(missing, prdUrl, designUrl);
 }
 
 export function getCreateTasksNextSteps(
@@ -105,6 +106,7 @@ export function getStatusNextSteps(params: {
   design?: DesignStatusSummaryInput | null;
   tasksWaitingDesign?: number;
   tasksDesignChanged?: number;
+  unlinkedDesignPages?: string[];
   answerUrl?: string;
   mapUrl?: string;
   prdUrl?: string;
@@ -150,6 +152,14 @@ export function getStatusNextSteps(params: {
       ...pack.tasksWaitingDesignSteps(params.tasksWaitingDesign ?? 0, designUrl),
     );
   }
+  if ((params.unlinkedDesignPages?.length ?? 0) > 0) {
+    designNoticeSteps.push(
+      ...pack.unlinkedDesignPagesSteps(
+        params.unlinkedDesignPages ?? [],
+        params.projectId,
+      ),
+    );
+  }
 
   switch (params.stage) {
     case "idea":
@@ -173,6 +183,9 @@ export function getStatusNextSteps(params: {
     case "prd":
       if (params.prdMissing.length === 0) {
         if (params.prdApproved === false) {
+          if (params.design?.status === "done") {
+            return pack.prdCompleteWithDoneDesignSteps(prdUrl, designUrl);
+          }
           if (params.design && params.design.status !== "done") {
             return pack.designInProgressBeforeTasksSteps(params.design, designUrl);
           }

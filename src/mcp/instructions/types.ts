@@ -29,6 +29,7 @@ export interface InstructionPack {
     designUrl?: string,
   ) => string[];
   prdReadyForTasksSteps: (hasDesign?: boolean) => string[];
+  prdCompleteWithDoneDesignSteps: (prdUrl: string, designUrl: string) => string[];
   designInProgressBeforeTasksSteps: (
     design: DesignStatusSummaryInput,
     designUrl: string,
@@ -39,6 +40,7 @@ export interface InstructionPack {
     designUrl: string,
   ) => string[];
   tasksWaitingDesignSteps: (waitingCount: number, designUrl: string) => string[];
+  unlinkedDesignPagesSteps: (pageKeys: string[], projectId: string) => string[];
   createTasksNextSteps: (tasksUrl?: string) => string[];
   syncNextSteps: (input: SyncInstructionInput) => string[];
   startImplementationSteps: (projectId: string) => string[];

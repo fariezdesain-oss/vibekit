@@ -42,14 +42,19 @@ export const EN_INSTRUCTIONS: InstructionPack = {
     hasDesign
       ? [
           "PRD approved and DesignKit pages are ready! Call get_prd, get_structure, and get_task_design first to read DESIGN.md and the approved design pages.",
-          'Ensure the PRD "architecture" section specifies API contracts. Break tasks into vertical feature slices (UI with sample data + design_page_key -> API -> UI-to-API integration), keys T-001.., 1-8 acceptance_criteria, and valid depends_on.',
+          'Ensure the PRD "architecture" section specifies API contracts. Break tasks into vertical feature slices (UI with sample data + design_page_key -> API -> UI-to-API integration), keys T-001.., and 1-8 design-aware acceptance_criteria.',
+          "Follow depends_on and scope rules: UI depends_on theme; API depends_on DB schema; Integration depends_on both UI and API of the same feature. Non-UI tasks must omit design_page_key. For Mobile (Expo), follow the HTML design's tokens and structure rather than raw HTML.",
           "Call create_tasks (max 100 tasks per call).",
         ]
       : [
           "PRD approved by user! Call get_prd and get_structure.",
-          "Break work into small verifiable tasks using vertical feature slices (UI with sample data -> API -> UI-to-API integration), keys T-001.., 1-8 acceptance_criteria, valid depends_on, first phase 1 task = project setup.",
+          "Break work into small verifiable tasks using vertical feature slices (UI with sample data -> API -> UI-to-API integration), keys T-001.., 1-8 acceptance_criteria, valid depends_on (UI depends_on theme, API depends_on DB schema, Integration depends_on UI+API; first phase 1 task = project setup; non-UI tasks omit design_page_key; Mobile Expo follows design tokens/structure).",
           "Call create_tasks (max 100 tasks per call).",
         ],
+  prdCompleteWithDoneDesignSteps: (prdUrl, designUrl) => [
+    `All 7 PRD sections and DesignKit pages (${designUrl}) are ready! Tell the user to review the PRD at ${prdUrl}, then click "Buka Kanban Task".`,
+    'Ask the user to reply "lanjut" or "continue" after clicking. DO NOT call create_tasks until the user approves the PRD.',
+  ],
   designInProgressBeforeTasksSteps: (design, designUrl) => [
     `DesignKit is currently in progress (status: ${design.status}, ${design.approved_pages}/${design.total_pages} pages approved). Recommend finishing the design at ${designUrl} with MCP \`designkit\` before calling create_tasks, or ask the user if they want to skip straight to tasks.`,
   ],
@@ -58,6 +63,9 @@ export const EN_INSTRUCTIONS: InstructionPack = {
   ],
   tasksWaitingDesignSteps: (waitingCount, designUrl) => [
     `Note: ${waitingCount} UI task(s) are waiting for design page approval in DesignKit (${designUrl}).`,
+  ],
+  unlinkedDesignPagesSteps: (pageKeys, projectId) => [
+    `Note: DesignKit page(s) have no linked UI tasks yet (${pageKeys.join(", ")}). Call link_tasks_to_design for project_id "${projectId}" or add missing UI tasks via create_tasks (mode: append).`,
   ],
   createTasksNextSteps: (tasksUrl?: string) => [
     `Tasks are ready on the Kanban board! Tell the user to review the tasks at ${tasksUrl ?? "the Kanban page (/tasks)"}, then click "Kerjakan Agent".`,

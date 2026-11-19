@@ -65,6 +65,7 @@ export const savePrdSectionTool: McpToolDefinition<
     }
 
     const prdUrl = `${ctx.appBaseUrl}/app/p/${project.id}/prd`;
+    const designUrl = `${ctx.appBaseUrl}/designkit/p/${project.id}`;
     return formatMcpSuccess({
       summary: `Bagian PRD "${saved.section}" (v${saved.version}) tersimpan untuk "${project.title}".`,
       data: {
@@ -74,7 +75,12 @@ export const savePrdSectionTool: McpToolDefinition<
         missing: saved.missing,
         prd_url: prdUrl,
       },
-      nextSteps: getPrdSectionNextSteps(project.language, saved.missing, prdUrl),
+      nextSteps: getPrdSectionNextSteps(
+        project.language,
+        saved.missing,
+        prdUrl,
+        designUrl,
+      ),
     });
   },
 };

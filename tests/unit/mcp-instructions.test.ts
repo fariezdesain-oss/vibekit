@@ -318,5 +318,123 @@ describe("MCP instruction templates", () => {
     expect(prdApprovedWhileDesignBuilding).toContain("get_structure");
     expect(prdApprovedWhileDesignBuilding).toContain("create_tasks");
   });
+
+  it("handles done design before PRD approval, unlinked design pages, custom designUrl in save_prd_section, and full task rules (§13.4-13.5)", () => {
+    const idDoneDesignWaitPrd = getStatusNextSteps({
+      language: "id",
+      projectId: "p1",
+      stage: "prd",
+      hasQuestions: true,
+      answersSubmitted: true,
+      structureApproved: true,
+      prdApproved: false,
+      prdMissing: [],
+      design: {
+        status: "done",
+        approved_pages: 3,
+        total_pages: 3,
+      },
+      designUrl: "http://localhost:3000/designkit/p/p1",
+    }).join(" ");
+    expect(idDoneDesignWaitPrd).toContain("Buka Kanban Task");
+    expect(idDoneDesignWaitPrd).toContain("JANGAN memanggil create_tasks");
+    expect(idDoneDesignWaitPrd).not.toContain("Tanyakan apakah user ingin merancang tampilan di DesignKit dulu");
+
+    const enDoneDesignWaitPrd = getStatusNextSteps({
+      language: "en",
+      projectId: "p1",
+      stage: "prd",
+      hasQuestions: true,
+      answersSubmitted: true,
+      structureApproved: true,
+      prdApproved: false,
+      prdMissing: [],
+      design: {
+        status: "done",
+        approved_pages: 3,
+        total_pages: 3,
+      },
+      designUrl: "http://localhost:3000/designkit/p/p1",
+    }).join(" ");
+    expect(enDoneDesignWaitPrd).toContain("Buka Kanban Task");
+    expect(enDoneDesignWaitPrd).not.toContain("Ask if the user wants to design the UI in DesignKit first");
+
+    const unlinkedAlert = getStatusNextSteps({
+      language: "id",
+      projectId: "p1",
+      stage: "tasks",
+      hasQuestions: true,
+      answersSubmitted: true,
+      executionApproved: true,
+      prdMissing: [],
+      design: {
+        status: "done",
+        approved_pages: 3,
+        total_pages: 3,
+      },
+      unlinkedDesignPages: ["kasir", "laporan"],
+    }).join(" ");
+    expect(unlinkedAlert).toContain("link_tasks_to_design");
+    expect(unlinkedAlert).toContain("kasir");
+    expect(unlinkedAlert).toContain("laporan");
+    expect(unlinkedAlert).toContain("append");
+
+    const noFalsePositiveUnlinked = getStatusNextSteps({
+      language: "en",
+      projectId: "p1",
+      stage: "tasks",
+      hasQuestions: true,
+      answersSubmitted: true,
+      executionApproved: true,
+      prdMissing: [],
+      design: {
+        status: "done",
+        approved_pages: 3,
+        total_pages: 3,
+      },
+      unlinkedDesignPages: [],
+    }).join(" ");
+    expect(noFalsePositiveUnlinked).not.toContain("link_tasks_to_design");
+
+    const prdSectionCustomDesignUrl = (
+      getPrdSectionNextSteps as (
+        lang: string | undefined,
+        missing: string[],
+        prdUrl?: string,
+        designUrl?: string,
+      ) => string[]
+    )("id", [], "/app/p/1/prd", "/designkit/p/1").join(" ");
+    expect(prdSectionCustomDesignUrl).toContain("/designkit/p/1");
+
+    const fullTaskRulesId = getStatusNextSteps({
+      language: "id",
+      projectId: "p1",
+      stage: "prd",
+      hasQuestions: true,
+      answersSubmitted: true,
+      structureApproved: true,
+      prdApproved: true,
+      prdMissing: [],
+      design: { status: "done", approved_pages: 3, total_pages: 3 },
+    }).join(" ");
+    expect(fullTaskRulesId).toContain("non-UI");
+    expect(fullTaskRulesId).toContain("Expo");
+    expect(fullTaskRulesId).toContain("depends_on");
+
+    const fullTaskRulesEn = getStatusNextSteps({
+      language: "en",
+      projectId: "p1",
+      stage: "prd",
+      hasQuestions: true,
+      answersSubmitted: true,
+      structureApproved: true,
+      prdApproved: true,
+      prdMissing: [],
+      design: { status: "done", approved_pages: 3, total_pages: 3 },
+    }).join(" ");
+    expect(fullTaskRulesEn.toLowerCase()).toContain("non-ui");
+    expect(fullTaskRulesEn).toContain("Expo");
+    expect(fullTaskRulesEn).toContain("depends_on");
+  });
 });
 
