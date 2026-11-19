@@ -203,12 +203,8 @@ function decodeCssEscapes(input: string): string {
     .replace(/\\([^\da-fA-F\r\n])/g, "$1");
 }
 
-const DANGEROUS_URL_FUNCTIONS = new Set([
-  "url",
-  "image-set",
-  "-webkit-image-set",
-  "src",
-]);
+const IMAGE_SET_FUNCTIONS = new Set(["image-set", "-webkit-image-set"]);
+const DIRECT_URL_FUNCTIONS = new Set(["url", "src"]);
 
 function extractFunctionUrlTarget(fnNode: csstree.FunctionNode): string {
   const rawArg = csstree.generate(fnNode);
@@ -220,7 +216,65 @@ function extractFunctionUrlTarget(fnNode: csstree.FunctionNode): string {
   return decodeCssEscapes(firstToken.replace(/^['"]|['"]$/g, "").trim());
 }
 
-function containsUnsafeCssValue(
+function isSafeTypeDescriptor(fnNode: csstree.FunctionNode): boolean {
+  let stringCount = 0;
+  for (const child of fnNode.children) {
+    if (child.type === "WhiteSpace") continue;
+    if (child.type === "String") {
+      stringCount += 1;
+      const mime = decodeCssEscapes(child.value).trim().toLowerCase();
+      if (!/^image\/[a-z0-9.+-]+$/i.test(mime)) return false;
+      continue;
+    }
+    return false;
+  }
+  return stringCount === 1;
+}
+
+function isSafeImageSetFunction(fnNode: csstree.FunctionNode): boolean {
+  let candidateCount = 0;
+  for (const child of fnNode.children) {
+    if (
+      child.type === "WhiteSpace" ||
+      child.type === "Operator" ||
+      child.type === "Dimension" ||
+      child.type === "Number"
+    ) {
+      continue;
+    }
+    if (child.type === "String" || child.type === "Url") {
+      const target = decodeCssEscapes(child.value).trim();
+      if (!isSafeDataUri(target)) {
+        return false;
+      }
+      candidateCount += 1;
+      continue;
+    }
+    if (child.type === "Function") {
+      const childName = decodeCssEscapes(child.name).toLowerCase();
+      if (childName === "type") {
+        if (!isSafeTypeDescriptor(child)) return false;
+        continue;
+      }
+      if (DIRECT_URL_FUNCTIONS.has(childName)) {
+        const target = extractFunctionUrlTarget(child);
+        if (!isSafeDataUri(target)) return false;
+        candidateCount += 1;
+        continue;
+      }
+      if (IMAGE_SET_FUNCTIONS.has(childName)) {
+        if (!isSafeImageSetFunction(child)) return false;
+        candidateCount += 1;
+        continue;
+      }
+      return false;
+    }
+    return false;
+  }
+  return candidateCount > 0;
+}
+
+function sanitizeOrRejectCssValue(
   root: csstree.CssNode,
   counts: Map<string, number>,
   prefix: string,
@@ -235,7 +289,15 @@ function containsUnsafeCssValue(
           unsafe = true;
           return csstree.walk.break;
         }
-        if (DANGEROUS_URL_FUNCTIONS.has(fnName)) {
+        if (IMAGE_SET_FUNCTIONS.has(fnName)) {
+          if (!isSafeImageSetFunction(valNode)) {
+            recordRemoval(counts, `${prefix}external-url`);
+            unsafe = true;
+            return csstree.walk.break;
+          }
+          return csstree.walk.skip;
+        }
+        if (DIRECT_URL_FUNCTIONS.has(fnName)) {
           const target = extractFunctionUrlTarget(valNode);
           if (!isSafeDataUri(target)) {
             recordRemoval(counts, `${prefix}external-url`);
@@ -303,7 +365,7 @@ function sanitizeCssAst(
           }
           return csstree.walk.skip;
         }
-        if (node.prelude && containsUnsafeCssValue(node.prelude, counts, prefix)) {
+        if (node.prelude && sanitizeOrRejectCssValue(node.prelude, counts, prefix)) {
           if (list && item) {
             list.remove(item);
           }
@@ -326,7 +388,7 @@ function sanitizeCssAst(
           return csstree.walk.skip;
         }
 
-        if (containsUnsafeCssValue(node.value, counts, prefix)) {
+        if (sanitizeOrRejectCssValue(node.value, counts, prefix)) {
           if (list && item) {
             list.remove(item);
           }

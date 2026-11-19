@@ -87,5 +87,27 @@ describe("DesignKit HTML/CSS allowlist sanitizer (XSS corpus)", () => {
     expect(result.html).not.toMatch(/data:image\/pngx/i);
     expect(result.html).toContain("Teks halaman kasir warung");
   });
+
+  it("validates all candidate URLs inside multi-argument image-set() and -webkit-image-set()", () => {
+    const payload = `
+      <style>
+        .hero { background-image: image-set("data:image/png;base64,AAAA" 1x, "https://evil.com/p.png" 2x); color: red; }
+        .hero2 { background-image: -webkit-image-set(url("data:image/png;base64,AAAA") 1x, "https://evil.com/q.png" 2x); }
+        .ok { background-image: image-set("data:image/png;base64,AAAA" type("image/png") 1x, "data:image/webp;base64,BBBB" type("image/webp") 2x); }
+      </style>
+      <div style='background-image: image-set("data:image/png;base64,AAAA" 1x, "https://evil.com/inline.png" 2x); color: blue'>Isi aman</div>
+    `;
+
+    const result = sanitizeDesignHtml(payload);
+
+    expect(result.html).not.toMatch(/evil\.com/i);
+    expect(result.html).not.toMatch(/hero\s*\{[^}]*image-set/i);
+    expect(result.html).toContain("color:red");
+    expect(result.html).toContain("color:blue");
+    expect(result.html).toContain("data:image/webp;base64,BBBB");
+    expect(result.sanitized.some((s) => s.removed.includes("external-url"))).toBe(
+      true,
+    );
+  });
 });
 
