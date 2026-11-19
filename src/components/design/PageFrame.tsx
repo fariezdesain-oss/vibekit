@@ -1,8 +1,16 @@
 "use client";
 
-import { AlertTriangle, CheckCircle2, Download, MessageSquare, RotateCcw } from "lucide-react";
+import {
+  AlertTriangle,
+  CheckCircle2,
+  Download,
+  Maximize2,
+  MessageSquare,
+  RotateCcw,
+} from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { z } from "zod";
+import type { DesignCommentViewItem } from "@/components/design/CommentSidebar";
 import {
   DEVICE_DIMENSIONS,
   type DeviceViewportKey,
@@ -10,6 +18,7 @@ import {
 import type { DesignPageViewItem } from "@/components/design/PlanEditor";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { computeScaledPinPosition } from "@/design/focus-helpers";
 import type { DesignPlatform } from "@/lib/schemas/design";
 
 const vkSelectMessageSchema = z.object({
@@ -34,6 +43,8 @@ interface PageFrameProps {
   platform: DesignPlatform;
   viewport: DeviceViewportKey;
   commentMode: boolean;
+  comments?: DesignCommentViewItem[];
+  onSelectComment?: (commentId: string) => void;
   onSelectElement: (pageKey: string, payload: SelectedElementPayload) => void;
   onApprove: (pageKey: string) => void;
   onRequestRevision: (pageKey: string) => void;
@@ -47,6 +58,8 @@ export function PageFrame({
   platform,
   viewport,
   commentMode,
+  comments = [],
+  onSelectComment,
   onSelectElement,
   onApprove,
   onRequestRevision,
@@ -131,9 +144,18 @@ export function PageFrame({
           )}
           {page.openComments > 0 && (
             <Badge variant="accent">
-              <MessageSquare className="h-3 w-3" /> {page.openComments}
+              <MessageSquare className="h-3 w-3" aria-hidden="true" /> {page.openComments}
             </Badge>
           )}
+          <Button
+            variant="ghost"
+            size="xs"
+            onClick={() => onFocus(page.key)}
+            aria-label={`Perbesar ${page.title}`}
+            title="Mode fokus & riwayat versi"
+          >
+            <Maximize2 className="h-3 w-3" aria-hidden="true" />
+          </Button>
         </div>
       </div>
 
@@ -157,25 +179,53 @@ export function PageFrame({
             Pratinjau dijeda di luar viewport...
           </div>
         ) : (
-          <iframe
-            ref={iframeRef}
-            title={`Pratinjau ${page.title}`}
-            sandbox="allow-scripts"
-            srcDoc={renderedSrcDoc}
-            style={{
-              width: `${dims.width}px`,
-              height: `${dims.height}px`,
-              transform: `scale(${scale})`,
-              transformOrigin: "top left",
-              border: 0,
-            }}
-            onLoad={() => {
-              iframeRef.current?.contentWindow?.postMessage(
-                { type: "vk-set-mode", enabled: commentMode },
-                "*",
-              );
-            }}
-          />
+          <div className="relative h-full w-full">
+            <iframe
+              ref={iframeRef}
+              title={`Pratinjau ${page.title}`}
+              width={dims.width}
+              height={dims.height}
+              sandbox="allow-scripts"
+              srcDoc={renderedSrcDoc}
+              style={{
+                width: `${dims.width}px`,
+                height: `${dims.height}px`,
+                transform: `scale(${scale})`,
+                transformOrigin: "top left",
+                border: 0,
+              }}
+              onLoad={() => {
+                iframeRef.current?.contentWindow?.postMessage(
+                  { type: "vk-set-mode", enabled: commentMode },
+                  "*",
+                );
+              }}
+            />
+            {!commentMode &&
+              comments
+                .filter((c) => c.status === "open")
+                .map((comment, idx) => {
+                  const pos = computeScaledPinPosition(
+                    comment.rect,
+                    scale,
+                    scaledWidth,
+                    scaledHeight,
+                  );
+                  return (
+                    <button
+                      key={comment.id}
+                      type="button"
+                      onClick={() => onSelectComment?.(comment.id)}
+                      aria-label={`Komentar #${idx + 1} pada ${comment.tag}`}
+                      title={comment.text}
+                      style={{ left: `${pos.left}px`, top: `${pos.top}px` }}
+                      className="absolute z-10 flex h-6 w-6 items-center justify-center rounded-full border border-white/60 bg-accent text-[11px] font-bold text-accent-foreground shadow hover:scale-110 transition-transform focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent cursor-pointer"
+                    >
+                      {idx + 1}
+                    </button>
+                  );
+                })}
+          </div>
         )}
       </div>
 

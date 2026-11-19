@@ -1,5 +1,9 @@
 import { NextResponse } from "next/server";
+import { resolveDesignFoundationBySlug } from "@/db/repositories/design-foundations-repo";
 import { getDesignPageWithVersions } from "@/db/repositories/design-pages-repo";
+import { getDesignProjectSummaryForUser } from "@/db/repositories/design-projects-repo";
+import { renderFrameHtml } from "@/design/render";
+import { resolveDesignTokens } from "@/design/tokens";
 import { apiError, isValidUuid } from "@/lib/api-response";
 import { requireSession } from "@/lib/auth";
 
@@ -15,14 +19,42 @@ export async function GET(
 
   const versionParam = new URL(request.url).searchParams.get("version");
   const version = versionParam ? Number(versionParam) : undefined;
-  const data = await getDesignPageWithVersions(
-    session.user.id,
-    id,
-    key,
-    Number.isInteger(version) && (version ?? 0) > 0 ? version : undefined,
-  );
-  if (!data) return apiError("NOT_FOUND", "Halaman desain tidak ditemukan.", 404);
+  const [summary, data] = await Promise.all([
+    getDesignProjectSummaryForUser(session.user.id, id),
+    getDesignPageWithVersions(
+      session.user.id,
+      id,
+      key,
+      Number.isInteger(version) && (version ?? 0) > 0 ? version : undefined,
+    ),
+  ]);
+  if (!summary || !data) {
+    return apiError("NOT_FOUND", "Halaman desain tidak ditemukan.", 404);
+  }
 
-  return NextResponse.json(data);
+  let renderedHtml: string | null = null;
+  if (data.html && summary.design) {
+    const foundation = await resolveDesignFoundationBySlug(
+      summary.design.foundationSlug,
+    );
+    if (foundation) {
+      const tokens = resolveDesignTokens(
+        foundation,
+        summary.design.tokensOverride,
+      );
+      renderedHtml = renderFrameHtml({
+        sanitizedHtml: data.html,
+        tokens,
+        platform: summary.design.platform,
+        language: summary.project.language,
+        includeInspector: false,
+      }).html;
+    }
+  }
+
+  return NextResponse.json({
+    ...data,
+    renderedHtml,
+  });
 }
 

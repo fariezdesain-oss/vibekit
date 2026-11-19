@@ -142,6 +142,7 @@ export default async function DesignKitProjectPage({
           vkId: c.vkId,
           tag: c.tag,
           textSnippet: c.textSnippet,
+          rect: c.rect,
           fromVersion: c.fromVersion,
           text: c.text,
           status: c.status,

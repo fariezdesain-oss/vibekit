@@ -25,6 +25,7 @@ import {
   PageFrame,
   type SelectedElementPayload,
 } from "@/components/design/PageFrame";
+import { PageFocusModal } from "@/components/design/PageFocusModal";
 import {
   PlanEditor,
   type DesignPageViewItem,
@@ -72,6 +73,8 @@ export function DesignWorkspace({
   } | null>(null);
   const [busy, setBusy] = useState(false);
   const [actionError, setActionError] = useState<string | null>(null);
+  const [focusedPageKey, setFocusedPageKey] = useState<string | null>(null);
+  const [activeCommentId, setActiveCommentId] = useState<string | null>(null);
 
   const { isDisconnected } = useProjectEvents(projectId, {
     onNewEvents: (data) => {
@@ -135,6 +138,9 @@ export function DesignWorkspace({
   }
 
   const openCommentCount = comments.filter((c) => c.status === "open").length;
+  const focusedPage = focusedPageKey
+    ? (pages.find((p) => p.key === focusedPageKey) ?? null)
+    : null;
   const canComplete =
     status === "building" &&
     pages.length > 0 &&
@@ -319,12 +325,14 @@ export function DesignWorkspace({
                             platform={platform}
                             viewport={viewport}
                             commentMode={commentMode}
+                            comments={comments.filter((c) => c.pageKey === page.key)}
+                            onSelectComment={(cid) => setActiveCommentId(cid)}
                             onSelectElement={handleSelectElement}
                             onApprove={(k) => handlePageAction(k, "approve")}
                             onRequestRevision={(k) =>
                               handlePageAction(k, "request-revision")
                             }
-                            onFocus={() => setTab("canvas")}
+                            onFocus={(k) => setFocusedPageKey(k)}
                           />
                         ))}
                       </div>
@@ -339,10 +347,26 @@ export function DesignWorkspace({
             projectId={projectId}
             comments={comments}
             pendingTarget={pendingTarget}
+            activeCommentId={activeCommentId}
+            onSelectComment={(cid) => setActiveCommentId(cid)}
             onClearTarget={() => setPendingTarget(null)}
             onChanged={() => router.refresh()}
           />
         </div>
+      )}
+
+      {focusedPage && (
+        <PageFocusModal
+          projectId={projectId}
+          page={focusedPage}
+          initialRenderedHtml={renderedFrames[focusedPage.key] ?? null}
+          platform={platform}
+          viewport={viewport}
+          actionError={actionError}
+          onApprove={(k) => handlePageAction(k, "approve")}
+          onRequestRevision={(k) => handlePageAction(k, "request-revision")}
+          onClose={() => setFocusedPageKey(null)}
+        />
       )}
 
       <p className="text-[11px] text-muted">

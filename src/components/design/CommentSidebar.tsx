@@ -14,6 +14,7 @@ export interface DesignCommentViewItem {
   vkId: string;
   tag: string;
   textSnippet: string;
+  rect: { x: number; y: number; width: number; height: number };
   fromVersion: number;
   text: string;
   status: "open" | "resolved";
@@ -24,6 +25,8 @@ interface CommentSidebarProps {
   projectId: string;
   comments: DesignCommentViewItem[];
   pendingTarget: { pageKey: string; element: SelectedElementPayload } | null;
+  activeCommentId?: string | null;
+  onSelectComment?: (commentId: string) => void;
   onClearTarget: () => void;
   onChanged: () => void;
 }
@@ -32,6 +35,8 @@ export function CommentSidebar({
   projectId,
   comments,
   pendingTarget,
+  activeCommentId = null,
+  onSelectComment,
   onClearTarget,
   onChanged,
 }: CommentSidebarProps) {
@@ -176,56 +181,70 @@ export function CommentSidebar({
         </p>
       ) : (
         <div className="space-y-2">
-          {visible.map((c) => (
-            <div
-              key={c.id}
-              className="rounded-[10px] border border-border bg-background p-3 space-y-1.5 text-xs"
-            >
-              <div className="flex items-center justify-between gap-2">
-                <span className="font-mono text-[10px] text-accent">
-                  {c.pageKey} · {c.vkId}
-                </span>
-                <Badge variant="neutral">dari v{c.fromVersion}</Badge>
+          {visible.map((c) => {
+            const isSelected = activeCommentId === c.id;
+            return (
+              <div
+                key={c.id}
+                className={`rounded-[10px] border p-3 space-y-1.5 text-xs transition-colors ${
+                  isSelected
+                    ? "border-accent bg-accent/10"
+                    : "border-border bg-background"
+                }`}
+              >
+                <div className="flex items-center justify-between gap-2">
+                  <button
+                    type="button"
+                    onClick={() => onSelectComment?.(c.id)}
+                    className="font-mono text-[10px] text-accent hover:underline text-left cursor-pointer focus-visible:outline-2 focus-visible:outline-accent rounded"
+                  >
+                    {c.pageKey} · {c.vkId}
+                  </button>
+                  <div className="flex items-center gap-1">
+                    {isSelected && <Badge variant="accent">Dipilih</Badge>}
+                    <Badge variant="neutral">dari v{c.fromVersion}</Badge>
+                  </div>
+                </div>
+                {c.textSnippet && (
+                  <p className="truncate text-[11px] text-muted">
+                    &ldquo;{c.textSnippet}&rdquo;
+                  </p>
+                )}
+                <p className="text-foreground leading-relaxed">{c.text}</p>
+                {c.resolutionNote && (
+                  <p className="rounded bg-surface p-1.5 text-[11px] text-success">
+                    Catatan agent: {c.resolutionNote}
+                  </p>
+                )}
+                <div className="flex items-center justify-end gap-1 pt-1">
+                  <Button
+                    size="sm"
+                    variant="ghost"
+                    onClick={() => toggleStatus(c)}
+                  >
+                    {c.status === "open" ? (
+                      <>
+                        <Check className="h-3 w-3" aria-hidden="true" /> Selesaikan
+                      </>
+                    ) : (
+                      <>
+                        <RotateCcw className="h-3 w-3" aria-hidden="true" /> Buka lagi
+                      </>
+                    )}
+                  </Button>
+                  <Button
+                    size="icon"
+                    variant="ghost"
+                    onClick={() => removeComment(c.id)}
+                    className="text-danger"
+                    aria-label="Hapus komentar"
+                  >
+                    <Trash2 className="h-3 w-3" aria-hidden="true" />
+                  </Button>
+                </div>
               </div>
-              {c.textSnippet && (
-                <p className="truncate text-[11px] text-muted">
-                  &ldquo;{c.textSnippet}&rdquo;
-                </p>
-              )}
-              <p className="text-foreground leading-relaxed">{c.text}</p>
-              {c.resolutionNote && (
-                <p className="rounded bg-surface p-1.5 text-[11px] text-success">
-                  Catatan agent: {c.resolutionNote}
-                </p>
-              )}
-              <div className="flex items-center justify-end gap-1 pt-1">
-                <Button
-                  size="sm"
-                  variant="ghost"
-                  onClick={() => toggleStatus(c)}
-                >
-                  {c.status === "open" ? (
-                    <>
-                      <Check className="h-3 w-3" /> Selesaikan
-                    </>
-                  ) : (
-                    <>
-                      <RotateCcw className="h-3 w-3" /> Buka lagi
-                    </>
-                  )}
-                </Button>
-                <Button
-                  size="icon"
-                  variant="ghost"
-                  onClick={() => removeComment(c.id)}
-                  className="text-danger"
-                  aria-label="Hapus komentar"
-                >
-                  <Trash2 className="h-3 w-3" />
-                </Button>
-              </div>
-            </div>
-          ))}
+            );
+          })}
         </div>
       )}
     </aside>
