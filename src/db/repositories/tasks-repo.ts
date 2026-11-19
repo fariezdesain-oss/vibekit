@@ -28,7 +28,11 @@ import {
 import { generateDesignMd } from "@/design/design-md";
 import { renderCssVariables, resolveDesignTokens } from "@/design/tokens";
 import type { FeaturePriority } from "@/lib/schemas/structure";
-import type { TaskItemInput, TaskStatus } from "@/lib/schemas/task";
+import type {
+  ManualTaskPatchInput,
+  TaskItemInput,
+  TaskStatus,
+} from "@/lib/schemas/task";
 
 export const MAX_TASKS_PER_PROJECT = 500;
 
@@ -920,17 +924,7 @@ export async function updateManualTaskTx(params: {
   userId: string;
   projectId: string;
   taskKey: string;
-  patch: {
-    title?: string;
-    description?: string;
-    status?: TaskStatus;
-    phase?: number;
-    priority?: FeaturePriority;
-    acceptance_criteria?: string[];
-    depends_on?: string[];
-    retryable?: boolean;
-    design_stale?: boolean;
-  };
+  patch: ManualTaskPatchInput;
 }) {
   return withTransaction(async (tx) => {
     const [project] = await tx

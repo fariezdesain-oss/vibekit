@@ -1,3 +1,4 @@
+import { findUnlinkedDesignPages } from "@/core/design-state";
 import { stageAtLeast } from "@/core/state-machine";
 import {
   computeProjectSyncState,
@@ -90,11 +91,6 @@ export const getProjectStatusTool: McpToolDefinition<
         pageStatusMap.get(t.designPageKey) !== "approved",
     ).length;
     const tasksDesignChanged = allTasks.filter((t) => t.designStale).length;
-    const linkedPageKeys = new Set(
-      allTasks
-        .map((t) => t.designPageKey)
-        .filter((k): k is string => Boolean(k)),
-    );
     const hasQuestions = questionCount > 0;
     const prdDone = prdCompleteness.done;
     const prdMissing = prdCompleteness.missing;
@@ -108,9 +104,10 @@ export const getProjectStatusTool: McpToolDefinition<
       counts.todo + counts.in_progress + counts.done + counts.failed;
     const unlinkedDesignPages =
       designInfo && totalTasks > 0
-        ? (designSummary?.pages ?? [])
-            .filter((p) => !linkedPageKeys.has(p.key))
-            .map((p) => p.key)
+        ? findUnlinkedDesignPages(
+            (designSummary?.pages ?? []).map((p) => p.key),
+            allTasks.map((t) => t.designPageKey),
+          )
         : [];
     const hasStartedTasks = counts.done > 0 || counts.in_progress > 0;
     const uncoveredFeatures = findUncoveredFeatureKeys(

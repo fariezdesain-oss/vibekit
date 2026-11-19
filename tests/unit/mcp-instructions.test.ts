@@ -316,6 +316,8 @@ describe("MCP instruction templates", () => {
     }).join(" ");
     expect(prdApprovedWhileDesignBuilding).toContain("get_prd");
     expect(prdApprovedWhileDesignBuilding).toContain("get_structure");
+    expect(prdApprovedWhileDesignBuilding).toContain("get_task_design");
+    expect(prdApprovedWhileDesignBuilding).toContain("design_page_key");
     expect(prdApprovedWhileDesignBuilding).toContain("create_tasks");
   });
 

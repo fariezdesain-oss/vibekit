@@ -26,6 +26,24 @@ import {
 } from "@/db/repositories/design-pages-repo";
 import { completeTaskTx } from "@/db/repositories/tasks-repo";
 
+function extractSqlText(node: unknown): string {
+  if (typeof node === "string") return node;
+  if (!node || typeof node !== "object") return "";
+  const record = node as { value?: unknown; queryChunks?: unknown };
+  const parts: string[] = [];
+  if (Array.isArray(record.value)) {
+    for (const part of record.value) {
+      if (typeof part === "string") parts.push(part);
+    }
+  }
+  if (Array.isArray(record.queryChunks)) {
+    for (const chunk of record.queryChunks) {
+      parts.push(extractSqlText(chunk));
+    }
+  }
+  return parts.join("");
+}
+
 describe("Design page lifecycle guards, row locking, and task designStale reset", () => {
   beforeEach(() => {
     vi.clearAllMocks();
@@ -175,7 +193,7 @@ describe("Design page lifecycle guards, row locking, and task designStale reset"
     });
 
     expect(mockExecute).toHaveBeenCalledTimes(1);
-    expect(JSON.stringify(mockExecute.mock.calls[0]?.[0])).toContain(
+    expect(extractSqlText(mockExecute.mock.calls[0]?.[0])).toContain(
       "FOR UPDATE",
     );
     expect(saved.ok).toBe(true);

@@ -3,6 +3,7 @@ import {
   assertAllowedDesignStage,
   canModifyDesignSetup,
   DESIGN_PROJECT_STATUSES,
+  findUnlinkedDesignPages,
   inferDefaultDesignPlatform,
 } from "@/core/design-state";
 
@@ -35,6 +36,19 @@ describe("DesignKit state machine", () => {
     expect(inferDefaultDesignPlatform(["mobile"])).toBe("mobile");
     expect(inferDefaultDesignPlatform(["web", "mobile"])).toBe("web");
     expect(inferDefaultDesignPlatform([])).toBe("web");
+  });
+
+  it("finds unlinked DesignKit pages cleanly and deduplicates repeated page keys", () => {
+    expect(
+      findUnlinkedDesignPages(
+        ["beranda", "kasir", "laporan", "kasir"],
+        [null, undefined, "beranda"],
+      ),
+    ).toEqual(["kasir", "laporan"]);
+
+    expect(
+      findUnlinkedDesignPages(["beranda", "kasir"], ["beranda", "kasir"]),
+    ).toEqual([]);
   });
 });
 

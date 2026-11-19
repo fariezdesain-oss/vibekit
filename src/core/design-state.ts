@@ -95,3 +95,27 @@ export function inferDefaultDesignPlatform(
   return "web";
 }
 
+/**
+ * Finds DesignKit page keys that are not linked by any task's `design_page_key`, deduplicated in page order.
+ */
+export function findUnlinkedDesignPages(
+  designPageKeys: readonly string[],
+  taskDesignPageKeys: readonly (string | null | undefined)[],
+): string[] {
+  const linked = new Set<string>();
+  for (const key of taskDesignPageKeys) {
+    if (key) {
+      linked.add(key);
+    }
+  }
+  const seen = new Set<string>();
+  const unlinked: string[] = [];
+  for (const pageKey of designPageKeys) {
+    if (!linked.has(pageKey) && !seen.has(pageKey)) {
+      seen.add(pageKey);
+      unlinked.push(pageKey);
+    }
+  }
+  return unlinked;
+}
+

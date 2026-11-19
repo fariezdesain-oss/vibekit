@@ -192,7 +192,7 @@ export function getStatusNextSteps(params: {
           return pack.prdNextSectionSteps([], prdUrl, designUrl);
         }
         const taskSteps = pack.prdReadyForTasksSteps(
-          params.design?.status === "done",
+          Boolean(params.design),
         );
         if (params.design && params.design.status !== "done") {
           return [
