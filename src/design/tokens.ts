@@ -1,8 +1,15 @@
-import { pickReadableContrast } from "@/design/contrast";
+import {
+  adaptColorForDarkSurface,
+  pickReadableContrast,
+} from "@/design/contrast";
 import type {
   DesignFoundationSeed,
   DesignTokens,
 } from "@/design/foundations/catalog";
+import {
+  resolveDesignUiStyleBySlug,
+  type DesignUiStyleSlug,
+} from "@/design/styles/catalog";
 import type {
   DesignPlatform,
   DesignRadiusPreset,
@@ -15,45 +22,149 @@ const RADIUS_MULTIPLIER: Record<DesignRadiusPreset, number> = {
   round: 1.5,
 };
 
+const SYSTEM_FONT_FAMILIES = new Set([
+  "system-ui",
+  "sans-serif",
+  "serif",
+  "monospace",
+  "Georgia",
+  "ui-monospace",
+]);
+
+const SINGLE_WEIGHT_FONTS = new Set([
+  "DM Serif Display",
+  "Hedvig Letters Serif",
+  "Cal Sans",
+]);
+
 export function resolveDesignTokens(
   foundation: DesignFoundationSeed,
   override?: DesignTokensOverride | null,
+  uiStyleSlug?: DesignUiStyleSlug | string | null,
 ): DesignTokens {
   const base = foundation.tokens;
-  let primary = base.color.primary;
-  let primaryContrast = base.color.primaryContrast;
+  const styleDef = resolveDesignUiStyleBySlug(uiStyleSlug);
+  const mod = styleDef.modifiers;
+
+  let mode: "light" | "dark" = base.mode;
+  let color = { ...base.color };
+
+  if (mod.forceMode === "dark" && mode === "light") {
+    mode = "dark";
+    color = {
+      ...color,
+      bg: "#0B101D",
+      surface: "#141B2D",
+      surfaceAlt: "#1B243B",
+      text: "#F1F5F9",
+      muted: "#94A3B8",
+      border: "#29354F",
+      success: "#22C55E",
+      warning: "#F59E0B",
+      danger: "#F87171",
+    };
+
+    if (!override?.primary) {
+      color.primary = adaptColorForDarkSurface({
+        hex: color.primary,
+        surfaceHex: color.surface,
+        fallbackAccentHex: color.accent,
+        minSurfaceRatio: 3.5,
+        requireReadableText: true,
+      });
+    }
+    color.accent = adaptColorForDarkSurface({
+      hex: color.accent,
+      surfaceHex: color.surface,
+      minSurfaceRatio: 3.0,
+      requireReadableText: false,
+    });
+  }
 
   if (override?.primary) {
     const contrast = pickReadableContrast(override.primary);
     if (contrast.ok) {
-      primary = override.primary.trim();
-      primaryContrast = contrast.contrastHex;
+      color.primary = override.primary.trim();
+      color.primaryContrast = contrast.contrastHex;
+    }
+  } else {
+    const contrast = pickReadableContrast(color.primary);
+    if (contrast.ok) {
+      color.primaryContrast = contrast.contrastHex;
     }
   }
 
-  const mult = override?.radiusPreset
+  if (mod.highContrast) {
+    if (mode === "dark") {
+      color.bg = "#04060A";
+      color.surface = "#0D111A";
+      color.surfaceAlt = "#151C28";
+      color.text = "#FFFFFF";
+      color.muted = "#D1D5DB";
+      color.border = "#E2E8F0";
+    } else {
+      color.bg = "#FFFFFF";
+      color.surface = "#FFFFFF";
+      color.surfaceAlt = "#F3F4F6";
+      color.text = "#000000";
+      color.muted = "#1F2937";
+      color.border = "#111827";
+    }
+  }
+
+  if (mod.monochrome) {
+    color.accent = color.primary;
+  }
+
+  const presetMult = override?.radiusPreset
     ? RADIUS_MULTIPLIER[override.radiusPreset]
     : 1;
+  const styleMult = mod.radiusScale ?? 1;
+  const combinedMult = presetMult * styleMult;
+
+  const baseRadius = mod.radiusOverride ?? base.radius;
+  const isZeroSharpStyle =
+    mod.radiusOverride?.sm === 0 &&
+    mod.radiusOverride?.md === 0 &&
+    mod.radiusOverride?.lg === 0;
+
+  const radius = isZeroSharpStyle
+    ? { sm: 0, md: 0, lg: 0 }
+    : {
+        sm: Math.max(0, Math.round(baseRadius.sm * combinedMult)),
+        md: Math.max(0, Math.round(baseRadius.md * combinedMult)),
+        lg: Math.max(0, Math.round(baseRadius.lg * combinedMult)),
+      };
+
+  const font = {
+    display: mod.displayFontOverride ?? base.font.display,
+    body: mod.bodyFontOverride ?? base.font.body,
+    mono: base.font.mono,
+  };
+
+  const shadow = {
+    s1: mod.cardShadow || base.shadow.s1,
+    s2: base.shadow.s2,
+  };
 
   return {
     ...base,
-    color: {
-      ...base.color,
-      primary,
-      primaryContrast,
-    },
-    radius: {
-      sm: Math.max(0, Math.round(base.radius.sm * mult)),
-      md: Math.max(0, Math.round(base.radius.md * mult)),
-      lg: Math.max(0, Math.round(base.radius.lg * mult)),
-    },
+    mode,
+    color,
+    font,
+    radius,
+    shadow,
   };
 }
 
 export function renderCssVariables(
   tokens: DesignTokens,
   platform: DesignPlatform,
+  uiStyleSlug?: DesignUiStyleSlug | string | null,
 ): string {
+  const styleDef = resolveDesignUiStyleBySlug(uiStyleSlug);
+  const mod = styleDef.modifiers;
+
   const lines = [
     `  --vk-color-bg: ${tokens.color.bg};`,
     `  --vk-color-surface: ${tokens.color.surface};`,
@@ -83,6 +194,14 @@ export function renderCssVariables(
     `  --vk-text-xl: ${tokens.text.xl}px;`,
     `  --vk-text-2xl: ${tokens.text["2xl"]}px;`,
     `  --vk-text-3xl: ${tokens.text["3xl"]}px;`,
+    `  --vk-btn-radius: ${mod.btnRadius};`,
+    `  --vk-btn-border: ${mod.btnBorder};`,
+    `  --vk-btn-shadow: ${mod.btnShadow};`,
+    `  --vk-btn-shadow-hover: ${mod.btnShadowHover};`,
+    `  --vk-btn-hover-transform: ${mod.btnHoverTransform};`,
+    `  --vk-btn-active-transform: ${mod.btnActiveTransform};`,
+    `  --vk-card-border: ${mod.cardBorder};`,
+    `  --vk-card-shadow: ${mod.cardShadow};`,
   ];
 
   if (platform === "mobile") {
@@ -92,29 +211,50 @@ export function renderCssVariables(
   return `:root {\n${lines.join("\n")}\n}`;
 }
 
-export function buildGoogleFontsHref(tokens: DesignTokens): string {
+function collectGoogleFontFamilies(
+  tokensList: readonly DesignTokens[],
+): string[] {
   const families = new Set<string>();
   const extractPrimaryFamily = (stack: string) => {
     const first = stack.split(",")[0]?.trim().replace(/^['"]|['"]$/g, "");
-    if (
-      first &&
-      !["system-ui", "sans-serif", "serif", "monospace", "Georgia", "ui-monospace"].includes(first)
-    ) {
+    if (first && !SYSTEM_FONT_FAMILIES.has(first)) {
       families.add(first);
     }
   };
-  extractPrimaryFamily(tokens.font.display);
-  extractPrimaryFamily(tokens.font.body);
-  extractPrimaryFamily(tokens.font.mono);
+
+  for (const tokens of tokensList) {
+    extractPrimaryFamily(tokens.font.display);
+    extractPrimaryFamily(tokens.font.body);
+    extractPrimaryFamily(tokens.font.mono);
+  }
 
   if (families.size === 0) {
     families.add("Inter");
   }
 
-  const query = [...families]
-    .map((f) => `family=${encodeURIComponent(f)}:wght@400;500;600;700`)
+  return [...families];
+}
+
+function formatGoogleFontsHref(families: readonly string[]): string {
+  const query = families
+    .map((f) =>
+      SINGLE_WEIGHT_FONTS.has(f)
+        ? `family=${encodeURIComponent(f)}:wght@400`
+        : `family=${encodeURIComponent(f)}:wght@400;500;600;700`,
+    )
     .join("&");
 
   return `https://fonts.googleapis.com/css2?${query}&display=swap`;
 }
 
+export function buildGoogleFontsHref(tokens: DesignTokens): string {
+  return formatGoogleFontsHref(collectGoogleFontFamilies([tokens]));
+}
+
+export function buildCatalogGoogleFontsHref(
+  foundations: ReadonlyArray<{ tokens: DesignTokens }>,
+): string {
+  return formatGoogleFontsHref(
+    collectGoogleFontFamilies(foundations.map((f) => f.tokens)),
+  );
+}

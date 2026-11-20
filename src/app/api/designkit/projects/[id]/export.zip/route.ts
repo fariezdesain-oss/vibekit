@@ -25,11 +25,16 @@ export async function GET(
   );
   if (!foundation) return apiError("NOT_FOUND", "Fondasi desain tidak ditemukan.", 404);
 
-  const tokens = resolveDesignTokens(foundation, summary.design.tokensOverride);
+  const tokens = resolveDesignTokens(
+    foundation,
+    summary.design.tokensOverride,
+    summary.design.uiStyle,
+  );
   const zipBytes = buildDesignExportZip({
     projectTitle: summary.project.title,
     platform: summary.design.platform,
     foundation,
+    uiStyle: summary.design.uiStyle,
     tokens,
     pages: summary.pages,
     designNotes: summary.design.designNotes,

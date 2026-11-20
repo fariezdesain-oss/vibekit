@@ -71,6 +71,27 @@
       "when": 1795063517630,
       "tag": "0009_long_dormammu",
       "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "7",
+      "when": 1795142187337,
+      "tag": "0010_encrypted_api_tokens",
+      "breakpoints": true
+    },
+    {
+      "idx": 11,
+      "version": "7",
+      "when": 1795196280000,
+      "tag": "0011_design_ui_style",
+      "breakpoints": true
+    },
+    {
+      "idx": 12,
+      "version": "7",
+      "when": 1795199000000,
+      "tag": "0012_mcp_oauth21",
+      "breakpoints": true
     }
   ]
 }

@@ -19,6 +19,7 @@ import {
   tasks,
 } from "@/db/schema";
 import { pickReadableContrast } from "@/design/contrast";
+import type { DesignUiStyleSlug } from "@/design/styles/catalog";
 import type {
   DesignPlatform,
   DesignTokensOverride,
@@ -192,6 +193,7 @@ export async function startDesignProjectTx(params: {
   projectId: string;
   platform: DesignPlatform;
   foundationSlug: string;
+  uiStyle?: DesignUiStyleSlug;
   tokensOverride?: DesignTokensOverride | null;
 }) {
   const foundation = await resolveDesignFoundationBySlug(params.foundationSlug);
@@ -256,12 +258,14 @@ export async function startDesignProjectTx(params: {
 
     await ensureFoundationRowInDb(params.foundationSlug);
 
+    const uiStyle: DesignUiStyleSlug = params.uiStyle ?? "minimalism";
     const [created] = await tx
       .insert(designProjects)
       .values({
         projectId: params.projectId,
         platform: params.platform,
         foundationSlug: params.foundationSlug,
+        uiStyle,
         tokensOverride: params.tokensOverride ?? null,
         status: "planning",
       })
@@ -271,6 +275,7 @@ export async function startDesignProjectTx(params: {
       status: "planning",
       platform: params.platform,
       foundationSlug: params.foundationSlug,
+      uiStyle,
     });
 
     return { ok: true as const, design: created };
@@ -282,6 +287,7 @@ export async function updateDesignSetupTx(params: {
   projectId: string;
   platform?: DesignPlatform;
   foundationSlug?: string;
+  uiStyle?: DesignUiStyleSlug;
   tokensOverride?: DesignTokensOverride | null;
 }) {
   if (params.foundationSlug) {
@@ -360,6 +366,7 @@ export async function updateDesignSetupTx(params: {
       .set({
         platform: params.platform ?? design.platform,
         foundationSlug: params.foundationSlug ?? design.foundationSlug,
+        uiStyle: params.uiStyle ?? design.uiStyle,
         tokensOverride:
           params.tokensOverride !== undefined
             ? params.tokensOverride
@@ -372,6 +379,7 @@ export async function updateDesignSetupTx(params: {
     await recordEventInTx(tx, params.projectId, "design.setup_updated", {
       platform: updated.platform,
       foundationSlug: updated.foundationSlug,
+      uiStyle: updated.uiStyle,
     });
 
     return { ok: true as const, design: updated };

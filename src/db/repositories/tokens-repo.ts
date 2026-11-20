@@ -3,6 +3,8 @@ import { getDb } from "@/db/client";
 import { apiTokens } from "@/db/schema";
 import type { TokenScope } from "@/lib/schemas/token";
 import {
+  decryptApiToken,
+  encryptApiToken,
   extractBearerToken,
   generateApiToken,
   hashToken,
@@ -199,6 +201,30 @@ export async function authenticateBearerTokenForScope(
   );
 }
 
+const publicTokenColumns = {
+  id: apiTokens.id,
+  name: apiTokens.name,
+  prefix: apiTokens.prefix,
+  projectId: apiTokens.projectId,
+  scopes: apiTokens.scopes,
+  lastUsedByScope: apiTokens.lastUsedByScope,
+  lastUsedAt: apiTokens.lastUsedAt,
+  revokedAt: apiTokens.revokedAt,
+  createdAt: apiTokens.createdAt,
+  canReveal: sql<boolean>`(${apiTokens.encryptedToken} IS NOT NULL)`.mapWith(
+    Boolean,
+  ),
+};
+
+export type RevealTokenResult =
+  | { ok: true; plaintext: string }
+  | { ok: false; code: "NOT_FOUND" }
+  | {
+      ok: false;
+      code: "LEGACY_TOKEN_UNRECOVERABLE" | "DECRYPTION_FAILED";
+      message: string;
+    };
+
 export async function createTokenForUser(
   userId: string,
   name: string,
@@ -206,6 +232,7 @@ export async function createTokenForUser(
   scopes: TokenScope[] = ["vibekit"],
 ) {
   const generated = generateApiToken();
+  const encryptedToken = encryptApiToken(generated.plaintext);
   const normalizedScopes = normalizeScopes(scopes);
   const [created] = await getDb()
     .insert(apiTokens)
@@ -214,20 +241,11 @@ export async function createTokenForUser(
       name,
       prefix: generated.prefix,
       tokenHash: generated.tokenHash,
+      encryptedToken,
       projectId: projectId ?? null,
       scopes: normalizedScopes,
     })
-    .returning({
-      id: apiTokens.id,
-      name: apiTokens.name,
-      prefix: apiTokens.prefix,
-      projectId: apiTokens.projectId,
-      scopes: apiTokens.scopes,
-      lastUsedByScope: apiTokens.lastUsedByScope,
-      lastUsedAt: apiTokens.lastUsedAt,
-      revokedAt: apiTokens.revokedAt,
-      createdAt: apiTokens.createdAt,
-    });
+    .returning(publicTokenColumns);
 
   return {
     token: created,
@@ -237,20 +255,88 @@ export async function createTokenForUser(
 
 export async function listUserTokens(userId: string) {
   return getDb()
-    .select({
-      id: apiTokens.id,
-      name: apiTokens.name,
-      prefix: apiTokens.prefix,
-      projectId: apiTokens.projectId,
-      scopes: apiTokens.scopes,
-      lastUsedByScope: apiTokens.lastUsedByScope,
-      lastUsedAt: apiTokens.lastUsedAt,
-      revokedAt: apiTokens.revokedAt,
-      createdAt: apiTokens.createdAt,
-    })
+    .select(publicTokenColumns)
     .from(apiTokens)
     .where(and(eq(apiTokens.userId, userId), isNull(apiTokens.revokedAt)))
     .orderBy(desc(apiTokens.createdAt));
+}
+
+export async function revealUserToken(
+  userId: string,
+  tokenId: string,
+): Promise<RevealTokenResult> {
+  const rows = await getDb()
+    .select({
+      id: apiTokens.id,
+      encryptedToken: apiTokens.encryptedToken,
+    })
+    .from(apiTokens)
+    .where(
+      and(
+        eq(apiTokens.id, tokenId),
+        eq(apiTokens.userId, userId),
+        isNull(apiTokens.revokedAt),
+      ),
+    )
+    .limit(1);
+
+  const row = rows[0];
+  if (!row) {
+    return { ok: false, code: "NOT_FOUND" };
+  }
+
+  if (!row.encryptedToken) {
+    return {
+      ok: false,
+      code: "LEGACY_TOKEN_UNRECOVERABLE",
+      message:
+        "Token ini dibuat sebelum fitur simpan terenkripsi. Klik Buat Ulang agar token baru dapat dilihat dan disalin kembali kapan saja.",
+    };
+  }
+
+  try {
+    return {
+      ok: true,
+      plaintext: decryptApiToken(row.encryptedToken),
+    };
+  } catch {
+    return {
+      ok: false,
+      code: "DECRYPTION_FAILED",
+      message:
+        "Token tidak dapat didekripsi dengan kunci server saat ini. Klik Buat Ulang untuk memperbarui nilai token ini.",
+    };
+  }
+}
+
+export async function rotateUserToken(userId: string, tokenId: string) {
+  const generated = generateApiToken();
+  const encryptedToken = encryptApiToken(generated.plaintext);
+
+  const [updated] = await getDb()
+    .update(apiTokens)
+    .set({
+      prefix: generated.prefix,
+      tokenHash: generated.tokenHash,
+      encryptedToken,
+    })
+    .where(
+      and(
+        eq(apiTokens.id, tokenId),
+        eq(apiTokens.userId, userId),
+        isNull(apiTokens.revokedAt),
+      ),
+    )
+    .returning(publicTokenColumns);
+
+  if (!updated) {
+    return null;
+  }
+
+  return {
+    token: updated,
+    plaintext: generated.plaintext,
+  };
 }
 
 export async function updateTokenScopesForUser(
@@ -262,18 +348,14 @@ export async function updateTokenScopesForUser(
   const [updated] = await getDb()
     .update(apiTokens)
     .set({ scopes: normalizedScopes })
-    .where(and(eq(apiTokens.id, tokenId), eq(apiTokens.userId, userId)))
-    .returning({
-      id: apiTokens.id,
-      name: apiTokens.name,
-      prefix: apiTokens.prefix,
-      projectId: apiTokens.projectId,
-      scopes: apiTokens.scopes,
-      lastUsedByScope: apiTokens.lastUsedByScope,
-      lastUsedAt: apiTokens.lastUsedAt,
-      revokedAt: apiTokens.revokedAt,
-      createdAt: apiTokens.createdAt,
-    });
+    .where(
+      and(
+        eq(apiTokens.id, tokenId),
+        eq(apiTokens.userId, userId),
+        isNull(apiTokens.revokedAt),
+      ),
+    )
+    .returning(publicTokenColumns);
 
   return updated ?? null;
 }

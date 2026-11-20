@@ -44,6 +44,7 @@ export default async function DesignKitConnectPage({
           name: t.name,
           prefix: t.prefix,
           scopes: t.scopes,
+          canReveal: t.canReveal,
           lastUsedAt: t.lastUsedAt ? t.lastUsedAt.toISOString() : null,
           revokedAt: t.revokedAt ? t.revokedAt.toISOString() : null,
           createdAt: t.createdAt.toISOString(),

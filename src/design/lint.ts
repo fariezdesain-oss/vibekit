@@ -2,8 +2,16 @@ import * as csstree from "css-tree";
 import { parseFragment } from "parse5";
 import type { DefaultTreeAdapterTypes } from "parse5";
 import type { DesignLintResultJson } from "@/db/schema";
-import { contrastRatio, isValidHexColor } from "@/design/contrast";
+import {
+  contrastRatio,
+  isValidHexColor,
+  relativeLuminance,
+} from "@/design/contrast";
 import type { SanitizedItemReport } from "@/design/sanitize";
+import {
+  resolveDesignUiStyleBySlug,
+  type DesignUiStyleSlug,
+} from "@/design/styles/catalog";
 import type { DesignPageState, DesignPlatform } from "@/lib/schemas/design";
 
 type Node = DefaultTreeAdapterTypes.Node;
@@ -12,6 +20,44 @@ type Element = DefaultTreeAdapterTypes.Element;
 const MAX_HTML_BYTES = 204_800;
 const PLACEHOLDER_RE =
   /\b(lorem ipsum|dolor sit amet|judul di sini|teks di sini|placeholder text|sample text here)\b/i;
+const INTERACTIVE_SELECTOR_RE =
+  /(^|[\s,+>~])(button|a|input|\[role=['"]?button['"]?\]|\.[a-z0-9_-]*(?:btn|button|cta|nav-link)[a-z0-9_-]*)(?=[:.\[#\s,+>~]|$)/i;
+const INTERACTIVE_PSEUDO_RE = /:(?:hover|active|focus-visible)\b/i;
+const DARK_SURFACE_SELECTOR_RE =
+  /(^|[\s,+>~])(body|html|main|\.vk-screen|\.card|section|article|header|nav|\[data-vk-card)(?=[:.\[#\s,+>~\]]|$)/i;
+
+function expandHex6(rawHex: string): string | null {
+  const hex = rawHex.trim();
+  if (/^#[0-9a-fA-F]{6}$/.test(hex)) return hex;
+  if (/^#[0-9a-fA-F]{3}$/.test(hex)) {
+    return `#${hex[1]}${hex[1]}${hex[2]}${hex[2]}${hex[3]}${hex[3]}`;
+  }
+  return null;
+}
+
+function hasPositiveBorderRadius(val: string): boolean {
+  const trimmed = val.trim().toLowerCase();
+  if (!trimmed || trimmed === "0" || trimmed === "0px" || trimmed === "none") {
+    return false;
+  }
+  if (trimmed.includes("var(")) {
+    return false;
+  }
+  const matches = [...trimmed.matchAll(/(\d+(?:\.\d+)?)(px|rem|em|%)/gi)];
+  return matches.some((m) => Number(m[1]) > 0);
+}
+
+function hasLightLiteralBackground(val: string): boolean {
+  const trimmed = val.trim().toLowerCase();
+  if (!trimmed || trimmed.includes("var(")) return false;
+  if (/\bwhite\b/i.test(trimmed)) return true;
+  const hexMatches = trimmed.match(/#[0-9a-fA-F]{3,6}\b/g);
+  if (!hexMatches) return false;
+  return hexMatches.some((h) => {
+    const hex6 = expandHex6(h);
+    return hex6 ? relativeLuminance(hex6) > 0.7 : false;
+  });
+}
 
 function isElement(node: Node): node is Element {
   return "tagName" in node;
@@ -38,6 +84,7 @@ export function lintDesignPage(params: {
   visibleText: string;
   plannedStates: readonly DesignPageState[];
   platform: DesignPlatform;
+  uiStyle?: DesignUiStyleSlug | string | null;
   sanitized: readonly SanitizedItemReport[];
 }): DesignLintResultJson {
   const errors: DesignLintResultJson["errors"] = [];
@@ -69,9 +116,21 @@ export function lintDesignPage(params: {
   let imgWithoutAlt = 0;
   let inputWithoutLabel = 0;
   let buttonWithoutText = 0;
+  let semanticInteractiveCount = 0;
+  let nonSemanticFakeButtons = 0;
   let mobileNavTooMany = 0;
   let mobileSmallTouchTargets = 0;
   let lowContrastPairs = 0;
+  let inlineStyleViolations = 0;
+
+  const activeStyleDef = params.uiStyle
+    ? resolveDesignUiStyleBySlug(params.uiStyle)
+    : null;
+  const isZeroRadiusStyle =
+    activeStyleDef?.slug === "brutalism" ||
+    activeStyleDef?.slug === "pixel-art-8bit";
+  const isFlatNoShadowStyle = activeStyleDef?.slug === "flat-design";
+  const isForcedDarkStyle = activeStyleDef?.modifiers.forceMode === "dark";
 
   const collectLabels = (node: Node) => {
     if (isElement(node) && node.tagName.toLowerCase() === "label") {
@@ -111,10 +170,30 @@ export function lintDesignPage(params: {
         }
       }
       if (tag === "button") {
+        semanticInteractiveCount += 1;
         const text = getTextContent(node).trim();
         const aria = getAttr(node, "aria-label")?.trim();
         if (!text && !aria) {
           buttonWithoutText += 1;
+        }
+      }
+      if (tag === "input") {
+        const inputType = getAttr(node, "type")?.toLowerCase();
+        if (inputType === "submit" || inputType === "button") {
+          semanticInteractiveCount += 1;
+        }
+      }
+      if (
+        tag === "a" &&
+        (getAttr(node, "data-vk-target") || getAttr(node, "data-link"))
+      ) {
+        semanticInteractiveCount += 1;
+      }
+      if (tag === "div" || tag === "span") {
+        const cls = getAttr(node, "class") ?? "";
+        const role = getAttr(node, "role")?.toLowerCase();
+        if (/\b(?:btn|button)\b/i.test(cls) && role !== "button") {
+          nonSemanticFakeButtons += 1;
         }
       }
       if (params.platform === "mobile") {
@@ -155,6 +234,34 @@ export function lintDesignPage(params: {
           contrastRatio(colorMatch[1]!, bgMatch[1]!) < 4.5
         ) {
           lowContrastPairs += 1;
+        }
+
+        if (isZeroRadiusStyle) {
+          const radiusMatch = /(?:^|;)\s*border-radius\s*:\s*([^;]+)/i.exec(
+            inlineStyle,
+          );
+          if (radiusMatch && hasPositiveBorderRadius(radiusMatch[1]!)) {
+            inlineStyleViolations += 1;
+          }
+        }
+        if (isFlatNoShadowStyle) {
+          const shadowMatch =
+            /(?:^|;)\s*(box-shadow|backdrop-filter|-webkit-backdrop-filter)\s*:\s*([^;]+)/i.exec(
+              inlineStyle,
+            );
+          if (shadowMatch && shadowMatch[2]!.trim().toLowerCase() !== "none") {
+            inlineStyleViolations += 1;
+          }
+        }
+        if (
+          isForcedDarkStyle &&
+          ["main", "section", "article", "header", "nav", "div"].includes(tag)
+        ) {
+          const bgLiteralMatch =
+            /(?:^|;)\s*background(?:-color)?\s*:\s*([^;]+)/i.exec(inlineStyle);
+          if (bgLiteralMatch && hasLightLiteralBackground(bgLiteralMatch[1]!)) {
+            inlineStyleViolations += 1;
+          }
         }
       }
 
@@ -200,20 +307,63 @@ export function lintDesignPage(params: {
     });
   }
 
-  // CSS AST checks: L12 literal colors, L13 spacing not multiple of 4, L14 font-size < 12px
+  // CSS AST checks: L12 literal colors, L13 spacing not multiple of 4, L14 font-size < 12px,
+  // L18 interactive button selectors, and L20 objective UI style anti-pattern compliance.
   let literalColors = 0;
   let non4Spacing = 0;
   let tinyFonts = 0;
+  let hasInteractiveButtonPseudo = false;
+  let cssStyleViolations = 0;
 
   try {
     const ast = csstree.parse(params.cssText);
+    csstree.walk(ast, {
+      visit: "Rule",
+      enter(rule) {
+        if (rule.prelude.type !== "SelectorList") return;
+        const selectors: string[] = [];
+        for (const sel of rule.prelude.children) {
+          const text = csstree.generate(sel);
+          selectors.push(text);
+          if (
+            INTERACTIVE_PSEUDO_RE.test(text) &&
+            INTERACTIVE_SELECTOR_RE.test(text)
+          ) {
+            hasInteractiveButtonPseudo = true;
+          }
+        }
+
+        if (isForcedDarkStyle && selectors.some((s) => DARK_SURFACE_SELECTOR_RE.test(s))) {
+          csstree.walk(rule.block, {
+            visit: "Declaration",
+            enter(decl) {
+              const prop = decl.property.toLowerCase();
+              if (prop === "background" || prop === "background-color") {
+                const val = csstree.generate(decl.value);
+                if (hasLightLiteralBackground(val)) {
+                  cssStyleViolations += 1;
+                }
+              }
+            },
+          });
+        }
+      },
+    });
+
     csstree.walk(ast, {
       visit: "Declaration",
       enter(decl) {
         const prop = decl.property.toLowerCase();
         const val = csstree.generate(decl.value);
 
-        const hexMatches = val.match(/#[0-9a-fA-F]{3,8}\b|rgba?\(/gi);
+        const isShadowOrGradientProp =
+          prop === "box-shadow" ||
+          prop === "text-shadow" ||
+          prop === "backdrop-filter" ||
+          prop === "background-image";
+        const hexMatches = isShadowOrGradientProp
+          ? null
+          : val.match(/#[0-9a-fA-F]{3,8}\b|rgba?\(/gi);
         if (hexMatches) {
           literalColors += hexMatches.length;
         }
@@ -238,6 +388,23 @@ export function lintDesignPage(params: {
           const pxMatch = /(\d+(?:\.\d+)?)px/i.exec(val);
           if (pxMatch && Number(pxMatch[1]) < 12) {
             tinyFonts += 1;
+          }
+        }
+
+        if (isZeroRadiusStyle && prop === "border-radius") {
+          if (hasPositiveBorderRadius(val)) {
+            cssStyleViolations += 1;
+          }
+        }
+
+        if (
+          isFlatNoShadowStyle &&
+          (prop === "box-shadow" ||
+            prop === "backdrop-filter" ||
+            prop === "-webkit-backdrop-filter")
+        ) {
+          if (val.trim().toLowerCase() !== "none") {
+            cssStyleViolations += 1;
           }
         }
       },
@@ -304,6 +471,36 @@ export function lintDesignPage(params: {
     });
   }
 
+  // L18: interactive button contract
+  if (semanticInteractiveCount === 0) {
+    warnings.push({
+      rule: "L18",
+      message:
+        "Halaman belum memiliki tombol aksi interaktif semantik (<button> atau <a data-link=...>).",
+      count: 1,
+      hint: 'Tambahkan minimal satu tombol aksi <button type="button|submit"> atau <a href="#" data-link="page_key"> dengan CSS :hover dan :active.',
+    });
+  }
+  if (nonSemanticFakeButtons > 0) {
+    warnings.push({
+      rule: "L18",
+      message: `${nonSemanticFakeButtons} elemen <div>/<span> memakai kelas tombol tanpa elemen interaktif semantik.`,
+      count: nonSemanticFakeButtons,
+      hint: "Ganti elemen tombol palsu tersebut menjadi <button type=\"button\"> atau <a href=\"#\" data-link=\"page_key\"> agar dapat di-klik, difokus keyboard, dan disimulasikan.",
+    });
+  }
+  if (semanticInteractiveCount > 0 && !hasInteractiveButtonPseudo) {
+    warnings.push({
+      rule: "L18",
+      message:
+        params.cssText.trim().length === 0
+          ? "Halaman belum menyertakan blok <style> untuk state interaktif tombol (:hover / :active / :focus-visible)."
+          : "CSS kustom belum mendefinisikan state interaktif (:hover / :active / :focus-visible) langsung pada selektor tombol atau kontrol aksi.",
+      count: 1,
+      hint: "Tambahkan aturan :hover, :active, dan :focus-visible pada tombol/kontrol aksi (mis. button:hover, .btn:hover) sesuai button_recipe gaya UI terpilih.",
+    });
+  }
+
   // L19: contrast
   if (lowContrastPairs > 0) {
     warnings.push({
@@ -311,6 +508,23 @@ export function lintDesignPage(params: {
       message: `${lowContrastPairs} pasangan color/background memiliki kontras < 4.5:1.`,
       count: lowContrastPairs,
       hint: "Gunakan pasangan token var(--vk-color-text) di atas var(--vk-color-surface) atau var(--vk-color-primary-contrast) di atas var(--vk-color-primary).",
+    });
+  }
+
+  // L20: objective UI style compliance
+  const totalStyleViolations = inlineStyleViolations + cssStyleViolations;
+  if (activeStyleDef && totalStyleViolations > 0) {
+    const styleMessage = isZeroRadiusStyle
+      ? `Ditemukan ${totalStyleViolations} aturan border-radius > 0px yang bertentangan dengan gaya ${activeStyleDef.name}.`
+      : isFlatNoShadowStyle
+        ? `Ditemukan ${totalStyleViolations} aturan box-shadow/blur yang bertentangan dengan gaya Flat Design.`
+        : `Ditemukan ${totalStyleViolations} latar terang eksplisit pada permukaan utama yang bertentangan dengan gaya mode gelap ${activeStyleDef.name}.`;
+
+    warnings.push({
+      rule: "L20",
+      message: styleMessage,
+      count: totalStyleViolations,
+      hint: activeStyleDef.antiPatterns.join(" "),
     });
   }
 

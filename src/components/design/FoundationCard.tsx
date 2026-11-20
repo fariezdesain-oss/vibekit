@@ -15,86 +15,72 @@ export function FoundationCard({
   selected,
   onSelect,
 }: FoundationCardProps) {
-  const { color, radius } = foundation.tokens;
+  const isBoldDisplay = foundation.slug === "caldera";
 
   return (
     <button
       type="button"
       onClick={onSelect}
+      aria-pressed={selected}
       className={cn(
-        "flex flex-col gap-3 rounded-[12px] border p-4 text-left transition-all",
+        "flex w-full min-h-[44px] items-center justify-between gap-3 rounded-[10px] px-3.5 py-2.5 text-left transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-accent",
         selected
-          ? "border-accent bg-accent/10 ring-1 ring-accent"
-          : "border-border bg-surface hover:border-accent/50",
+          ? "bg-accent/15 ring-1 ring-accent text-foreground"
+          : "hover:bg-surface-elevated text-foreground",
       )}
     >
-      <div
-        className="w-full overflow-hidden border p-3"
-        style={{
-          backgroundColor: color.bg,
-          borderColor: color.border,
-          borderRadius: `${radius.md}px`,
-        }}
-      >
-        <div
-          className="flex items-center justify-between border px-2.5 py-2"
-          style={{
-            backgroundColor: color.surface,
-            borderColor: color.border,
-            borderRadius: `${radius.sm}px`,
-          }}
-        >
-          <div className="space-y-1">
-            <div
-              className="text-xs font-semibold"
-              style={{ color: color.text }}
-            >
-              {foundation.name}
-            </div>
-            <div className="text-[10px]" style={{ color: color.muted }}>
-              {foundation.tokens.mode === "dark" ? "Mode Gelap" : "Mode Terang"}
-            </div>
-          </div>
-          <span
-            className="px-2 py-0.5 text-[10px] font-semibold"
-            style={{
-              backgroundColor: color.primary,
-              color: color.primaryContrast,
-              borderRadius: `${radius.sm}px`,
-            }}
-          >
-            Aksi
+      <div className="flex min-w-0 items-center gap-2.5">
+        {selected ? (
+          <span className="inline-flex h-4 w-4 shrink-0 items-center justify-center rounded-full bg-accent text-accent-foreground">
+            <Check className="h-2.5 w-2.5" aria-hidden="true" />
           </span>
-        </div>
-        <div className="mt-2 flex items-center gap-1.5">
-          {[color.bg, color.surface, color.primary, color.accent, color.text].map(
-            (swatch, idx) => (
-              <span
-                key={`${foundation.slug}-${idx}`}
-                className="h-3.5 w-3.5 rounded-full border border-black/15"
-                style={{ backgroundColor: swatch }}
-              />
-            ),
-          )}
+        ) : (
+          <span
+            className="inline-block h-2 w-2 shrink-0 rounded-full bg-border"
+            aria-hidden="true"
+          />
+        )}
+        <div className="min-w-0">
+          <span className="block truncate text-sm font-medium">
+            {foundation.name}
+          </span>
+          <span
+            className={cn(
+              "block truncate text-[11px] text-muted sm:hidden",
+              isBoldDisplay && "font-bold",
+            )}
+            style={{ fontFamily: foundation.tokens.font.display }}
+          >
+            {foundation.fontDisplayName}
+          </span>
         </div>
       </div>
 
-      <div className="flex items-start justify-between gap-2">
-        <div>
-          <p className="text-sm font-semibold text-foreground">
-            {foundation.name}
-          </p>
-          <p className="mt-0.5 text-xs text-muted leading-relaxed">
-            {foundation.description}
-          </p>
-        </div>
-        {selected && (
-          <span className="inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-accent text-background">
-            <Check className="h-3 w-3" />
-          </span>
-        )}
+      <div className="flex shrink-0 items-center gap-3 sm:gap-4">
+        <span
+          className={cn(
+            "hidden sm:inline-block max-w-[140px] truncate text-right text-xs text-muted",
+            isBoldDisplay && "font-bold",
+          )}
+          style={{ fontFamily: foundation.tokens.font.display }}
+          title={`Font utama: ${foundation.fontDisplayName}`}
+        >
+          {foundation.fontDisplayName}
+        </span>
+
+        <span
+          className="inline-flex items-center gap-0.5 rounded-[6px] border border-border/60 bg-background/70 p-0.5"
+          aria-label={`Palet warna ${foundation.name}`}
+        >
+          {foundation.swatches.slice(0, 4).map((hex, idx) => (
+            <span
+              key={`${foundation.slug}-swatch-${idx}`}
+              className="h-4 w-3.5 first:rounded-l-[4px] last:rounded-r-[4px] border border-black/10"
+              style={{ backgroundColor: hex }}
+            />
+          ))}
+        </span>
       </div>
     </button>
   );
 }
-

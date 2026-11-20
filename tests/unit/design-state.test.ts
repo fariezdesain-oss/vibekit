@@ -24,6 +24,10 @@ describe("DesignKit state machine", () => {
     expect(assertAllowedDesignStage("planning", "save_design_plan").allowed).toBe(true);
     expect(assertAllowedDesignStage("plan_ready", "save_design_plan").allowed).toBe(true);
     expect(assertAllowedDesignStage("building", "save_design_plan").allowed).toBe(false);
+    expect(assertAllowedDesignStage("planning", "add_design_page").allowed).toBe(false);
+    expect(assertAllowedDesignStage("plan_ready", "add_design_page").allowed).toBe(true);
+    expect(assertAllowedDesignStage("building", "add_design_page").allowed).toBe(true);
+    expect(assertAllowedDesignStage("done", "add_design_page").allowed).toBe(false);
     expect(assertAllowedDesignStage("plan_ready", "get_next_design_work").allowed).toBe(false);
     expect(assertAllowedDesignStage("building", "get_next_design_work").allowed).toBe(true);
     expect(assertAllowedDesignStage("building", "save_design_page").allowed).toBe(true);

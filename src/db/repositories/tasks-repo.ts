@@ -472,6 +472,7 @@ export async function claimNextTaskTx(userId: string, projectId: string) {
     let designContext:
       | {
           platform: string;
+          ui_style: string;
           design_md: string;
           css_variables: string;
           page: {
@@ -515,21 +516,28 @@ export async function claimNextTaskTx(userId: string, projectId: string) {
           const tokens = resolveDesignTokens(
             foundation,
             designProj.tokensOverride,
+            designProj.uiStyle,
           );
           const rawHtml = matchedPage.html ?? "";
           const htmlBytes = Buffer.byteLength(rawHtml, "utf8");
           const omitHtml = htmlBytes > 40_960;
           designContext = {
             platform: designProj.platform,
+            ui_style: designProj.uiStyle,
             design_md: generateDesignMd({
               projectTitle: project.title,
               platform: designProj.platform,
               foundation,
+              uiStyle: designProj.uiStyle,
               tokens,
               pages: allDesignPages,
               designNotes: designProj.designNotes,
             }),
-            css_variables: renderCssVariables(tokens, designProj.platform),
+            css_variables: renderCssVariables(
+              tokens,
+              designProj.platform,
+              designProj.uiStyle,
+            ),
             page: {
               key: matchedPage.key,
               title: matchedPage.title,

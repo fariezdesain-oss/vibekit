@@ -132,5 +132,47 @@ describe("DesignKit HTML/CSS allowlist sanitizer (XSS corpus)", () => {
     expect(result.html).toContain("color:green");
     expect(result.html).toContain("data:image/png;base64,CCCC");
   });
+
+  it("preserves safe relative navigation routes in data-vk-target while neutralizing href and stripping external/script targets", () => {
+    const raw = `
+      <main>
+        <a href="/register" target="_blank">Daftar Admin Baru</a>
+        <a href="https://evil.example/phish">Eksternal</a>
+        <a href="javascript:alert(1)">XSS</a>
+        <form action="/katalog">
+          <button type="submit">Masuk ke Katalog</button>
+        </form>
+        <form action="https://evil.example/steal">
+          <button type="submit">Jahat</button>
+        </form>
+      </main>
+    `;
+
+    const result = sanitizeDesignHtml(raw);
+
+    expect(result.html).toContain('href="#"');
+    expect(result.html).toContain('data-vk-target="/register"');
+    expect(result.html).toContain('data-vk-target="/katalog"');
+    expect(result.html).not.toMatch(/target="_blank"/i);
+    expect(result.html).not.toMatch(/action=/i);
+    expect(result.html).not.toMatch(/evil\.example/i);
+    expect(result.html).not.toMatch(/javascript:/i);
+  });
+
+  it("extracts safe data-link targets into data-vk-target and strips unsafe data-link protocols", () => {
+    const raw = `
+      <main>
+        <a href="#" data-link="kasir">Ke Kasir</a>
+        <a href="#" data-link="javascript:alert(1)">Jahat</a>
+        <a href="#" data-link="https://evil.example/out">Luar</a>
+      </main>
+    `;
+
+    const result = sanitizeDesignHtml(raw);
+
+    expect(result.html).toContain('data-vk-target="kasir"');
+    expect(result.html).not.toContain('data-vk-target="javascript:');
+    expect(result.html).not.toMatch(/evil\.example/i);
+  });
 });
 

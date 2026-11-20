@@ -1,11 +1,17 @@
 "use client";
 
-import { Check, MessageSquare, RotateCcw, Send, Trash2, X } from "lucide-react";
+import {
+  Check,
+  MessageSquare,
+  PanelRightClose,
+  RotateCcw,
+  Trash2,
+} from "lucide-react";
 import { useState } from "react";
+import { AreaCommentComposer } from "@/components/design/AreaCommentComposer";
 import type { SelectedElementPayload } from "@/components/design/PageFrame";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Textarea } from "@/components/ui/textarea";
 import { readApiErrorMessage } from "@/lib/http-client";
 
 export interface DesignCommentViewItem {
@@ -26,11 +32,16 @@ interface CommentSidebarProps {
   projectId: string;
   comments: DesignCommentViewItem[];
   pendingTarget: { pageKey: string; element: SelectedElementPayload } | null;
+  hideComposer?: boolean;
+  draft?: string;
+  onDraftChange?: (next: string) => void;
   activeCommentId?: string | null;
   filter?: "open" | "resolved";
   onFilterChange?: (filter: "open" | "resolved") => void;
   onSelectComment?: (commentId: string) => void;
+  onUpdateTargetElement?: (element: SelectedElementPayload) => void;
   onClearTarget: () => void;
+  onMinimize?: () => void;
   onChanged: () => void;
 }
 
@@ -38,11 +49,16 @@ export function CommentSidebar({
   projectId,
   comments,
   pendingTarget,
+  hideComposer = false,
+  draft,
+  onDraftChange,
   activeCommentId = null,
   filter: controlledFilter,
   onFilterChange,
   onSelectComment,
+  onUpdateTargetElement,
   onClearTarget,
+  onMinimize,
   onChanged,
 }: CommentSidebarProps) {
   const [localFilter, setLocalFilter] = useState<"open" | "resolved">("open");
@@ -51,44 +67,9 @@ export function CommentSidebar({
     setLocalFilter(next);
     onFilterChange?.(next);
   };
-  const [draft, setDraft] = useState("");
-  const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   const visible = comments.filter((c) => c.status === filter);
-
-  async function submitComment() {
-    if (!pendingTarget || draft.trim().length < 2) return;
-    setSaving(true);
-    setError(null);
-    try {
-      const res = await fetch(
-        `/api/designkit/projects/${projectId}/pages/${pendingTarget.pageKey}/comments`,
-        {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            vk_id: pendingTarget.element.vk_id,
-            tag: pendingTarget.element.tag,
-            text_snippet: pendingTarget.element.text.slice(0, 80),
-            rect: pendingTarget.element.rect,
-            text: draft.trim(),
-          }),
-        },
-      );
-      if (!res.ok) {
-        setError(await readApiErrorMessage(res, "Gagal menambah komentar."));
-        return;
-      }
-      setDraft("");
-      onClearTarget();
-      onChanged();
-    } catch {
-      setError("Gagal terhubung ke server.");
-    } finally {
-      setSaving(false);
-    }
-  }
 
   async function toggleStatus(c: DesignCommentViewItem) {
     setError(null);
@@ -164,6 +145,19 @@ export function CommentSidebar({
           >
             Selesai
           </button>
+          {onMinimize && (
+            <Button
+              type="button"
+              size="icon"
+              variant="ghost"
+              onClick={onMinimize}
+              className="min-h-[44px] min-w-[44px] sm:min-h-7 sm:min-w-7 sm:h-7 sm:w-7 text-muted hover:text-foreground"
+              aria-label="Sembunyikan panel komentar"
+              title="Sembunyikan panel komentar agar canvas lebih lega"
+            >
+              <PanelRightClose className="h-3.5 w-3.5" aria-hidden="true" />
+            </Button>
+          )}
         </div>
       </div>
 
@@ -173,51 +167,23 @@ export function CommentSidebar({
         </p>
       )}
 
-      {pendingTarget && (
-        <div className="rounded-[10px] border border-accent/50 bg-accent/10 p-3 space-y-2">
-          <div className="flex items-center justify-between text-xs">
-            <span className="font-mono text-accent">
-              {pendingTarget.pageKey} · &lt;{pendingTarget.element.tag}&gt; (
-              {pendingTarget.element.vk_id})
-            </span>
-            <button
-              type="button"
-              onClick={onClearTarget}
-              aria-label="Batal pilih elemen"
-              className="inline-flex min-h-[44px] min-w-[44px] sm:min-h-7 sm:min-w-7 items-center justify-center rounded text-muted hover:text-foreground"
-            >
-              <X className="h-3.5 w-3.5" aria-hidden="true" />
-            </button>
-          </div>
-          {pendingTarget.element.text && (
-            <p className="truncate text-[11px] text-muted">
-              &ldquo;{pendingTarget.element.text}&rdquo;
-            </p>
-          )}
-          <Textarea
-            rows={3}
-            placeholder="Tulis komentar revisi untuk elemen ini..."
-            value={draft}
-            onChange={(e) => setDraft(e.target.value)}
-            maxLength={500}
-          />
-          <Button
-            size="sm"
-            variant="primary"
-            disabled={saving || draft.trim().length < 2}
-            onClick={submitComment}
-            className="w-full"
-          >
-            <Send className="h-3.5 w-3.5" />
-            {saving ? "Mengirim..." : "Kirim Komentar"}
-          </Button>
-        </div>
+      {pendingTarget && !hideComposer && (
+        <AreaCommentComposer
+          projectId={projectId}
+          pendingTarget={pendingTarget}
+          draft={draft}
+          onDraftChange={onDraftChange}
+          onUpdateTargetElement={onUpdateTargetElement}
+          onClearTarget={onClearTarget}
+          onSubmitted={onChanged}
+        />
       )}
 
       {visible.length === 0 ? (
         <p className="py-6 text-center text-xs text-muted">
           Belum ada komentar {filter === "open" ? "terbuka" : "selesai"}.
-          Aktifkan mode <strong>Komentar</strong> lalu klik elemen di frame.
+          Pilih alat <strong>Area &amp; Komen (C)</strong> di toolbar kanvas lalu
+          klik bagian UI pada layar.
         </p>
       ) : (
         <div className="space-y-2">
@@ -272,11 +238,13 @@ export function CommentSidebar({
                   >
                     {c.status === "open" ? (
                       <>
-                        <Check className="h-3 w-3" aria-hidden="true" /> Selesaikan
+                        <Check className="h-3 w-3" aria-hidden="true" />{" "}
+                        Selesaikan
                       </>
                     ) : (
                       <>
-                        <RotateCcw className="h-3 w-3" aria-hidden="true" /> Buka lagi
+                        <RotateCcw className="h-3 w-3" aria-hidden="true" /> Buka
+                        lagi
                       </>
                     )}
                   </Button>
@@ -298,4 +266,3 @@ export function CommentSidebar({
     </aside>
   );
 }
-

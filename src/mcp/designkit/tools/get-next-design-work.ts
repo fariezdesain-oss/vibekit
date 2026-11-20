@@ -1,6 +1,9 @@
 import { assertAllowedDesignStage } from "@/core/design-state";
+import { resolveDesignFoundationBySlug } from "@/db/repositories/design-foundations-repo";
 import { claimNextDesignWorkTx } from "@/db/repositories/design-pages-repo";
 import { getDesignProjectSummaryForUser } from "@/db/repositories/design-projects-repo";
+import { resolveDesignUiStyleBySlug } from "@/design/styles/catalog";
+import { resolveDesignTokens } from "@/design/tokens";
 import { projectIdInputSchema } from "@/lib/schemas/project";
 import {
   getDraftWorkNextSteps,
@@ -43,10 +46,59 @@ export const getNextDesignWorkTool: McpToolDefinition<
       });
     }
 
-    const claimed = await claimNextDesignWorkTx(
-      ctx.auth.userId,
-      summary.project.id,
-    );
+    const [foundation, claimed] = await Promise.all([
+      summary.design
+        ? resolveDesignFoundationBySlug(summary.design.foundationSlug)
+        : Promise.resolve(null),
+      claimNextDesignWorkTx(ctx.auth.userId, summary.project.id),
+    ]);
+    const uiStyleDef = resolveDesignUiStyleBySlug(summary.design?.uiStyle);
+    const resolvedTokens = foundation
+      ? resolveDesignTokens(
+          foundation,
+          summary.design?.tokensOverride,
+          uiStyleDef.slug,
+        )
+      : null;
+    const designBrief = {
+      platform: summary.design?.platform ?? "web",
+      foundation: {
+        slug: summary.design?.foundationSlug ?? "ramp",
+        name: foundation?.name ?? summary.design?.foundationSlug ?? "Ramp",
+        mode: resolvedTokens?.mode ?? foundation?.tokens.mode ?? "light",
+        font_display: foundation?.fontDisplayName ?? "Inter",
+        font_stack_display:
+          resolvedTokens?.font.display ??
+          foundation?.tokens.font.display ??
+          "Inter, system-ui, sans-serif",
+      },
+      ...(resolvedTokens
+        ? {
+            resolved_colors: {
+              bg: resolvedTokens.color.bg,
+              surface: resolvedTokens.color.surface,
+              surface_alt: resolvedTokens.color.surfaceAlt,
+              text: resolvedTokens.color.text,
+              primary: resolvedTokens.color.primary,
+              primary_contrast: resolvedTokens.color.primaryContrast,
+              accent: resolvedTokens.color.accent,
+            },
+            resolved_radius: resolvedTokens.radius,
+          }
+        : {}),
+      ui_style: {
+        number: uiStyleDef.number,
+        slug: uiStyleDef.slug,
+        name: uiStyleDef.name,
+        visual_traits: uiStyleDef.visualTraits,
+        css_recipe: uiStyleDef.cssRecipe,
+        button_recipe: uiStyleDef.buttonRecipe,
+        anti_patterns: uiStyleDef.antiPatterns,
+      },
+      interactive_button_rule:
+        'Semua aksi wajib berupa <button>, <input type="submit|button">, atau <a href="#" data-link="page_key"> lengkap dengan CSS :hover, :active, :focus-visible, :disabled.',
+    };
+
     if (!claimed.ok) {
       return formatMcpError({
         code: "NOT_FOUND",
@@ -78,6 +130,7 @@ export const getNextDesignWorkTool: McpToolDefinition<
         data: {
           work: {
             type: "revise",
+            design_brief: designBrief,
             page: {
               key: page.key,
               title: page.title,
@@ -107,6 +160,7 @@ export const getNextDesignWorkTool: McpToolDefinition<
       data: {
         work: {
           type: "draft",
+          design_brief: designBrief,
           page: {
             key: page.key,
             title: page.title,

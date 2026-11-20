@@ -7,37 +7,34 @@ import {
   Maximize2,
   MessageSquare,
   RotateCcw,
+  ZoomIn,
 } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
-import { z } from "zod";
 import type { DesignCommentViewItem } from "@/components/design/CommentSidebar";
-import {
-  DEVICE_DIMENSIONS,
-  type DeviceViewportKey,
-} from "@/components/design/DeviceToggle";
+import type { DeviceViewportKey } from "@/components/design/DeviceToggle";
 import type { DesignPageViewItem } from "@/components/design/PlanEditor";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { getFrameBoxMetrics } from "@/design/canvas-flow";
 import {
   computeScaledPinPosition,
   getDesignPageStatusLabel,
 } from "@/design/focus-helpers";
+import {
+  vkActionMessageSchema,
+  vkFrameClickMessageSchema,
+  vkPanMessageSchema,
+  vkSelectMessageSchema,
+  vkWheelMessageSchema,
+  type DummyActionPayload,
+  type IframePanPayload,
+  type SelectedElementPayload,
+} from "@/design/inspector-helpers";
+import type { SmoothWheelInput } from "@/hooks/useSmoothCanvasWheel";
 import type { DesignPlatform } from "@/lib/schemas/design";
+import { cn } from "@/lib/utils";
 
-const vkSelectMessageSchema = z.object({
-  type: z.literal("vk-select"),
-  vk_id: z.string().min(1).max(60),
-  tag: z.string().min(1).max(40),
-  text: z.string().max(120),
-  rect: z.object({
-    x: z.number(),
-    y: z.number(),
-    width: z.number(),
-    height: z.number(),
-  }),
-});
-
-export type SelectedElementPayload = z.infer<typeof vkSelectMessageSchema>;
+export type { SelectedElementPayload };
 
 interface PageFrameProps {
   projectId: string;
@@ -46,9 +43,18 @@ interface PageFrameProps {
   platform: DesignPlatform;
   viewport: DeviceViewportKey;
   commentMode: boolean;
+  spacePanning?: boolean;
+  isSelected?: boolean;
+  isPulseTarget?: boolean;
+  selectedVkId?: string | null;
   comments?: DesignCommentViewItem[];
+  onSelectPage?: (pageKey: string) => void;
+  onZoomToPage?: (pageKey: string) => void;
   onSelectComment?: (commentId: string) => void;
   onSelectElement: (pageKey: string, payload: SelectedElementPayload) => void;
+  onTriggerAction?: (pageKey: string, payload: DummyActionPayload) => void;
+  onIframeWheel?: (input: SmoothWheelInput) => void;
+  onIframePan?: (payload: IframePanPayload) => void;
   onApprove: (pageKey: string) => void;
   onRequestRevision: (pageKey: string) => void;
   onFocus: (pageKey: string) => void;
@@ -61,9 +67,18 @@ export function PageFrame({
   platform,
   viewport,
   commentMode,
+  spacePanning = false,
+  isSelected = false,
+  isPulseTarget = false,
+  selectedVkId = null,
   comments = [],
+  onSelectPage,
+  onZoomToPage,
   onSelectComment,
   onSelectElement,
+  onTriggerAction,
+  onIframeWheel,
+  onIframePan,
   onApprove,
   onRequestRevision,
   onFocus,
@@ -72,10 +87,8 @@ export function PageFrame({
   const iframeRef = useRef<HTMLIFrameElement | null>(null);
   const [inView, setInView] = useState(true);
 
-  const dims = DEVICE_DIMENSIONS[viewport];
-  const scale = platform === "web" && viewport === "desktop" ? 0.45 : viewport === "tablet" ? 0.55 : 0.85;
-  const scaledWidth = Math.round(dims.width * scale);
-  const scaledHeight = Math.round(dims.height * scale);
+  const { dims, scale, scaledWidth, scaledHeight, outerWidth } =
+    getFrameBoxMetrics(platform, viewport);
 
   useEffect(() => {
     const el = containerRef.current;
@@ -92,43 +105,211 @@ export function PageFrame({
 
   useEffect(() => {
     iframeRef.current?.contentWindow?.postMessage(
-      { type: "vk-set-mode", enabled: commentMode },
+      { type: "vk-set-mode", enabled: commentMode, forwardWheel: true },
       "*",
     );
   }, [commentMode, inView, renderedSrcDoc]);
 
   useEffect(() => {
+    const win = iframeRef.current?.contentWindow;
+    if (!win) return;
+    if (selectedVkId) {
+      win.postMessage({ type: "vk-highlight-target", vk_id: selectedVkId }, "*");
+    } else {
+      win.postMessage({ type: "vk-clear-selection" }, "*");
+    }
+  }, [selectedVkId]);
+
+  useEffect(() => {
+    const toParentClientPoint = (clientX: number, clientY: number) => {
+      const iframeEl = iframeRef.current;
+      if (!iframeEl) return null;
+      const rect = iframeEl.getBoundingClientRect();
+      const ratioX = dims.width > 0 ? rect.width / dims.width : scale;
+      const ratioY = dims.height > 0 ? rect.height / dims.height : scale;
+      return {
+        clientX: rect.left + clientX * ratioX,
+        clientY: rect.top + clientY * ratioY,
+      };
+    };
+
     function handleMessage(event: MessageEvent) {
       if (event.source !== iframeRef.current?.contentWindow) return;
-      const parsed = vkSelectMessageSchema.safeParse(event.data);
-      if (!parsed.success) return;
-      onSelectElement(page.key, parsed.data);
+
+      const selectParsed = vkSelectMessageSchema.safeParse(event.data);
+      if (selectParsed.success) {
+        onSelectPage?.(page.key);
+        onSelectElement(page.key, selectParsed.data);
+        return;
+      }
+
+      const actionParsed = vkActionMessageSchema.safeParse(event.data);
+      if (actionParsed.success) {
+        onSelectPage?.(page.key);
+        onTriggerAction?.(page.key, actionParsed.data);
+        return;
+      }
+
+      const frameClickParsed = vkFrameClickMessageSchema.safeParse(event.data);
+      if (frameClickParsed.success) {
+        onSelectPage?.(page.key);
+        return;
+      }
+
+      const panParsed = vkPanMessageSchema.safeParse(event.data);
+      if (panParsed.success && onIframePan) {
+        if (panParsed.data.type === "vk-pan-end") {
+          onIframePan({ type: "vk-pan-end" });
+          return;
+        }
+        const pt = toParentClientPoint(
+          panParsed.data.clientX,
+          panParsed.data.clientY,
+        );
+        if (pt) {
+          onIframePan({
+            type: panParsed.data.type,
+            clientX: pt.clientX,
+            clientY: pt.clientY,
+          });
+        }
+        return;
+      }
+
+      const wheelParsed = vkWheelMessageSchema.safeParse(event.data);
+      if (wheelParsed.success && onIframeWheel) {
+        const pt = toParentClientPoint(
+          wheelParsed.data.clientX,
+          wheelParsed.data.clientY,
+        );
+        if (pt) {
+          onIframeWheel({
+            deltaX: wheelParsed.data.deltaX,
+            deltaY: wheelParsed.data.deltaY,
+            deltaMode: wheelParsed.data.deltaMode,
+            shiftKey: wheelParsed.data.shiftKey,
+            ctrlKey: wheelParsed.data.ctrlKey,
+            metaKey: wheelParsed.data.metaKey,
+            clientX: pt.clientX,
+            clientY: pt.clientY,
+          });
+        }
+      }
     }
     window.addEventListener("message", handleMessage);
     return () => window.removeEventListener("message", handleMessage);
-  }, [onSelectElement, page.key]);
+  }, [
+    dims.height,
+    dims.width,
+    onIframePan,
+    onIframeWheel,
+    onSelectElement,
+    onSelectPage,
+    onTriggerAction,
+    page.key,
+    scale,
+  ]);
 
   const warnCount = page.lint?.warnings.length ?? 0;
+  const disableIframePointer = spacePanning;
 
   return (
     <div
+      id={`canvas-frame-${page.key}`}
       ref={containerRef}
-      className="flex flex-col gap-2 rounded-[14px] border border-border bg-surface p-3 shadow-sm"
-      style={{ width: `${scaledWidth + 26}px` }}
+      className="relative flex shrink-0 flex-col"
+      style={{ width: `${outerWidth}px` }}
+      onClick={(e) => {
+        e.stopPropagation();
+        onSelectPage?.(page.key);
+      }}
     >
-      <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+      {isSelected && (
+        <div
+          role="toolbar"
+          aria-label={`Aksi cepat untuk ${page.title}`}
+          className="absolute -top-11 right-0 z-20 flex items-center gap-1 rounded-[10px] border border-accent/50 bg-surface p-1 shadow-lg"
+          onClick={(e) => e.stopPropagation()}
+        >
+          <Button
+            variant="ghost"
+            size="xs"
+            className="min-h-[36px] sm:min-h-7"
+            onClick={() => onFocus(page.key)}
+            title="Mode fokus & riwayat versi"
+          >
+            <Maximize2 className="h-3 w-3" aria-hidden="true" />
+            Fokus
+          </Button>
+          {onZoomToPage && (
+            <Button
+              variant="ghost"
+              size="xs"
+              className="min-h-[36px] sm:min-h-7"
+              onClick={() => onZoomToPage(page.key)}
+              title="Zoom ke layar ini (Shift+2)"
+            >
+              <ZoomIn className="h-3 w-3" aria-hidden="true" />
+              Zoom
+            </Button>
+          )}
+          {page.status !== "planned" && page.status !== "approved" && (
+            <Button
+              variant="primary"
+              size="xs"
+              className="min-h-[36px] sm:min-h-7"
+              onClick={() => onApprove(page.key)}
+            >
+              <CheckCircle2 className="h-3 w-3" aria-hidden="true" />
+              Setujui
+            </Button>
+          )}
+          {page.status === "approved" && (
+            <Button
+              variant="secondary"
+              size="xs"
+              className="min-h-[36px] sm:min-h-7"
+              onClick={() => onRequestRevision(page.key)}
+            >
+              <RotateCcw className="h-3 w-3" aria-hidden="true" />
+              Minta revisi
+            </Button>
+          )}
+          <a
+            href={`/api/designkit/projects/${projectId}/export/${page.key}.html`}
+            className="inline-flex min-h-[36px] sm:min-h-7 items-center gap-1 rounded-[8px] px-2 text-[11px] font-medium text-foreground hover:bg-surface-elevated"
+            title="Unduh file HTML halaman ini"
+          >
+            <Download className="h-3 w-3" aria-hidden="true" />
+            .html
+          </a>
+        </div>
+      )}
+
+      <div className="mb-1.5 flex h-7 items-center justify-between gap-2 px-0.5 text-xs">
         <button
           type="button"
-          onClick={() => onFocus(page.key)}
-          className="inline-flex min-h-[44px] sm:min-h-0 items-center gap-1 text-left font-semibold text-foreground hover:text-accent truncate max-w-[60%]"
+          onClick={(e) => {
+            e.stopPropagation();
+            onSelectPage?.(page.key);
+          }}
+          onDoubleClick={(e) => {
+            e.stopPropagation();
+            onFocus(page.key);
+          }}
+          className={cn(
+            "inline-flex items-center gap-1.5 text-left font-medium truncate max-w-[65%] cursor-pointer transition-colors",
+            isSelected ? "text-accent font-semibold" : "text-foreground hover:text-accent",
+          )}
+          title="Klik untuk pilih layar · Klik dua kali untuk Mode Fokus"
         >
-          {page.title}{" "}
+          <span className="truncate">{page.title}</span>
           <span className="font-mono text-[10px] text-muted">
             v{page.version}
           </span>
         </button>
 
-        <div className="flex items-center gap-1.5">
+        <div className="flex items-center gap-1">
           <Badge
             variant={
               page.status === "approved"
@@ -137,38 +318,49 @@ export function PageFrame({
                   ? "warning"
                   : "neutral"
             }
-            className="text-foreground"
+            className="px-2 py-0 text-[10px] text-foreground"
           >
             {getDesignPageStatusLabel(page.status)}
           </Badge>
           {warnCount > 0 && (
-            <Badge variant="warning" className="text-foreground">
-              <AlertTriangle className="h-3 w-3" /> {warnCount}
+            <Badge
+              variant="warning"
+              className="px-1.5 py-0 text-[10px] text-foreground"
+              title={`${warnCount} peringatan lint`}
+            >
+              <AlertTriangle className="h-2.5 w-2.5" aria-hidden="true" />
+              {warnCount}
             </Badge>
           )}
           {page.openComments > 0 && (
-            <Badge variant="accent" className="text-foreground">
-              <MessageSquare className="h-3 w-3" aria-hidden="true" /> {page.openComments}
+            <Badge
+              variant="accent"
+              className="px-1.5 py-0 text-[10px] text-foreground"
+              title={`${page.openComments} komentar terbuka`}
+            >
+              <MessageSquare className="h-2.5 w-2.5" aria-hidden="true" />
+              {page.openComments}
             </Badge>
           )}
-          <Button
-            variant="ghost"
-            size="xs"
-            className="min-h-[44px] min-w-[44px] sm:min-h-7 sm:min-w-7"
-            onClick={() => onFocus(page.key)}
-            aria-label={`Perbesar ${page.title}`}
-            title="Mode fokus & riwayat versi"
-          >
-            <Maximize2 className="h-3 w-3" aria-hidden="true" />
-          </Button>
         </div>
       </div>
 
       <div
-        className="relative rounded-[10px] border border-border bg-background"
-        style={{ width: `${scaledWidth}px`, height: `${scaledHeight}px` }}
+        className={cn(
+          "relative rounded-[12px] border bg-surface p-1 transition-all",
+          isPulseTarget
+            ? "border-accent ring-4 ring-accent/70 shadow-xl"
+            : isSelected
+              ? "border-accent ring-2 ring-accent/60 shadow-lg"
+              : "border-border shadow-sm hover:border-accent/50",
+        )}
+        style={{ width: `${outerWidth}px` }}
       >
-        <div className="h-full w-full overflow-hidden rounded-[9px]">
+        <div
+          data-vk-preview-box={page.key}
+          className="relative overflow-hidden rounded-[8px] bg-background"
+          style={{ width: `${scaledWidth}px`, height: `${scaledHeight}px` }}
+        >
           {platform === "mobile" && (
             <div className="flex items-center justify-between bg-black/80 px-3 py-1 text-[10px] font-mono text-white">
               <span>09:41</span>
@@ -192,6 +384,11 @@ export function PageFrame({
               height={dims.height}
               sandbox="allow-scripts"
               srcDoc={renderedSrcDoc}
+              className={
+                disableIframePointer
+                  ? "pointer-events-none"
+                  : "pointer-events-auto"
+              }
               style={{
                 width: `${dims.width}px`,
                 height: `${dims.height}px`,
@@ -200,78 +397,57 @@ export function PageFrame({
                 border: 0,
               }}
               onLoad={() => {
-                iframeRef.current?.contentWindow?.postMessage(
-                  { type: "vk-set-mode", enabled: commentMode },
+                const win = iframeRef.current?.contentWindow;
+                if (!win) return;
+                win.postMessage(
+                  {
+                    type: "vk-set-mode",
+                    enabled: commentMode,
+                    forwardWheel: true,
+                  },
                   "*",
                 );
+                if (selectedVkId) {
+                  win.postMessage(
+                    { type: "vk-highlight-target", vk_id: selectedVkId },
+                    "*",
+                  );
+                }
               }}
             />
           )}
-        </div>
 
-        {renderedSrcDoc &&
-          inView &&
-          !commentMode &&
-          comments
-            .filter((c) => c.status === "open")
-            .map((comment, idx) => {
-              const pos = computeScaledPinPosition(
-                comment.rect,
-                scale,
-                scaledWidth,
-                scaledHeight,
-              );
-              return (
-                <button
-                  key={comment.id}
-                  type="button"
-                  onClick={() => onSelectComment?.(comment.id)}
-                  aria-label={`Komentar #${idx + 1} pada ${comment.tag}`}
-                  title={comment.text}
-                  style={{ left: `${pos.left}px`, top: `${pos.top}px` }}
-                  className="absolute z-10 flex h-6 w-6 items-center justify-center rounded-full border border-white/60 bg-accent text-[11px] font-bold text-accent-foreground shadow hover:scale-110 transition-transform focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent cursor-pointer after:absolute after:-inset-2.5 after:content-['']"
-                >
-                  {idx + 1}
-                </button>
-              );
-            })}
-      </div>
-
-      <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
-        <a
-          href={`/api/designkit/projects/${projectId}/export/${page.key}.html`}
-          className="inline-flex min-h-[44px] sm:min-h-0 items-center gap-1 px-1.5 text-[11px] text-muted hover:text-foreground"
-        >
-          <Download className="h-3 w-3" aria-hidden="true" />
-          .html
-        </a>
-
-        <div className="flex items-center gap-1.5">
-          {page.status !== "planned" && page.status !== "approved" && (
-            <Button
-              variant="primary"
-              size="sm"
-              className="min-h-[44px] sm:min-h-8"
-              onClick={() => onApprove(page.key)}
-            >
-              <CheckCircle2 className="h-3.5 w-3.5" aria-hidden="true" />
-              Setujui
-            </Button>
-          )}
-          {page.status === "approved" && (
-            <Button
-              variant="ghost"
-              size="sm"
-              className="min-h-[44px] sm:min-h-8"
-              onClick={() => onRequestRevision(page.key)}
-            >
-              <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
-              Minta revisi
-            </Button>
-          )}
+          {renderedSrcDoc &&
+            inView &&
+            !commentMode &&
+            comments
+              .filter((c) => c.status === "open")
+              .map((comment, idx) => {
+                const pos = computeScaledPinPosition(
+                  comment.rect,
+                  scale,
+                  scaledWidth,
+                  scaledHeight,
+                );
+                return (
+                  <button
+                    key={comment.id}
+                    type="button"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      onSelectComment?.(comment.id);
+                    }}
+                    aria-label={`Komentar #${idx + 1} pada ${comment.tag}`}
+                    title={comment.text}
+                    style={{ left: `${pos.left}px`, top: `${pos.top}px` }}
+                    className="absolute z-10 flex h-6 w-6 items-center justify-center rounded-full border border-white/60 bg-accent text-[11px] font-bold text-accent-foreground shadow hover:scale-110 transition-transform focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent cursor-pointer after:absolute after:-inset-2.5 after:content-['']"
+                  >
+                    {idx + 1}
+                  </button>
+                );
+              })}
         </div>
       </div>
     </div>
   );
 }
-

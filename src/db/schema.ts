@@ -150,6 +150,7 @@ export const apiTokens = pgTable(
     name: text("name").notNull(),
     prefix: text("prefix").notNull(),
     tokenHash: text("token_hash").notNull().unique(),
+    encryptedToken: text("encrypted_token"),
     projectId: uuid("project_id").references(() => projects.id, {
       onDelete: "cascade",
     }),
@@ -378,6 +379,10 @@ export const designProjects = pgTable("design_projects", {
   foundationSlug: text("foundation_slug")
     .notNull()
     .references(() => designFoundations.slug),
+  uiStyle: text("ui_style")
+    .$type<import("@/design/styles/catalog").DesignUiStyleSlug>()
+    .notNull()
+    .default("minimalism"),
   tokensOverride: jsonb("tokens_override").$type<DesignTokensOverride | null>(),
   status: designProjectStatusEnum("status").notNull().default("planning"),
   planApprovedAt: timestamp("plan_approved_at", { withTimezone: true }),
@@ -475,5 +480,79 @@ export const designComments = pgTable(
   },
   (table) => [
     index("design_comments_page_status_idx").on(table.pageId, table.status),
+  ],
+);
+
+export const oauthClients = pgTable("oauth_clients", {
+  id: uuid("id").defaultRandom().primaryKey(),
+  clientId: text("client_id").notNull().unique(),
+  registrationType: text("registration_type")
+    .$type<"dcr" | "cimd">()
+    .notNull()
+    .default("dcr"),
+  clientName: text("client_name").notNull(),
+  clientSecretHash: text("client_secret_hash"),
+  redirectUris: jsonb("redirect_uris").$type<string[]>().notNull().default([]),
+  grantTypes: jsonb("grant_types")
+    .$type<string[]>()
+    .notNull()
+    .default(["authorization_code", "refresh_token"]),
+  tokenEndpointAuthMethod: text("token_endpoint_auth_method")
+    .notNull()
+    .default("none"),
+  metadataFetchedAt: timestamp("metadata_fetched_at", { withTimezone: true }),
+  createdAt: timestamp("created_at", { withTimezone: true })
+    .notNull()
+    .defaultNow(),
+});
+
+export const oauthAuthCodes = pgTable(
+  "oauth_auth_codes",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    codeHash: text("code_hash").notNull().unique(),
+    clientId: text("client_id").notNull(),
+    userId: text("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    redirectUri: text("redirect_uri").notNull(),
+    scopes: jsonb("scopes").$type<string[]>().notNull().default([]),
+    resource: text("resource"),
+    codeChallenge: text("code_challenge").notNull(),
+    codeChallengeMethod: text("code_challenge_method").notNull().default("S256"),
+    expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+    consumedAt: timestamp("consumed_at", { withTimezone: true }),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+  },
+  (table) => [index("oauth_auth_codes_expires_idx").on(table.expiresAt)],
+);
+
+export const oauthTokens = pgTable(
+  "oauth_tokens",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    clientId: text("client_id").notNull(),
+    clientName: text("client_name").notNull(),
+    userId: text("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    accessTokenHash: text("access_token_hash").notNull().unique(),
+    refreshTokenHash: text("refresh_token_hash").unique(),
+    scopes: jsonb("scopes").$type<string[]>().notNull().default([]),
+    resource: text("resource"),
+    accessExpiresAt: timestamp("access_expires_at", {
+      withTimezone: true,
+    }).notNull(),
+    refreshExpiresAt: timestamp("refresh_expires_at", { withTimezone: true }),
+    lastUsedAt: timestamp("last_used_at", { withTimezone: true }),
+    revokedAt: timestamp("revoked_at", { withTimezone: true }),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+  },
+  (table) => [
+    index("oauth_tokens_user_revoked_idx").on(table.userId, table.revokedAt),
   ],
 );

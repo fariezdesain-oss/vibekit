@@ -1,5 +1,8 @@
 import { and, asc, desc, eq, inArray, lt, sql } from "drizzle-orm";
-import { validateDesignPlan } from "@/core/design-plan-validator";
+import {
+  validateDesignPlan,
+  validateSingleAdditionalDesignPage,
+} from "@/core/design-plan-validator";
 import { diffRemovedDesignPageKeys } from "@/core/design-state";
 import {
   pickNextDesignWork,
@@ -163,6 +166,108 @@ export async function saveDesignPlanTx(params: {
   });
 }
 
+export async function addDesignPageTx(params: {
+  userId: string;
+  projectId: string;
+  page: DesignPlanPageInput;
+  source: "mcp" | "user";
+}) {
+  return withTransaction(async (tx) => {
+    const [project] = await tx
+      .select({ id: projects.id })
+      .from(projects)
+      .where(
+        and(eq(projects.id, params.projectId), eq(projects.userId, params.userId)),
+      )
+      .limit(1);
+    if (!project) {
+      return {
+        ok: false as const,
+        code: "NOT_FOUND" as const,
+        errors: ["Project tidak ditemukan."],
+      };
+    }
+
+    const [design] = await tx
+      .select()
+      .from(designProjects)
+      .where(eq(designProjects.projectId, params.projectId))
+      .limit(1);
+    if (!design) {
+      return {
+        ok: false as const,
+        code: "DESIGN_NOT_READY" as const,
+        errors: ["Desain belum dimulai."],
+      };
+    }
+
+    if (design.status !== "building" && design.status !== "plan_ready") {
+      return {
+        ok: false as const,
+        code: "FORBIDDEN_STAGE" as const,
+        errors: [
+          `Halaman tambahan hanya bisa ditambahkan saat status "plan_ready" atau "building" (saat ini: "${design.status}").`,
+        ],
+      };
+    }
+
+    const existingPages = await tx
+      .select({ key: designPages.key, position: designPages.position })
+      .from(designPages)
+      .where(eq(designPages.projectId, params.projectId));
+
+    const featureRows = await tx
+      .select({ key: features.key, parentId: features.parentId })
+      .from(features)
+      .where(eq(features.projectId, params.projectId));
+    const validFeatureKeys = new Set(
+      featureRows.filter((f) => f.parentId === null).map((f) => f.key),
+    );
+
+    const validation = validateSingleAdditionalDesignPage(params.page, {
+      platform: design.platform,
+      existingKeys: new Set(existingPages.map((p) => p.key)),
+      validFeatureKeys,
+    });
+    if (!validation.valid) {
+      return {
+        ok: false as const,
+        code: "VALIDATION_FAILED" as const,
+        errors: validation.errors,
+      };
+    }
+
+    const nextPosition =
+      existingPages.reduce((max, p) => Math.max(max, p.position), -1) + 1;
+
+    const [inserted] = await tx
+      .insert(designPages)
+      .values({
+        projectId: params.projectId,
+        key: params.page.key,
+        title: params.page.title,
+        purpose: params.page.purpose,
+        route: params.page.route,
+        featureKeys: params.page.feature_keys,
+        sections: params.page.sections,
+        states: params.page.states ?? [],
+        notes: params.page.notes ?? null,
+        position: nextPosition,
+        status: "planned",
+      })
+      .returning();
+
+    await recordEventInTx(tx, params.projectId, "design.page_added", {
+      pageKey: inserted.key,
+      title: inserted.title,
+      route: inserted.route,
+      source: params.source,
+    });
+
+    return { ok: true as const, page: inserted, designStatus: design.status };
+  });
+}
+
 export async function approveOrRejectPlanTx(params: {
   userId: string;
   projectId: string;
@@ -256,6 +361,7 @@ export async function saveDesignPageTx(params: {
       visibleText: clean.visibleText,
       plannedStates: page.states,
       platform: design.platform,
+      uiStyle: design.uiStyle,
       sanitized: clean.sanitized,
     });
 
@@ -290,7 +396,7 @@ export async function saveDesignPageTx(params: {
       lint,
     });
 
-    // Keep max 20 versions
+    // Keep max MAX_PAGE_VERSIONS versions
     const oldVersions = await tx
       .select({ id: designPageVersions.id })
       .from(designPageVersions)
@@ -612,7 +718,11 @@ export async function setDesignPageApprovalTx(params: {
     const nextStatus = params.action === "approve" ? "approved" : "revising";
     const [updated] = await tx
       .update(designPages)
-      .set({ status: nextStatus, updatedAt: new Date() })
+      .set({
+        status: nextStatus,
+        ...(params.action === "request_revision" ? { claimedAt: null } : {}),
+        updatedAt: new Date(),
+      })
       .where(eq(designPages.id, page.id))
       .returning();
 

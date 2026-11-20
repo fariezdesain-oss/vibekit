@@ -119,7 +119,7 @@ const ALLOWED_GLOBAL_ATTRS = new Set([
 ]);
 
 const ALLOWED_TAG_ATTRS: Record<string, Set<string>> = {
-  a: new Set(["href", "target", "rel"]),
+  a: new Set(["href", "rel"]),
   img: new Set(["src", "alt", "width", "height"]),
   button: new Set(["type", "disabled", "name", "value"]),
   input: new Set([
@@ -174,6 +174,21 @@ const ALLOWED_TAG_ATTRS: Record<string, Set<string>> = {
 
 function recordRemoval(counts: Map<string, number>, key: string) {
   counts.set(key, (counts.get(key) ?? 0) + 1);
+}
+
+/**
+ * Extracts internal route/anchor destinations for dummy link/form previewing
+ * while stripping external origins and dangerous script protocols.
+ */
+function extractSafeDesignTarget(rawValue: string): string | null {
+  const trimmed = rawValue.trim();
+  if (!trimmed || trimmed === "#") return null;
+  if (/[\u0000-\u001f\u007f]/.test(trimmed)) return null;
+  if (/^(javascript|data|vbscript):/i.test(trimmed)) return null;
+  if (/^(\/\/|https?:)/i.test(trimmed)) {
+    return null;
+  }
+  return trimmed.slice(0, 160);
 }
 
 function isSafeDataUri(val: string): boolean {
@@ -548,6 +563,7 @@ export function sanitizeDesignHtml(rawHtml: string): SanitizeHtmlResult {
 
       const allowedForTag = ALLOWED_TAG_ATTRS[tag];
       const cleanedAttrs: Array<{ name: string; value: string }> = [];
+      let preservedTarget: string | null = null;
 
       for (const attr of child.attrs) {
         const attrName = attr.name.toLowerCase();
@@ -556,13 +572,25 @@ export function sanitizeDesignHtml(rawHtml: string): SanitizeHtmlResult {
           continue;
         }
         if (attrName === "action" || attrName === "formaction") {
+          preservedTarget ??= extractSafeDesignTarget(attr.value);
           recordRemoval(counts, attrName);
           continue;
+        }
+        if (attrName === "data-link") {
+          const safeLinkTarget = extractSafeDesignTarget(attr.value);
+          if (safeLinkTarget) {
+            preservedTarget ??= safeLinkTarget;
+          } else {
+            recordRemoval(counts, attrName);
+            continue;
+          }
         }
 
         const isAriaOrData =
           attrName.startsWith("aria-") ||
-          (attrName.startsWith("data-") && attrName !== "data-vk-id");
+          (attrName.startsWith("data-") &&
+            attrName !== "data-vk-id" &&
+            attrName !== "data-vk-target");
         const isPermitted =
           ALLOWED_GLOBAL_ATTRS.has(attrName) ||
           isAriaOrData ||
@@ -575,6 +603,7 @@ export function sanitizeDesignHtml(rawHtml: string): SanitizeHtmlResult {
 
         if (attrName === "href") {
           const val = attr.value.trim();
+          preservedTarget ??= extractSafeDesignTarget(val);
           if (val !== "#" && !val.startsWith("#")) {
             recordRemoval(counts, "href");
             cleanedAttrs.push({ name: "href", value: "#" });
@@ -602,6 +631,10 @@ export function sanitizeDesignHtml(rawHtml: string): SanitizeHtmlResult {
         }
 
         cleanedAttrs.push({ name: attrName, value: attr.value });
+      }
+
+      if (preservedTarget && (tag === "a" || tag === "form" || tag === "button")) {
+        cleanedAttrs.push({ name: "data-vk-target", value: preservedTarget });
       }
 
       vkCounter += 1;

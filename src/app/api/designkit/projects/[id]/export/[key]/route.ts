@@ -31,11 +31,16 @@ export async function GET(
   );
   if (!foundation) return apiError("NOT_FOUND", "Fondasi desain tidak ditemukan.", 404);
 
-  const tokens = resolveDesignTokens(foundation, summary.design.tokensOverride);
+  const tokens = resolveDesignTokens(
+    foundation,
+    summary.design.tokensOverride,
+    summary.design.uiStyle,
+  );
   const html = renderStandalonePageHtml({
     sanitizedHtml: pageData.html,
     tokens,
     platform: summary.design.platform,
+    uiStyle: summary.design.uiStyle,
     language: summary.project.language,
   });
 

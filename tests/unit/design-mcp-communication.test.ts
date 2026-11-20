@@ -1,0 +1,500 @@
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import {
+  designComments,
+  designPages,
+  designProjects,
+  features,
+  projects,
+} from "@/db/schema";
+
+const { mockSelect, mockInsert, mockUpdate, mockExecute } = vi.hoisted(() => ({
+  mockSelect: vi.fn(),
+  mockInsert: vi.fn(),
+  mockUpdate: vi.fn(),
+  mockExecute: vi.fn(),
+}));
+
+vi.mock("@/db/client", () => ({
+  getDb: vi.fn(),
+  withTransaction: async (fn: (tx: unknown) => Promise<unknown>) =>
+    fn({
+      select: mockSelect,
+      insert: mockInsert,
+      update: mockUpdate,
+      delete: vi.fn(),
+      execute: mockExecute,
+    }),
+}));
+
+const { mockGetSummary, mockResolveFoundation, mockListPrd, mockGetStructure } =
+  vi.hoisted(() => ({
+    mockGetSummary: vi.fn(),
+    mockResolveFoundation: vi.fn(),
+    mockListPrd: vi.fn(),
+    mockGetStructure: vi.fn(),
+  }));
+
+vi.mock("@/db/repositories/design-projects-repo", () => ({
+  getDesignProjectSummaryForUser: mockGetSummary,
+}));
+vi.mock("@/db/repositories/design-foundations-repo", () => ({
+  resolveDesignFoundationBySlug: mockResolveFoundation,
+}));
+vi.mock("@/db/repositories/prd-repo", () => ({
+  listPrdForProject: mockListPrd,
+}));
+vi.mock("@/db/repositories/features-repo", () => ({
+  getProjectStructure: mockGetStructure,
+}));
+
+import { createDesignCommentTx } from "@/db/repositories/design-comments-repo";
+import {
+  addDesignPageTx,
+  setDesignPageApprovalTx,
+} from "@/db/repositories/design-pages-repo";
+import { DEFAULT_DESIGN_FOUNDATIONS } from "@/design/foundations/catalog";
+import { addDesignPageTool } from "@/mcp/designkit/tools/add-design-page";
+import { getDesignContextTool } from "@/mcp/designkit/tools/get-design-context";
+import { getDesignStatusTool } from "@/mcp/designkit/tools/get-design-status";
+import { getNextDesignWorkTool } from "@/mcp/designkit/tools/get-next-design-work";
+import type { McpToolExecutionContext } from "@/mcp/types";
+
+describe("DesignKit MCP communication fixes (Option A)", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+  });
+
+  it("auto-reopens done projects to building and clears claimedAt when user adds a comment", async () => {
+    const updatePayloads: Array<{ table: unknown; values: Record<string, unknown> }> = [];
+    const insertedEvents: Array<Record<string, unknown>> = [];
+
+    mockSelect.mockImplementation((cols?: Record<string, unknown>) => ({
+      from: (table: unknown) => ({
+        where: () => {
+          if (table === projects) {
+            return { limit: async () => [{ id: "proj-1" }] };
+          }
+          if (table === designProjects) {
+            return {
+              limit: async () => [
+                { id: "dp-1", projectId: "proj-1", status: "done" },
+              ],
+            };
+          }
+          if (table === designPages) {
+            return {
+              limit: async () => [
+                {
+                  id: "page-1",
+                  projectId: "proj-1",
+                  key: "kasir",
+                  version: 2,
+                  status: "approved",
+                },
+              ],
+            };
+          }
+          if (table === designComments && cols && "total" in cols) {
+            return Promise.resolve([{ total: 0 }]);
+          }
+          return Promise.resolve([]);
+        },
+      }),
+    }));
+
+    mockUpdate.mockImplementation((table: unknown) => ({
+      set: (values: Record<string, unknown>) => {
+        updatePayloads.push({ table, values });
+        return {
+          where: () => ({
+            returning: async () => [],
+          }),
+        };
+      },
+    }));
+
+    mockInsert.mockImplementation((table: unknown) => ({
+      values: (val: Record<string, unknown>) => {
+        if (table === designComments) {
+          return {
+            returning: async () => [{ id: "comment-1", ...val }],
+          };
+        }
+        insertedEvents.push(val);
+        return {
+          returning: async () => [{ id: 1, ...val }],
+        };
+      },
+    }));
+
+    const res = await createDesignCommentTx({
+      userId: "user-1",
+      projectId: "proj-1",
+      pageKey: "kasir",
+      vkId: "frame",
+      tag: "screen",
+      textSnippet: "Kasir",
+      rect: { x: 0, y: 0, width: 100, height: 100 },
+      text: "Buat tombol bayar lebih menonjol.",
+    });
+
+    expect(res.ok).toBe(true);
+    expect(
+      updatePayloads.some(
+        (u) => u.table === designProjects && u.values.status === "building",
+      ),
+    ).toBe(true);
+    expect(
+      updatePayloads.some(
+        (u) =>
+          u.table === designPages &&
+          u.values.status === "revising" &&
+          u.values.claimedAt === null,
+      ),
+    ).toBe(true);
+    expect(
+      insertedEvents.some((ev) => ev.type === "design.status_changed"),
+    ).toBe(true);
+  });
+
+  it("clears claimedAt on setDesignPageApprovalTx(request_revision) so new agent session can re-claim immediately", async () => {
+    const pageUpdateValues: Array<Record<string, unknown>> = [];
+
+    mockSelect.mockImplementation(() => ({
+      from: (table: unknown) => ({
+        where: () => {
+          if (table === projects) {
+            return { limit: async () => [{ id: "proj-1" }] };
+          }
+          if (table === designPages) {
+            return {
+              limit: async () => [
+                {
+                  id: "page-1",
+                  projectId: "proj-1",
+                  key: "kasir",
+                  status: "drafted",
+                  html: "<main><h1>Kasir</h1><p>Isi panjang halaman kasir.</p></main>",
+                },
+              ],
+            };
+          }
+          return { limit: async () => [] };
+        },
+      }),
+    }));
+
+    mockUpdate.mockImplementation(() => ({
+      set: (values: Record<string, unknown>) => {
+        pageUpdateValues.push(values);
+        return {
+          where: () => ({
+            returning: async () => [
+              { id: "page-1", key: "kasir", status: "revising", claimedAt: null },
+            ],
+          }),
+        };
+      },
+    }));
+
+    mockInsert.mockImplementation(() => ({
+      values: () => ({
+        returning: async () => [{ id: 1 }],
+      }),
+    }));
+
+    const res = await setDesignPageApprovalTx({
+      userId: "user-1",
+      projectId: "proj-1",
+      pageKey: "kasir",
+      action: "request_revision",
+    });
+
+    expect(res.ok).toBe(true);
+    expect(pageUpdateValues[0]).toMatchObject({
+      status: "revising",
+      claimedAt: null,
+    });
+  });
+
+  it("adds a new planned page during building via addDesignPageTx and addDesignPageTool", async () => {
+    mockSelect.mockImplementation(() => ({
+      from: (table: unknown) => ({
+        where: () => {
+          if (table === projects) {
+            return { limit: async () => [{ id: "proj-1" }] };
+          }
+          if (table === designProjects) {
+            return {
+              limit: async () => [
+                {
+                  id: "dp-1",
+                  projectId: "proj-1",
+                  platform: "web",
+                  status: "building",
+                },
+              ],
+            };
+          }
+          if (table === designPages) {
+            return Promise.resolve([
+              { key: "login", position: 0 },
+              { key: "kasir", position: 1 },
+            ]);
+          }
+          if (table === features) {
+            return Promise.resolve([
+              { key: "autentikasi", parentId: null },
+              { key: "kasir", parentId: null },
+            ]);
+          }
+          return Promise.resolve([]);
+        },
+      }),
+    }));
+
+    mockInsert.mockImplementation((table: unknown) => ({
+      values: (val: Record<string, unknown>) => ({
+        returning: async () => [
+          table === designPages ? { id: "page-3", ...val } : { id: 10, ...val },
+        ],
+      }),
+    }));
+
+    const added = await addDesignPageTx({
+      userId: "user-1",
+      projectId: "proj-1",
+      source: "mcp",
+      page: {
+        key: "daftar-admin",
+        title: "Daftar Admin",
+        purpose: "Mendaftarkan akun admin baru beserta peran akses awal.",
+        route: "/register",
+        feature_keys: ["autentikasi"],
+        sections: ["Header", "Form Daftar"],
+        states: ["empty", "error"],
+      },
+    });
+
+    expect(added.ok).toBe(true);
+    if (added.ok) {
+      expect(added.page.position).toBe(2);
+      expect(added.page.status).toBe("planned");
+    }
+
+    mockGetSummary.mockResolvedValue({
+      project: { id: "11111111-1111-4111-8111-111111111111", title: "Kasir", language: "id" },
+      design: { status: "building", platform: "web" },
+      pages: [],
+      counts: { planned: 0, drafted: 2, revising: 0, approved: 0 },
+    });
+
+    const ctx: McpToolExecutionContext = {
+      auth: {
+        tokenId: "tok-1",
+        userId: "user-1",
+        scopedProjectId: null,
+        scopes: ["designkit"],
+      },
+      appBaseUrl: "http://localhost:3000",
+      deps: {
+        authenticate: vi.fn(),
+        listProjects: vi.fn(),
+      },
+    };
+
+    const toolRes = await addDesignPageTool.execute(
+      {
+        project_id: "11111111-1111-4111-8111-111111111111",
+        page: {
+          key: "daftar-admin",
+          title: "Daftar Admin",
+          purpose: "Mendaftarkan akun admin baru beserta peran akses awal.",
+          route: "/register",
+          feature_keys: ["autentikasi"],
+          sections: ["Header", "Form Daftar"],
+          states: ["empty"],
+        },
+      },
+      ctx,
+    );
+
+    expect(toolRes.isError).not.toBe(true);
+    const structured = toolRes.structuredContent as { next_steps?: string[] };
+    expect(structured.next_steps?.[0]).toContain("get_next_design_work");
+  });
+
+  it("returns status-aware nextSteps from getDesignContextTool (get_next_design_work when building)", async () => {
+    const foundation = DEFAULT_DESIGN_FOUNDATIONS[0]!;
+    mockResolveFoundation.mockResolvedValue(foundation);
+    mockListPrd.mockResolvedValue({ sections: [] });
+    mockGetStructure.mockResolvedValue({ features: [] });
+    mockGetSummary.mockResolvedValue({
+      project: {
+        id: "11111111-1111-4111-8111-111111111111",
+        title: "Warung",
+        language: "id",
+      },
+      design: {
+        status: "building",
+        platform: "web",
+        foundationSlug: foundation.slug,
+        uiStyle: "neubrutalism",
+        tokensOverride: null,
+        designNotes: null,
+      },
+      pages: [],
+    });
+
+    const res = await getDesignContextTool.execute(
+      { project_id: "11111111-1111-4111-8111-111111111111" },
+      {
+        auth: {
+          tokenId: "tok-1",
+          userId: "user-1",
+          scopedProjectId: null,
+          scopes: ["designkit"],
+        },
+        appBaseUrl: "http://localhost:3000",
+        deps: { authenticate: vi.fn(), listProjects: vi.fn() },
+      },
+    );
+
+    expect(res.isError).not.toBe(true);
+    const structured = res.structuredContent as {
+      data?: {
+        ui_style?: { slug: string; name: string; button_recipe: string };
+        html_contract?: string;
+      };
+      next_steps?: string[];
+    };
+    expect(structured.data?.ui_style?.slug).toBe("neubrutalism");
+    expect(structured.data?.ui_style?.button_recipe).toContain("border");
+    expect(structured.data?.html_contract).toContain("WAJIB TOMBOL INTERAKTIF");
+    expect(structured.next_steps?.join(" ")).toContain("get_next_design_work");
+    expect(structured.next_steps?.join(" ")).not.toContain("save_design_plan");
+  });
+
+  it("includes UI style & foundation summary in getDesignStatusTool and resolved dark-mode brief in getNextDesignWorkTool", async () => {
+    const calCom = DEFAULT_DESIGN_FOUNDATIONS.find((f) => f.slug === "cal-com")!;
+    mockResolveFoundation.mockResolvedValue(calCom);
+
+    const ctx: McpToolExecutionContext = {
+      auth: {
+        tokenId: "tok-1",
+        userId: "user-1",
+        scopedProjectId: null,
+        scopes: ["designkit"],
+      },
+      appBaseUrl: "http://localhost:3000",
+      deps: { authenticate: vi.fn(), listProjects: vi.fn() },
+    };
+
+    mockGetSummary.mockResolvedValue({
+      project: {
+        id: "11111111-1111-4111-8111-111111111111",
+        title: "Jadwal",
+        language: "id",
+      },
+      prdComplete: true,
+      prdCompleteness: { done: ["overview"], missing: [] },
+      design: null,
+      pages: [],
+      counts: { planned: 0, drafted: 0, revising: 0, approved: 0 },
+    });
+
+    const notStartedRes = await getDesignStatusTool.execute(
+      { project_id: "11111111-1111-4111-8111-111111111111" },
+      ctx,
+    );
+    const notStartedData = notStartedRes.structuredContent as {
+      next_steps?: string[];
+    };
+    expect(notStartedData.next_steps?.join(" ")).toContain("34 gaya UI/UX");
+
+    mockGetSummary.mockResolvedValue({
+      project: {
+        id: "11111111-1111-4111-8111-111111111111",
+        title: "Jadwal",
+        language: "id",
+      },
+      prdComplete: true,
+      prdCompleteness: { done: ["overview"], missing: [] },
+      design: {
+        status: "building",
+        platform: "web",
+        foundationSlug: calCom.slug,
+        uiStyle: "dark-mode",
+        tokensOverride: null,
+        planApprovedAt: new Date(),
+      },
+      pages: [],
+      counts: { planned: 1, drafted: 0, revising: 0, approved: 0 },
+    });
+
+    const activeStatusRes = await getDesignStatusTool.execute(
+      { project_id: "11111111-1111-4111-8111-111111111111" },
+      ctx,
+    );
+    const activeStatus = activeStatusRes.structuredContent as {
+      summary?: string;
+      data?: {
+        foundation_name?: string;
+        ui_style?: { number: number; slug: string; name: string };
+      };
+    };
+    expect(activeStatus.summary).toContain("Cal.com");
+    expect(activeStatus.summary).toContain("23. Dark Mode UI");
+    expect(activeStatus.data?.foundation_name).toBe("Cal.com");
+    expect(activeStatus.data?.ui_style?.slug).toBe("dark-mode");
+
+    mockSelect.mockImplementation(() => ({
+      from: () => ({
+        where: () => ({
+          limit: async () => [{ id: "11111111-1111-4111-8111-111111111111" }],
+        }),
+      }),
+    }));
+    mockExecute.mockResolvedValue({
+      rows: [{ id: "page-1", work_type: "draft" }],
+    });
+    mockUpdate.mockImplementation(() => ({
+      set: () => ({
+        where: () => ({
+          returning: async () => [
+            {
+              id: "page-1",
+              key: "beranda",
+              title: "Beranda",
+              purpose: "Halaman utama penjadwalan pertemuan.",
+              route: "/",
+              featureKeys: ["jadwal"],
+              sections: ["Hero", "Slot"],
+              states: [],
+              notes: null,
+            },
+          ],
+        }),
+      }),
+    }));
+
+    const workRes = await getNextDesignWorkTool.execute(
+      { project_id: "11111111-1111-4111-8111-111111111111" },
+      ctx,
+    );
+    const workData = workRes.structuredContent as {
+      data?: {
+        work?: {
+          design_brief?: {
+            foundation?: { mode: string };
+            resolved_colors?: { primary: string; surface: string };
+          };
+        };
+      };
+    };
+    expect(workData.data?.work?.design_brief?.foundation?.mode).toBe("dark");
+    expect(workData.data?.work?.design_brief?.resolved_colors?.primary).toBe(
+      "#F4F4F6",
+    );
+  });
+});

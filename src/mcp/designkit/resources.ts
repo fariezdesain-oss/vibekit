@@ -45,11 +45,16 @@ export async function readDesignKitResource(
       summary.design.foundationSlug,
     );
     if (!foundation) throw new Error("Fondasi desain tidak ditemukan.");
-    const tokens = resolveDesignTokens(foundation, summary.design.tokensOverride);
+    const tokens = resolveDesignTokens(
+      foundation,
+      summary.design.tokensOverride,
+      summary.design.uiStyle,
+    );
     const text = generateDesignMd({
       projectTitle: summary.project.title,
       platform: summary.design.platform,
       foundation,
+      uiStyle: summary.design.uiStyle,
       tokens,
       pages: summary.pages,
       designNotes: summary.design.designNotes,

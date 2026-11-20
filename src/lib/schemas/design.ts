@@ -1,6 +1,8 @@
 import { z } from "zod";
+import { DESIGN_UI_STYLE_SLUGS } from "@/design/styles/catalog";
 
 export const designPlatformSchema = z.enum(["web", "mobile"]);
+export const designUiStyleSchema = z.enum(DESIGN_UI_STYLE_SLUGS);
 export const designProjectStatusSchema = z.enum([
   "planning",
   "plan_ready",
@@ -36,6 +38,7 @@ export const designTokensOverrideSchema = z
 export const startDesignProjectSchema = z.object({
   platform: designPlatformSchema,
   foundation_slug: z.string().trim().min(1).max(80),
+  ui_style: designUiStyleSchema.default("minimalism"),
   tokens_override: designTokensOverrideSchema.nullable().optional(),
 });
 
@@ -43,12 +46,14 @@ export const updateDesignSetupSchema = z
   .object({
     platform: designPlatformSchema.optional(),
     foundation_slug: z.string().trim().min(1).max(80).optional(),
+    ui_style: designUiStyleSchema.optional(),
     tokens_override: designTokensOverrideSchema.nullable().optional(),
   })
   .refine(
     (v) =>
       v.platform !== undefined ||
       v.foundation_slug !== undefined ||
+      v.ui_style !== undefined ||
       v.tokens_override !== undefined,
     { message: "Minimal satu field perubahan setup desain wajib diisi." },
   );
@@ -83,6 +88,11 @@ export const saveDesignPlanSchema = z.object({
 
 export const dashboardSaveDesignPlanSchema = z.object({
   pages: z.array(designPlanPageInputSchema).min(3).max(12),
+});
+
+export const addDesignPageSchema = z.object({
+  project_id: z.string().uuid("project_id harus berupa UUID yang valid."),
+  page: designPlanPageInputSchema,
 });
 
 export const saveDesignPageSchema = z.object({

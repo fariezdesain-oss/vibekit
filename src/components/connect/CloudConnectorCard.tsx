@@ -1,0 +1,295 @@
+"use client";
+
+import { Check, Cloud, Copy, Globe, Trash2, Unplug } from "lucide-react";
+import { useEffect, useState, useSyncExternalStore } from "react";
+import { Button } from "@/components/ui/button";
+import { Card } from "@/components/ui/card";
+
+interface OAuthConnectionItem {
+  id: string;
+  clientId: string;
+  clientName: string;
+  scopes: string[];
+  resource: string | null;
+  lastUsedAt: string | null;
+  createdAt: string;
+}
+
+interface CloudConnectorCardProps {
+  mode: "vibekit" | "designkit";
+  fallbackOrigin: string;
+}
+
+const subscribeNoop = () => () => {};
+
+export function CloudConnectorCard({
+  mode,
+  fallbackOrigin,
+}: CloudConnectorCardProps) {
+  const cleanFallback = fallbackOrigin.replace(/\/+$/, "");
+  const origin = useSyncExternalStore(
+    subscribeNoop,
+    () => window.location.origin,
+    () => cleanFallback,
+  );
+  const [copiedKey, setCopiedKey] = useState<string | null>(null);
+  const [connections, setConnections] = useState<OAuthConnectionItem[]>([]);
+  const [loadingConnections, setLoadingConnections] = useState(true);
+  const [revokingId, setRevokingId] = useState<string | null>(null);
+
+  useEffect(() => {
+    let cancelled = false;
+    fetch("/api/app/oauth-connections")
+      .then(async (res) => {
+        if (!res.ok) return;
+        const data = (await res.json()) as {
+          connections?: OAuthConnectionItem[];
+        };
+        if (!cancelled) {
+          setConnections(data.connections ?? []);
+        }
+      })
+      .catch(() => {
+        // ignore transient network errors
+      })
+      .finally(() => {
+        if (!cancelled) {
+          setLoadingConnections(false);
+        }
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  const isLocalOrigin =
+    origin.startsWith("http://localhost") ||
+    origin.startsWith("http://127.0.0.1");
+
+  const combinedUrl = `${origin}/api/oauth/all/mcp`;
+  const dedicatedUrl =
+    mode === "designkit"
+      ? `${origin}/api/oauth/designkit/mcp`
+      : `${origin}/api/oauth/mcp`;
+
+  async function copyUrl(key: string, value: string) {
+    try {
+      await navigator.clipboard.writeText(value);
+      setCopiedKey(key);
+      setTimeout(() => setCopiedKey(null), 1800);
+    } catch {
+      // ignore clipboard restrictions
+    }
+  }
+
+  async function handleRevoke(id: string) {
+    setRevokingId(id);
+    try {
+      const res = await fetch(`/api/app/oauth-connections/${id}`, {
+        method: "DELETE",
+      });
+      if (res.ok) {
+        setConnections((prev) => prev.filter((c) => c.id !== id));
+      }
+    } finally {
+      setRevokingId(null);
+    }
+  }
+
+  return (
+    <Card className="space-y-4">
+      <div className="space-y-1">
+        <h2 className="flex items-center gap-2 text-base font-semibold text-foreground">
+          <Cloud className="h-4 w-4 text-accent" aria-hidden="true" />
+          Khusus Claude (Web &amp; App) dan ChatGPT (Web &amp; App) via OAuth 2.1
+        </h2>
+        <p className="text-xs text-muted">
+          Hubungkan lewat konektor OAuth resmi tanpa menyalin token manual. Jalur Static Bearer
+          Token di atas tetap berjalan terpisah seperti biasa.
+        </p>
+      </div>
+
+      {isLocalOrigin && (
+        <div className="flex items-start gap-2.5 rounded-[10px] border border-warning/40 bg-warning/10 p-3 text-xs text-foreground">
+          <Globe className="mt-0.5 h-4 w-4 shrink-0 text-warning" aria-hidden="true" />
+          <div className="space-y-1">
+            <p className="font-semibold">
+              Terdeteksi masih berjalan di {origin}
+            </p>
+            <p className="text-muted">
+              Claude Web dan ChatGPT tidak bisa menghubungi localhost langsung. Deploy app ke HTTPS
+              atau buka tunnel gratis sementara lewat{" "}
+              <code className="font-mono text-foreground">
+                cloudflared tunnel --url http://localhost:3000
+              </code>{" "}
+              lalu akses halaman ini dari URL HTTPS tunnel tersebut agar URL di bawah otomatis
+              mengikuti domain publik Anda.
+            </p>
+          </div>
+        </div>
+      )}
+
+      <div className="space-y-2.5">
+        <div className="rounded-[10px] border border-accent/40 bg-accent/5 p-3 space-y-1.5">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <p className="text-xs font-semibold text-foreground">
+                URL Gabungan VibeKit + DesignKit (Cocok untuk Claude Free - 1 Konektor)
+              </p>
+              <p className="text-[11px] text-muted">
+                Berisi seluruh 27 tool VibeKit &amp; DesignKit sekaligus dalam 1 koneksi OAuth.
+              </p>
+            </div>
+            <Button
+              type="button"
+              size="sm"
+              variant="secondary"
+              onClick={() => void copyUrl("all", combinedUrl)}
+              className="min-h-[44px] sm:min-h-8 shrink-0 text-xs"
+            >
+              {copiedKey === "all" ? (
+                <>
+                  <Check className="h-3.5 w-3.5 text-success" aria-hidden="true" />
+                  Tersalin
+                </>
+              ) : (
+                <>
+                  <Copy className="h-3.5 w-3.5" aria-hidden="true" />
+                  Salin URL
+                </>
+              )}
+            </Button>
+          </div>
+          <code className="block overflow-x-auto font-mono text-xs text-foreground select-all">
+            {combinedUrl}
+          </code>
+        </div>
+
+        <div className="rounded-[10px] border border-border bg-background p-3 space-y-1.5">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <p className="text-xs font-semibold text-foreground">
+                URL Khusus {mode === "designkit" ? "DesignKit Saja" : "VibeKit Saja"} (Untuk Akun
+                Pro/Plus Multi-Konektor)
+              </p>
+              <p className="text-[11px] text-muted">
+                Isolasi scope khusus {mode === "designkit" ? "designkit" : "vibekit"} bila ingin
+                memisahkan konektor.
+              </p>
+            </div>
+            <Button
+              type="button"
+              size="sm"
+              variant="secondary"
+              onClick={() => void copyUrl("single", dedicatedUrl)}
+              className="min-h-[44px] sm:min-h-8 shrink-0 text-xs"
+            >
+              {copiedKey === "single" ? (
+                <>
+                  <Check className="h-3.5 w-3.5 text-success" aria-hidden="true" />
+                  Tersalin
+                </>
+              ) : (
+                <>
+                  <Copy className="h-3.5 w-3.5" aria-hidden="true" />
+                  Salin URL
+                </>
+              )}
+            </Button>
+          </div>
+          <code className="block overflow-x-auto font-mono text-xs text-foreground select-all">
+            {dedicatedUrl}
+          </code>
+        </div>
+      </div>
+
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+        <div className="rounded-[10px] border border-border bg-background p-3 space-y-1.5 text-xs">
+          <p className="font-semibold text-foreground">
+            Claude (Web &amp; Desktop App)
+          </p>
+          <ol className="list-decimal pl-4 space-y-1 text-muted">
+            <li>
+              Buka <strong className="text-foreground">Settings</strong> &rarr;{" "}
+              <strong className="text-foreground">Connectors</strong> &rarr;{" "}
+              <strong className="text-foreground">Add custom connector</strong>.
+            </li>
+            <li>Tempel URL HTTPS di atas lalu klik <strong className="text-foreground">Add</strong>.</li>
+            <li>
+              Klik <strong className="text-foreground">Connect</strong> dan setujui akses di layar
+              OAuth VibeKit.
+            </li>
+          </ol>
+        </div>
+
+        <div className="rounded-[10px] border border-border bg-background p-3 space-y-1.5 text-xs">
+          <p className="font-semibold text-foreground">
+            ChatGPT (Web &amp; Desktop App - Plus/Pro)
+          </p>
+          <ol className="list-decimal pl-4 space-y-1 text-muted">
+            <li>
+              Aktifkan <strong className="text-foreground">Developer Mode</strong> di{" "}
+              <strong className="text-foreground">Settings &rarr; Security / Connectors</strong>.
+            </li>
+            <li>
+              Buka <strong className="text-foreground">Apps / Connectors</strong> &rarr;{" "}
+              <strong className="text-foreground">Create MCP App</strong>, tempel URL HTTPS.
+            </li>
+            <li>
+              Pilih autentikasi <strong className="text-foreground">OAuth</strong>, klik{" "}
+              <strong className="text-foreground">Create</strong> lalu masuk ke akun VibeKit.
+            </li>
+          </ol>
+        </div>
+      </div>
+
+      <div className="space-y-2 border-t border-border pt-3">
+        <p className="text-xs font-semibold text-foreground">
+          Koneksi OAuth Aktif ({connections.length})
+        </p>
+        {loadingConnections ? (
+          <p className="text-xs text-muted">Memuat daftar koneksi OAuth...</p>
+        ) : connections.length === 0 ? (
+          <p className="flex items-center gap-1.5 text-xs text-muted">
+            <Unplug className="h-3.5 w-3.5" aria-hidden="true" />
+            Belum ada sesi Claude / ChatGPT OAuth aktif saat ini.
+          </p>
+        ) : (
+          <div className="space-y-1.5">
+            {connections.map((conn) => (
+              <div
+                key={conn.id}
+                className="flex flex-wrap items-center justify-between gap-2 rounded-[8px] border border-border bg-background px-3 py-2 text-xs"
+              >
+                <div className="min-w-0">
+                  <p className="font-medium text-foreground truncate">
+                    {conn.clientName}{" "}
+                    <span className="ml-1 font-mono text-[10px] text-muted">
+                      ({conn.scopes.filter((s) => s !== "offline_access").join(" + ")})
+                    </span>
+                  </p>
+                  <p className="text-[11px] text-muted truncate">
+                    {conn.lastUsedAt
+                      ? `Terakhir aktif: ${new Date(conn.lastUsedAt).toLocaleString("id-ID")}`
+                      : `Terhubung: ${new Date(conn.createdAt).toLocaleString("id-ID")}`}
+                  </p>
+                </div>
+                <Button
+                  type="button"
+                  size="xs"
+                  variant="danger"
+                  disabled={revokingId === conn.id}
+                  onClick={() => void handleRevoke(conn.id)}
+                  className="min-h-[36px] sm:min-h-7 shrink-0"
+                >
+                  <Trash2 className="h-3 w-3" aria-hidden="true" />
+                  {revokingId === conn.id ? "Mencabut..." : "Cabut Akses"}
+                </Button>
+              </div>
+            ))}
+          </div>
+        )}
+      </div>
+    </Card>
+  );
+}

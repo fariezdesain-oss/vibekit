@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { listActiveDesignFoundations } from "@/db/repositories/design-foundations-repo";
+import { DESIGN_UI_STYLES } from "@/design/styles/catalog";
 import { apiError } from "@/lib/api-response";
 import { requireSession } from "@/lib/auth";
 
@@ -10,6 +11,5 @@ export async function GET() {
   }
 
   const foundations = await listActiveDesignFoundations();
-  return NextResponse.json({ foundations });
+  return NextResponse.json({ foundations, styles: DESIGN_UI_STYLES });
 }
-

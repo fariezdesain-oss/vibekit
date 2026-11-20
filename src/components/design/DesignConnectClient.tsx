@@ -2,6 +2,7 @@
 
 import { Check, Copy, Plug, Sparkles } from "lucide-react";
 import { useState } from "react";
+import { CloudConnectorCard } from "@/components/connect/CloudConnectorCard";
 import { HarnessGuideTabs } from "@/components/connect/HarnessGuideTabs";
 import {
   TokenManager,
@@ -76,6 +77,7 @@ export function DesignConnectClient({
         initialTokens={initialTokens}
         defaultScopes={["vibekit", "designkit"]}
         onTokenCreated={(plaintext) => setFreshToken(plaintext)}
+        onTokenSelected={(plaintext) => setFreshToken(plaintext)}
       />
 
       <HarnessGuideTabs
@@ -85,6 +87,8 @@ export function DesignConnectClient({
         title="Langkah 2 · Daftarkan Server MCP designkit"
         description="Pilih aplikasi AI agent yang kamu gunakan lalu salin konfigurasi MCP designkit di bawah ini. Satu token dual-scope dapat dipakai bersamaan dengan server vibekit."
       />
+
+      <CloudConnectorCard mode="designkit" fallbackOrigin={normalizedOrigin} />
 
       <Card className="space-y-3 p-5">
         <h2 className="flex items-center gap-2 text-base font-semibold text-foreground">

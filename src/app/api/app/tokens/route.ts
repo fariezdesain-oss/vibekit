@@ -55,6 +55,11 @@ export async function POST(request: Request) {
     parsed.data.scopes,
   );
 
-  return NextResponse.json(result, { status: 201 });
+  return NextResponse.json(result, {
+    status: 201,
+    headers: {
+      "Cache-Control": "no-store",
+    },
+  });
 }
 

@@ -6,6 +6,10 @@ import {
   type DesignFoundationSeed,
 } from "@/design/foundations/catalog";
 
+const SEED_BY_SLUG = new Map<string, DesignFoundationSeed>(
+  DEFAULT_DESIGN_FOUNDATIONS.map((f) => [f.slug, f]),
+);
+
 export async function listActiveDesignFoundations(): Promise<
   DesignFoundationSeed[]
 > {
@@ -20,14 +24,23 @@ export async function listActiveDesignFoundations(): Promise<
       DEFAULT_DESIGN_FOUNDATIONS.map((f) => [f.slug, f]),
     );
     for (const row of dbRows) {
+      const seed = SEED_BY_SLUG.get(row.slug);
       bySlug.set(row.slug, {
         slug: row.slug,
         name: row.name,
         description: row.description,
+        category: seed?.category ?? "classic",
+        fontDisplayName: seed?.fontDisplayName ?? "Inter",
+        swatches: seed?.swatches ?? [
+          row.tokens.color.bg,
+          row.tokens.color.primary,
+          row.tokens.color.accent,
+          row.tokens.color.text,
+        ],
         platform: row.platform as DesignFoundationSeed["platform"],
         tokens: row.tokens,
         rulesMd: row.rulesMd,
-        sortOrder: row.sortOrder,
+        sortOrder: seed?.sortOrder ?? row.sortOrder,
         active: row.active,
       });
     }
@@ -64,4 +77,3 @@ export async function ensureFoundationRowInDb(slug: string): Promise<boolean> {
 
   return true;
 }
-

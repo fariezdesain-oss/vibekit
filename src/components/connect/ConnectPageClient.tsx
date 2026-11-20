@@ -11,6 +11,7 @@ import {
   resolveInitialConnectProjectId,
 } from "@/lib/agent-rules";
 import { cn } from "@/lib/utils";
+import { CloudConnectorCard } from "./CloudConnectorCard";
 import { HarnessGuideTabs } from "./HarnessGuideTabs";
 import { TokenManager, type TokenListItem } from "./TokenManager";
 
@@ -70,9 +71,15 @@ export function ConnectPageClient({
       <TokenManager
         initialTokens={initialTokens}
         onTokenCreated={(plaintext) => setActiveToken(plaintext)}
+        onTokenSelected={(plaintext) => setActiveToken(plaintext)}
       />
 
       <HarnessGuideTabs mcpUrl={mcpUrl} activeToken={activeToken} />
+
+      <CloudConnectorCard
+        mode="vibekit"
+        fallbackOrigin={mcpUrl.replace(/\/api\/mcp\/?$/, "")}
+      />
 
       <Card className="space-y-4">
         <div className="flex flex-wrap items-start justify-between gap-2">

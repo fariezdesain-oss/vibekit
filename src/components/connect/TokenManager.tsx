@@ -1,6 +1,15 @@
 "use client";
 
-import { AlertTriangle, Check, Copy, KeyRound, Plus, Trash2 } from "lucide-react";
+import {
+  Check,
+  Copy,
+  Eye,
+  EyeOff,
+  KeyRound,
+  Plus,
+  RefreshCw,
+  Trash2,
+} from "lucide-react";
 import { useState, type FormEvent } from "react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -16,6 +25,7 @@ export interface TokenListItem {
   name: string;
   prefix: string;
   scopes?: string[];
+  canReveal?: boolean;
   lastUsedAt: string | null;
   revokedAt: string | null;
   createdAt: string;
@@ -25,12 +35,14 @@ interface TokenManagerProps {
   initialTokens: TokenListItem[];
   defaultScopes?: TokenScope[];
   onTokenCreated: (plaintext: string) => void;
+  onTokenSelected?: (plaintext: string) => void;
 }
 
 export function TokenManager({
   initialTokens,
   defaultScopes = ["vibekit"],
   onTokenCreated,
+  onTokenSelected,
 }: TokenManagerProps) {
   const [tokens, setTokens] = useState<TokenListItem[]>(initialTokens);
   const [name, setName] = useState("");
@@ -39,9 +51,15 @@ export function TokenManager({
   const [creating, setCreating] = useState(false);
   const [revokingId, setRevokingId] = useState<string | null>(null);
   const [updatingScopeId, setUpdatingScopeId] = useState<string | null>(null);
+  const [loadingTokenId, setLoadingTokenId] = useState<string | null>(null);
+  const [revealedMap, setRevealedMap] = useState<Record<string, string>>({});
+  const [visibleTokenIds, setVisibleTokenIds] = useState<
+    Record<string, boolean>
+  >({});
+  const [copiedRowId, setCopiedRowId] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [onceToken, setOnceToken] = useState<string | null>(null);
-  const [copied, setCopied] = useState(false);
+  const [bannerToken, setBannerToken] = useState<string | null>(null);
+  const [copiedBanner, setCopiedBanner] = useState(false);
 
   function toggleNewScope(scope: TokenScope) {
     setSelectedScopes((prev) => {
@@ -50,6 +68,115 @@ export function TokenManager({
       }
       return [...prev, scope];
     });
+  }
+
+  async function copyToClipboard(text: string): Promise<boolean> {
+    try {
+      await navigator.clipboard.writeText(text);
+      return true;
+    } catch {
+      setError(
+        "Clipboard diblokir browser. Buka token dengan tombol Lihat lalu salin manual.",
+      );
+      return false;
+    }
+  }
+
+  async function fetchTokenPlaintext(tokenId: string): Promise<string | null> {
+    const cached = revealedMap[tokenId];
+    if (cached) {
+      onTokenSelected?.(cached);
+      return cached;
+    }
+
+    setLoadingTokenId(tokenId);
+    setError(null);
+    try {
+      const res = await fetch(`/api/app/tokens/${tokenId}/reveal`, {
+        method: "POST",
+      });
+      const json = await readJsonSafe<{
+        plaintext?: string;
+        error?: { message?: string };
+      }>(res);
+      if (!res.ok || !json?.plaintext) {
+        setError(json?.error?.message ?? "Gagal membuka nilai token.");
+        return null;
+      }
+      const plaintext = json.plaintext;
+      setRevealedMap((prev) => ({ ...prev, [tokenId]: plaintext }));
+      onTokenSelected?.(plaintext);
+      return plaintext;
+    } catch {
+      setError("Gagal terhubung ke server saat mengambil token.");
+      return null;
+    } finally {
+      setLoadingTokenId(null);
+    }
+  }
+
+  async function handleToggleReveal(tok: TokenListItem) {
+    const isCurrentlyVisible = Boolean(visibleTokenIds[tok.id]);
+    if (isCurrentlyVisible) {
+      setVisibleTokenIds((prev) => ({ ...prev, [tok.id]: false }));
+      return;
+    }
+
+    const plaintext = await fetchTokenPlaintext(tok.id);
+    if (!plaintext) return;
+    setVisibleTokenIds((prev) => ({ ...prev, [tok.id]: true }));
+  }
+
+  async function handleCopyRowToken(tok: TokenListItem) {
+    const plaintext = await fetchTokenPlaintext(tok.id);
+    if (!plaintext) return;
+
+    const ok = await copyToClipboard(plaintext);
+    if (!ok) return;
+
+    setCopiedRowId(tok.id);
+    setTimeout(() => {
+      setCopiedRowId((prev) => (prev === tok.id ? null : prev));
+    }, 2000);
+  }
+
+  async function handleRotateToken(tok: TokenListItem) {
+    const confirmed = window.confirm(
+      `Buat ulang nilai token "${tok.name}"? Nilai token lama tidak lagi berlaku sehingga konfigurasi agent perlu diperbarui. Token baru nanti bisa dilihat dan disalin ulang kapan saja.`,
+    );
+    if (!confirmed) return;
+
+    setLoadingTokenId(tok.id);
+    setError(null);
+    try {
+      const res = await fetch(`/api/app/tokens/${tok.id}/rotate`, {
+        method: "POST",
+      });
+      const json = await readJsonSafe<{
+        token?: TokenListItem;
+        plaintext?: string;
+        error?: { message?: string };
+      }>(res);
+      if (!res.ok || !json?.token || !json.plaintext) {
+        setError(json?.error?.message ?? "Gagal membuat ulang nilai token.");
+        return;
+      }
+
+      const plaintext = json.plaintext;
+      const updatedToken = json.token;
+      setTokens((prev) =>
+        prev.map((item) => (item.id === tok.id ? updatedToken : item)),
+      );
+      setRevealedMap((prev) => ({ ...prev, [tok.id]: plaintext }));
+      setVisibleTokenIds((prev) => ({ ...prev, [tok.id]: true }));
+      setBannerToken(plaintext);
+      onTokenCreated(plaintext);
+      onTokenSelected?.(plaintext);
+    } catch {
+      setError("Gagal terhubung ke server saat membuat ulang token.");
+    } finally {
+      setLoadingTokenId(null);
+    }
   }
 
   async function handleToggleExistingScope(
@@ -113,9 +240,16 @@ export function TokenManager({
         return;
       }
 
-      setTokens((prev) => [json.token!, ...prev]);
-      setOnceToken(json.plaintext);
-      onTokenCreated(json.plaintext);
+      const createdToken: TokenListItem = {
+        ...json.token,
+        canReveal: json.token.canReveal ?? true,
+      };
+      const plaintext = json.plaintext;
+      setTokens((prev) => [createdToken, ...prev]);
+      setRevealedMap((prev) => ({ ...prev, [createdToken.id]: plaintext }));
+      setBannerToken(plaintext);
+      onTokenCreated(plaintext);
+      onTokenSelected?.(plaintext);
       setName("");
     } catch {
       setError("Gagal terhubung ke server.");
@@ -139,6 +273,16 @@ export function TokenManager({
         return;
       }
       setTokens((prev) => removeRevokedToken(prev, id));
+      setRevealedMap((prev) => {
+        const next = { ...prev };
+        delete next[id];
+        return next;
+      });
+      setVisibleTokenIds((prev) => {
+        const next = { ...prev };
+        delete next[id];
+        return next;
+      });
     } catch {
       setError("Gagal terhubung ke server saat mencabut token.");
     } finally {
@@ -146,15 +290,12 @@ export function TokenManager({
     }
   }
 
-  async function copyOnceToken() {
-    if (!onceToken) return;
-    try {
-      await navigator.clipboard.writeText(onceToken);
-      setCopied(true);
-      setTimeout(() => setCopied(false), 2000);
-    } catch {
-      // ignore clipboard errors
-    }
+  async function copyBannerToken() {
+    if (!bannerToken) return;
+    const ok = await copyToClipboard(bannerToken);
+    if (!ok) return;
+    setCopiedBanner(true);
+    setTimeout(() => setCopiedBanner(false), 2000);
   }
 
   return (
@@ -162,7 +303,7 @@ export function TokenManager({
       <div className="flex items-start justify-between gap-3">
         <div>
           <h2 className="flex items-center gap-2 text-base font-semibold">
-            <KeyRound className="h-4 w-4 text-accent" />
+            <KeyRound className="h-4 w-4 text-accent" aria-hidden="true" />
             Langkah 1 · Buat Token API
           </h2>
           <p className="mt-1 text-xs text-muted">
@@ -182,15 +323,22 @@ export function TokenManager({
             maxLength={80}
             required
           />
-          <Button type="submit" disabled={creating || !name.trim()}>
-            <Plus className="h-4 w-4" />
+          <Button
+            type="submit"
+            disabled={creating || !name.trim()}
+            className="min-h-[44px] sm:min-h-10"
+          >
+            <Plus className="h-4 w-4" aria-hidden="true" />
             {creating ? "Membuat..." : "Buat Token"}
           </Button>
         </div>
         <div className="flex flex-wrap items-center gap-4 text-xs text-muted">
           <span className="font-medium text-foreground">Scope token:</span>
           {(["vibekit", "designkit"] as const).map((scope) => (
-            <label key={scope} className="inline-flex items-center gap-1.5 cursor-pointer">
+            <label
+              key={scope}
+              className="inline-flex min-h-[36px] sm:min-h-0 items-center gap-1.5 cursor-pointer"
+            >
               <input
                 type="checkbox"
                 checked={selectedScopes.includes(scope)}
@@ -206,32 +354,45 @@ export function TokenManager({
         </div>
       </form>
 
-      {error && <p className="text-xs text-danger">{error}</p>}
+      {error && (
+        <p role="alert" className="text-xs text-danger">
+          {error}
+        </p>
+      )}
 
-      {onceToken && (
+      {bannerToken && (
         <div
           role="region"
-          aria-label="Token baru"
-          className="rounded-[12px] border border-warning/50 bg-warning/10 p-4 space-y-2.5"
+          aria-label="Token terbaru"
+          className="rounded-[12px] border border-success/40 bg-success/10 p-4 space-y-2.5"
         >
-          <div className="flex items-center gap-2 text-xs font-semibold text-warning">
-            <AlertTriangle className="h-4 w-4 shrink-0" />
-            Salin sekarang! Token ini hanya ditampilkan satu kali.
+          <div className="flex items-center gap-2 text-xs font-semibold text-foreground">
+            <Check className="h-4 w-4 shrink-0 text-success" aria-hidden="true" />
+            Token siap digunakan. Anda dapat melihat atau menyalinnya lagi kapan
+            saja di Daftar Token di bawah.
           </div>
           <div className="flex flex-wrap items-center justify-between gap-2 rounded-[8px] border border-border bg-background px-3 py-2">
-            <code className="font-mono text-xs text-foreground break-all select-all">
-              {onceToken}
+            <code className="min-w-0 flex-1 font-mono text-xs text-foreground break-all select-all">
+              {bannerToken}
             </code>
             <div className="flex items-center gap-1.5">
-              <Button size="sm" variant="secondary" onClick={copyOnceToken}>
-                {copied ? (
+              <Button
+                size="sm"
+                variant="secondary"
+                onClick={copyBannerToken}
+                className="min-h-[44px] sm:min-h-8"
+              >
+                {copiedBanner ? (
                   <>
-                    <Check className="h-3.5 w-3.5 text-success" />
+                    <Check
+                      className="h-3.5 w-3.5 text-success"
+                      aria-hidden="true"
+                    />
                     Tersalin
                   </>
                 ) : (
                   <>
-                    <Copy className="h-3.5 w-3.5" />
+                    <Copy className="h-3.5 w-3.5" aria-hidden="true" />
                     Salin
                   </>
                 )}
@@ -239,7 +400,8 @@ export function TokenManager({
               <Button
                 size="sm"
                 variant="ghost"
-                onClick={() => setOnceToken(null)}
+                onClick={() => setBannerToken(null)}
+                className="min-h-[44px] sm:min-h-8"
               >
                 Tutup
               </Button>
@@ -256,63 +418,178 @@ export function TokenManager({
           <p className="text-xs text-muted py-3">Belum ada token API.</p>
         ) : (
           <div className="divide-y divide-border rounded-[10px] border border-border bg-background">
-            {tokens.map((tok) => (
-              <div
-                key={tok.id}
-                className="flex flex-wrap items-center justify-between gap-3 px-3.5 py-2.5 text-xs"
-              >
-                <div className="space-y-0.5">
-                  <div className="flex flex-wrap items-center gap-2">
-                    <span className="font-medium text-foreground">
-                      {tok.name}
-                    </span>
-                    <code className="font-mono text-muted">{tok.prefix}…</code>
-                    <Badge variant="success">Aktif</Badge>
-                    {(["vibekit", "designkit"] as const).map((scope) => {
-                      const active = (tok.scopes ?? ["vibekit"]).includes(scope);
-                      return (
-                        <button
-                          key={scope}
-                          type="button"
-                          disabled={updatingScopeId === tok.id}
-                          onClick={() => handleToggleExistingScope(tok, scope)}
-                          title={`Klik untuk ${active ? "menonaktifkan" : "mengaktifkan"} scope ${scope}`}
-                          className={`rounded-full border px-2 py-0.5 font-mono text-[10px] transition-colors ${
-                            active
-                              ? "border-accent/50 bg-accent/15 text-accent"
-                              : "border-border bg-surface text-muted hover:text-foreground"
-                          }`}
-                        >
-                          {active ? "✓ " : "+ "}
-                          {scope}
-                        </button>
-                      );
-                    })}
-                  </div>
-                  <p className="text-[11px] text-muted">
-                    Dibuat: {formatDateId(tok.createdAt)} · Terakhir dipakai:{" "}
-                    {tok.lastUsedAt
-                      ? formatDateTimeId(tok.lastUsedAt)
-                      : "Belum pernah"}
-                  </p>
-                </div>
+            {tokens.map((tok) => {
+              const isRevealable = tok.canReveal !== false;
+              const revealedValue = revealedMap[tok.id];
+              const isVisible = Boolean(
+                visibleTokenIds[tok.id] && revealedValue,
+              );
+              const isLoading = loadingTokenId === tok.id;
+              const isCopied = copiedRowId === tok.id;
 
-                <Button
-                  variant="ghost"
-                  size="sm"
-                  disabled={revokingId === tok.id}
-                  className="text-danger hover:text-danger"
-                  onClick={() => handleRevoke(tok.id, tok.name)}
-                >
-                  <Trash2 className="h-3.5 w-3.5" />
-                  {revokingId === tok.id ? "Mencabut..." : "Cabut"}
-                </Button>
-              </div>
-            ))}
+              return (
+                <div key={tok.id} className="px-3.5 py-3 text-xs space-y-2">
+                  <div className="flex flex-wrap items-center justify-between gap-3">
+                    <div className="min-w-0 flex-1 space-y-1">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span className="font-medium text-foreground">
+                          {tok.name}
+                        </span>
+                        <code className="font-mono text-muted">
+                          {tok.prefix}••••••••
+                        </code>
+                        <Badge variant="success">Aktif</Badge>
+                        {(["vibekit", "designkit"] as const).map((scope) => {
+                          const active = (tok.scopes ?? ["vibekit"]).includes(
+                            scope,
+                          );
+                          return (
+                            <button
+                              key={scope}
+                              type="button"
+                              disabled={updatingScopeId === tok.id}
+                              onClick={() =>
+                                handleToggleExistingScope(tok, scope)
+                              }
+                              title={`Klik untuk ${active ? "menonaktifkan" : "mengaktifkan"} scope ${scope}`}
+                              className={`min-h-[36px] sm:min-h-0 rounded-full border px-2.5 py-0.5 font-mono text-[10px] transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent ${
+                                active
+                                  ? "border-accent/50 bg-accent/15 text-accent"
+                                  : "border-border bg-surface text-muted hover:text-foreground"
+                              }`}
+                            >
+                              {active ? "✓ " : "+ "}
+                              {scope}
+                            </button>
+                          );
+                        })}
+                      </div>
+                      <p className="text-[11px] text-muted">
+                        Dibuat: {formatDateId(tok.createdAt)} · Terakhir
+                        dipakai:{" "}
+                        {tok.lastUsedAt
+                          ? formatDateTimeId(tok.lastUsedAt)
+                          : "Belum pernah"}
+                      </p>
+                      {!isRevealable && (
+                        <p className="text-[11px] text-muted">
+                          Token versi lama (hanya hash). Klik{" "}
+                          <span className="font-medium text-foreground">
+                            Buat Ulang
+                          </span>{" "}
+                          jika ingin token baru yang dapat dilihat dan disalin
+                          lagi kapan saja.
+                        </p>
+                      )}
+                    </div>
+
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      {isRevealable ? (
+                        <>
+                          <Button
+                            variant="secondary"
+                            size="sm"
+                            disabled={isLoading || revokingId === tok.id}
+                            aria-label={
+                              isVisible
+                                ? `Sembunyikan token ${tok.name}`
+                                : `Lihat token ${tok.name}`
+                            }
+                            onClick={() => handleToggleReveal(tok)}
+                            className="min-h-[44px] sm:min-h-8"
+                          >
+                            {isVisible ? (
+                              <>
+                                <EyeOff
+                                  className="h-3.5 w-3.5"
+                                  aria-hidden="true"
+                                />
+                                Sembunyikan
+                              </>
+                            ) : (
+                              <>
+                                <Eye
+                                  className="h-3.5 w-3.5"
+                                  aria-hidden="true"
+                                />
+                                {isLoading ? "Memuat..." : "Lihat"}
+                              </>
+                            )}
+                          </Button>
+                          <Button
+                            variant="secondary"
+                            size="sm"
+                            disabled={isLoading || revokingId === tok.id}
+                            aria-label={`Salin token ${tok.name}`}
+                            onClick={() => handleCopyRowToken(tok)}
+                            className="min-h-[44px] sm:min-h-8"
+                          >
+                            {isCopied ? (
+                              <>
+                                <Check
+                                  className="h-3.5 w-3.5 text-success"
+                                  aria-hidden="true"
+                                />
+                                Tersalin
+                              </>
+                            ) : (
+                              <>
+                                <Copy
+                                  className="h-3.5 w-3.5"
+                                  aria-hidden="true"
+                                />
+                                Salin
+                              </>
+                            )}
+                          </Button>
+                        </>
+                      ) : (
+                        <Button
+                          variant="secondary"
+                          size="sm"
+                          disabled={isLoading || revokingId === tok.id}
+                          aria-label={`Buat ulang token ${tok.name}`}
+                          onClick={() => handleRotateToken(tok)}
+                          className="min-h-[44px] sm:min-h-8"
+                        >
+                          <RefreshCw
+                            className="h-3.5 w-3.5"
+                            aria-hidden="true"
+                          />
+                          {isLoading ? "Membuat ulang..." : "Buat Ulang"}
+                        </Button>
+                      )}
+
+                      <Button
+                        variant="ghost"
+                        size="sm"
+                        disabled={revokingId === tok.id || isLoading}
+                        aria-label={`Cabut token ${tok.name}`}
+                        className="min-h-[44px] sm:min-h-8 text-danger hover:text-danger"
+                        onClick={() => handleRevoke(tok.id, tok.name)}
+                      >
+                        <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
+                        {revokingId === tok.id ? "Mencabut..." : "Cabut"}
+                      </Button>
+                    </div>
+                  </div>
+
+                  {isVisible && revealedValue && (
+                    <div
+                      aria-label={`Nilai token ${tok.name}`}
+                      className="flex flex-wrap items-center justify-between gap-2 rounded-[8px] border border-border bg-surface px-3 py-2"
+                    >
+                      <code className="min-w-0 flex-1 font-mono text-xs text-foreground break-all select-all">
+                        {revealedValue}
+                      </code>
+                    </div>
+                  )}
+                </div>
+              );
+            })}
           </div>
         )}
       </div>
     </Card>
   );
 }
-

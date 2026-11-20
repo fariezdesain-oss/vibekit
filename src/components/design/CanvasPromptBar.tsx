@@ -1,0 +1,288 @@
+"use client";
+
+import { Check, Copy, Send, Sparkles, X } from "lucide-react";
+import { useState, type KeyboardEvent, type RefObject } from "react";
+import type { DesignPageViewItem } from "@/components/design/PlanEditor";
+import { Button } from "@/components/ui/button";
+import {
+  buildStitchAgentPrompt,
+  type RevisionPopoverPosition,
+} from "@/design/canvas-flow";
+import {
+  QUICK_REVISION_CHIPS,
+  submitAreaComment,
+} from "@/design/comment-api";
+import {
+  describeSemanticAreaLabel,
+  type SelectedElementPayload,
+} from "@/design/inspector-helpers";
+import { cn } from "@/lib/utils";
+
+interface CanvasPromptBarProps {
+  projectId: string;
+  selectedPage: DesignPageViewItem | null;
+  pendingTarget: { pageKey: string; element: SelectedElementPayload } | null;
+  draft: string;
+  anchorPosition?: RevisionPopoverPosition | null;
+  popoverRef?: RefObject<HTMLDivElement | null>;
+  onDraftChange: (next: string) => void;
+  onUpdateTargetElement: (element: SelectedElementPayload) => void;
+  onClearSelection: () => void;
+  onSubmitted: () => void;
+}
+
+export function CanvasPromptBar({
+  projectId,
+  selectedPage,
+  pendingTarget,
+  draft,
+  anchorPosition = null,
+  popoverRef,
+  onDraftChange,
+  onUpdateTargetElement,
+  onClearSelection,
+  onSubmitted,
+}: CanvasPromptBarProps) {
+  const [saving, setSaving] = useState(false);
+  const [copiedPrompt, setCopiedPrompt] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  const activePageKey = pendingTarget?.pageKey ?? selectedPage?.key ?? null;
+  const activePageTitle =
+    selectedPage && selectedPage.key === activePageKey
+      ? selectedPage.title
+      : activePageKey ?? "";
+
+  if (!activePageKey) return null;
+
+  const areaLabel = pendingTarget
+    ? pendingTarget.element.area_label ??
+      describeSemanticAreaLabel(pendingTarget.element.tag)
+    : undefined;
+
+  const ancestors = pendingTarget?.element.ancestors ?? [];
+  const isAnchoredSide =
+    Boolean(anchorPosition) && anchorPosition?.placement !== "bottom";
+
+  async function handleSubmit() {
+    if (!activePageKey || draft.trim().length < 2) return;
+    setSaving(true);
+    setError(null);
+    const element = pendingTarget
+      ? pendingTarget.element
+      : {
+          vk_id: "frame",
+          tag: "screen",
+          text: activePageTitle.slice(0, 80),
+          rect: { x: 24, y: 24, width: 140, height: 56 },
+        };
+
+    const res = await submitAreaComment({
+      projectId,
+      pageKey: activePageKey,
+      element,
+      text: draft,
+    });
+    setSaving(false);
+    if (!res.ok) {
+      setError(res.message);
+      return;
+    }
+    onDraftChange("");
+    onClearSelection();
+    onSubmitted();
+  }
+
+  async function handleCopyAgentPrompt() {
+    if (!activePageKey) return;
+    const text = buildStitchAgentPrompt({
+      projectId,
+      pageKey: activePageKey,
+      pageTitle: activePageTitle,
+      areaLabel,
+      instruction:
+        draft.trim() ||
+        "Perbaiki tampilan dan hierarki visual agar lebih rapi.",
+    });
+    try {
+      await navigator.clipboard.writeText(text);
+      setCopiedPrompt(true);
+      setTimeout(() => setCopiedPrompt(false), 1800);
+    } catch {
+      setError("Clipboard diblokir browser. Kirim sebagai komentar saja.");
+    }
+  }
+
+  function handleKeyDown(e: KeyboardEvent<HTMLTextAreaElement>) {
+    if (e.key === "Enter" && !e.shiftKey) {
+      e.preventDefault();
+      void handleSubmit();
+    }
+  }
+
+  return (
+    <div
+      ref={popoverRef}
+      role="region"
+      aria-label="Popover Instruksi Revisi UI"
+      onClick={(e) => e.stopPropagation()}
+      onMouseDown={(e) => e.stopPropagation()}
+      onWheel={(e) => e.stopPropagation()}
+      style={
+        isAnchoredSide && anchorPosition
+          ? { left: `${anchorPosition.left}px`, top: `${anchorPosition.top}px` }
+          : undefined
+      }
+      className={cn(
+        "pointer-events-auto absolute z-30 rounded-[14px] border border-accent/50 bg-surface/95 p-3.5 shadow-2xl space-y-2.5",
+        isAnchoredSide
+          ? "w-[22rem] max-w-[calc(100%-1.5rem)]"
+          : "bottom-3 left-1/2 w-[min(28rem,calc(100%-1.5rem))] -translate-x-1/2",
+      )}
+    >
+      {isAnchoredSide && anchorPosition?.placement === "right" && (
+        <span
+          aria-hidden="true"
+          className="pointer-events-none absolute -left-[6px] top-6 h-2.5 w-2.5 rotate-45 border-b border-l border-accent/50 bg-surface/95"
+        />
+      )}
+      {isAnchoredSide && anchorPosition?.placement === "left" && (
+        <span
+          aria-hidden="true"
+          className="pointer-events-none absolute -right-[6px] top-6 h-2.5 w-2.5 rotate-45 border-r border-t border-accent/50 bg-surface/95"
+        />
+      )}
+
+      <div className="flex items-start justify-between gap-2 text-xs">
+        <div className="min-w-0 space-y-1.5">
+          <div className="flex items-center gap-1.5">
+            <Sparkles
+              className="h-3.5 w-3.5 shrink-0 text-accent"
+              aria-hidden="true"
+            />
+            <span className="font-semibold text-foreground truncate">
+              {activePageTitle}
+            </span>
+          </div>
+
+          {ancestors.length > 0 ? (
+            <div className="flex flex-wrap items-center gap-1">
+              {ancestors.slice(0, 4).map((anc) => {
+                const active = anc.vk_id === pendingTarget?.element.vk_id;
+                return (
+                  <button
+                    key={anc.vk_id}
+                    type="button"
+                    onClick={() => {
+                      if (!pendingTarget) return;
+                      onUpdateTargetElement({
+                        ...pendingTarget.element,
+                        vk_id: anc.vk_id,
+                        tag: anc.tag,
+                        area_label: anc.area_label,
+                        text: anc.text,
+                        rect: anc.rect,
+                      });
+                    }}
+                    className={cn(
+                      "min-h-[32px] sm:min-h-0 rounded-full border px-2 py-0.5 text-[10px] transition-colors cursor-pointer",
+                      active
+                        ? "border-accent bg-accent text-accent-foreground font-semibold"
+                        : "border-border bg-background text-muted hover:text-foreground",
+                    )}
+                  >
+                    {anc.area_label}
+                  </button>
+                );
+              })}
+            </div>
+          ) : (
+            <span className="inline-flex rounded-full border border-accent/40 bg-accent/15 px-2 py-0.5 text-[11px] font-medium text-foreground">
+              {areaLabel ?? "Seluruh Layar"}
+            </span>
+          )}
+        </div>
+
+        <button
+          type="button"
+          onClick={onClearSelection}
+          aria-label="Tutup instruksi revisi"
+          className="inline-flex min-h-[44px] min-w-[44px] sm:min-h-7 sm:min-w-7 shrink-0 items-center justify-center rounded text-muted hover:text-foreground cursor-pointer"
+        >
+          <X className="h-3.5 w-3.5" aria-hidden="true" />
+        </button>
+      </div>
+
+      <div className="flex flex-wrap items-center gap-1">
+        {QUICK_REVISION_CHIPS.map((chip) => (
+          <button
+            key={chip}
+            type="button"
+            onClick={() =>
+              onDraftChange(
+                draft.trim() ? `${draft.trim()}. ${chip}` : `${chip}: `,
+              )
+            }
+            className="rounded border border-border bg-background px-2 py-0.5 text-[10px] text-muted hover:text-foreground hover:border-accent/50 transition-colors cursor-pointer"
+          >
+            + {chip}
+          </button>
+        ))}
+      </div>
+
+      {error && (
+        <p role="alert" className="text-xs text-danger">
+          {error}
+        </p>
+      )}
+
+      <div className="flex flex-col gap-2">
+        <textarea
+          rows={3}
+          aria-label="Instruksi revisi desain untuk agent"
+          placeholder={`Tulis instruksi revisi untuk ${areaLabel ?? "layar ini"} (Enter untuk kirim)...`}
+          value={draft}
+          onChange={(e) => onDraftChange(e.target.value)}
+          onKeyDown={handleKeyDown}
+          maxLength={500}
+          className="min-h-[68px] w-full resize-none rounded-[10px] border border-border bg-background px-3 py-2 text-xs text-foreground placeholder:text-muted focus-visible:outline-2 focus-visible:outline-accent"
+        />
+        <div className="flex flex-wrap items-center justify-end gap-1.5">
+          <Button
+            size="sm"
+            variant="secondary"
+            className="min-h-[44px] sm:min-h-8"
+            onClick={() => void handleCopyAgentPrompt()}
+            title="Salin perintah prompt siap tempel untuk AI agent di chat IDE"
+          >
+            {copiedPrompt ? (
+              <>
+                <Check
+                  className="h-3.5 w-3.5 text-success"
+                  aria-hidden="true"
+                />
+                Tersalin
+              </>
+            ) : (
+              <>
+                <Copy className="h-3.5 w-3.5" aria-hidden="true" />
+                Salin prompt
+              </>
+            )}
+          </Button>
+          <Button
+            size="sm"
+            variant="primary"
+            disabled={saving || draft.trim().length < 2}
+            onClick={() => void handleSubmit()}
+            className="min-h-[44px] sm:min-h-8"
+            title="Simpan catatan ke antrean revisi untuk dikerjakan agent via MCP"
+          >
+            <Send className="h-3.5 w-3.5" aria-hidden="true" />
+            {saving ? "Menyimpan..." : "Tambahkan ke antrean"}
+          </Button>
+        </div>
+      </div>
+    </div>
+  );
+}

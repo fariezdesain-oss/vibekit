@@ -5,8 +5,10 @@ import {
   AlertTriangle,
   CheckCircle2,
   Download,
+  ExternalLink,
   History,
   Info,
+  MousePointerClick,
   RotateCcw,
   Trash2,
   X,
@@ -23,6 +25,12 @@ import {
   getDesignPageStatusLabel,
   summarizeLintIssues,
 } from "@/design/focus-helpers";
+import {
+  buildDummyActionPreviewEntries,
+  resolveDummyTargetPage,
+  vkActionMessageSchema,
+  type DummyActionPayload,
+} from "@/design/inspector-helpers";
 import { formatDateTimeId } from "@/lib/format-date";
 import { readApiErrorMessage, readJsonSafe } from "@/lib/http-client";
 import type { DesignPlatform } from "@/lib/schemas/design";
@@ -46,10 +54,12 @@ interface PageVersionResponse {
 interface PageFocusModalProps {
   projectId: string;
   page: DesignPageViewItem;
+  pages?: DesignPageViewItem[];
   initialRenderedHtml: string | null;
   platform: DesignPlatform;
   viewport: DeviceViewportKey;
   actionError: string | null;
+  onSwitchPage?: (pageKey: string) => void;
   onApprove: (pageKey: string) => Promise<boolean>;
   onRequestRevision: (pageKey: string) => Promise<boolean>;
   onClose: () => void;
@@ -58,10 +68,12 @@ interface PageFocusModalProps {
 export function PageFocusModal({
   projectId,
   page,
+  pages = [],
   initialRenderedHtml,
   platform,
   viewport,
   actionError,
+  onSwitchPage,
   onApprove,
   onRequestRevision,
   onClose,
@@ -71,8 +83,11 @@ export function PageFocusModal({
   const [actionBusy, setActionBusy] = useState(false);
   const [versionClearing, setVersionClearing] = useState(false);
   const [versionActionError, setVersionActionError] = useState<string | null>(null);
+  const [focusDummyAction, setFocusDummyAction] =
+    useState<DummyActionPayload | null>(null);
   const dialogRef = useRef<HTMLElement | null>(null);
   const closeButtonRef = useRef<HTMLButtonElement | null>(null);
+  const focusIframeRef = useRef<HTMLIFrameElement | null>(null);
   const onCloseRef = useRef(onClose);
 
   useEffect(() => {
@@ -142,6 +157,18 @@ export function PageFocusModal({
       window.removeEventListener("keydown", handleKeyDown);
       previouslyFocused?.focus();
     };
+  }, []);
+
+  useEffect(() => {
+    function handleFocusMessage(event: MessageEvent) {
+      if (event.source !== focusIframeRef.current?.contentWindow) return;
+      const parsed = vkActionMessageSchema.safeParse(event.data);
+      if (parsed.success) {
+        setFocusDummyAction(parsed.data);
+      }
+    }
+    window.addEventListener("message", handleFocusMessage);
+    return () => window.removeEventListener("message", handleFocusMessage);
   }, []);
 
   const versions = versionQuery.data?.versions ?? [];
@@ -333,26 +360,90 @@ export function PageFocusModal({
                 )}
               </div>
             ) : (
-              <div className="mx-auto w-fit max-w-full overflow-auto rounded-[12px] border border-border bg-surface shadow">
-                {platform === "mobile" && (
-                  <div className="flex items-center justify-between bg-black/80 px-3 py-1 text-[10px] font-mono text-white">
-                    <span>09:41</span>
-                    <span>5G · 100%</span>
-                  </div>
-                )}
-                <iframe
-                  title={`Mode fokus ${page.title}`}
-                  sandbox="allow-scripts"
-                  srcDoc={activeRenderedHtml}
-                  width={dims.width}
-                  height={dims.height}
-                  style={{
-                    width: `${dims.width}px`,
-                    height: `${dims.height}px`,
-                    maxWidth: "100%",
-                    border: 0,
-                  }}
-                />
+              <div className="space-y-3">
+                {focusDummyAction && (() => {
+                  const resolved = resolveDummyTargetPage(
+                    focusDummyAction,
+                    pages,
+                    page.key,
+                  );
+                  const dummyEntries =
+                    buildDummyActionPreviewEntries(focusDummyAction);
+                  return (
+                    <div
+                      role="status"
+                      className="mx-auto flex w-full max-w-4xl flex-wrap items-center justify-between gap-3 rounded-[10px] border border-accent/50 bg-surface px-3.5 py-2.5 text-xs shadow-sm"
+                    >
+                      <div className="min-w-0 flex-1 space-y-0.5">
+                        <p className="flex items-center gap-1.5 font-semibold text-foreground">
+                          <MousePointerClick
+                            className="h-3.5 w-3.5 text-accent shrink-0"
+                            aria-hidden="true"
+                          />
+                          Simulasi Tombol: &ldquo;{focusDummyAction.label}&rdquo;
+                        </p>
+                        <p className="text-[11px] text-accent">
+                          {resolved.routeSummary}
+                        </p>
+                        <p className="text-[11px] text-muted truncate">
+                          Data dummy:{" "}
+                          {dummyEntries
+                            .map((d) => `${d.label}: ${d.value}`)
+                            .join(" · ")}
+                        </p>
+                      </div>
+                      <div className="flex items-center gap-1.5">
+                        {resolved.targetPage && onSwitchPage && (
+                          <Button
+                            size="xs"
+                            variant="primary"
+                            className="min-h-[44px] sm:min-h-7"
+                            onClick={() => onSwitchPage(resolved.targetPage!.key)}
+                          >
+                            <ExternalLink className="h-3 w-3" aria-hidden="true" />
+                            Buka Halaman Tujuan
+                          </Button>
+                        )}
+                        <button
+                          type="button"
+                          onClick={() => setFocusDummyAction(null)}
+                          aria-label="Tutup simulasi tombol"
+                          className="inline-flex min-h-[44px] min-w-[44px] sm:min-h-7 sm:min-w-7 items-center justify-center rounded text-muted hover:text-foreground"
+                        >
+                          <X className="h-3.5 w-3.5" aria-hidden="true" />
+                        </button>
+                      </div>
+                    </div>
+                  );
+                })()}
+                <div className="mx-auto w-fit max-w-full overflow-auto rounded-[12px] border border-border bg-surface shadow">
+                  {platform === "mobile" && (
+                    <div className="flex items-center justify-between bg-black/80 px-3 py-1 text-[10px] font-mono text-white">
+                      <span>09:41</span>
+                      <span>5G · 100%</span>
+                    </div>
+                  )}
+                  <iframe
+                    ref={focusIframeRef}
+                    title={`Mode fokus ${page.title}`}
+                    sandbox="allow-scripts"
+                    srcDoc={activeRenderedHtml}
+                    width={dims.width}
+                    height={dims.height}
+                    onLoad={() => {
+                      focusIframeRef.current?.contentWindow?.postMessage(
+                        { type: "vk-set-mode", enabled: false, forwardWheel: false },
+                        "*",
+                      );
+                    }}
+                    style={{
+                      width: `${dims.width}px`,
+                      height: `${dims.height}px`,
+                      maxWidth: "100%",
+                      border: 0,
+                    }}
+                  />
+                </div>
               </div>
             )}
           </div>

@@ -17,6 +17,7 @@ import { hasUserConnectedScope } from "@/db/repositories/tokens-repo";
 import { generateDesignMd } from "@/design/design-md";
 import { DEFAULT_DESIGN_FOUNDATIONS } from "@/design/foundations/catalog";
 import { renderFrameHtml } from "@/design/render";
+import { resolveDesignUiStyleBySlug } from "@/design/styles/catalog";
 import { resolveDesignTokens } from "@/design/tokens";
 import { isValidUuid } from "@/lib/api-response";
 import { requireSession } from "@/lib/auth";
@@ -99,14 +100,17 @@ export default async function DesignKitProjectPage({
   const activeFoundation =
     foundation ?? foundations[0] ?? DEFAULT_DESIGN_FOUNDATIONS[0];
   if (!activeFoundation) notFound();
+  const activeStyle = resolveDesignUiStyleBySlug(summary.design.uiStyle);
   const tokens = resolveDesignTokens(
     activeFoundation,
     summary.design.tokensOverride,
+    activeStyle.slug,
   );
   const designMd = generateDesignMd({
     projectTitle: summary.project.title,
     platform: summary.design.platform,
     foundation: activeFoundation,
+    uiStyle: activeStyle.slug,
     tokens,
     pages: summary.pages,
     designNotes: summary.design.designNotes,
@@ -119,6 +123,7 @@ export default async function DesignKitProjectPage({
         sanitizedHtml: page.html,
         tokens,
         platform: summary.design.platform,
+        uiStyle: activeStyle.slug,
         language: summary.project.language,
         includeInspector: true,
       }).html;
@@ -134,7 +139,11 @@ export default async function DesignKitProjectPage({
       <DesignWorkspace
         projectId={summary.project.id}
         platform={summary.design.platform}
+        foundationSlug={activeFoundation.slug}
         foundationName={activeFoundation.name}
+        uiStyle={activeStyle.slug}
+        uiStyleName={`${activeStyle.number}. ${activeStyle.name}`}
+        foundations={foundations}
         status={summary.design.status}
         pages={summary.pages}
         renderedFrames={renderedFrames}

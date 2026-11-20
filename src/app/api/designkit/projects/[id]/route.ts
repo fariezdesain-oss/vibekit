@@ -65,6 +65,7 @@ export async function POST(
     projectId: id,
     platform: parsed.data.platform,
     foundationSlug: parsed.data.foundation_slug,
+    uiStyle: parsed.data.ui_style,
     tokensOverride: parsed.data.tokens_override ?? null,
   });
 
@@ -112,6 +113,7 @@ export async function PATCH(
     projectId: id,
     platform: parsed.data.platform,
     foundationSlug: parsed.data.foundation_slug,
+    uiStyle: parsed.data.ui_style,
     tokensOverride: parsed.data.tokens_override,
   });
 

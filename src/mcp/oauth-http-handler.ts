@@ -1,0 +1,221 @@
+import type { Server } from "@modelcontextprotocol/sdk/server/index.js";
+import { WebStandardStreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/webStandardStreamableHttp.js";
+import { NextResponse } from "next/server";
+import {
+  buildOAuthWwwAuthenticateHeader,
+  type OAuthMcpEndpointPath,
+  resolveCanonicalOrigin,
+} from "@/core/oauth";
+import {
+  authenticateOAuthAccessTokenForScope,
+  type OAuthScopedAuthResult,
+} from "@/db/repositories/oauth-repo";
+import { listProjectsForUser } from "@/db/repositories/projects-repo";
+import { getTaskCountsMap } from "@/db/repositories/tasks-repo";
+import { checkMcpRateLimit } from "@/lib/ratelimit";
+import { OAUTH_CORS_HEADERS, oauthOptionsResponse } from "@/lib/oauth-metadata";
+import type { TokenScope } from "@/lib/schemas/token";
+import type { McpRuntimeDeps, McpToolExecutionContext } from "@/mcp/types";
+
+const MAX_MCP_BODY_BYTES = 1_048_576;
+
+const defaultOAuthDeps: McpRuntimeDeps = {
+  authenticate: async () => null,
+  async listProjects(userId: string) {
+    const rows = await listProjectsForUser(userId, 20);
+    const countsMap = await getTaskCountsMap(rows.map((r) => r.id));
+    return rows.map((p) => ({
+      id: p.id,
+      title: p.title,
+      stage: p.stage,
+      progress: countsMap.get(p.id) ?? {
+        todo: 0,
+        in_progress: 0,
+        done: 0,
+        failed: 0,
+      },
+    }));
+  },
+};
+
+export interface OAuthMcpHandlerOptions {
+  endpointPath: OAuthMcpEndpointPath;
+  requiredScopes: readonly TokenScope[];
+  createServer: (ctx: McpToolExecutionContext) => Server;
+  authenticateOAuth?: (params: {
+    authorizationHeader: string | null | undefined;
+    requiredScopes: readonly TokenScope[];
+    expectedResourceUrl: string;
+  }) => Promise<OAuthScopedAuthResult>;
+}
+
+function withCorsHeaders(response: Response): Response {
+  const nextHeaders = new Headers(response.headers);
+  for (const [key, val] of Object.entries(OAUTH_CORS_HEADERS)) {
+    if (!nextHeaders.has(key)) {
+      nextHeaders.set(key, val);
+    }
+  }
+  return new Response(response.body, {
+    status: response.status,
+    statusText: response.statusText,
+    headers: nextHeaders,
+  });
+}
+
+export async function handleOAuthMcpHttpRequest(
+  request: Request,
+  options: OAuthMcpHandlerOptions,
+  deps: McpRuntimeDeps = defaultOAuthDeps,
+): Promise<Response> {
+  if (request.method === "OPTIONS") {
+    return oauthOptionsResponse();
+  }
+
+  const origin = deps.appBaseUrl?.replace(/\/+$/, "") || resolveCanonicalOrigin(request);
+  const expectedResourceUrl = `${origin}${options.endpointPath}`;
+  const resourceMetadataUrl = `${origin}/.well-known/oauth-protected-resource${options.endpointPath}`;
+
+  const contentLength = Number(request.headers.get("content-length") ?? "0");
+  if (Number.isFinite(contentLength) && contentLength > MAX_MCP_BODY_BYTES) {
+    return NextResponse.json(
+      {
+        error: {
+          code: "PAYLOAD_TOO_LARGE",
+          message: "Ukuran body request MCP melebihi batas 1 MB.",
+        },
+      },
+      { status: 413, headers: OAUTH_CORS_HEADERS },
+    );
+  }
+
+  const authResult = await (
+    options.authenticateOAuth ?? authenticateOAuthAccessTokenForScope
+  )({
+    authorizationHeader: request.headers.get("authorization"),
+    requiredScopes: options.requiredScopes,
+    expectedResourceUrl,
+  });
+
+  if (!authResult.ok) {
+    if (authResult.status === 403) {
+      return NextResponse.json(
+        {
+          error: {
+            code: "FORBIDDEN_SCOPE",
+            message: `Token OAuth tidak memiliki scope yang diperlukan (${options.requiredScopes.join(" ")}).`,
+          },
+        },
+        {
+          status: 403,
+          headers: {
+            ...OAUTH_CORS_HEADERS,
+            "WWW-Authenticate": buildOAuthWwwAuthenticateHeader({
+              resourceMetadataUrl,
+              error: "insufficient_scope",
+              scope: options.requiredScopes.join(" "),
+            }),
+          },
+        },
+      );
+    }
+
+    return NextResponse.json(
+      {
+        error: {
+          code: "UNAUTHORIZED",
+          message: "Token OAuth Bearer tidak ditemukan, tidak valid, atau kedaluwarsa.",
+        },
+      },
+      {
+        status: 401,
+        headers: {
+          ...OAUTH_CORS_HEADERS,
+          "WWW-Authenticate": buildOAuthWwwAuthenticateHeader({
+            resourceMetadataUrl,
+          }),
+        },
+      },
+    );
+  }
+
+  if (request.method !== "POST") {
+    return NextResponse.json(
+      {
+        jsonrpc: "2.0",
+        error: {
+          code: -32000,
+          message: "Method not allowed: server MCP OAuth stateless hanya mendukung POST.",
+        },
+        id: null,
+      },
+      {
+        status: 405,
+        headers: {
+          ...OAUTH_CORS_HEADERS,
+          Allow: "POST, OPTIONS",
+        },
+      },
+    );
+  }
+
+  const rateLimit = await checkMcpRateLimit(authResult.context.tokenId);
+  if (!rateLimit.allowed) {
+    return NextResponse.json(
+      {
+        error: {
+          code: "RATE_LIMITED",
+          message: "Batas 60 request per menit terlampaui. Tunggu sebentar lalu coba lagi.",
+        },
+      },
+      { status: 429, headers: OAUTH_CORS_HEADERS },
+    );
+  }
+
+  let parsedBody: unknown;
+  const rawText = await request.text();
+  if (Buffer.byteLength(rawText, "utf8") > MAX_MCP_BODY_BYTES) {
+    return NextResponse.json(
+      {
+        error: {
+          code: "PAYLOAD_TOO_LARGE",
+          message: "Ukuran body request MCP melebihi batas 1 MB.",
+        },
+      },
+      { status: 413, headers: OAUTH_CORS_HEADERS },
+    );
+  }
+  try {
+    parsedBody = JSON.parse(rawText);
+  } catch {
+    return NextResponse.json(
+      {
+        jsonrpc: "2.0",
+        error: { code: -32700, message: "Parse error: JSON tidak valid." },
+        id: null,
+      },
+      { status: 400, headers: OAUTH_CORS_HEADERS },
+    );
+  }
+
+  const transport = new WebStandardStreamableHTTPServerTransport({
+    sessionIdGenerator: undefined,
+    enableJsonResponse: true,
+    maxRequestBodySize: MAX_MCP_BODY_BYTES,
+  });
+
+  const server = options.createServer({
+    auth: authResult.context,
+    appBaseUrl: origin,
+    deps,
+  });
+
+  await server.connect(transport);
+
+  try {
+    const response = await transport.handleRequest(request, { parsedBody });
+    return withCorsHeaders(response);
+  } finally {
+    await server.close();
+  }
+}

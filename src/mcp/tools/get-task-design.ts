@@ -1,6 +1,7 @@
 import { resolveDesignFoundationBySlug } from "@/db/repositories/design-foundations-repo";
 import { getDesignProjectSummaryForUser } from "@/db/repositories/design-projects-repo";
 import { generateDesignMd } from "@/design/design-md";
+import { resolveDesignUiStyleBySlug } from "@/design/styles/catalog";
 import { renderCssVariables, resolveDesignTokens } from "@/design/tokens";
 import { getTaskDesignSchema } from "@/lib/schemas/design";
 import { formatMcpError, formatMcpSuccess } from "@/mcp/format";
@@ -38,9 +39,11 @@ export const getTaskDesignTool: McpToolDefinition<typeof getTaskDesignSchema> =
         });
       }
 
+      const styleDef = resolveDesignUiStyleBySlug(summary.design.uiStyle);
       const tokens = resolveDesignTokens(
         foundation,
         summary.design.tokensOverride,
+        styleDef.slug,
       );
       const include = new Set(
         input.include ??
@@ -66,6 +69,8 @@ export const getTaskDesignTool: McpToolDefinition<typeof getTaskDesignSchema> =
         data: {
           platform: summary.design.platform,
           foundation: foundation.slug,
+          ui_style: styleDef.slug,
+          ui_style_name: styleDef.name,
           status: summary.design.status,
           pages: summary.pages.map((p) => ({
             key: p.key,
@@ -80,6 +85,7 @@ export const getTaskDesignTool: McpToolDefinition<typeof getTaskDesignSchema> =
                   projectTitle: summary.project.title,
                   platform: summary.design.platform,
                   foundation,
+                  uiStyle: styleDef.slug,
                   tokens,
                   pages: summary.pages,
                   designNotes: summary.design.designNotes,
@@ -87,7 +93,13 @@ export const getTaskDesignTool: McpToolDefinition<typeof getTaskDesignSchema> =
               }
             : {}),
           ...(include.has("tokens")
-            ? { css_variables: renderCssVariables(tokens, summary.design.platform) }
+            ? {
+                css_variables: renderCssVariables(
+                  tokens,
+                  summary.design.platform,
+                  styleDef.slug,
+                ),
+              }
             : {}),
           ...(targetPage
             ? {

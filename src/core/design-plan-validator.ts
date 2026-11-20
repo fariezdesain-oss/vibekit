@@ -4,6 +4,42 @@ export type DesignPlanValidationResult =
   | { valid: true }
   | { valid: false; errors: string[] };
 
+export function getMaxDesignPagesForPlatform(platform: DesignPlatform): number {
+  return platform === "mobile" ? 10 : 12;
+}
+
+export function validateSingleAdditionalDesignPage(
+  page: DesignPlanPageInput,
+  ctx: {
+    platform: DesignPlatform;
+    existingKeys: ReadonlySet<string>;
+    validFeatureKeys: ReadonlySet<string>;
+  },
+): DesignPlanValidationResult {
+  const errors: string[] = [];
+  const maxPages = getMaxDesignPagesForPlatform(ctx.platform);
+
+  if (ctx.existingKeys.size >= maxPages) {
+    errors.push(
+      `Jumlah halaman untuk platform ${ctx.platform} sudah mencapai batas maksimal (${maxPages} halaman).`,
+    );
+  }
+
+  if (ctx.existingKeys.has(page.key)) {
+    errors.push(`key "${page.key}" sudah digunakan oleh halaman lain pada rencana desain.`);
+  }
+
+  page.feature_keys.forEach((fKey, fIdx) => {
+    if (!ctx.validFeatureKeys.has(fKey)) {
+      errors.push(
+        `feature_keys[${fIdx}]: fitur "${fKey}" tidak ditemukan di struktur project.`,
+      );
+    }
+  });
+
+  return errors.length > 0 ? { valid: false, errors } : { valid: true };
+}
+
 export function validateDesignPlan(
   pages: readonly DesignPlanPageInput[],
   ctx: {
@@ -13,7 +49,7 @@ export function validateDesignPlan(
   },
 ): DesignPlanValidationResult {
   const errors: string[] = [];
-  const maxPages = ctx.platform === "mobile" ? 10 : 12;
+  const maxPages = getMaxDesignPagesForPlatform(ctx.platform);
 
   if (pages.length < 3 || pages.length > maxPages) {
     errors.push(

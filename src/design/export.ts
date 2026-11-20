@@ -5,6 +5,10 @@ import type {
 } from "@/design/foundations/catalog";
 import { generateDesignMd } from "@/design/design-md";
 import { renderFrameHtml } from "@/design/render";
+import {
+  resolveDesignUiStyleBySlug,
+  type DesignUiStyleSlug,
+} from "@/design/styles/catalog";
 import type { DesignPlatform } from "@/lib/schemas/design";
 
 export interface ExportDesignPageInput {
@@ -30,12 +34,14 @@ export function renderStandalonePageHtml(params: {
   sanitizedHtml: string;
   tokens: DesignTokens;
   platform: DesignPlatform;
+  uiStyle?: DesignUiStyleSlug | string | null;
   language?: string;
 }): string {
   return renderFrameHtml({
     sanitizedHtml: params.sanitizedHtml,
     tokens: params.tokens,
     platform: params.platform,
+    uiStyle: params.uiStyle,
     language: params.language,
     includeInspector: false,
   }).html;
@@ -45,15 +51,18 @@ export function buildDesignExportZip(params: {
   projectTitle: string;
   platform: DesignPlatform;
   foundation: DesignFoundationSeed;
+  uiStyle?: DesignUiStyleSlug | string | null;
   tokens: DesignTokens;
   pages: readonly ExportDesignPageInput[];
   designNotes?: string | null;
   language?: string;
 }): Uint8Array {
+  const styleDef = resolveDesignUiStyleBySlug(params.uiStyle);
   const designMd = generateDesignMd({
     projectTitle: params.projectTitle,
     platform: params.platform,
     foundation: params.foundation,
+    uiStyle: styleDef.slug,
     tokens: params.tokens,
     pages: params.pages,
     designNotes: params.designNotes,
@@ -63,6 +72,8 @@ export function buildDesignExportZip(params: {
     projectTitle: params.projectTitle,
     platform: params.platform,
     foundation: params.foundation.slug,
+    uiStyle: styleDef.slug,
+    uiStyleName: styleDef.name,
     exportedAt: new Date().toISOString(),
     pages: params.pages.map((p) => ({
       key: p.key,
@@ -86,6 +97,7 @@ export function buildDesignExportZip(params: {
         `<main><h1>${escapeHtml(page.title)}</h1><p>${escapeHtml(page.purpose)}</p></main>`,
       tokens: params.tokens,
       platform: params.platform,
+      uiStyle: styleDef.slug,
       language: params.language,
     });
     files[`pages/${page.key}.html`] = strToU8(standalone);
@@ -93,4 +105,3 @@ export function buildDesignExportZip(params: {
 
   return zipSync(files);
 }
-

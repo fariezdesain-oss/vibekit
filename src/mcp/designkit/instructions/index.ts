@@ -1,20 +1,25 @@
 import type { DesignPlatform } from "@/lib/schemas/design";
 
-export function getHtmlContract(platform: DesignPlatform, language?: string): string {
+export function getHtmlContract(
+  platform: DesignPlatform,
+  language?: string,
+): string {
   const isEn = language === "en";
   if (isEn) {
     return [
       "1. Send a <body> fragment (may include one or more <style> blocks). No <html>/<head> needed.",
       "2. FORBIDDEN: <script>, on* attributes, javascript:, <iframe>/<object>/<embed>/<base>/<meta>, <form action>, @import, external url(), <link>, external <img src>.",
       "3. Icons/images: inline SVG or data: URI; replace photos with styled placeholder blocks using design tokens.",
-      "4. Colors/sizes: ONLY use var(--vk-*) CSS variables. Spacing in multiples of 4px. Radius from --vk-radius-*.",
-      "5. Semantics & accessibility: exactly one <h1>, ordered headings, <nav>, <main>, <button>, alt on images, <label>/aria-label on inputs, contrast >= 4.5:1.",
-      '6. States: mark empty/loading/error/success blocks with data-state="empty|loading|error|success".',
-      '7. Inter-page links: <a href="#" data-link="page_key">.',
-      "8. Realistic copy matching the PRD, never lorem ipsum.",
+      "4. Colors/sizes: ONLY use var(--vk-*) CSS variables (and rgba/gradient helpers required by the selected UI style). Spacing in multiples of 4px. Radius from --vk-radius-* / --vk-btn-radius.",
+      "5. STYLE + FOUNDATION FUSION: strictly combine the selected Foundation colors & typography (--vk-color-*, --vk-font-*) with EVERY visual_traits, css_recipe, and button_recipe rule from ui_style, avoiding all anti_patterns.",
+      "6. INTERACTIVE BUTTONS MANDATORY: every action control MUST be a semantic <button type=\"button|submit\">, <input type=\"submit|button\">, or <a href=\"#\" data-link=\"page_key\"> (never passive <div>/<span> fake buttons). Define :hover, :active, :focus-visible, :disabled, cursor: pointer, and transition states matching button_recipe.",
+      "7. Semantics & accessibility: exactly one <h1>, ordered headings, <nav>, <main>, alt on images, <label>/aria-label on inputs, contrast >= 4.5:1.",
+      '8. States: mark empty/loading/error/success blocks with data-state="empty|loading|error|success".',
+      '9. Inter-page links: <a href="#" data-link="page_key"> or <button data-link="page_key">.',
+      "10. Realistic copy matching the PRD, never lorem ipsum.",
       platform === "mobile"
-        ? '9. Mobile platform: wrap screen in <div class="vk-screen"> with padding-top: var(--vk-safe-top) and padding-bottom: var(--vk-safe-bottom); bottom nav <= 5 items (<nav class="vk-bottom-nav">); touch targets >= 44px; single column; no hover dependency.'
-        : "9. Web platform: responsive layout (360px to 1440px), max content width ~1200px, top or side navigation, :hover/:focus-visible allowed.",
+        ? '11. Mobile platform: wrap screen in <div class="vk-screen"> with padding-top: var(--vk-safe-top) and padding-bottom: var(--vk-safe-bottom); bottom nav <= 5 items (<nav class="vk-bottom-nav">); touch targets >= 44px; single column; no hover-only dependency.'
+        : "11. Web platform: responsive layout (360px to 1440px), max content width ~1200px, top or side navigation, :hover/:focus-visible interactive polish.",
     ].join("\n");
   }
 
@@ -22,14 +27,16 @@ export function getHtmlContract(platform: DesignPlatform, language?: string): st
     "1. Kirim fragmen <body> (boleh disertai satu atau beberapa blok <style>). Tidak perlu <html>/<head>.",
     "2. DILARANG: <script>, atribut on*, javascript:, <iframe>/<object>/<embed>/<base>/<meta>, <form action>, @import, url() eksternal, <link>, <img src> eksternal.",
     "3. Gambar & ikon: SVG inline atau data: URI; foto diganti blok placeholder bergaya memakai token desain.",
-    "4. Warna/ukuran: HANYA gunakan variabel var(--vk-*). Jarak kelipatan 4px. Radius dari --vk-radius-*.",
-    "5. Semantik & aksesibilitas: tepat satu <h1>, heading berurutan, <nav>, <main>, <button>, alt pada gambar, <label>/aria-label pada input, kontras >= 4.5:1.",
-    '6. State: tandai blok kosong/memuat/galat/sukses dengan data-state="empty|loading|error|success".',
-    '7. Tautan antarhalaman: <a href="#" data-link="page_key">.',
-    "8. Konten Bahasa Indonesia nyata sesuai PRD dan data contoh realistis (mis. Rp 24.500), tanpa lorem ipsum.",
+    "4. Warna/ukuran: gunakan variabel var(--vk-*) untuk warna & font fondasi (rgba/gradient diperbolehkan seperlunya mengikuti resep gaya UI). Jarak kelipatan 4px. Radius dari --vk-radius-* / --vk-btn-radius.",
+    "5. PADUAN FONDASI + GAYA UI/UX: wajib memadukan warna & font Foundation (--vk-color-*, --vk-font-*) dengan seluruh visual_traits, css_recipe, dan button_recipe dari ui_style pilihan user, serta hindari semua anti_patterns.",
+    "6. WAJIB TOMBOL INTERAKTIF: setiap tombol aksi WAJIB memakai <button type=\"button|submit\">, <input type=\"submit|button\">, atau <a href=\"#\" data-link=\"page_key\"> (DILARANG membuat tombol palsu dari <div>/<span> pasif). Definisikan state CSS :hover, :active, :focus-visible, :disabled, cursor: pointer, dan transition sesuai button_recipe gaya terpilih.",
+    "7. Semantik & aksesibilitas: tepat satu <h1>, heading berurutan, <nav>, <main>, alt pada gambar, <label>/aria-label pada input, kontras >= 4.5:1.",
+    '8. State: tandai blok kosong/memuat/galat/sukses dengan data-state="empty|loading|error|success".',
+    '9. Tautan & navigasi antarhalaman: <a href="#" data-link="page_key"> atau <button type="button" data-link="page_key">.',
+    "10. Konten Bahasa Indonesia nyata sesuai PRD dan data contoh realistis (mis. Rp 24.500), tanpa lorem ipsum.",
     platform === "mobile"
-      ? '9. Platform Mobile: bungkus layar dalam <div class="vk-screen"> dengan padding atas var(--vk-safe-top) dan bawah var(--vk-safe-bottom); navigasi bawah maks. 5 item (<nav class="vk-bottom-nav">); area sentuh >= 44px; satu kolom; tanpa mengandalkan hover.'
-      : "9. Platform Web: tata letak responsif (360px sampai 1440px), lebar konten maks. ~1200px, navigasi atas/samping, boleh memakai :hover/:focus-visible.",
+      ? '11. Platform Mobile: bungkus layar dalam <div class="vk-screen"> dengan padding atas var(--vk-safe-top) dan bawah var(--vk-safe-bottom); navigasi bawah maks. 5 item (<nav class="vk-bottom-nav">); area sentuh >= 44px; satu kolom; tetap interaktif saat disentuh.'
+      : "11. Platform Web: tata letak responsif (360px sampai 1440px), lebar konten maks. ~1200px, navigasi atas/samping, lengkapi efek :hover/:active/:focus-visible pada tombol & tautan.",
   ].join("\n");
 }
 
@@ -37,17 +44,17 @@ export function getPlatformRules(platform: DesignPlatform): string[] {
   if (platform === "mobile") {
     return [
       "Frame: 390x844 (toggle 360x800) + status bar tiruan & safe area.",
-      "Navigasi: tab bawah <= 5 item, header ringkas, tombol kembali.",
-      "Interaksi: sentuh (>= 44px), tanpa mengandalkan hover.",
+      "Navigasi: tab bawah <= 5 item, header ringkas, tombol kembali interaktif (data-link).",
+      "Interaksi: target sentuh (>= 44px), seluruh tombol memakai feedback tekan aktif (:active) & fokus.",
       "Tata letak: satu kolom, aksi utama di jangkauan jempol.",
       "Ukuran teks minimum: 14px isi, 12px label.",
     ];
   }
   return [
     "Frame: Desktop 1440x900, Tablet 768x1024, Ponsel 390x844 (HTML responsif sama).",
-    "Navigasi: atas/samping, breadcrumb bila perlu.",
-    "Interaksi: hover & fokus keyboard (:focus-visible).",
-    "Tata letak: grid 12 kolom / flex responsif.",
+    "Navigasi: atas/samping, breadcrumb bila perlu, tautan terhubung data-link.",
+    "Interaksi: seluruh tombol wajib punya state :hover, :active, :focus-visible, :disabled.",
+    "Tata letak: grid 12 kolom / flex responsif sesuai gaya UI terpilih.",
     "Ukuran teks minimum: 14px isi, 12px label.",
   ];
 }
@@ -69,37 +76,79 @@ export function getPlanDesignNextSteps(language?: string): string[] {
   ];
 }
 
+export function getDesignContextNextSteps(params: {
+  status: "planning" | "plan_ready" | "building" | "done";
+  projectId: string;
+  designUrl: string;
+  language?: string;
+}): string[] {
+  const isEn = params.language === "en";
+  switch (params.status) {
+    case "planning":
+      return getPlanDesignNextSteps(params.language);
+    case "plan_ready":
+      return isEn
+        ? [
+            `Ask the user to review and approve the page plan at ${params.designUrl} ("Setujui rencana").`,
+            "DO NOT draft any page until the user approves the plan.",
+          ]
+        : [
+            `Minta user meninjau dan menyetujui rencana halaman di ${params.designUrl} ("Setujui rencana").`,
+            "JANGAN membuat halaman sebelum user menyetujui rencana.",
+          ];
+    case "building":
+      return isEn
+        ? [
+            `Call get_next_design_work with project_id "${params.projectId}" to claim the next pending revision or planned page.`,
+            "Ensure every page blends the Foundation palette/typography with ui_style visual_traits & interactive button states.",
+          ]
+        : [
+            `Panggil get_next_design_work dengan project_id "${params.projectId}" untuk mengambil tugas revisi atau draft halaman berikutnya.`,
+            "Pastikan setiap halaman memadukan palet/font Foundation + ciri gaya ui_style + tombol interaktif (:hover/:active/:focus-visible).",
+          ];
+    case "done":
+      return isEn
+        ? [
+            "Design is complete. Read page HTML and DESIGN.md for implementation via VibeKit MCP (get_task_design).",
+            `If further design edits are needed, ask the user to add comments or click "Lanjutkan revisi" at ${params.designUrl}.`,
+          ]
+        : [
+            "Desain sudah selesai. Gunakan HTML dan DESIGN.md ini untuk implementasi kode lewat MCP vibekit (get_task_design).",
+            `Jika masih butuh perubahan desain, minta user menulis komentar di canvas atau menekan "Lanjutkan revisi" di ${params.designUrl}.`,
+          ];
+  }
+}
+
 export function getDraftWorkNextSteps(language?: string): string[] {
   if (language === "en") {
     return [
-      "Build HTML for this page following context.html_contract and DESIGN.md.",
-      "Render all planned sections in order using realistic copy and ONLY var(--vk-*) tokens.",
+      "Build HTML for this page following context.html_contract, DESIGN.md, and work.design_brief (Foundation + UI Style + interactive buttons).",
+      "Render all planned sections in order using realistic copy, ONLY var(--vk-*) tokens (plus style recipe gradients/shadows), and semantic interactive buttons with :hover/:active/:focus-visible states and data-link navigation.",
       'Mark each planned state with data-state="empty|loading|error|success".',
-      "Call save_design_page, fix any lint warnings if needed (max 2 rounds), then call get_next_design_work.",
+      "Call save_design_page, fix any lint warnings (including L18 interactive buttons) if needed (max 2 rounds), then call get_next_design_work.",
     ];
   }
   return [
-    "Buat HTML untuk halaman ini mengikuti KONTRAK HTML di get_design_context dan DESIGN.md.",
-    "Wujudkan semua sections sesuai urutan rencana dengan teks realistis dan HANYA variabel var(--vk-*).",
+    "Buat HTML untuk halaman ini mengikuti KONTRAK HTML, DESIGN.md, dan work.design_brief (padukan Foundation + UI Style + tombol interaktif).",
+    "Wujudkan semua sections sesuai urutan rencana dengan teks realistis, variabel var(--vk-*), serta tombol semantik interaktif (<button> / <a data-link=...>) lengkap dengan state :hover, :active, dan :focus-visible.",
     'Tandai tiap state yang direncanakan dengan data-state="empty|loading|error|success".',
-    "Panggil save_design_page, perbaiki peringatan lint bila perlu (maks. 2 putaran), lalu panggil get_next_design_work.",
+    "Panggil save_design_page, perbaiki peringatan lint (termasuk L18 tombol interaktif) bila perlu (maks. 2 putaran), lalu panggil get_next_design_work.",
   ];
 }
 
 export function getReviseWorkNextSteps(language?: string): string[] {
   if (language === "en") {
     return [
-      "Read every open user comment (element vk_id + text). Change ONLY what was requested; preserve other parts.",
+      'Read every open user comment (element vk_id + text). If element.vk_id is "frame", apply the revision to the whole screen rather than looking for data-vk-id="frame" in HTML. Preserve work.design_brief (Foundation + UI Style + interactive buttons) while changing ONLY what was requested.',
       "Save the updated HTML via save_design_page.",
       "Call resolve_design_comment for each addressed comment with a concise note of what changed.",
       "Then call get_next_design_work for the next pending item.",
     ];
   }
   return [
-    "Baca seluruh komentar terbuka dari user (elemen vk_id + teks). Ubah HANYA yang diminta; pertahankan bagian lain.",
+    'Baca seluruh komentar terbuka dari user (elemen vk_id + teks). Jika element.vk_id bernilai "frame", terapkan revisi pada keseluruhan layar (bukan mencari atribut data-vk-id="frame" di HTML). Pertahankan paduan work.design_brief (Foundation + UI Style + tombol interaktif) dan ubah HANYA yang diminta.',
     "Simpan versi baru lewat save_design_page.",
     "Panggil resolve_design_comment untuk setiap komentar yang sudah dikerjakan beserta catatan singkat perubahannya.",
     "Setelah itu panggil get_next_design_work.",
   ];
 }
-

@@ -17,8 +17,21 @@ export const saveDesignPageTool: McpToolDefinition<
   example: {
     project_id: "<uuid>",
     page_key: "layar-kasir",
-    html: '<main><h1>Kasir</h1><p>Catat transaksi penjualan harian dengan cepat dan akurat.</p></main>',
-    summary: "Draft awal halaman kasir dengan daftar barang dan ringkasan belanja.",
+    html: `<style>
+  .kasir-card { background: var(--vk-color-surface); border: var(--vk-card-border); border-radius: var(--vk-radius-md); padding: var(--vk-space-5); }
+  .btn-bayar { background: var(--vk-color-primary); color: var(--vk-color-primary-contrast); border-radius: var(--vk-btn-radius); padding: var(--vk-space-3) var(--vk-space-5); cursor: pointer; transition: transform 140ms ease; }
+  .btn-bayar:hover { opacity: 0.92; transform: var(--vk-btn-hover-transform); }
+  .btn-bayar:active { transform: var(--vk-btn-active-transform); }
+  .btn-bayar:focus-visible { outline: 2px solid var(--vk-color-accent); outline-offset: 2px; }
+</style>
+<main>
+  <h1>Kasir Harian</h1>
+  <section class="kasir-card">
+    <p>Catat transaksi penjualan harian dengan cepat dan akurat sesuai stok toko.</p>
+    <button type="button" class="btn-bayar" data-link="pembayaran">Proses Pembayaran</button>
+  </section>
+</main>`,
+    summary: "Draft awal halaman kasir dengan daftar barang, kartu ringkasan, dan tombol bayar interaktif.",
   },
   async execute(input, ctx) {
     const summary = await getDesignProjectSummaryForUser(

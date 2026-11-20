@@ -4,11 +4,12 @@ import { getDesignProjectSummaryForUser } from "@/db/repositories/design-project
 import { getProjectStructure } from "@/db/repositories/features-repo";
 import { listPrdForProject } from "@/db/repositories/prd-repo";
 import { generateDesignMd } from "@/design/design-md";
+import { resolveDesignUiStyleBySlug } from "@/design/styles/catalog";
 import { renderCssVariables, resolveDesignTokens } from "@/design/tokens";
 import { projectIdInputSchema } from "@/lib/schemas/project";
 import {
+  getDesignContextNextSteps,
   getHtmlContract,
-  getPlanDesignNextSteps,
   getPlatformRules,
 } from "@/mcp/designkit/instructions";
 import { formatMcpError, formatMcpSuccess } from "@/mcp/format";
@@ -63,8 +64,17 @@ export const getDesignContextTool: McpToolDefinition<
       });
     }
 
-    const tokens = resolveDesignTokens(foundation, design.tokensOverride);
-    const cssVariables = renderCssVariables(tokens, design.platform);
+    const uiStyleDef = resolveDesignUiStyleBySlug(design.uiStyle);
+    const tokens = resolveDesignTokens(
+      foundation,
+      design.tokensOverride,
+      uiStyleDef.slug,
+    );
+    const cssVariables = renderCssVariables(
+      tokens,
+      design.platform,
+      uiStyleDef.slug,
+    );
     const prdMap = new Map(
       (prdData?.sections ?? []).map((s) => [s.section, s.content]),
     );
@@ -73,21 +83,39 @@ export const getDesignContextTool: McpToolDefinition<
       projectTitle: summary.project.title,
       platform: design.platform,
       foundation,
+      uiStyle: uiStyleDef.slug,
       tokens,
       pages: summary.pages,
       designNotes: design.designNotes,
     });
 
     return formatMcpSuccess({
-      summary: `Konteks desain (${design.platform.toUpperCase()} · ${foundation.name}) siap digunakan.`,
+      summary: `Konteks desain (${design.platform.toUpperCase()} · Fondasi ${foundation.name} · Gaya ${uiStyleDef.number}. ${uiStyleDef.name}) siap digunakan.`,
       data: {
         platform: design.platform,
         foundation: {
           slug: foundation.slug,
           name: foundation.name,
+          font_display_name: foundation.fontDisplayName,
           tokens,
           css_variables: cssVariables,
           rules_md: foundation.rulesMd,
+        },
+        ui_style: {
+          number: uiStyleDef.number,
+          slug: uiStyleDef.slug,
+          name: uiStyleDef.name,
+          category: uiStyleDef.category,
+          summary: uiStyleDef.summary,
+          visual_traits: uiStyleDef.visualTraits,
+          css_recipe: uiStyleDef.cssRecipe,
+          button_recipe: uiStyleDef.buttonRecipe,
+          anti_patterns: uiStyleDef.antiPatterns,
+        },
+        fusion_guide: {
+          summary: `Padukan palet warna & tipografi Foundation "${foundation.name}" (--vk-color-*, --vk-font-*) dengan aturan permukaan, elevasi, dan tombol interaktif gaya "${uiStyleDef.name}".`,
+          button_contract:
+            "Semua tombol wajib memakai elemen semantik (<button>, <input type='submit|button'>, atau <a href='#' data-link='page_key'>) dengan state :hover, :active, :focus-visible, :disabled sesuai ui_style.button_recipe.",
         },
         prd: {
           overview: prdMap.get("overview") ?? "",
@@ -103,7 +131,12 @@ export const getDesignContextTool: McpToolDefinition<
         html_contract: getHtmlContract(design.platform, summary.project.language),
         design_md_base: designMdBase,
       },
-      nextSteps: getPlanDesignNextSteps(summary.project.language),
+      nextSteps: getDesignContextNextSteps({
+        status: design.status,
+        projectId: summary.project.id,
+        designUrl: `${ctx.appBaseUrl}/designkit/p/${summary.project.id}`,
+        language: summary.project.language,
+      }),
     });
   },
 };

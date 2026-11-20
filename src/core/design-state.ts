@@ -35,7 +35,7 @@ export function assertAllowedDesignStage(
       allowed: false,
       code: "DESIGN_NOT_READY",
       problem: "Desain untuk project ini belum dimulai oleh user di DesignKit.",
-      fix: "Minta user membuka halaman DesignKit (/designkit/p/<project_id>), memilih platform & fondasi, lalu menekan Mulai desain.",
+      fix: "Minta user membuka halaman DesignKit (/designkit/p/<project_id>), memilih platform, fondasi, serta 1 dari 34 gaya UI/UX, lalu menekan Mulai desain.",
     };
   }
 
@@ -54,7 +54,22 @@ export function assertAllowedDesignStage(
         allowed: false,
         code: "FORBIDDEN_STAGE",
         problem: `Rencana desain tidak bisa ditimpa pada status "${status}".`,
-        fix: "Panggil get_design_status untuk melihat tahap aktif atau minta user mengedit rencana di web.",
+        fix: "Gunakan add_design_page jika ingin menambah halaman baru saat status building, atau panggil get_design_status untuk melihat tahap aktif.",
+      };
+    }
+
+    case "add_design_page": {
+      if (status === "building" || status === "plan_ready") {
+        return { allowed: true };
+      }
+      return {
+        allowed: false,
+        code: "FORBIDDEN_STAGE",
+        problem: `Tool "add_design_page" hanya dapat dijalankan saat status desain "plan_ready" atau "building" (saat ini: "${status}").`,
+        fix:
+          status === "done"
+            ? 'Desain sudah selesai. Minta user menekan "Lanjutkan revisi" atau menambahkan komentar revisi di web terlebih dahulu.'
+            : "Susun rencana awal halaman terlebih dahulu lewat save_design_plan.",
       };
     }
 

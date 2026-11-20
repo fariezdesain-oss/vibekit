@@ -7,6 +7,7 @@ import {
 import {
   designComments,
   designPages,
+  designProjects,
   projects,
   type DesignCommentRect,
 } from "@/db/schema";
@@ -79,6 +80,27 @@ export async function createDesignCommentTx(params: {
       .limit(1);
     if (!project) return { ok: false as const, code: "NOT_FOUND" as const, message: "Project tidak ditemukan." };
 
+    const [design] = await tx
+      .select()
+      .from(designProjects)
+      .where(eq(designProjects.projectId, params.projectId))
+      .limit(1);
+    if (!design) {
+      return {
+        ok: false as const,
+        code: "NOT_FOUND" as const,
+        message: "Desain untuk project ini belum dimulai.",
+      };
+    }
+    if (design.status === "planning" || design.status === "plan_ready") {
+      return {
+        ok: false as const,
+        code: "CONFLICT" as const,
+        message:
+          "Komentar revisi baru dapat ditambahkan setelah rencana halaman disetujui (status building atau done).",
+      };
+    }
+
     const [page] = await tx
       .select()
       .from(designPages)
@@ -108,6 +130,18 @@ export async function createDesignCommentTx(params: {
       };
     }
 
+    const now = new Date();
+    if (design.status === "done") {
+      await tx
+        .update(designProjects)
+        .set({ status: "building", updatedAt: now })
+        .where(eq(designProjects.id, design.id));
+      await recordEventInTx(tx, params.projectId, "design.status_changed", {
+        status: "building",
+        source: "comment",
+      });
+    }
+
     const [created] = await tx
       .insert(designComments)
       .values({
@@ -124,7 +158,7 @@ export async function createDesignCommentTx(params: {
 
     await tx
       .update(designPages)
-      .set({ status: "revising", updatedAt: new Date() })
+      .set({ status: "revising", claimedAt: null, updatedAt: now })
       .where(eq(designPages.id, page.id));
 
     await recordEventInTx(tx, params.projectId, "design.comment_added", {

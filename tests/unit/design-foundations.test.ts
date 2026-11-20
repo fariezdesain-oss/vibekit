@@ -2,10 +2,29 @@ import { describe, expect, it } from "vitest";
 import { contrastRatio, pickReadableContrast } from "@/design/contrast";
 import { DEFAULT_DESIGN_FOUNDATIONS } from "@/design/foundations/catalog";
 
-describe("DesignKit foundations & WCAG contrast", () => {
-  it("seeds all 6 original foundations with valid 3-8 rules and >= 4.5:1 contrast", () => {
+describe("DesignKit foundations (19 brand + 6 classic) & WCAG contrast", () => {
+  it("seeds all 19 brand foundations and 6 classic foundations with valid metadata, rules, and >= 4.5:1 contrast", () => {
     const slugs = DEFAULT_DESIGN_FOUNDATIONS.map((f) => f.slug);
     expect(slugs).toEqual([
+      "ramp",
+      "cal-com",
+      "raycast",
+      "railway",
+      "intercom",
+      "attio",
+      "miro",
+      "figma",
+      "lattice",
+      "harvest",
+      "seline",
+      "dimension",
+      "mintlify",
+      "voiceflow",
+      "user-interviews",
+      "programa",
+      "caldera",
+      "calendly",
+      "ditto",
       "netral-bersih",
       "hangat-kedai",
       "gelap-teknologi",
@@ -14,7 +33,19 @@ describe("DesignKit foundations & WCAG contrast", () => {
       "biru-laut",
     ]);
 
+    const brand = DEFAULT_DESIGN_FOUNDATIONS.filter(
+      (f) => f.category === "brand",
+    );
+    const classic = DEFAULT_DESIGN_FOUNDATIONS.filter(
+      (f) => f.category === "classic",
+    );
+    expect(brand).toHaveLength(19);
+    expect(classic).toHaveLength(6);
+
     for (const foundation of DEFAULT_DESIGN_FOUNDATIONS) {
+      expect(foundation.fontDisplayName.trim().length).toBeGreaterThan(0);
+      expect(foundation.swatches.length).toBeGreaterThanOrEqual(3);
+
       const ruleLines = foundation.rulesMd
         .split("\n")
         .map((line) => line.trim())
@@ -50,4 +81,3 @@ describe("DesignKit foundations & WCAG contrast", () => {
     expect(invalid.ok).toBe(false);
   });
 });
-

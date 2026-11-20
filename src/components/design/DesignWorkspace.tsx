@@ -1,18 +1,30 @@
 "use client";
 
 import {
+  Check,
   CheckCircle2,
+  Copy,
+  ExternalLink,
   FileArchive,
   Maximize2,
   MessageSquare,
+  MousePointerClick,
+  Palette,
   RotateCcw,
   Trash2,
+  X,
   ZoomIn,
   ZoomOut,
 } from "lucide-react";
 import { useRouter } from "next/navigation";
-import { useCallback, useState } from "react";
-import { TransformComponent, TransformWrapper } from "react-zoom-pan-pinch";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import {
+  TransformComponent,
+  TransformWrapper,
+  type ReactZoomPanPinchContentRef,
+} from "react-zoom-pan-pinch";
+import { CanvasPromptBar } from "@/components/design/CanvasPromptBar";
+import { CanvasToolbar } from "@/components/design/CanvasToolbar";
 import {
   CommentSidebar,
   type DesignCommentViewItem,
@@ -22,6 +34,7 @@ import {
   DeviceToggle,
   type DeviceViewportKey,
 } from "@/components/design/DeviceToggle";
+import { FoundationCard } from "@/components/design/FoundationCard";
 import {
   PageFrame,
   type SelectedElementPayload,
@@ -31,10 +44,40 @@ import {
   PlanEditor,
   type DesignPageViewItem,
 } from "@/components/design/PlanEditor";
+import { UiStylePicker } from "@/components/design/UiStylePicker";
 import { WaitingAgentBanner } from "@/components/layout/WaitingAgentBanner";
 import { Button, buttonVariants } from "@/components/ui/button";
-import { getDesignProjectStatusLabel } from "@/design/focus-helpers";
+import { Card } from "@/components/ui/card";
+import {
+  buildStitchAgentPrompt,
+  buildStitchQueuePrompt,
+  computeFrameLayout,
+  computeRevisionPopoverPosition,
+  getDesignWorkspaceTurnState,
+  getFrameBoxMetrics,
+  REVISION_POPOVER_HEIGHT,
+  REVISION_POPOVER_WIDTH,
+  type CanvasTool,
+  type RevisionPopoverPosition,
+} from "@/design/canvas-flow";
+import {
+  CANVAS_MAX_SCALE,
+  CANVAS_MIN_SCALE,
+  clampCanvasPanPosition,
+} from "@/design/canvas-transform";
+import type { DesignFoundationSeed } from "@/design/foundations/catalog";
+import {
+  buildDummyActionPreviewEntries,
+  describeSemanticAreaLabel,
+  resolveDummyTargetPage,
+  type DummyActionPayload,
+  type IframePanPayload,
+} from "@/design/inspector-helpers";
+import type { DesignUiStyleSlug } from "@/design/styles/catalog";
+import { buildCatalogGoogleFontsHref } from "@/design/tokens";
+import { useCanvasShortcuts } from "@/hooks/useCanvasShortcuts";
 import { useProjectEvents } from "@/hooks/useProjectEvents";
+import { useSmoothCanvasWheel } from "@/hooks/useSmoothCanvasWheel";
 import { readApiErrorMessage } from "@/lib/http-client";
 import type {
   DesignPlatform,
@@ -44,7 +87,11 @@ import type {
 interface DesignWorkspaceProps {
   projectId: string;
   platform: DesignPlatform;
+  foundationSlug?: string;
   foundationName: string;
+  uiStyle?: DesignUiStyleSlug;
+  uiStyleName?: string;
+  foundations?: DesignFoundationSeed[];
   status: DesignProjectStatus;
   pages: DesignPageViewItem[];
   renderedFrames: Record<string, string>;
@@ -55,7 +102,11 @@ interface DesignWorkspaceProps {
 export function DesignWorkspace({
   projectId,
   platform,
+  foundationSlug = "ramp",
   foundationName,
+  uiStyle = "minimalism",
+  uiStyleName,
+  foundations = [],
   status,
   pages,
   renderedFrames,
@@ -69,7 +120,9 @@ export function DesignWorkspace({
   const [viewport, setViewport] = useState<DeviceViewportKey>(
     platform === "mobile" ? "mobile_390" : "desktop",
   );
-  const [commentMode, setCommentMode] = useState(false);
+  const [activeTool, setActiveTool] = useState<CanvasTool>("select");
+  const [selectedPageKey, setSelectedPageKey] = useState<string | null>(null);
+  const [pulseTargetKey, setPulseTargetKey] = useState<string | null>(null);
   const [pendingTarget, setPendingTarget] = useState<{
     pageKey: string;
     element: SelectedElementPayload;
@@ -81,6 +134,179 @@ export function DesignWorkspace({
   const [commentFilter, setCommentFilter] = useState<"open" | "resolved">(
     "open",
   );
+  const [activeDummyAction, setActiveDummyAction] = useState<{
+    pageKey: string;
+    action: DummyActionPayload;
+  } | null>(null);
+  const [copiedMissingPrompt, setCopiedMissingPrompt] = useState(false);
+  const [copiedQueuePrompt, setCopiedQueuePrompt] = useState(false);
+  const [queueAddedNotice, setQueueAddedNotice] = useState(false);
+  const [commentDraft, setCommentDraft] = useState("");
+  const [spacePanning, setSpacePanning] = useState(false);
+  const [commentsMinimized, setCommentsMinimized] = useState(false);
+  const [iframePanning, setIframePanning] = useState(false);
+  const [setupEditorOpen, setSetupEditorOpen] = useState(false);
+  const [draftFoundationSlug, setDraftFoundationSlug] = useState(foundationSlug);
+  const [draftUiStyle, setDraftUiStyle] = useState<DesignUiStyleSlug>(uiStyle);
+  const [promptAnchor, setPromptAnchor] =
+    useState<RevisionPopoverPosition | null>(null);
+  const canvasViewportRef = useRef<HTMLDivElement | null>(null);
+  const transformRef = useRef<ReactZoomPanPinchContentRef | null>(null);
+  const popoverRef = useRef<HTMLDivElement | null>(null);
+  const anchorRafRef = useRef<number | null>(null);
+  const scheduleAnchorCallbackRef = useRef<(() => void) | null>(null);
+  const iframePanRef = useRef<{ lastX: number; lastY: number } | null>(null);
+  const justPannedUntilRef = useRef(0);
+
+  const commentMode = activeTool === "comment";
+  const canvasActive = tab === "canvas" && pages.length > 0;
+
+  const notifyTransformAnchor = useCallback(() => {
+    scheduleAnchorCallbackRef.current?.();
+  }, []);
+
+  const { cancelSmoothWheel, handleIframeWheel } = useSmoothCanvasWheel(
+    canvasViewportRef,
+    transformRef,
+    canvasActive,
+    notifyTransformAnchor,
+  );
+
+  const applyIframePanPoint = useCallback((clientX: number, clientY: number) => {
+    const pan = iframePanRef.current;
+    const ctx = transformRef.current;
+    const wrapper = ctx?.instance.wrapperComponent;
+    const content = ctx?.instance.contentComponent;
+    if (!pan || !ctx || !wrapper || !content) return;
+
+    const dx = clientX - pan.lastX;
+    const dy = clientY - pan.lastY;
+    pan.lastX = clientX;
+    pan.lastY = clientY;
+    if (dx === 0 && dy === 0) return;
+
+    const cur = ctx.instance.state;
+    const clamped = clampCanvasPanPosition(
+      cur.positionX + dx,
+      cur.positionY + dy,
+      cur.scale,
+      {
+        wrapperWidth: wrapper.clientWidth,
+        wrapperHeight: wrapper.clientHeight,
+        contentWidth: content.offsetWidth,
+        contentHeight: content.offsetHeight,
+      },
+    );
+    ctx.instance.setState(cur.scale, clamped.x, clamped.y);
+    scheduleAnchorCallbackRef.current?.();
+  }, []);
+
+  const endIframePan = useCallback(() => {
+    if (!iframePanRef.current) return;
+    iframePanRef.current = null;
+    justPannedUntilRef.current = performance.now() + 120;
+    setIframePanning(false);
+  }, []);
+
+  const handleIframePan = useCallback(
+    (payload: IframePanPayload) => {
+      if (payload.type === "vk-pan-start") {
+        cancelSmoothWheel();
+        iframePanRef.current = {
+          lastX: payload.clientX,
+          lastY: payload.clientY,
+        };
+        setIframePanning(true);
+        return;
+      }
+      if (payload.type === "vk-pan-move") {
+        applyIframePanPoint(payload.clientX, payload.clientY);
+        return;
+      }
+      endIframePan();
+    },
+    [applyIframePanPoint, cancelSmoothWheel, endIframePan],
+  );
+
+  useEffect(() => {
+    if (!iframePanning) return;
+    const onMove = (ev: MouseEvent) => applyIframePanPoint(ev.clientX, ev.clientY);
+    const onUp = () => endIframePan();
+    window.addEventListener("mousemove", onMove);
+    window.addEventListener("mouseup", onUp);
+    window.addEventListener("blur", onUp);
+    return () => {
+      window.removeEventListener("mousemove", onMove);
+      window.removeEventListener("mouseup", onUp);
+      window.removeEventListener("blur", onUp);
+    };
+  }, [iframePanning, applyIframePanPoint, endIframePan]);
+
+  useEffect(() => {
+    if (!pulseTargetKey) return;
+    const timer = setTimeout(() => setPulseTargetKey(null), 1400);
+    return () => clearTimeout(timer);
+  }, [pulseTargetKey]);
+
+  useEffect(() => {
+    if (!queueAddedNotice) return;
+    const timer = setTimeout(() => setQueueAddedNotice(false), 5000);
+    return () => clearTimeout(timer);
+  }, [queueAddedNotice]);
+
+  const handleSelectTool = useCallback((nextTool: CanvasTool) => {
+    setActiveTool(nextTool);
+    if (nextTool !== "comment") {
+      setPendingTarget(null);
+    }
+    if (nextTool !== "select" && nextTool !== "prototype") {
+      setActiveDummyAction(null);
+    }
+  }, []);
+
+  const handleFitAll = useCallback(() => {
+    cancelSmoothWheel();
+    transformRef.current?.fitToView({
+      mode: "contain",
+      minScale: CANVAS_MIN_SCALE,
+      maxScale: 1,
+      animationTime: 240,
+      animationType: "easeOut",
+    });
+  }, [cancelSmoothWheel]);
+
+  const handleZoomToPage = useCallback(
+    (pageKey: string) => {
+      cancelSmoothWheel();
+      transformRef.current?.zoomToElement(
+        `canvas-frame-${pageKey}`,
+        undefined,
+        260,
+        "easeOut",
+      );
+    },
+    [cancelSmoothWheel],
+  );
+
+  const handleZoomToSelected = useCallback(() => {
+    if (!selectedPageKey) return;
+    handleZoomToPage(selectedPageKey);
+  }, [selectedPageKey, handleZoomToPage]);
+
+  const handleEscape = useCallback(() => {
+    setPendingTarget(null);
+    setActiveDummyAction(null);
+    setSelectedPageKey(null);
+  }, []);
+
+  useCanvasShortcuts({
+    enabled: canvasActive && !focusedPageKey,
+    onSelectTool: handleSelectTool,
+    onFitAll: handleFitAll,
+    onZoomToSelected: handleZoomToSelected,
+    onSpacePanChange: setSpacePanning,
+    onEscape: handleEscape,
+  });
 
   const { isDisconnected } = useProjectEvents(projectId, {
     onNewEvents: (data) => {
@@ -97,9 +323,26 @@ export function DesignWorkspace({
 
   const handleSelectElement = useCallback(
     (pageKey: string, element: SelectedElementPayload) => {
+      setSelectedPageKey(pageKey);
       setPendingTarget({ pageKey, element });
     },
     [],
+  );
+
+  const handleTriggerAction = useCallback(
+    (pageKey: string, action: DummyActionPayload) => {
+      setSelectedPageKey(pageKey);
+      const resolved = resolveDummyTargetPage(action, pages, pageKey);
+      if (activeTool === "prototype" && resolved.targetPage) {
+        setActiveDummyAction(null);
+        setSelectedPageKey(resolved.targetPage.key);
+        setPulseTargetKey(resolved.targetPage.key);
+        handleZoomToPage(resolved.targetPage.key);
+        return;
+      }
+      setActiveDummyAction({ pageKey, action });
+    },
+    [activeTool, pages, handleZoomToPage],
   );
 
   async function handlePageAction(
@@ -171,6 +414,7 @@ export function DesignWorkspace({
       }
       setFocusedPageKey(null);
       setPendingTarget(null);
+      setSelectedPageKey(null);
       router.refresh();
     } catch {
       setActionError("Gagal terhubung ke server.");
@@ -183,30 +427,202 @@ export function DesignWorkspace({
   const focusedPage = focusedPageKey
     ? (pages.find((p) => p.key === focusedPageKey) ?? null)
     : null;
+  const selectedPage = selectedPageKey
+    ? (pages.find((p) => p.key === selectedPageKey) ?? null)
+    : null;
+
+  const frameMetrics = useMemo(
+    () => getFrameBoxMetrics(platform, viewport),
+    [platform, viewport],
+  );
+  const frameBoxes = useMemo(
+    () => computeFrameLayout(pages, platform, viewport),
+    [pages, platform, viewport],
+  );
+
+  const stripWidth =
+    frameBoxes.length > 0
+      ? frameBoxes[frameBoxes.length - 1]!.x + frameMetrics.outerWidth + 80
+      : 800;
+  const stripHeight = Math.max(540, frameMetrics.outerHeight + 130);
+
+  const showPromptBar =
+    (activeTool === "select" || activeTool === "comment") &&
+    Boolean(pendingTarget || selectedPage) &&
+    !activeDummyAction;
+  const activePromptPageKey = pendingTarget?.pageKey ?? selectedPage?.key ?? null;
+  const showDummyCard =
+    Boolean(activeDummyAction) && activeTool !== "comment";
+  const hasBottomOverlay =
+    showDummyCard ||
+    (showPromptBar && (!promptAnchor || promptAnchor.placement === "bottom"));
+
+  const schedulePromptAnchorUpdate = useCallback(() => {
+    if (anchorRafRef.current !== null) {
+      cancelAnimationFrame(anchorRafRef.current);
+    }
+    anchorRafRef.current = requestAnimationFrame(() => {
+      anchorRafRef.current = null;
+      const vpEl = canvasViewportRef.current;
+      if (!vpEl || !activePromptPageKey || !showPromptBar) return;
+
+      const frameEl = document.getElementById(
+        `canvas-frame-${activePromptPageKey}`,
+      );
+      if (!frameEl) return;
+
+      const vpRect = vpEl.getBoundingClientRect();
+      const frameDomRect = frameEl.getBoundingClientRect();
+      const previewEl = vpEl.querySelector<HTMLElement>(
+        `[data-vk-preview-box="${activePromptPageKey}"]`,
+      );
+
+      let targetBand: { top: number; height: number } | null = null;
+      if (pendingTarget && previewEl && frameMetrics.dims.height > 0) {
+        const previewRect = previewEl.getBoundingClientRect();
+        const rawTop =
+          previewRect.top -
+          vpRect.top +
+          (pendingTarget.element.rect.y / frameMetrics.dims.height) *
+            previewRect.height;
+        const rawHeight =
+          (pendingTarget.element.rect.height / frameMetrics.dims.height) *
+          previewRect.height;
+        const clampedTop = Math.max(
+          previewRect.top - vpRect.top,
+          Math.min(previewRect.bottom - vpRect.top - 40, rawTop),
+        );
+        targetBand = {
+          top: clampedTop,
+          height: Math.max(24, rawHeight),
+        };
+      }
+
+      const popEl = popoverRef.current;
+      const nextPos = computeRevisionPopoverPosition({
+        viewportWidth: vpRect.width,
+        viewportHeight: vpRect.height,
+        frameRect: {
+          left: frameDomRect.left - vpRect.left,
+          top: frameDomRect.top - vpRect.top,
+          width: frameDomRect.width,
+          height: frameDomRect.height,
+        },
+        targetBand,
+        popoverWidth: popEl?.offsetWidth || REVISION_POPOVER_WIDTH,
+        popoverHeight: popEl?.offsetHeight || REVISION_POPOVER_HEIGHT,
+      });
+
+      setPromptAnchor((prev) =>
+        prev &&
+        prev.left === nextPos.left &&
+        prev.top === nextPos.top &&
+        prev.placement === nextPos.placement
+          ? prev
+          : nextPos,
+      );
+    });
+  }, [
+    activePromptPageKey,
+    frameMetrics.dims.height,
+    pendingTarget,
+    showPromptBar,
+  ]);
+
+  useEffect(() => {
+    scheduleAnchorCallbackRef.current = schedulePromptAnchorUpdate;
+  }, [schedulePromptAnchorUpdate]);
+
+  useEffect(() => {
+    if (!showPromptBar) return;
+    schedulePromptAnchorUpdate();
+    const vpEl = canvasViewportRef.current;
+    if (!vpEl || typeof ResizeObserver === "undefined") return;
+    const ro = new ResizeObserver(() => schedulePromptAnchorUpdate());
+    ro.observe(vpEl);
+    return () => {
+      ro.disconnect();
+      if (anchorRafRef.current !== null) {
+        cancelAnimationFrame(anchorRafRef.current);
+        anchorRafRef.current = null;
+      }
+    };
+  }, [
+    showPromptBar,
+    activePromptPageKey,
+    pendingTarget,
+    viewport,
+    commentsMinimized,
+    pages.length,
+    schedulePromptAnchorUpdate,
+  ]);
+
   const canComplete =
     status === "building" &&
     pages.length > 0 &&
     pages.every((p) => p.status !== "planned") &&
     openCommentCount === 0;
 
+  const canEditSetup =
+    foundations.length > 0 &&
+    (status === "planning" || status === "plan_ready") &&
+    pages.every((p) => p.status === "planned");
+
+  const catalogFontsHref = useMemo(
+    () =>
+      foundations.length > 0
+        ? buildCatalogGoogleFontsHref(foundations)
+        : null,
+    [foundations],
+  );
+
+  async function handleSaveSetupUpdate() {
+    setBusy(true);
+    setActionError(null);
+    try {
+      const res = await fetch(`/api/designkit/projects/${projectId}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          foundation_slug: draftFoundationSlug,
+          ui_style: draftUiStyle,
+        }),
+      });
+      if (!res.ok) {
+        setActionError(
+          await readApiErrorMessage(
+            res,
+            "Gagal memperbarui Foundation dan Gaya UI/UX.",
+          ),
+        );
+        return;
+      }
+      setSetupEditorOpen(false);
+      router.refresh();
+    } catch {
+      setActionError("Gagal terhubung ke server.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  const turnState = getDesignWorkspaceTurnState({
+    projectId,
+    status,
+    pages,
+    openCommentCount,
+  });
+
   return (
     <main className="mx-auto flex w-full max-w-7xl flex-1 flex-col gap-5 px-4 py-5">
       <WaitingAgentBanner
         projectId={projectId}
-        status={status === "done" ? "completed" : "loading"}
-        statusLabel={`DesignKit · ${getDesignProjectStatusLabel(status)}`}
-        title={
-          status === "planning"
-            ? "Menunggu agent menyusun rencana halaman"
-            : status === "plan_ready"
-              ? "Rencana halaman siap ditinjau dan disetujui"
-              : status === "building"
-                ? `Canvas aktif (${pages.filter((p) => p.status === "approved").length}/${pages.length} halaman disetujui)`
-                : "Desain selesai, siap dipakai implementasi di VibeKit"
-        }
-        description={`Platform: ${platform.toUpperCase()} · Fondasi: ${foundationName}`}
-        showPrompt={status !== "done"}
-        promptText={`Lanjutkan desain project VibeKit ${projectId} memakai MCP \`designkit\`: panggil get_design_status dan ikuti LANGKAH_BERIKUTNYA di setiap balasan.`}
+        status={turnState.bannerStatus}
+        statusLabel={turnState.statusLabel}
+        title={turnState.title}
+        description={`Platform: ${platform.toUpperCase()} · Fondasi: ${foundationName}${uiStyleName ? ` · Gaya: ${uiStyleName}` : ""}`}
+        showPrompt={turnState.showPrompt}
+        promptText={turnState.promptText}
         isDisconnected={isDisconnected}
       />
 
@@ -223,7 +639,7 @@ export function DesignWorkspace({
               key={id}
               type="button"
               onClick={() => setTab(id)}
-              className={`inline-flex min-h-[44px] sm:min-h-0 items-center rounded-full px-3 py-1 text-xs font-medium transition-colors ${
+              className={`inline-flex min-h-[44px] sm:min-h-0 items-center rounded-full px-3 py-1 text-xs font-medium transition-colors cursor-pointer ${
                 tab === id
                   ? "bg-accent/15 text-accent border border-accent/40"
                   : "text-muted hover:text-foreground"
@@ -236,28 +652,18 @@ export function DesignWorkspace({
 
         <div className="flex flex-wrap items-center gap-2">
           {tab === "canvas" && (
-            <>
-              <DeviceToggle
-                platform={platform}
-                value={viewport}
-                onChange={setViewport}
-              />
-              <Button
-                variant={commentMode ? "primary" : "secondary"}
-                size="sm"
-                onClick={() => setCommentMode((v) => !v)}
-              >
-                <MessageSquare className="h-3.5 w-3.5" />
-                {commentMode ? "Mode Komentar: Aktif" : "Komentar"}
-              </Button>
-            </>
+            <DeviceToggle
+              platform={platform}
+              value={viewport}
+              onChange={setViewport}
+            />
           )}
 
           <a
             href={`/api/designkit/projects/${projectId}/export.zip`}
             className={buttonVariants({ variant: "secondary", size: "sm" })}
           >
-            <FileArchive className="h-3.5 w-3.5" />
+            <FileArchive className="h-3.5 w-3.5" aria-hidden="true" />
             Export ZIP
           </a>
 
@@ -265,6 +671,7 @@ export function DesignWorkspace({
             <Button
               variant="primary"
               size="sm"
+              className="min-h-[44px] sm:min-h-8"
               disabled={!canComplete || busy}
               onClick={() => handleDesignStatusAction("complete")}
               title={
@@ -273,7 +680,7 @@ export function DesignWorkspace({
                   : "Semua halaman harus minimal berstatus draft dan 0 komentar terbuka"
               }
             >
-              <CheckCircle2 className="h-3.5 w-3.5" />
+              <CheckCircle2 className="h-3.5 w-3.5" aria-hidden="true" />
               Selesaikan desain
             </Button>
           )}
@@ -291,6 +698,23 @@ export function DesignWorkspace({
             </Button>
           )}
 
+          {canEditSetup && (
+            <Button
+              variant="secondary"
+              size="sm"
+              className="min-h-[44px] sm:min-h-8"
+              disabled={busy}
+              onClick={() => {
+                setDraftFoundationSlug(foundationSlug);
+                setDraftUiStyle(uiStyle);
+                setSetupEditorOpen((prev) => !prev);
+              }}
+            >
+              <Palette className="h-3.5 w-3.5" aria-hidden="true" />
+              {setupEditorOpen ? "Tutup Pengaturan" : "Ubah Foundation & Gaya"}
+            </Button>
+          )}
+
           <Button
             variant="danger"
             size="sm"
@@ -304,7 +728,75 @@ export function DesignWorkspace({
         </div>
       </div>
 
-      {actionError && <p className="text-xs text-danger">{actionError}</p>}
+      {actionError && (
+        <p role="alert" className="text-xs text-danger">
+          {actionError}
+        </p>
+      )}
+
+      {setupEditorOpen && canEditSetup && (
+        <Card className="p-4 space-y-4 border-accent/40 bg-surface">
+          {catalogFontsHref && (
+            <link rel="stylesheet" href={catalogFontsHref} />
+          )}
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h2 className="text-sm font-semibold text-foreground">
+                Ubah Foundation &amp; Gaya UI/UX (Sebelum Halaman Pertama Dibuat)
+              </h2>
+              <p className="text-xs text-muted">
+                Perubahan otomatis memperbarui token desain &amp; DESIGN.md sebelum AI agent merancang halaman.
+              </p>
+            </div>
+            <div className="flex items-center gap-2">
+              <Button
+                variant="ghost"
+                size="sm"
+                disabled={busy}
+                onClick={() => setSetupEditorOpen(false)}
+              >
+                Batal
+              </Button>
+              <Button
+                variant="primary"
+                size="sm"
+                disabled={busy}
+                onClick={() => void handleSaveSetupUpdate()}
+              >
+                {busy ? "Menyimpan..." : "Simpan Perubahan"}
+              </Button>
+            </div>
+          </div>
+
+          <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
+            <div className="space-y-2">
+              <h3 className="text-xs font-semibold text-foreground">
+                Foundation ({foundations.length} Pilihan)
+              </h3>
+              <div className="max-h-[320px] overflow-y-auto rounded-[12px] border border-border bg-background p-2 space-y-1">
+                {foundations.map((f) => (
+                  <FoundationCard
+                    key={f.slug}
+                    foundation={f}
+                    selected={draftFoundationSlug === f.slug}
+                    onSelect={() => setDraftFoundationSlug(f.slug)}
+                  />
+                ))}
+              </div>
+            </div>
+
+            <div className="space-y-2">
+              <h3 className="text-xs font-semibold text-foreground">
+                Gaya UI/UX (34 Pilihan)
+              </h3>
+              <UiStylePicker
+                value={draftUiStyle}
+                onChange={setDraftUiStyle}
+              />
+            </div>
+          </div>
+        </Card>
+      )}
 
       {tab === "plan" && (
         <PlanEditor
@@ -324,52 +816,406 @@ export function DesignWorkspace({
 
       {tab === "canvas" && (
         <div className="flex flex-col gap-4 lg:flex-row">
-          <div className="relative flex-1 overflow-hidden rounded-[12px] border border-border bg-surface-elevated/40 min-h-[540px]">
+          <div
+            ref={canvasViewportRef}
+            className="relative flex-1 overflow-hidden rounded-[12px] border border-border bg-surface-elevated/40 min-h-[600px]"
+          >
             {pages.length === 0 ? (
-              <div className="flex h-[540px] items-center justify-center p-6 text-center text-sm text-muted">
+              <div className="flex h-[600px] items-center justify-center p-6 text-center text-sm text-muted">
                 Belum ada halaman. Menunggu agent menyusun rencana desain.
               </div>
             ) : (
               <TransformWrapper
+                ref={transformRef}
                 initialScale={1}
-                minScale={0.35}
-                maxScale={2}
-                wheel={{ step: 0.08 }}
-                panning={{ disabled: commentMode }}
+                minScale={CANVAS_MIN_SCALE}
+                maxScale={CANVAS_MAX_SCALE}
+                limitToBounds={false}
+                wheel={{ disabled: true }}
+                trackPadPanning={{ disabled: true }}
+                doubleClick={{ disabled: true }}
+                panning={{
+                  disabled: false,
+                  velocityDisabled: false,
+                  excluded: ["button", "a", "textarea", "input"],
+                }}
+                onPanningStart={() => cancelSmoothWheel()}
+                onPanning={() => schedulePromptAnchorUpdate()}
+                onZoom={() => schedulePromptAnchorUpdate()}
+                onTransform={() => schedulePromptAnchorUpdate()}
+                onPanningStop={() => {
+                  justPannedUntilRef.current = performance.now() + 120;
+                  schedulePromptAnchorUpdate();
+                }}
               >
                 {({ zoomIn, zoomOut, resetTransform }) => (
                   <>
-                    <div className="absolute right-3 top-3 z-20 flex items-center gap-1 rounded-[10px] border border-border bg-surface/95 p-1 shadow">
-                      <Button
-                        size="icon"
-                        variant="ghost"
-                        onClick={() => zoomIn()}
-                        aria-label="Perbesar canvas"
-                      >
-                        <ZoomIn className="h-3.5 w-3.5" />
-                      </Button>
-                      <Button
-                        size="icon"
-                        variant="ghost"
-                        onClick={() => zoomOut()}
-                        aria-label="Perkecil canvas"
-                      >
-                        <ZoomOut className="h-3.5 w-3.5" />
-                      </Button>
-                      <Button
-                        size="icon"
-                        variant="ghost"
-                        onClick={() => resetTransform()}
-                        aria-label="Reset zoom"
-                      >
-                        <Maximize2 className="h-3.5 w-3.5" />
-                      </Button>
+                    <CanvasToolbar
+                      activeTool={activeTool}
+                      onSelectTool={handleSelectTool}
+                      onFitAll={handleFitAll}
+                    />
+
+                    <div className="absolute right-3 top-3 z-20 flex items-center gap-2">
+                      {commentsMinimized && (
+                        <button
+                          type="button"
+                          onClick={() => setCommentsMinimized(false)}
+                          aria-label={`Tampilkan panel komentar (${openCommentCount} terbuka)`}
+                          title="Tampilkan panel komentar"
+                          className="inline-flex min-h-[44px] sm:min-h-10 items-center gap-1.5 rounded-[10px] border border-border bg-surface/95 px-2.5 py-1 text-xs font-medium text-foreground shadow-md hover:bg-surface-elevated transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-accent"
+                        >
+                          <MessageSquare
+                            className="h-3.5 w-3.5 text-accent"
+                            aria-hidden="true"
+                          />
+                          <span>Komentar ({openCommentCount})</span>
+                        </button>
+                      )}
+
+                      <div className="flex items-center gap-1 rounded-[10px] border border-border bg-surface/95 p-1 shadow-md">
+                        <Button
+                          size="icon"
+                          variant="ghost"
+                          className="min-h-[44px] min-w-[44px] sm:min-h-8 sm:min-w-8 sm:h-8 sm:w-8"
+                          onClick={() => {
+                            cancelSmoothWheel();
+                            zoomOut(0.25, 200, "easeOut");
+                          }}
+                          aria-label="Perkecil canvas"
+                          title="Perkecil canvas (Shift + Scroll bawah)"
+                        >
+                          <ZoomOut className="h-3.5 w-3.5" aria-hidden="true" />
+                        </Button>
+                        <Button
+                          size="icon"
+                          variant="ghost"
+                          className="min-h-[44px] min-w-[44px] sm:min-h-8 sm:min-w-8 sm:h-8 sm:w-8"
+                          onClick={() => {
+                            cancelSmoothWheel();
+                            zoomIn(0.25, 200, "easeOut");
+                          }}
+                          aria-label="Perbesar canvas"
+                          title="Perbesar canvas (Shift + Scroll atas)"
+                        >
+                          <ZoomIn className="h-3.5 w-3.5" aria-hidden="true" />
+                        </Button>
+                        <Button
+                          size="icon"
+                          variant="ghost"
+                          className="min-h-[44px] min-w-[44px] sm:min-h-8 sm:min-w-8 sm:h-8 sm:w-8"
+                          onClick={() => {
+                            cancelSmoothWheel();
+                            resetTransform(220, "easeOut");
+                          }}
+                          aria-label="Reset zoom"
+                          title="Reset zoom ke 100%"
+                        >
+                          <Maximize2 className="h-3.5 w-3.5" aria-hidden="true" />
+                        </Button>
+                      </div>
                     </div>
 
+                    {!hasBottomOverlay && openCommentCount > 0 && (
+                      <div
+                        role="status"
+                        className="pointer-events-auto absolute bottom-3 left-1/2 z-20 flex w-[min(38rem,calc(100%-1.5rem))] -translate-x-1/2 flex-wrap items-center justify-between gap-2 rounded-[12px] border border-accent/45 bg-surface/95 px-3 py-2 text-xs shadow-lg"
+                      >
+                        <div className="min-w-0 space-y-0.5">
+                          <p className="font-semibold text-foreground">
+                            {queueAddedNotice
+                              ? `Tersimpan ke antrean revisi (${openCommentCount} komentar terbuka)`
+                              : `Antrean revisi aktif: ${openCommentCount} komentar terbuka`}
+                          </p>
+                          <p className="text-[11px] text-muted">
+                            Salin prompt lalu tempel ke chat AI agent Anda agar antrean dikerjakan via MCP.
+                          </p>
+                        </div>
+                        <Button
+                          size="xs"
+                          variant="primary"
+                          className="min-h-[44px] sm:min-h-8 shrink-0"
+                          onClick={() => {
+                            const plannedCount = pages.filter(
+                              (p) => p.status === "planned",
+                            ).length;
+                            const queuePrompt = buildStitchQueuePrompt({
+                              projectId,
+                              openCommentCount,
+                              plannedCount,
+                            });
+                            void navigator.clipboard
+                              ?.writeText(queuePrompt)
+                              .then(() => {
+                                setCopiedQueuePrompt(true);
+                                setTimeout(
+                                  () => setCopiedQueuePrompt(false),
+                                  1800,
+                                );
+                              })
+                              .catch(() => {});
+                          }}
+                        >
+                          {copiedQueuePrompt ? (
+                            <>
+                              <Check className="h-3.5 w-3.5" aria-hidden="true" />
+                              Prompt tersalin
+                            </>
+                          ) : (
+                            <>
+                              <Copy className="h-3.5 w-3.5" aria-hidden="true" />
+                              Salin prompt antrean
+                            </>
+                          )}
+                        </Button>
+                      </div>
+                    )}
+
+                    {!hasBottomOverlay && openCommentCount === 0 && (
+                      <p className="pointer-events-none absolute bottom-3 left-3 z-20 hidden rounded-[8px] border border-border bg-surface/95 px-2.5 py-1 text-[11px] text-muted shadow-sm sm:block">
+                        {spacePanning
+                          ? "Tarik kanvas bebas · Scroll: geser atas/bawah · Shift+Scroll: zoom"
+                          : activeTool === "prototype"
+                            ? "Mode Prototipe: klik tombol UI untuk melompat atau seret untuk geser kanvas · Shift+Scroll: zoom"
+                            : activeTool === "comment"
+                              ? "Mode Area & Komen: klik area untuk komentar atau seret ke mana saja untuk geser kanvas"
+                              : "Klik layar untuk memilih atau seret untuk geser kanvas · V/C/P: ganti alat · Shift+1: Fit · Shift+Scroll: zoom"}
+                      </p>
+                    )}
+
+                    {showPromptBar && (
+                      <CanvasPromptBar
+                        projectId={projectId}
+                        selectedPage={selectedPage}
+                        pendingTarget={pendingTarget}
+                        draft={commentDraft}
+                        anchorPosition={promptAnchor}
+                        popoverRef={popoverRef}
+                        onDraftChange={setCommentDraft}
+                        onUpdateTargetElement={(el) =>
+                          setPendingTarget((prev) =>
+                            prev ? { ...prev, element: el } : null,
+                          )
+                        }
+                        onClearSelection={handleEscape}
+                        onSubmitted={() => {
+                          setQueueAddedNotice(true);
+                          router.refresh();
+                        }}
+                      />
+                    )}
+
+                    {showDummyCard &&
+                      activeDummyAction &&
+                      (() => {
+                        const resolved = resolveDummyTargetPage(
+                          activeDummyAction.action,
+                          pages,
+                          activeDummyAction.pageKey,
+                        );
+                        const dummyEntries = buildDummyActionPreviewEntries(
+                          activeDummyAction.action,
+                        );
+                        const sourcePage = pages.find(
+                          (p) => p.key === activeDummyAction.pageKey,
+                        );
+                        return (
+                          <div
+                            role="region"
+                            aria-label="Simulasi interaksi tombol UI"
+                            className="absolute bottom-3 left-1/2 z-20 w-[min(34rem,calc(100%-1.5rem))] -translate-x-1/2 rounded-[14px] border border-accent/50 bg-surface/95 p-3.5 text-xs shadow-xl space-y-2.5"
+                          >
+                            <div className="flex items-start justify-between gap-2">
+                              <div className="min-w-0 space-y-0.5">
+                                <p className="flex items-center gap-1.5 font-semibold text-foreground">
+                                  <MousePointerClick
+                                    className="h-3.5 w-3.5 text-accent shrink-0"
+                                    aria-hidden="true"
+                                  />
+                                  Simulasi Tombol UI (Data Dummy)
+                                </p>
+                                <p className="text-[11px] text-muted truncate">
+                                  Dari halaman:{" "}
+                                  {sourcePage?.title ?? activeDummyAction.pageKey}
+                                </p>
+                              </div>
+                              <button
+                                type="button"
+                                onClick={() => setActiveDummyAction(null)}
+                                aria-label="Tutup simulasi aksi"
+                                className="inline-flex min-h-[44px] min-w-[44px] sm:min-h-7 sm:min-w-7 shrink-0 items-center justify-center rounded text-muted hover:text-foreground cursor-pointer"
+                              >
+                                <X className="h-3.5 w-3.5" aria-hidden="true" />
+                              </button>
+                            </div>
+
+                            <div className="rounded-[8px] border border-border bg-background p-2.5 space-y-1">
+                              <p className="font-medium text-foreground">
+                                Tombol: &ldquo;{activeDummyAction.action.label}
+                                &rdquo;
+                              </p>
+                              <p className="text-[11px] text-accent">
+                                {resolved.routeSummary}
+                              </p>
+                            </div>
+
+                            <div className="rounded-[8px] border border-border bg-background p-2.5 space-y-1">
+                              <p className="text-[10px] font-semibold uppercase tracking-wide text-muted">
+                                Data Dummy yang Disimulasikan
+                              </p>
+                              <dl className="space-y-0.5 text-[11px]">
+                                {dummyEntries.map((entry, idx) => (
+                                  <div
+                                    key={`${entry.label}-${idx}`}
+                                    className="flex items-center justify-between gap-2"
+                                  >
+                                    <dt className="text-muted truncate">
+                                      {entry.label}:
+                                    </dt>
+                                    <dd className="font-mono text-foreground truncate">
+                                      {entry.value}
+                                    </dd>
+                                  </div>
+                                ))}
+                              </dl>
+                            </div>
+
+                            <div className="flex flex-wrap items-center justify-end gap-1.5">
+                              <Button
+                                size="xs"
+                                variant="secondary"
+                                className="min-h-[44px] sm:min-h-7"
+                                onClick={() => {
+                                  const act = activeDummyAction.action;
+                                  const pKey = activeDummyAction.pageKey;
+                                  setActiveTool("comment");
+                                  setSelectedPageKey(pKey);
+                                  setPendingTarget({
+                                    pageKey: pKey,
+                                    element: {
+                                      type: "vk-select",
+                                      vk_id: act.vk_id,
+                                      tag: act.tag,
+                                      area_label: describeSemanticAreaLabel(
+                                        act.tag,
+                                      ),
+                                      text: act.label,
+                                      rect: act.rect,
+                                    },
+                                  });
+                                  setActiveDummyAction(null);
+                                }}
+                              >
+                                <MessageSquare
+                                  className="h-3 w-3"
+                                  aria-hidden="true"
+                                />
+                                Komentari Tombol Ini
+                              </Button>
+
+                              {!resolved.targetPage && (
+                                <Button
+                                  size="xs"
+                                  variant="secondary"
+                                  className="min-h-[44px] sm:min-h-7"
+                                  onClick={() => {
+                                    const promptText = buildStitchAgentPrompt({
+                                      projectId,
+                                      pageKey: activeDummyAction.pageKey,
+                                      pageTitle:
+                                        sourcePage?.title ??
+                                        activeDummyAction.pageKey,
+                                      instruction: `Buat halaman tujuan untuk tombol "${activeDummyAction.action.label}"`,
+                                      targetRouteToCreate:
+                                        activeDummyAction.action.target ??
+                                        `tujuan dari "${activeDummyAction.action.label}"`,
+                                    });
+                                    void navigator.clipboard
+                                      ?.writeText(promptText)
+                                      .then(() => {
+                                        setCopiedMissingPrompt(true);
+                                        setTimeout(
+                                          () => setCopiedMissingPrompt(false),
+                                          1800,
+                                        );
+                                      })
+                                      .catch(() => {});
+                                  }}
+                                >
+                                  {copiedMissingPrompt ? (
+                                    <>
+                                      <Check
+                                        className="h-3 w-3 text-success"
+                                        aria-hidden="true"
+                                      />
+                                      Prompt disalin
+                                    </>
+                                  ) : (
+                                    <>
+                                      <Copy
+                                        className="h-3 w-3"
+                                        aria-hidden="true"
+                                      />
+                                      Salin prompt buat halaman ini
+                                    </>
+                                  )}
+                                </Button>
+                              )}
+
+                              {resolved.targetPage && (
+                                <Button
+                                  size="xs"
+                                  variant="primary"
+                                  className="min-h-[44px] sm:min-h-7"
+                                  onClick={() => {
+                                    const targetKey = resolved.targetPage!.key;
+                                    setSelectedPageKey(targetKey);
+                                    setPulseTargetKey(targetKey);
+                                    handleZoomToPage(targetKey);
+                                    setActiveDummyAction(null);
+                                  }}
+                                >
+                                  <ExternalLink
+                                    className="h-3 w-3"
+                                    aria-hidden="true"
+                                  />
+                                  Lompat ke Layar Tujuan
+                                </Button>
+                              )}
+                            </div>
+                          </div>
+                        );
+                      })()}
+
                     <TransformComponent
-                      wrapperStyle={{ width: "100%", height: "100%", minHeight: "540px" }}
+                      wrapperClass={
+                        spacePanning || iframePanning
+                          ? "cursor-grabbing"
+                          : activeTool === "comment"
+                            ? "cursor-crosshair"
+                            : "cursor-grab active:cursor-grabbing"
+                      }
+                      wrapperStyle={{
+                        width: "100%",
+                        height: "100%",
+                        minHeight: "600px",
+                      }}
                     >
-                      <div className="flex flex-wrap items-start gap-6 p-8">
+                      <div
+                        className="relative flex flex-nowrap items-start"
+                        style={{
+                          minWidth: `${stripWidth}px`,
+                          minHeight: `${stripHeight}px`,
+                          padding: "64px 40px 80px 40px",
+                          gap: "56px",
+                        }}
+                        onClick={() => {
+                          if (performance.now() < justPannedUntilRef.current) {
+                            return;
+                          }
+                          handleEscape();
+                        }}
+                      >
                         {pages.map((page) => (
                           <PageFrame
                             key={page.key}
@@ -379,12 +1225,33 @@ export function DesignWorkspace({
                             platform={platform}
                             viewport={viewport}
                             commentMode={commentMode}
-                            comments={comments.filter((c) => c.pageKey === page.key)}
+                            spacePanning={spacePanning}
+                            isSelected={selectedPageKey === page.key}
+                            isPulseTarget={pulseTargetKey === page.key}
+                            selectedVkId={
+                              pendingTarget?.pageKey === page.key
+                                ? pendingTarget.element.vk_id
+                                : null
+                            }
+                            comments={comments.filter(
+                              (c) => c.pageKey === page.key,
+                            )}
+                            onSelectPage={(k) => {
+                              setSelectedPageKey(k);
+                              if (pendingTarget && pendingTarget.pageKey !== k) {
+                                setPendingTarget(null);
+                              }
+                            }}
+                            onZoomToPage={handleZoomToPage}
                             onSelectComment={(cid) => {
+                              setCommentsMinimized(false);
                               setCommentFilter("open");
                               setActiveCommentId(cid);
                             }}
                             onSelectElement={handleSelectElement}
+                            onTriggerAction={handleTriggerAction}
+                            onIframeWheel={handleIframeWheel}
+                            onIframePan={handleIframePan}
                             onApprove={(k) => handlePageAction(k, "approve")}
                             onRequestRevision={(k) =>
                               handlePageAction(k, "request-revision")
@@ -403,28 +1270,42 @@ export function DesignWorkspace({
             )}
           </div>
 
-          <CommentSidebar
-            projectId={projectId}
-            comments={comments}
-            pendingTarget={pendingTarget}
-            activeCommentId={activeCommentId}
-            filter={commentFilter}
-            onFilterChange={setCommentFilter}
-            onSelectComment={(cid) => setActiveCommentId(cid)}
-            onClearTarget={() => setPendingTarget(null)}
-            onChanged={() => router.refresh()}
-          />
+          {!commentsMinimized && (
+            <CommentSidebar
+              projectId={projectId}
+              comments={comments}
+              pendingTarget={pendingTarget}
+              hideComposer={showPromptBar}
+              draft={commentDraft}
+              onDraftChange={setCommentDraft}
+              activeCommentId={activeCommentId}
+              filter={commentFilter}
+              onFilterChange={setCommentFilter}
+              onSelectComment={(cid) => setActiveCommentId(cid)}
+              onUpdateTargetElement={(el) =>
+                setPendingTarget((prev) =>
+                  prev ? { ...prev, element: el } : null,
+                )
+              }
+              onClearTarget={() => setPendingTarget(null)}
+              onMinimize={() => setCommentsMinimized(true)}
+              onChanged={() => router.refresh()}
+            />
+          )}
         </div>
       )}
 
       {focusedPage && (
         <PageFocusModal
+          key={focusedPage.key}
           projectId={projectId}
           page={focusedPage}
+          pages={pages}
           initialRenderedHtml={renderedFrames[focusedPage.key] ?? null}
           platform={platform}
           viewport={viewport}
           actionError={actionError}
+          onSwitchPage={(k) => setFocusedPageKey(k)}
           onApprove={(k) => handlePageAction(k, "approve")}
           onRequestRevision={(k) => handlePageAction(k, "request-revision")}
           onClose={handleCloseFocus}
@@ -441,4 +1322,3 @@ export function DesignWorkspace({
     </main>
   );
 }
-

@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
+  decryptApiToken,
+  encryptApiToken,
   extractBearerToken,
   generateApiToken,
   hashToken,
@@ -41,6 +43,25 @@ describe("API tokens module", () => {
     expect(extractBearerToken("Bearer invalid_prefix")).toBeNull();
     expect(extractBearerToken("Basic abc")).toBeNull();
     expect(extractBearerToken(null)).toBeNull();
+  });
+
+  it("encrypts and decrypts API tokens with AES-256-GCM and rejects tampered payloads", () => {
+    const { plaintext } = generateApiToken();
+    const secret = "test-super-secret-key-with-at-least-32-chars";
+    const encryptedA = encryptApiToken(plaintext, secret);
+    const encryptedB = encryptApiToken(plaintext, secret);
+
+    expect(encryptedA.startsWith("v1.")).toBe(true);
+    expect(encryptedA).not.toBe(encryptedB);
+    expect(encryptedA).not.toContain(plaintext);
+    expect(decryptApiToken(encryptedA, secret)).toBe(plaintext);
+    expect(decryptApiToken(encryptedB, secret)).toBe(plaintext);
+
+    const parts = encryptedA.split(".");
+    const tamperedCipher = `${parts[0]}.${parts[1]}.${parts[2]}.${parts[3]!.slice(0, -2)}AA`;
+    expect(() => decryptApiToken(tamperedCipher, secret)).toThrow();
+    expect(() => decryptApiToken(encryptedA, "wrong-secret-key-value-32chars")).toThrow();
+    expect(() => decryptApiToken("invalid-payload", secret)).toThrow();
   });
 });
 

@@ -44,13 +44,15 @@ export async function GET(
       const tokens = resolveDesignTokens(
         foundation,
         summary.design.tokensOverride,
+        summary.design.uiStyle,
       );
       renderedHtml = renderFrameHtml({
         sanitizedHtml: data.html,
         tokens,
         platform: summary.design.platform,
+        uiStyle: summary.design.uiStyle,
         language: summary.project.language,
-        includeInspector: false,
+        includeInspector: true,
       }).html;
     }
   }
