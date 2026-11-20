@@ -301,6 +301,11 @@ export async function createTasksTx(params: {
     let startPosition = 0;
     if (params.mode === "replace") {
       await tx.delete(tasks).where(eq(tasks.projectId, params.projectId));
+      await deleteTaskEventsInTx(
+        tx,
+        params.projectId,
+        existingRows.map((r) => r.key),
+      );
     } else {
       startPosition =
         existingRows.reduce((max, r) => Math.max(max, r.position), -1) + 1;

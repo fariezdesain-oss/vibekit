@@ -169,7 +169,10 @@ export function PageFocusModal({
     }
   }
 
-  async function handleClearVersions(versionId?: string) {
+  async function handleClearVersions(
+    versionId?: string,
+    versionNumber?: number,
+  ) {
     if (!versionId) {
       const confirmed = window.confirm(
         `Hapus permanen seluruh ${versions.length} snapshot riwayat versi HTML untuk halaman "${page.title}" dari database? Versi aktif halaman tetap tersimpan.`,
@@ -191,7 +194,7 @@ export function PageFocusModal({
         );
         return;
       }
-      if (!versionId) {
+      if (!versionId || versionNumber === selectedVersion) {
         setSelectedVersion(page.version);
       }
       await queryClient.invalidateQueries({
@@ -491,7 +494,9 @@ export function PageFocusModal({
                         <button
                           type="button"
                           disabled={versionClearing}
-                          onClick={() => void handleClearVersions(v.id)}
+                          onClick={() =>
+                            void handleClearVersions(v.id, v.version)
+                          }
                           aria-label={`Hapus versi ${v.version}`}
                           className="inline-flex min-h-[44px] min-w-[44px] sm:min-h-7 sm:min-w-7 shrink-0 items-center justify-center rounded text-danger hover:bg-danger/15 disabled:opacity-40 cursor-pointer focus-visible:outline-2 focus-visible:outline-accent"
                         >

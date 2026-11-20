@@ -245,12 +245,13 @@ export async function replaceProjectStructureTx(params: {
       }
 
       if (deletedTaskKeys.length > 0) {
-        await syncProjectStageFromTasksTx(
+        const synced = await syncProjectStageFromTasksTx(
           tx,
           params.projectId,
           updatedProject.stage,
           now,
         );
+        updatedProject.stage = synced.nextStage;
       }
     }
 

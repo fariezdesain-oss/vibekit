@@ -396,18 +396,17 @@ export async function deleteDesignProjectTx(userId: string, projectId: string) {
       .where(eq(designProjects.projectId, projectId))
       .returning({ id: designProjects.id });
 
-    await tx
-      .update(tasks)
-      .set({
-        designPageKey: null,
-        designVersion: null,
-        designStale: false,
-      })
-      .where(eq(tasks.projectId, projectId));
-
-    await deleteDesignEventsInTx(tx, projectId);
-
     if (deleted) {
+      await tx
+        .update(tasks)
+        .set({
+          designPageKey: null,
+          designVersion: null,
+          designStale: false,
+        })
+        .where(eq(tasks.projectId, projectId));
+
+      await deleteDesignEventsInTx(tx, projectId);
       await recordEventInTx(tx, projectId, "design.status_changed", {
         status: "not_started",
       });
