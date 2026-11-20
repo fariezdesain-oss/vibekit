@@ -1,11 +1,15 @@
 import { and, asc, desc, eq, inArray, lt, sql } from "drizzle-orm";
 import { validateDesignPlan } from "@/core/design-plan-validator";
+import { diffRemovedDesignPageKeys } from "@/core/design-state";
 import {
   pickNextDesignWork,
   STALE_DESIGN_CLAIM_MS,
 } from "@/core/design-work-picker";
 import { getDb, withTransaction } from "@/db/client";
-import { recordEventInTx } from "@/db/repositories/events-repo";
+import {
+  deleteDesignEventsInTx,
+  recordEventInTx,
+} from "@/db/repositories/events-repo";
 import {
   designComments,
   designPages,
@@ -19,7 +23,7 @@ import { lintDesignPage } from "@/design/lint";
 import { sanitizeDesignHtml } from "@/design/sanitize";
 import type { DesignPageState, DesignPlanPageInput } from "@/lib/schemas/design";
 
-const MAX_PAGE_VERSIONS = 20;
+export const MAX_PAGE_VERSIONS = 5;
 
 export async function saveDesignPlanTx(params: {
   userId: string;
@@ -49,7 +53,7 @@ export async function saveDesignPlanTx(params: {
     }
 
     const existingPages = await tx
-      .select({ status: designPages.status })
+      .select({ key: designPages.key, status: designPages.status })
       .from(designPages)
       .where(eq(designPages.projectId, params.projectId));
 
@@ -65,6 +69,11 @@ export async function saveDesignPlanTx(params: {
         ],
       };
     }
+
+    const removedPageKeys = diffRemovedDesignPageKeys(
+      existingPages.map((p) => p.key),
+      params.pages.map((p) => p.key),
+    );
 
     const featureRows = await tx
       .select({
@@ -97,6 +106,23 @@ export async function saveDesignPlanTx(params: {
     await tx
       .delete(designPages)
       .where(eq(designPages.projectId, params.projectId));
+
+    if (removedPageKeys.length > 0) {
+      await tx
+        .update(tasks)
+        .set({
+          designPageKey: null,
+          designVersion: null,
+          designStale: false,
+        })
+        .where(
+          and(
+            eq(tasks.projectId, params.projectId),
+            inArray(tasks.designPageKey, removedPageKeys),
+          ),
+        );
+      await deleteDesignEventsInTx(tx, params.projectId, removedPageKeys);
+    }
 
     const inserted = await tx
       .insert(designPages)
@@ -704,6 +730,54 @@ export async function saveDesignNotesTx(params: {
 
     await recordEventInTx(tx, params.projectId, "design.notes_saved", {});
     return updated;
+  });
+}
+
+export async function clearDesignPageVersionsTx(params: {
+  userId: string;
+  projectId: string;
+  pageKey: string;
+  versionId?: string;
+}) {
+  return withTransaction(async (tx) => {
+    const [project] = await tx
+      .select({ id: projects.id })
+      .from(projects)
+      .where(
+        and(eq(projects.id, params.projectId), eq(projects.userId, params.userId)),
+      )
+      .limit(1);
+    if (!project) {
+      return { ok: false as const, code: "NOT_FOUND" as const };
+    }
+
+    const [page] = await tx
+      .select({ id: designPages.id })
+      .from(designPages)
+      .where(
+        and(
+          eq(designPages.projectId, params.projectId),
+          eq(designPages.key, params.pageKey),
+        ),
+      )
+      .limit(1);
+    if (!page) {
+      return { ok: false as const, code: "NOT_FOUND" as const };
+    }
+
+    const condition = params.versionId
+      ? and(
+          eq(designPageVersions.pageId, page.id),
+          eq(designPageVersions.id, params.versionId),
+        )
+      : eq(designPageVersions.pageId, page.id);
+
+    const deleted = await tx
+      .delete(designPageVersions)
+      .where(condition)
+      .returning({ id: designPageVersions.id });
+
+    return { ok: true as const, deletedCount: deleted.length };
   });
 }
 

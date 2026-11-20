@@ -200,3 +200,47 @@ export function validateStructureInput(input: {
   return { valid: true };
 }
 
+/**
+ * Computes removed parent feature keys and removed sub-feature keys on retained parents
+ * so orphaned tasks and references can be hard-deleted or unlinked atomically.
+ */
+export function diffRemovedStructureKeys(
+  oldRows: ReadonlyArray<{ id?: string; parentId: string | null; key: string }>,
+  nextFeatures: ReadonlyArray<{
+    key: string;
+    sub_features: ReadonlyArray<{ key: string }>;
+  }>,
+): { removedFeatureKeys: string[]; removedSubFeatureKeys: string[] } {
+  const nextParentKeys = new Set(nextFeatures.map((f) => f.key));
+  const nextSubKeys = new Set(
+    nextFeatures.flatMap((f) => f.sub_features.map((s) => s.key)),
+  );
+  const parentKeyById = new Map<string, string>();
+  const removedFeatureKeys: string[] = [];
+
+  for (const row of oldRows) {
+    if (row.parentId === null) {
+      if (row.id) {
+        parentKeyById.set(row.id, row.key);
+      }
+      if (!nextParentKeys.has(row.key)) {
+        removedFeatureKeys.push(row.key);
+      }
+    }
+  }
+
+  const removedSubFeatureKeys: string[] = [];
+  for (const row of oldRows) {
+    if (row.parentId === null) continue;
+    const parentKey = parentKeyById.get(row.parentId);
+    if (parentKey && !nextParentKeys.has(parentKey)) {
+      continue;
+    }
+    if (!nextSubKeys.has(row.key)) {
+      removedSubFeatureKeys.push(row.key);
+    }
+  }
+
+  return { removedFeatureKeys, removedSubFeatureKeys };
+}
+

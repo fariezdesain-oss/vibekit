@@ -1,6 +1,7 @@
 "use client";
 
-import { History, X } from "lucide-react";
+import { History, Trash2, X } from "lucide-react";
+import { useState } from "react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { formatDateTimeId } from "@/lib/format-date";
@@ -18,6 +19,8 @@ interface PrdRevisionDrawerProps {
   sectionLabel: string;
   revisions: PrdRevisionItem[];
   onRestore: (content: string) => void;
+  onDeleteRevision?: (revisionId: string) => Promise<string | null>;
+  onClearAll?: () => Promise<string | null>;
   onClose: () => void;
 }
 
@@ -25,32 +28,90 @@ export function PrdRevisionDrawer({
   sectionLabel,
   revisions,
   onRestore,
+  onDeleteRevision,
+  onClearAll,
   onClose,
 }: PrdRevisionDrawerProps) {
+  const [deletingId, setDeletingId] = useState<string | null>(null);
+  const [clearingAll, setClearingAll] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  async function handleDeleteOne(revisionId: string) {
+    if (!onDeleteRevision) return;
+    setError(null);
+    setDeletingId(revisionId);
+    try {
+      const err = await onDeleteRevision(revisionId);
+      if (err) setError(err);
+    } finally {
+      setDeletingId(null);
+    }
+  }
+
+  async function handleClearAll() {
+    if (!onClearAll || revisions.length === 0) return;
+    const confirmed = window.confirm(
+      `Hapus permanen seluruh ${revisions.length} riwayat revisi untuk ${sectionLabel} dari database?`,
+    );
+    if (!confirmed) return;
+
+    setError(null);
+    setClearingAll(true);
+    try {
+      const err = await onClearAll();
+      if (err) setError(err);
+    } finally {
+      setClearingAll(false);
+    }
+  }
+
   return (
     <aside
       aria-label="Riwayat revisi PRD"
       className="fixed inset-y-0 right-0 z-40 w-full max-w-md border-l border-border bg-surface shadow-2xl flex flex-col"
     >
-      <div className="flex items-center justify-between border-b border-border px-5 py-4">
-        <div className="flex items-center gap-2">
-          <History className="h-4 w-4 text-accent" />
-          <div>
+      <div className="flex items-center justify-between gap-2 border-b border-border px-5 py-4">
+        <div className="flex items-center gap-2 min-w-0">
+          <History className="h-4 w-4 shrink-0 text-accent" aria-hidden="true" />
+          <div className="min-w-0">
             <h2 className="text-sm font-semibold">Riwayat Revisi</h2>
-            <p className="text-xs text-muted">{sectionLabel}</p>
+            <p className="text-xs text-muted truncate">{sectionLabel}</p>
           </div>
         </div>
-        <button
-          type="button"
-          onClick={onClose}
-          aria-label="Tutup riwayat"
-          className="rounded-lg p-1.5 text-muted hover:text-foreground hover:bg-surface-elevated cursor-pointer"
-        >
-          <X className="h-4 w-4" />
-        </button>
+        <div className="flex items-center gap-1.5">
+          {onClearAll && revisions.length > 0 && (
+            <Button
+              variant="danger"
+              size="xs"
+              className="min-h-[44px] sm:min-h-7"
+              disabled={clearingAll || deletingId !== null}
+              onClick={() => void handleClearAll()}
+            >
+              <Trash2 className="h-3 w-3" aria-hidden="true" />
+              {clearingAll ? "Menghapus..." : "Bersihkan Semua"}
+            </Button>
+          )}
+          <button
+            type="button"
+            onClick={onClose}
+            aria-label="Tutup riwayat"
+            className="inline-flex min-h-[44px] min-w-[44px] sm:min-h-8 sm:min-w-8 items-center justify-center rounded-lg p-1.5 text-muted hover:text-foreground hover:bg-surface-elevated cursor-pointer"
+          >
+            <X className="h-4 w-4" aria-hidden="true" />
+          </button>
+        </div>
       </div>
 
       <div className="flex-1 overflow-y-auto p-5 space-y-4">
+        {error && (
+          <div
+            role="alert"
+            className="rounded-[10px] border border-danger/40 bg-danger/10 px-3 py-2 text-xs text-danger"
+          >
+            {error}
+          </div>
+        )}
+
         {revisions.length === 0 ? (
           <p className="text-sm text-muted text-center py-8">
             Belum ada revisi sebelumnya untuk bagian ini.
@@ -79,13 +140,28 @@ export function PrdRevisionDrawer({
                 {rev.content}
               </pre>
 
-              <Button
-                variant="secondary"
-                size="sm"
-                onClick={() => onRestore(rev.content)}
-              >
-                Gunakan ke Editor
-              </Button>
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <Button
+                  variant="secondary"
+                  size="sm"
+                  className="min-h-[44px] sm:min-h-8"
+                  onClick={() => onRestore(rev.content)}
+                >
+                  Gunakan ke Editor
+                </Button>
+                {onDeleteRevision && (
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    className="min-h-[44px] sm:min-h-8 text-danger hover:text-danger"
+                    disabled={clearingAll || deletingId === rev.id}
+                    onClick={() => void handleDeleteOne(rev.id)}
+                  >
+                    <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
+                    {deletingId === rev.id ? "Menghapus..." : "Hapus"}
+                  </Button>
+                )}
+              </div>
             </div>
           ))
         )}

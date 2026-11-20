@@ -1,6 +1,6 @@
 "use client";
 
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   AlertTriangle,
   CheckCircle2,
@@ -8,6 +8,7 @@ import {
   History,
   Info,
   RotateCcw,
+  Trash2,
   X,
 } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
@@ -23,7 +24,7 @@ import {
   summarizeLintIssues,
 } from "@/design/focus-helpers";
 import { formatDateTimeId } from "@/lib/format-date";
-import { readJsonSafe } from "@/lib/http-client";
+import { readApiErrorMessage, readJsonSafe } from "@/lib/http-client";
 import type { DesignPlatform } from "@/lib/schemas/design";
 
 interface VersionItem {
@@ -65,8 +66,11 @@ export function PageFocusModal({
   onRequestRevision,
   onClose,
 }: PageFocusModalProps) {
+  const queryClient = useQueryClient();
   const [selectedVersion, setSelectedVersion] = useState<number>(page.version);
   const [actionBusy, setActionBusy] = useState(false);
+  const [versionClearing, setVersionClearing] = useState(false);
+  const [versionActionError, setVersionActionError] = useState<string | null>(null);
   const dialogRef = useRef<HTMLElement | null>(null);
   const closeButtonRef = useRef<HTMLButtonElement | null>(null);
   const onCloseRef = useRef(onClose);
@@ -162,6 +166,41 @@ export function PageFocusModal({
       }
     } finally {
       setActionBusy(false);
+    }
+  }
+
+  async function handleClearVersions(versionId?: string) {
+    if (!versionId) {
+      const confirmed = window.confirm(
+        `Hapus permanen seluruh ${versions.length} snapshot riwayat versi HTML untuk halaman "${page.title}" dari database? Versi aktif halaman tetap tersimpan.`,
+      );
+      if (!confirmed) return;
+    }
+
+    setVersionActionError(null);
+    setVersionClearing(true);
+    try {
+      const query = versionId ? `?versionId=${versionId}` : "";
+      const res = await fetch(
+        `/api/designkit/projects/${projectId}/pages/${page.key}${query}`,
+        { method: "DELETE" },
+      );
+      if (!res.ok) {
+        setVersionActionError(
+          await readApiErrorMessage(res, "Gagal menghapus riwayat versi desain."),
+        );
+        return;
+      }
+      if (!versionId) {
+        setSelectedVersion(page.version);
+      }
+      await queryClient.invalidateQueries({
+        queryKey: ["designkit-page-version", projectId, page.key],
+      });
+    } catch {
+      setVersionActionError("Gagal terhubung ke server.");
+    } finally {
+      setVersionClearing(false);
     }
   }
 
@@ -368,10 +407,30 @@ export function PageFocusModal({
             </section>
 
             <section className="space-y-2">
-              <h3 className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-muted">
-                <History className="h-3.5 w-3.5 text-accent" aria-hidden="true" />
-                Riwayat Versi
-              </h3>
+              <div className="flex items-center justify-between gap-2">
+                <h3 className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-muted">
+                  <History className="h-3.5 w-3.5 text-accent" aria-hidden="true" />
+                  Riwayat Versi
+                </h3>
+                {versions.length > 0 && (
+                  <Button
+                    size="xs"
+                    variant="danger"
+                    className="min-h-[44px] sm:min-h-7"
+                    disabled={versionClearing}
+                    onClick={() => void handleClearVersions()}
+                  >
+                    <Trash2 className="h-3 w-3" aria-hidden="true" />
+                    {versionClearing ? "Menghapus..." : "Bersihkan"}
+                  </Button>
+                )}
+              </div>
+
+              {versionActionError && (
+                <p role="alert" className="text-xs text-danger">
+                  {versionActionError}
+                </p>
+              )}
 
               {versionQuery.isLoading && (
                 <p className="rounded-[10px] border border-border bg-background p-3 text-xs text-muted">
@@ -406,26 +465,39 @@ export function PageFocusModal({
                   {versions.map((v) => {
                     const isActive = v.version === activeVersion;
                     return (
-                      <button
+                      <div
                         key={v.id}
-                        type="button"
-                        onClick={() => setSelectedVersion(v.version)}
-                        className={`w-full rounded-[10px] border p-2.5 text-left text-xs transition-colors cursor-pointer ${
+                        className={`flex items-start gap-1.5 rounded-[10px] border p-2.5 text-xs transition-colors ${
                           isActive
                             ? "border-accent bg-accent/10"
                             : "border-border bg-background hover:border-accent/40"
                         }`}
                       >
-                        <div className="flex items-center justify-between gap-2">
-                          <span className="font-mono font-semibold text-foreground">
-                            Versi {v.version}
-                          </span>
-                          <span className="text-[11px] text-muted">
-                            {formatDateTimeId(v.createdAt)}
-                          </span>
-                        </div>
-                        <p className="mt-1 text-muted leading-snug">{v.summary}</p>
-                      </button>
+                        <button
+                          type="button"
+                          onClick={() => setSelectedVersion(v.version)}
+                          className="min-w-0 flex-1 text-left cursor-pointer focus-visible:outline-2 focus-visible:outline-accent rounded"
+                        >
+                          <div className="flex items-center justify-between gap-2">
+                            <span className="font-mono font-semibold text-foreground">
+                              Versi {v.version}
+                            </span>
+                            <span className="text-[11px] text-muted">
+                              {formatDateTimeId(v.createdAt)}
+                            </span>
+                          </div>
+                          <p className="mt-1 text-muted leading-snug">{v.summary}</p>
+                        </button>
+                        <button
+                          type="button"
+                          disabled={versionClearing}
+                          onClick={() => void handleClearVersions(v.id)}
+                          aria-label={`Hapus versi ${v.version}`}
+                          className="inline-flex min-h-[44px] min-w-[44px] sm:min-h-7 sm:min-w-7 shrink-0 items-center justify-center rounded text-danger hover:bg-danger/15 disabled:opacity-40 cursor-pointer focus-visible:outline-2 focus-visible:outline-accent"
+                        >
+                          <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
+                        </button>
+                      </div>
                     );
                   })}
                 </div>

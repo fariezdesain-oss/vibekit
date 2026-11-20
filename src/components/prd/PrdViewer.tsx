@@ -71,6 +71,9 @@ export function PrdViewer({
   const router = useRouter();
   const [prevInitialSections, setPrevInitialSections] = useState(initialSections);
   const [sections, setSections] = useState(initialSections);
+  const [prevInitialRevisions, setPrevInitialRevisions] =
+    useState(initialRevisions);
+  const [revisions, setRevisions] = useState(initialRevisions);
   const [activeSection, setActiveSection] =
     useState<PrdSectionName>("overview");
   const [isEditing, setIsEditing] = useState(false);
@@ -91,6 +94,11 @@ export function PrdViewer({
         isEditing ? activeSection : null,
       ),
     );
+  }
+
+  if (initialRevisions !== prevInitialRevisions) {
+    setPrevInitialRevisions(initialRevisions);
+    setRevisions(initialRevisions);
   }
 
   const { isDisconnected } = useProjectEvents(projectId, {
@@ -122,9 +130,46 @@ export function PrdViewer({
 
   const currentRecord = sectionMap.get(activeSection);
   const activeRevisions = useMemo(
-    () => initialRevisions.filter((r) => r.section === activeSection),
-    [initialRevisions, activeSection],
+    () => revisions.filter((r) => r.section === activeSection),
+    [revisions, activeSection],
   );
+
+  async function handleDeleteRevision(revisionId: string): Promise<string | null> {
+    try {
+      const res = await fetch(
+        `/api/app/projects/${projectId}/prd/${activeSection}?revisionId=${revisionId}`,
+        { method: "DELETE" },
+      );
+      if (!res.ok) {
+        return await readApiErrorMessage(res, "Gagal menghapus revisi PRD.");
+      }
+      setRevisions((prev) => prev.filter((r) => r.id !== revisionId));
+      router.refresh();
+      return null;
+    } catch {
+      return "Gagal terhubung ke server saat menghapus revisi PRD.";
+    }
+  }
+
+  async function handleClearSectionRevisions(): Promise<string | null> {
+    try {
+      const res = await fetch(
+        `/api/app/projects/${projectId}/prd/${activeSection}`,
+        { method: "DELETE" },
+      );
+      if (!res.ok) {
+        return await readApiErrorMessage(
+          res,
+          "Gagal membersihkan riwayat revisi PRD.",
+        );
+      }
+      setRevisions((prev) => prev.filter((r) => r.section !== activeSection));
+      router.refresh();
+      return null;
+    } catch {
+      return "Gagal terhubung ke server saat membersihkan riwayat revisi.";
+    }
+  }
 
   function handleSelectSection(section: PrdSectionName) {
     setActiveSection(section);
@@ -415,6 +460,8 @@ export function PrdViewer({
             setShowHistory(false);
             startEditing(content);
           }}
+          onDeleteRevision={handleDeleteRevision}
+          onClearAll={handleClearSectionRevisions}
           onClose={() => setShowHistory(false)}
         />
       )}

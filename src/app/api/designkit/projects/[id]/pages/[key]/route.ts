@@ -1,6 +1,9 @@
 import { NextResponse } from "next/server";
 import { resolveDesignFoundationBySlug } from "@/db/repositories/design-foundations-repo";
-import { getDesignPageWithVersions } from "@/db/repositories/design-pages-repo";
+import {
+  clearDesignPageVersionsTx,
+  getDesignPageWithVersions,
+} from "@/db/repositories/design-pages-repo";
 import { getDesignProjectSummaryForUser } from "@/db/repositories/design-projects-repo";
 import { renderFrameHtml } from "@/design/render";
 import { resolveDesignTokens } from "@/design/tokens";
@@ -56,5 +59,38 @@ export async function GET(
     ...data,
     renderedHtml,
   });
+}
+
+export async function DELETE(
+  request: Request,
+  context: { params: Promise<{ id: string; key: string }> },
+) {
+  const session = await requireSession();
+  if (!session) {
+    return apiError("UNAUTHORIZED", "Silakan masuk terlebih dahulu.", 401);
+  }
+
+  const { id, key } = await context.params;
+  if (!isValidUuid(id)) {
+    return apiError("VALIDATION_FAILED", "ID project tidak valid.", 400);
+  }
+
+  const versionId = new URL(request.url).searchParams.get("versionId");
+  if (versionId !== null && !isValidUuid(versionId)) {
+    return apiError("VALIDATION_FAILED", "ID versi tidak valid.", 400);
+  }
+
+  const cleared = await clearDesignPageVersionsTx({
+    userId: session.user.id,
+    projectId: id,
+    pageKey: key,
+    versionId: versionId ?? undefined,
+  });
+
+  if (!cleared.ok) {
+    return apiError("NOT_FOUND", "Halaman desain tidak ditemukan.", 404);
+  }
+
+  return NextResponse.json({ deletedCount: cleared.deletedCount });
 }
 

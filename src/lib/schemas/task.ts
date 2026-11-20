@@ -118,8 +118,11 @@ export const dashboardUpdateTaskSchema = z
     { message: "Minimal satu field perubahan wajib diisi." },
   );
 
-export const dashboardBulkTasksSchema = z.object({
+export const dashboardBulkDeleteTasksSchema = z.object({
   keys: z.array(z.string().trim().regex(TASK_KEY_REGEX)).min(1).max(100),
+});
+
+export const dashboardBulkTasksSchema = dashboardBulkDeleteTasksSchema.extend({
   status: taskStatusSchema,
 });
 

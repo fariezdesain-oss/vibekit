@@ -1,4 +1,4 @@
-import { and, desc, eq } from "drizzle-orm";
+import { and, desc, eq, inArray } from "drizzle-orm";
 import { getDb, withTransaction } from "@/db/client";
 import { recordEventInTx } from "@/db/repositories/events-repo";
 import { prdRevisions, prdSections, projects } from "@/db/schema";
@@ -8,6 +8,8 @@ import {
   PRD_SECTION_ORDER,
   type PrdSectionName,
 } from "@/lib/schemas/prd";
+
+export const MAX_PRD_SECTION_REVISIONS = 5;
 
 export interface PrdSectionRecord {
   id: string;
@@ -107,13 +109,37 @@ export async function upsertPrdSectionTx(params: {
     let version = 1;
 
     if (existing) {
-      await tx.insert(prdRevisions).values({
-        projectId: params.projectId,
-        section: existing.section,
-        content: existing.content,
-        version: existing.version,
-        createdBy: existing.updatedBy,
-      });
+      if (existing.content.trim() !== params.content.trim()) {
+        await tx.insert(prdRevisions).values({
+          projectId: params.projectId,
+          section: existing.section,
+          content: existing.content,
+          version: existing.version,
+          createdBy: existing.updatedBy,
+        });
+
+        const oldRevisions = await tx
+          .select({ id: prdRevisions.id })
+          .from(prdRevisions)
+          .where(
+            and(
+              eq(prdRevisions.projectId, params.projectId),
+              eq(prdRevisions.section, params.section),
+            ),
+          )
+          .orderBy(desc(prdRevisions.version))
+          .offset(MAX_PRD_SECTION_REVISIONS);
+        if (oldRevisions.length > 0) {
+          await tx
+            .delete(prdRevisions)
+            .where(
+              inArray(
+                prdRevisions.id,
+                oldRevisions.map((r) => r.id),
+              ),
+            );
+        }
+      }
 
       version = existing.version + 1;
       await tx
@@ -183,5 +209,71 @@ export function compileFullPrdMarkdown(
   }
 
   return parts.join("\n");
+}
+
+export async function deletePrdRevisionTx(params: {
+  userId: string;
+  projectId: string;
+  section: PrdSectionName;
+  revisionId: string;
+}) {
+  return withTransaction(async (tx) => {
+    const [project] = await tx
+      .select({ id: projects.id })
+      .from(projects)
+      .where(
+        and(eq(projects.id, params.projectId), eq(projects.userId, params.userId)),
+      )
+      .limit(1);
+
+    if (!project) {
+      return { ok: false as const, code: "NOT_FOUND" as const };
+    }
+
+    const deleted = await tx
+      .delete(prdRevisions)
+      .where(
+        and(
+          eq(prdRevisions.id, params.revisionId),
+          eq(prdRevisions.projectId, params.projectId),
+          eq(prdRevisions.section, params.section),
+        ),
+      )
+      .returning({ id: prdRevisions.id });
+
+    return { ok: true as const, deletedCount: deleted.length };
+  });
+}
+
+export async function clearPrdSectionRevisionsTx(params: {
+  userId: string;
+  projectId: string;
+  section: PrdSectionName;
+}) {
+  return withTransaction(async (tx) => {
+    const [project] = await tx
+      .select({ id: projects.id })
+      .from(projects)
+      .where(
+        and(eq(projects.id, params.projectId), eq(projects.userId, params.userId)),
+      )
+      .limit(1);
+
+    if (!project) {
+      return { ok: false as const, code: "NOT_FOUND" as const };
+    }
+
+    const deleted = await tx
+      .delete(prdRevisions)
+      .where(
+        and(
+          eq(prdRevisions.projectId, params.projectId),
+          eq(prdRevisions.section, params.section),
+        ),
+      )
+      .returning({ id: prdRevisions.id });
+
+    return { ok: true as const, deletedCount: deleted.length };
+  });
 }
 

@@ -185,3 +185,13 @@ export function validateTasksBatch(
   return { valid: true };
 }
 
+/**
+ * Filters deleted task keys out of a task's `depends_on` list while preserving original order.
+ */
+export function removeDeletedKeysFromDependsOn(
+  dependsOn: readonly string[],
+  deletedKeySet: ReadonlySet<string>,
+): string[] {
+  return dependsOn.filter((key) => !deletedKeySet.has(key));
+}
+

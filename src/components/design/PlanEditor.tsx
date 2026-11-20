@@ -65,14 +65,26 @@ export function PlanEditor({
   }
 
   function removePage(index: number) {
+    if (busy) return;
     if (pages.length <= 3) {
       setError("Minimal 3 halaman dalam rencana desain.");
       return;
     }
-    setPages((prev) => prev.filter((_, idx) => idx !== index));
+    const confirmed = window.confirm(
+      `Hapus halaman "${pages[index]?.title ?? ""}" secara permanen dari rencana dan database?`,
+    );
+    if (!confirmed) return;
+
+    const previousPages = pages;
+    const nextPages = pages.filter((_, idx) => idx !== index);
+    setPages(nextPages);
+    void persistPlan(nextPages, previousPages);
   }
 
-  async function saveOrder() {
+  async function persistPlan(
+    nextPages: DesignPageViewItem[],
+    rollbackPages?: DesignPageViewItem[],
+  ) {
     setBusy(true);
     setError(null);
     try {
@@ -80,7 +92,7 @@ export function PlanEditor({
         method: "PUT",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          pages: pages.map((p) => ({
+          pages: nextPages.map((p) => ({
             key: p.key,
             title: p.title,
             purpose: p.purpose,
@@ -93,6 +105,9 @@ export function PlanEditor({
         }),
       });
       if (!res.ok) {
+        if (rollbackPages) {
+          setPages(rollbackPages);
+        }
         setError(
           await readApiErrorMessage(res, "Gagal menyimpan perubahan rencana."),
         );
@@ -100,6 +115,9 @@ export function PlanEditor({
       }
       router.refresh();
     } catch {
+      if (rollbackPages) {
+        setPages(rollbackPages);
+      }
       setError("Gagal terhubung ke server.");
     } finally {
       setBusy(false);
@@ -142,8 +160,14 @@ export function PlanEditor({
 
         <div className="flex flex-wrap items-center gap-2">
           {canEdit && (
-            <Button variant="secondary" size="sm" disabled={busy} onClick={saveOrder}>
-              Simpan Urutan
+            <Button
+              variant="secondary"
+              size="sm"
+              className="min-h-[44px] sm:min-h-8"
+              disabled={busy}
+              onClick={() => void persistPlan(pages)}
+            >
+              Simpan Perubahan Rencana
             </Button>
           )}
           {canApprove && (
@@ -151,19 +175,21 @@ export function PlanEditor({
               <Button
                 variant="ghost"
                 size="sm"
+                className="min-h-[44px] sm:min-h-8"
                 disabled={busy}
                 onClick={() => handleAction("reject")}
               >
-                <RotateCcw className="h-3.5 w-3.5" />
+                <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
                 Minta rencana ulang
               </Button>
               <Button
                 variant="primary"
                 size="sm"
+                className="min-h-[44px] sm:min-h-8"
                 disabled={busy}
                 onClick={() => handleAction("approve")}
               >
-                <CheckCircle2 className="h-3.5 w-3.5" />
+                <CheckCircle2 className="h-3.5 w-3.5" aria-hidden="true" />
                 Setujui rencana
               </Button>
             </>
@@ -195,29 +221,32 @@ export function PlanEditor({
                   <Button
                     variant="ghost"
                     size="icon"
-                    disabled={idx === 0}
+                    className="min-h-[44px] min-w-[44px] sm:min-h-9 sm:min-w-9"
+                    disabled={busy || idx === 0}
                     onClick={() => movePage(idx, -1)}
                     aria-label="Naikkan urutan"
                   >
-                    <ArrowUp className="h-3.5 w-3.5" />
+                    <ArrowUp className="h-3.5 w-3.5" aria-hidden="true" />
                   </Button>
                   <Button
                     variant="ghost"
                     size="icon"
-                    disabled={idx === pages.length - 1}
+                    className="min-h-[44px] min-w-[44px] sm:min-h-9 sm:min-w-9"
+                    disabled={busy || idx === pages.length - 1}
                     onClick={() => movePage(idx, 1)}
                     aria-label="Turunkan urutan"
                   >
-                    <ArrowDown className="h-3.5 w-3.5" />
+                    <ArrowDown className="h-3.5 w-3.5" aria-hidden="true" />
                   </Button>
                   <Button
                     variant="ghost"
                     size="icon"
+                    disabled={busy}
                     onClick={() => removePage(idx)}
                     aria-label="Hapus halaman"
-                    className="text-danger"
+                    className="min-h-[44px] min-w-[44px] sm:min-h-9 sm:min-w-9 text-danger"
                   >
-                    <Trash2 className="h-3.5 w-3.5" />
+                    <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
                   </Button>
                 </div>
               )}

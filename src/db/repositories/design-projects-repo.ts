@@ -5,7 +5,10 @@ import {
   ensureFoundationRowInDb,
   resolveDesignFoundationBySlug,
 } from "@/db/repositories/design-foundations-repo";
-import { recordEventInTx } from "@/db/repositories/events-repo";
+import {
+  deleteDesignEventsInTx,
+  recordEventInTx,
+} from "@/db/repositories/events-repo";
 import { getPrdCompletenessForProject } from "@/db/repositories/prd-repo";
 import {
   designComments,
@@ -13,6 +16,7 @@ import {
   designProjects,
   prdSections,
   projects,
+  tasks,
 } from "@/db/schema";
 import { pickReadableContrast } from "@/design/contrast";
 import type {
@@ -391,6 +395,17 @@ export async function deleteDesignProjectTx(userId: string, projectId: string) {
       .delete(designProjects)
       .where(eq(designProjects.projectId, projectId))
       .returning({ id: designProjects.id });
+
+    await tx
+      .update(tasks)
+      .set({
+        designPageKey: null,
+        designVersion: null,
+        designStale: false,
+      })
+      .where(eq(tasks.projectId, projectId));
+
+    await deleteDesignEventsInTx(tx, projectId);
 
     if (deleted) {
       await recordEventInTx(tx, projectId, "design.status_changed", {

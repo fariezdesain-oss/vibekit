@@ -1,7 +1,22 @@
-import { and, asc, eq, gt, inArray, max } from "drizzle-orm";
+import { and, asc, eq, gt, inArray, max, sql, type SQL } from "drizzle-orm";
 import type { SyncEventWatermark } from "@/core/sync-state";
 import { getDb, type DbTransaction } from "@/db/client";
 import { events, projects } from "@/db/schema";
+
+export const MAX_PROJECT_EVENTS = 30;
+
+async function deleteEventsWhereInTx(
+  tx: DbTransaction,
+  condition: SQL | undefined,
+): Promise<void> {
+  if (!condition || typeof tx.delete !== "function") {
+    return;
+  }
+  const deleteQuery = tx.delete(events);
+  if (deleteQuery && typeof deleteQuery.where === "function") {
+    await deleteQuery.where(condition);
+  }
+}
 
 export async function recordEventInTx(
   tx: DbTransaction,
@@ -23,7 +38,81 @@ export async function recordEventInTx(
       payload: events.payload,
       createdAt: events.createdAt,
     });
+
+  await deleteEventsWhereInTx(
+    tx,
+    and(
+      eq(events.projectId, projectId),
+      sql`${events.id} NOT IN (
+        SELECT id FROM (
+          SELECT id FROM events WHERE project_id = ${projectId} ORDER BY id DESC LIMIT ${MAX_PROJECT_EVENTS}
+          UNION
+          SELECT MAX(id) AS id FROM events WHERE project_id = ${projectId} AND type IN ('answers.submitted', 'structure.saved', 'prd.updated', 'tasks.created') GROUP BY type HAVING MAX(id) IS NOT NULL
+        ) AS keep_events
+      )`,
+    ),
+  );
+
   return inserted;
+}
+
+export async function deleteTaskEventsInTx(
+  tx: DbTransaction,
+  projectId: string,
+  taskKeys: readonly string[],
+): Promise<void> {
+  if (taskKeys.length === 0) return;
+  await deleteEventsWhereInTx(
+    tx,
+    and(
+      eq(events.projectId, projectId),
+      sql`${events.payload}->>'key' IN (${sql.join(
+        taskKeys.map((key) => sql`${key}`),
+        sql`, `,
+      )})`,
+    ),
+  );
+}
+
+export async function deleteDesignEventsInTx(
+  tx: DbTransaction,
+  projectId: string,
+  pageKeys?: readonly string[],
+): Promise<void> {
+  if (pageKeys !== undefined && pageKeys.length === 0) return;
+  const designTypeCondition = sql`(${events.type} LIKE 'design.%' OR ${events.type} = 'task.design_changed')`;
+  if (pageKeys === undefined) {
+    await deleteEventsWhereInTx(
+      tx,
+      and(eq(events.projectId, projectId), designTypeCondition),
+    );
+    return;
+  }
+  await deleteEventsWhereInTx(
+    tx,
+    and(
+      eq(events.projectId, projectId),
+      designTypeCondition,
+      sql`${events.payload}->>'pageKey' IN (${sql.join(
+        pageKeys.map((key) => sql`${key}`),
+        sql`, `,
+      )})`,
+    ),
+  );
+}
+
+export async function deleteDesignCommentEventsInTx(
+  tx: DbTransaction,
+  projectId: string,
+  commentId: string,
+): Promise<void> {
+  await deleteEventsWhereInTx(
+    tx,
+    and(
+      eq(events.projectId, projectId),
+      sql`${events.payload}->>'commentId' = ${commentId}`,
+    ),
+  );
 }
 
 export async function getProjectEventsAfter(

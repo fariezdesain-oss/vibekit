@@ -1,6 +1,6 @@
 "use client";
 
-import { AlertCircle, ArrowDown, ArrowUp, Plus, Trash2, X } from "lucide-react";
+import { AlertCircle, ArrowDown, ArrowUp, Plus, Save, Trash2, X } from "lucide-react";
 import { useEffect, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -18,8 +18,10 @@ interface FeatureEditDrawerProps {
   totalFeatures: number;
   deleteBlockedReason?: string | null;
   busy?: boolean;
+  dirty?: boolean;
   onChange: (updated: FeatureTreeNode) => void;
   onMove: (direction: -1 | 1) => void;
+  onSave?: () => Promise<boolean> | void;
   onDelete: () => Promise<string | null> | void;
   onClose: () => void;
 }
@@ -30,8 +32,10 @@ export function FeatureEditDrawer({
   totalFeatures,
   deleteBlockedReason = null,
   busy = false,
+  dirty = false,
   onChange,
   onMove,
+  onSave,
   onDelete,
   onClose,
 }: FeatureEditDrawerProps) {
@@ -253,7 +257,7 @@ export function FeatureEditDrawer({
               size="sm"
               disabled={Boolean(deleteBlockedReason) || busy || deleting}
               onClick={handleDelete}
-              className="ml-auto"
+              className="ml-auto min-h-[44px] sm:min-h-8"
               title={deleteBlockedReason ?? "Hapus fitur ini dari struktur"}
             >
               <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
@@ -340,6 +344,21 @@ export function FeatureEditDrawer({
           </div>
         </div>
       </div>
+
+      {onSave && (
+        <div className="flex items-center justify-end gap-2 border-t border-border px-5 py-3">
+          <Button
+            variant="primary"
+            size="sm"
+            className="min-h-[44px] sm:min-h-8"
+            disabled={!dirty || !validation.valid || busy || deleting}
+            onClick={() => void onSave()}
+          >
+            <Save className="h-3.5 w-3.5" aria-hidden="true" />
+            {busy ? "Menyimpan..." : "Simpan Perubahan"}
+          </Button>
+        </div>
+      )}
     </aside>
   );
 }

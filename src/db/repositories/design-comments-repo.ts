@@ -1,6 +1,9 @@
 import { and, asc, count, eq } from "drizzle-orm";
 import { getDb, withTransaction } from "@/db/client";
-import { recordEventInTx } from "@/db/repositories/events-repo";
+import {
+  deleteDesignCommentEventsInTx,
+  recordEventInTx,
+} from "@/db/repositories/events-repo";
 import {
   designComments,
   designPages,
@@ -231,6 +234,8 @@ export async function deleteDesignCommentTx(params: {
       .delete(designComments)
       .where(eq(designComments.id, row.commentId));
 
+    await deleteDesignCommentEventsInTx(tx, params.projectId, row.commentId);
+
     const [remainingOpen] = await tx
       .select({ total: count() })
       .from(designComments)
@@ -248,9 +253,7 @@ export async function deleteDesignCommentTx(params: {
         .where(eq(designPages.id, row.pageId));
     }
 
-    await recordEventInTx(tx, params.projectId, "design.comment_deleted", {
-      commentId: row.commentId,
-    });
+    await recordEventInTx(tx, params.projectId, "design.comment_deleted", {});
 
     return { deleted: true };
   });

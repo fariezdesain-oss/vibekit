@@ -6,6 +6,7 @@ import {
   Maximize2,
   MessageSquare,
   RotateCcw,
+  Trash2,
   ZoomIn,
   ZoomOut,
 } from "lucide-react";
@@ -150,6 +151,34 @@ export function DesignWorkspace({
     }
   }
 
+  async function handleDeleteDesign() {
+    const confirmed = window.confirm(
+      "Hapus seluruh rencana, halaman, versi HTML, dan komentar desain project ini secara permanen dari database?",
+    );
+    if (!confirmed) return;
+
+    setBusy(true);
+    setActionError(null);
+    try {
+      const res = await fetch(`/api/designkit/projects/${projectId}`, {
+        method: "DELETE",
+      });
+      if (!res.ok) {
+        setActionError(
+          await readApiErrorMessage(res, "Gagal menghapus desain project."),
+        );
+        return;
+      }
+      setFocusedPageKey(null);
+      setPendingTarget(null);
+      router.refresh();
+    } catch {
+      setActionError("Gagal terhubung ke server.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
   const openCommentCount = comments.filter((c) => c.status === "open").length;
   const focusedPage = focusedPageKey
     ? (pages.find((p) => p.key === focusedPageKey) ?? null)
@@ -253,13 +282,25 @@ export function DesignWorkspace({
             <Button
               variant="secondary"
               size="sm"
+              className="min-h-[44px] sm:min-h-8"
               disabled={busy}
               onClick={() => handleDesignStatusAction("reopen")}
             >
-              <RotateCcw className="h-3.5 w-3.5" />
+              <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
               Lanjutkan revisi
             </Button>
           )}
+
+          <Button
+            variant="danger"
+            size="sm"
+            className="min-h-[44px] sm:min-h-8"
+            disabled={busy}
+            onClick={() => void handleDeleteDesign()}
+          >
+            <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
+            Hapus Desain
+          </Button>
         </div>
       </div>
 

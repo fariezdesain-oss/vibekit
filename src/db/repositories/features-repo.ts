@@ -1,7 +1,12 @@
-import { and, asc, count, eq, isNull } from "drizzle-orm";
+import { and, asc, count, eq, inArray, isNull } from "drizzle-orm";
+import { diffRemovedStructureKeys } from "@/core/structure-validator";
 import { getDb, withTransaction } from "@/db/client";
 import { recordEventInTx } from "@/db/repositories/events-repo";
-import { features, projects, tasks } from "@/db/schema";
+import {
+  cleanupDeletedTaskReferencesTx,
+  syncProjectStageFromTasksTx,
+} from "@/db/repositories/tasks-repo";
+import { designPages, features, projects, tasks } from "@/db/schema";
 import type { FeatureInput, FeaturePriority } from "@/lib/schemas/structure";
 
 export interface FlatFeatureRow {
@@ -140,6 +145,14 @@ export async function replaceProjectStructureTx(params: {
       }
     }
 
+    const existingFeatureRows = await tx
+      .select({ id: features.id, parentId: features.parentId, key: features.key })
+      .from(features)
+      .where(eq(features.projectId, params.projectId));
+
+    const { removedFeatureKeys, removedSubFeatureKeys } =
+      diffRemovedStructureKeys(existingFeatureRows, params.features);
+
     await tx.delete(features).where(eq(features.projectId, params.projectId));
 
     for (let fIdx = 0; fIdx < params.features.length; fIdx += 1) {
@@ -174,6 +187,7 @@ export async function replaceProjectStructureTx(params: {
       }
     }
 
+    const now = new Date();
     const nextStage =
       project.stage === "idea" ||
       project.stage === "questions" ||
@@ -186,10 +200,71 @@ export async function replaceProjectStructureTx(params: {
       .set({
         summary: params.summary ?? project.summary,
         stage: nextStage,
-        updatedAt: new Date(),
+        updatedAt: now,
       })
       .where(eq(projects.id, params.projectId))
       .returning();
+
+    let deletedTaskKeys: string[] = [];
+    if (removedFeatureKeys.length > 0) {
+      const deletedTasks = await tx
+        .delete(tasks)
+        .where(
+          and(
+            eq(tasks.projectId, params.projectId),
+            inArray(tasks.featureKey, removedFeatureKeys),
+          ),
+        )
+        .returning({ key: tasks.key });
+
+      deletedTaskKeys = deletedTasks.map((t) => t.key);
+      await cleanupDeletedTaskReferencesTx(
+        tx,
+        params.projectId,
+        deletedTaskKeys,
+      );
+
+      const removedFeatureSet = new Set(removedFeatureKeys);
+      const pageRows = await tx
+        .select({ id: designPages.id, featureKeys: designPages.featureKeys })
+        .from(designPages)
+        .where(eq(designPages.projectId, params.projectId));
+
+      for (const pageRow of pageRows) {
+        if (!pageRow.featureKeys.some((fk) => removedFeatureSet.has(fk))) {
+          continue;
+        }
+        await tx
+          .update(designPages)
+          .set({
+            featureKeys: pageRow.featureKeys.filter(
+              (fk) => !removedFeatureSet.has(fk),
+            ),
+          })
+          .where(eq(designPages.id, pageRow.id));
+      }
+
+      if (deletedTaskKeys.length > 0) {
+        await syncProjectStageFromTasksTx(
+          tx,
+          params.projectId,
+          updatedProject.stage,
+          now,
+        );
+      }
+    }
+
+    if (removedSubFeatureKeys.length > 0) {
+      await tx
+        .update(tasks)
+        .set({ subFeatureKey: null })
+        .where(
+          and(
+            eq(tasks.projectId, params.projectId),
+            inArray(tasks.subFeatureKey, removedSubFeatureKeys),
+          ),
+        );
+    }
 
     await recordEventInTx(tx, params.projectId, "structure.saved", {
       featureCount: params.features.length,

@@ -119,3 +119,22 @@ export function findUnlinkedDesignPages(
   return unlinked;
 }
 
+/**
+ * Finds DesignKit page keys present in the existing plan but removed from the next plan.
+ */
+export function diffRemovedDesignPageKeys(
+  existingPageKeys: readonly string[],
+  nextPageKeys: readonly string[],
+): string[] {
+  const nextSet = new Set(nextPageKeys);
+  const seen = new Set<string>();
+  const removed: string[] = [];
+  for (const pageKey of existingPageKeys) {
+    if (!nextSet.has(pageKey) && !seen.has(pageKey)) {
+      seen.add(pageKey);
+      removed.push(pageKey);
+    }
+  }
+  return removed;
+}
+

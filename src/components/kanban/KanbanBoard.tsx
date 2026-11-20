@@ -7,7 +7,7 @@ import {
   useSensors,
   type DragEndEvent,
 } from "@dnd-kit/core";
-import { AlertTriangle, CheckSquare, Palette, Play, Plus } from "lucide-react";
+import { AlertTriangle, CheckSquare, Palette, Play, Plus, Trash2 } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useMemo, useState } from "react";
@@ -305,6 +305,44 @@ export function KanbanBoard({
     }
   }
 
+  async function handleBulkDelete() {
+    const keys = Array.from(selectedKeys);
+    if (keys.length === 0) return;
+
+    const confirmed = window.confirm(
+      `Hapus permanen ${keys.length} task terpilih dari database beserta log riwayatnya?`,
+    );
+    if (!confirmed) return;
+
+    setActionError(null);
+    const snapshot = tasks;
+    const removedSet = new Set(keys);
+    setTasks((prev) => prev.filter((t) => !removedSet.has(t.key)));
+    setSelectedKeys(new Set());
+    if (detailTask && removedSet.has(detailTask.key)) {
+      setDetailTask(null);
+    }
+
+    try {
+      const res = await fetch(`/api/app/projects/${projectId}/tasks`, {
+        method: "DELETE",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ keys }),
+      });
+      if (!res.ok) {
+        setTasks(snapshot);
+        setActionError(
+          await readApiErrorMessage(res, "Gagal menghapus task terpilih."),
+        );
+        return;
+      }
+      router.refresh();
+    } catch {
+      setTasks(snapshot);
+      setActionError("Gagal terhubung ke server saat menghapus task terpilih.");
+    }
+  }
+
   function handleDragEnd(event: DragEndEvent) {
     const { active, over } = event;
     if (!over) return;
@@ -487,11 +525,20 @@ export function KanbanBoard({
                   key={col.status}
                   type="button"
                   onClick={() => handleBulkStatus(col.status)}
-                  className="rounded px-2 py-0.5 text-xs bg-surface hover:bg-surface-elevated text-foreground cursor-pointer"
+                  className="inline-flex min-h-[44px] sm:min-h-0 items-center rounded px-2 py-0.5 text-xs bg-surface hover:bg-surface-elevated text-foreground cursor-pointer"
                 >
                   {col.label}
                 </button>
               ))}
+              <Button
+                variant="danger"
+                size="xs"
+                className="min-h-[44px] sm:min-h-7"
+                onClick={() => void handleBulkDelete()}
+              >
+                <Trash2 className="h-3 w-3" aria-hidden="true" />
+                Hapus ({selectedKeys.size})
+              </Button>
             </div>
           )}
         </div>

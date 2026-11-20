@@ -348,19 +348,24 @@ export function MindMapCanvas({
     }
 
     const nextRecentlyAdded = new Set(recentlyAddedKeys);
+    let nextTasks = tasks;
     if (target) {
       if (selectedKey === target.key) {
         setSelectedKey(null);
       }
       nextRecentlyAdded.delete(target.key);
+      nextTasks = tasks.filter((t) => t.featureKey !== target.key);
+      if (nextTasks.length !== tasks.length) {
+        setTasks(nextTasks);
+      }
     }
     setRecentlyAddedKeys(nextRecentlyAdded);
 
     const remainingUncovered =
-      tasks.length > 0
+      nextTasks.length > 0
         ? findUncoveredFeatureKeys(
             nextFeatures.map((f) => f.key),
-            tasks.map((t) => t.featureKey),
+            nextTasks.map((t) => t.featureKey),
           )
         : [];
     if (nextRecentlyAdded.size === 0 && remainingUncovered.length === 0) {
@@ -600,8 +605,10 @@ export function MindMapCanvas({
               : null
           }
           busy={saving}
+          dirty={dirty}
           onChange={(updated) => updateFeatureAt(selectedIndex, updated)}
           onMove={(dir) => moveFeature(selectedIndex, dir)}
+          onSave={saveChanges}
           onDelete={() => handleDeleteFeature(selectedIndex)}
           onClose={() => setSelectedKey(null)}
         />

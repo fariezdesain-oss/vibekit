@@ -9,12 +9,16 @@ import {
   STALE_CLAIM_MS,
 } from "@/core/task-picker";
 import {
+  removeDeletedKeysFromDependsOn,
   validateSingleTaskDependencies,
   validateTasksBatch,
 } from "@/core/task-validator";
 import { getDb, withTransaction, type DbTransaction } from "@/db/client";
 import { resolveDesignFoundationBySlug } from "@/db/repositories/design-foundations-repo";
-import { recordEventInTx } from "@/db/repositories/events-repo";
+import {
+  deleteTaskEventsInTx,
+  recordEventInTx,
+} from "@/db/repositories/events-repo";
 import { DEFAULT_STARTER_TEMPLATES } from "@/db/repositories/templates-repo";
 import {
   designPages,
@@ -43,7 +47,7 @@ export interface TaskCounts {
   failed: number;
 }
 
-async function syncProjectStageFromTasksTx(
+export async function syncProjectStageFromTasksTx(
   tx: DbTransaction,
   projectId: string,
   currentStage: ProjectStage,
@@ -67,6 +71,37 @@ async function syncProjectStageFromTasksTx(
     .where(eq(projects.id, projectId));
 
   return { nextStage, allDone };
+}
+
+/**
+ * Removes deleted task keys from remaining tasks' `dependsOn` arrays and deletes their task event history.
+ */
+export async function cleanupDeletedTaskReferencesTx(
+  tx: DbTransaction,
+  projectId: string,
+  deletedTaskKeys: readonly string[],
+): Promise<void> {
+  if (deletedTaskKeys.length === 0) return;
+
+  const deletedSet = new Set(deletedTaskKeys);
+  const remainingTasks = await tx
+    .select({ id: tasks.id, dependsOn: tasks.dependsOn })
+    .from(tasks)
+    .where(eq(tasks.projectId, projectId));
+
+  for (const row of remainingTasks) {
+    if (!row.dependsOn.some((depKey) => deletedSet.has(depKey))) {
+      continue;
+    }
+    await tx
+      .update(tasks)
+      .set({
+        dependsOn: removeDeletedKeysFromDependsOn(row.dependsOn, deletedSet),
+      })
+      .where(eq(tasks.id, row.id));
+  }
+
+  await deleteTaskEventsInTx(tx, projectId, deletedTaskKeys);
 }
 
 export async function listTaskFeatureKeys(
@@ -1083,6 +1118,8 @@ export async function deleteManualTaskTx(
       return null;
     }
 
+    await cleanupDeletedTaskReferencesTx(tx, projectId, [deleted.key]);
+
     await syncProjectStageFromTasksTx(
       tx,
       projectId,
@@ -1090,8 +1127,56 @@ export async function deleteManualTaskTx(
       new Date(),
     );
 
-    await recordEventInTx(tx, projectId, "task.deleted", { key: deleted.key });
+    await recordEventInTx(tx, projectId, "task.deleted", { count: 1 });
     return deleted;
+  });
+}
+
+export async function bulkDeleteTasksTx(params: {
+  userId: string;
+  projectId: string;
+  keys: string[];
+}) {
+  return withTransaction(async (tx) => {
+    const [project] = await tx
+      .select()
+      .from(projects)
+      .where(
+        and(eq(projects.id, params.projectId), eq(projects.userId, params.userId)),
+      )
+      .limit(1);
+
+    if (!project) {
+      return { ok: false as const, code: "NOT_FOUND" as const };
+    }
+
+    const deleted = await tx
+      .delete(tasks)
+      .where(
+        and(
+          eq(tasks.projectId, params.projectId),
+          inArray(tasks.key, params.keys),
+        ),
+      )
+      .returning({ key: tasks.key });
+
+    const deletedKeys = deleted.map((d) => d.key);
+    await cleanupDeletedTaskReferencesTx(tx, params.projectId, deletedKeys);
+
+    await syncProjectStageFromTasksTx(
+      tx,
+      params.projectId,
+      project.stage,
+      new Date(),
+    );
+
+    if (deletedKeys.length > 0) {
+      await recordEventInTx(tx, params.projectId, "tasks.bulk_deleted", {
+        count: deletedKeys.length,
+      });
+    }
+
+    return { ok: true as const, deletedCount: deletedKeys.length };
   });
 }
 

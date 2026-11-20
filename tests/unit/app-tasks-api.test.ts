@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const requireSessionMock = vi.fn();
 const bulkUpdateTaskStatusTxMock = vi.fn();
+const bulkDeleteTasksTxMock = vi.fn();
 const createManualTaskTxMock = vi.fn();
 
 vi.mock("@/lib/auth", () => ({
@@ -12,6 +13,7 @@ vi.mock("@/db/repositories/tasks-repo", () => ({
   listTasksForProject: vi.fn(),
   createManualTaskTx: createManualTaskTxMock,
   bulkUpdateTaskStatusTx: bulkUpdateTaskStatusTxMock,
+  bulkDeleteTasksTx: bulkDeleteTasksTxMock,
   updateManualTaskTx: vi.fn(),
   deleteManualTaskTx: vi.fn(),
 }));
@@ -128,6 +130,27 @@ describe("Dashboard /api/app/projects/[id]/tasks routes", () => {
       { params: Promise.resolve({ id: PROJECT_ID }) },
     );
     expect(badDepRes.status).toBe(400);
+  });
+
+  it("supports bulk task hard delete via DELETE", async () => {
+    requireSessionMock.mockResolvedValue({ user: { id: "u-1" } });
+    bulkDeleteTasksTxMock.mockResolvedValue({ ok: true, deletedCount: 2 });
+
+    const { DELETE } = await import("@/app/api/app/projects/[id]/tasks/route");
+    const res = await DELETE(
+      new Request(`http://localhost/api/app/projects/${PROJECT_ID}/tasks`, {
+        method: "DELETE",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ keys: ["T-001", "T-002"] }),
+      }),
+      { params: Promise.resolve({ id: PROJECT_ID }) },
+    );
+    expect(res.status).toBe(200);
+    expect(bulkDeleteTasksTxMock).toHaveBeenCalledWith({
+      userId: "u-1",
+      projectId: PROJECT_ID,
+      keys: ["T-001", "T-002"],
+    });
   });
 });
 
