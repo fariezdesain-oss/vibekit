@@ -1,4 +1,6 @@
+import { assertAllowedDesignStage } from "@/core/design-state";
 import { listDesignCommentsForProject } from "@/db/repositories/design-comments-repo";
+import { getDesignProjectSummaryForUser } from "@/db/repositories/design-projects-repo";
 import { listDesignCommentsSchema } from "@/lib/schemas/design";
 import { formatMcpError, formatMcpSuccess } from "@/mcp/format";
 import type { McpToolDefinition } from "@/mcp/types";
@@ -13,9 +15,33 @@ export const listDesignCommentsTool: McpToolDefinition<
   fixHint: "Berikan project_id UUID, opsional page_key dan status.",
   example: { project_id: "<uuid>", status: "open" },
   async execute(input, ctx) {
+    const summary = await getDesignProjectSummaryForUser(
+      ctx.auth.userId,
+      input.project_id,
+    );
+    if (!summary) {
+      return formatMcpError({
+        code: "NOT_FOUND",
+        problem: `Project "${input.project_id}" tidak ditemukan.`,
+        fix: "Periksa project_id melalui MCP VibeKit.",
+      });
+    }
+
+    const stageCheck = assertAllowedDesignStage(
+      summary.design?.status ?? "not_started",
+      "list_design_comments",
+    );
+    if (!stageCheck.allowed) {
+      return formatMcpError({
+        code: stageCheck.code,
+        problem: stageCheck.problem,
+        fix: stageCheck.fix,
+      });
+    }
+
     const rows = await listDesignCommentsForProject({
       userId: ctx.auth.userId,
-      projectId: input.project_id,
+      projectId: summary.project.id,
       pageKey: input.page_key,
       status: input.status,
     });

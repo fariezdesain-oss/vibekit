@@ -105,6 +105,7 @@ export function PrdViewer({
     initialStage: stage,
     onNewEvents: (data) => {
       if (
+        data.stageChanged ||
         data.events.some(
           (ev) =>
             ev.type === "answers.submitted" ||
@@ -424,6 +425,15 @@ export function PrdViewer({
             </div>
           </div>
 
+          {error && (
+            <p
+              role="alert"
+              className="mb-3 rounded-[8px] border border-danger/40 bg-danger/10 px-3 py-2 text-xs sm:text-sm text-danger"
+            >
+              {error}
+            </p>
+          )}
+
           {isEditing ? (
             <div className="space-y-3">
               <Textarea
@@ -433,7 +443,6 @@ export function PrdViewer({
                 rows={16}
                 className="font-mono text-xs sm:text-sm min-h-[260px] sm:min-h-[340px]"
               />
-              {error && <p className="text-xs sm:text-sm text-danger">{error}</p>}
               <div className="flex justify-end">
                 <Button onClick={saveEdit} disabled={saving}>
                   <Save className="h-4 w-4" />

@@ -1,0 +1,597 @@
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import {
+  designComments,
+  designPages,
+  designProjects,
+  projects,
+} from "@/db/schema";
+
+const { mockSelect, mockInsert, mockUpdate, mockExecute } = vi.hoisted(() => ({
+  mockSelect: vi.fn(),
+  mockInsert: vi.fn(),
+  mockUpdate: vi.fn(),
+  mockExecute: vi.fn(),
+}));
+
+const requireSessionMock = vi.fn();
+
+vi.mock("@/lib/auth", () => ({
+  requireSession: requireSessionMock,
+}));
+
+vi.mock("@/db/client", () => ({
+  getDb: vi.fn(),
+  withTransaction: async (fn: (tx: unknown) => Promise<unknown>) =>
+    fn({
+      select: mockSelect,
+      insert: mockInsert,
+      update: mockUpdate,
+      delete: vi.fn(),
+      execute: mockExecute,
+    }),
+}));
+
+vi.mock("@/db/repositories/design-foundations-repo", () => ({
+  resolveDesignFoundationBySlug: vi.fn().mockResolvedValue({
+    slug: "netral-bersih",
+    name: "Netral Bersih",
+    description: "Bersih",
+    platform: "both",
+    tokens: {
+      mode: "light",
+      color: {
+        bg: "#FFFFFF",
+        surface: "#F7F7F8",
+        surfaceAlt: "#EEF0F3",
+        text: "#111827",
+        muted: "#6B7280",
+        border: "#E5E7EB",
+        primary: "#2563EB",
+        primaryContrast: "#FFFFFF",
+        accent: "#0EA5E9",
+        success: "#15803D",
+        warning: "#B45309",
+        danger: "#B91C1C",
+      },
+      font: { display: "Inter", body: "Inter", mono: "JetBrains Mono" },
+      radius: { sm: 8, md: 12, lg: 16 },
+      space: [4, 8, 12, 16, 24, 32, 48, 64],
+      shadow: { s1: "none", s2: "none" },
+      text: { xs: 12, sm: 14, md: 16, lg: 20, xl: 24, "2xl": 32, "3xl": 44 },
+    },
+    rulesMd: "- Bersih",
+    sortOrder: 0,
+    active: true,
+  }),
+  ensureFoundationRowInDb: vi.fn(),
+}));
+
+import {
+  createDesignCommentTx,
+  resolveOrUpdateDesignCommentTx,
+} from "@/db/repositories/design-comments-repo";
+import {
+  approveOrRejectPlanTx,
+  completeOrReopenDesignTx,
+  saveDesignPageTx,
+  setDesignPageApprovalTx,
+} from "@/db/repositories/design-pages-repo";
+import {
+  startDesignProjectTx,
+  updateDesignSetupTx,
+} from "@/db/repositories/design-projects-repo";
+
+function makeWhereResult<T>(rows: T[]) {
+  const promise = Promise.resolve(rows) as Promise<T[]> & {
+    for: (mode: string) => Promise<T[]>;
+    limit: (n: number) => Promise<T[]> & { for: (mode: string) => Promise<T[]> };
+    orderBy: () => Promise<T[]> & { offset: () => Promise<T[]> };
+  };
+  promise.for = async () => rows;
+  promise.limit = () => {
+    const p = Promise.resolve(rows) as Promise<T[]> & {
+      for: (mode: string) => Promise<T[]>;
+    };
+    p.for = async () => rows;
+    return p;
+  };
+  promise.orderBy = () => {
+    const p = Promise.resolve(rows) as Promise<T[]> & {
+      offset: () => Promise<T[]>;
+    };
+    p.offset = async () => rows;
+    return p;
+  };
+  return promise;
+}
+
+describe("P1-11 / P1-12: DesignKit state transitions, row locking, and comment lifecycle", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    mockInsert.mockImplementation(() => ({
+      values: () => ({
+        returning: async () => [{ id: "ev-1" }],
+      }),
+    }));
+  });
+
+  it("approveOrRejectPlanTx enforces plan_ready status and page presence with CONFLICT", async () => {
+    mockSelect.mockImplementation(() => ({
+      from: (table: unknown) => ({
+        where: () => {
+          if (table === projects) {
+            return makeWhereResult([{ id: "proj-1" }]);
+          }
+          if (table === designProjects) {
+            return makeWhereResult([
+              { id: "dp-1", projectId: "proj-1", status: "planning" },
+            ]);
+          }
+          if (table === designPages) {
+            return makeWhereResult([]);
+          }
+          return makeWhereResult([]);
+        },
+      }),
+    }));
+
+    const approveRes = await approveOrRejectPlanTx({
+      userId: "u-1",
+      projectId: "proj-1",
+      action: "approve",
+    });
+    expect(approveRes).toMatchObject({ ok: false, code: "CONFLICT" });
+
+    mockSelect.mockImplementation(() => ({
+      from: (table: unknown) => ({
+        where: () => {
+          if (table === projects) return makeWhereResult([{ id: "proj-1" }]);
+          if (table === designProjects) {
+            return makeWhereResult([
+              { id: "dp-1", projectId: "proj-1", status: "done" },
+            ]);
+          }
+          return makeWhereResult([]);
+        },
+      }),
+    }));
+
+    const rejectRes = await approveOrRejectPlanTx({
+      userId: "u-1",
+      projectId: "proj-1",
+      action: "reject",
+    });
+    expect(rejectRes).toMatchObject({ ok: false, code: "CONFLICT" });
+    expect(mockUpdate).not.toHaveBeenCalled();
+  });
+
+  it("completeOrReopenDesignTx blocks reopen unless done and blocks complete while revising", async () => {
+    mockSelect.mockImplementation(() => ({
+      from: (table: unknown) => ({
+        where: () => {
+          if (table === projects) return makeWhereResult([{ id: "proj-1" }]);
+          if (table === designProjects) {
+            return makeWhereResult([
+              { id: "dp-1", projectId: "proj-1", status: "plan_ready" },
+            ]);
+          }
+          return makeWhereResult([]);
+        },
+      }),
+    }));
+
+    const reopenRes = await completeOrReopenDesignTx({
+      userId: "u-1",
+      projectId: "proj-1",
+      action: "reopen",
+    });
+    expect(reopenRes).toMatchObject({ ok: false, code: "CONFLICT" });
+
+    mockSelect.mockImplementation(() => ({
+      from: (table: unknown) => ({
+        where: () => {
+          if (table === projects) return makeWhereResult([{ id: "proj-1" }]);
+          if (table === designProjects) {
+            return makeWhereResult([
+              { id: "dp-1", projectId: "proj-1", status: "building" },
+            ]);
+          }
+          if (table === designPages) {
+            return makeWhereResult([{ id: "p-1", status: "revising" }]);
+          }
+          return makeWhereResult([]);
+        },
+      }),
+    }));
+
+    const completeRes = await completeOrReopenDesignTx({
+      userId: "u-1",
+      projectId: "proj-1",
+      action: "complete",
+    });
+    expect(completeRes).toMatchObject({ ok: false, code: "CONFLICT" });
+  });
+
+  it("updateDesignSetupTx blocks shrinking web->mobile when pages exceed 10, and startDesignProjectTx maps 23505 to CONFLICT", async () => {
+    const pages11 = Array.from({ length: 11 }, (_, i) => ({
+      key: `p-${i}`,
+      status: "planned",
+    }));
+    mockSelect.mockImplementation(() => ({
+      from: (table: unknown) => ({
+        where: () => {
+          if (table === projects) return makeWhereResult([{ id: "proj-1" }]);
+          if (table === designProjects) {
+            return makeWhereResult([
+              { id: "dp-1", projectId: "proj-1", platform: "web" },
+            ]);
+          }
+          if (table === designPages) return makeWhereResult(pages11);
+          return makeWhereResult([]);
+        },
+      }),
+    }));
+
+    const shrinkRes = await updateDesignSetupTx({
+      userId: "u-1",
+      projectId: "proj-1",
+      platform: "mobile",
+    });
+    expect(shrinkRes).toMatchObject({ ok: false, code: "CONFLICT" });
+
+    mockSelect.mockImplementation(() => ({
+      from: (table: unknown) => ({
+        where: () => {
+          if (table === projects) {
+            return makeWhereResult([{ id: "proj-1", userId: "u-1" }]);
+          }
+          if (table === designProjects) return makeWhereResult([]);
+          return makeWhereResult([]);
+        },
+      }),
+    }));
+    const prdRepo = await import("@/db/repositories/prd-repo");
+    vi.spyOn(prdRepo, "getPrdCompletenessForProject").mockResolvedValue({
+      done: [
+        "overview",
+        "requirements",
+        "core_features",
+        "user_flow",
+        "architecture",
+        "database_schema",
+        "tech_stack",
+      ],
+      missing: [],
+    });
+    mockInsert.mockImplementationOnce(() => ({
+      values: () => ({
+        returning: async () => {
+          throw Object.assign(new Error("unique_violation"), { code: "23505" });
+        },
+      }),
+    }));
+
+    const dupRes = await startDesignProjectTx({
+      userId: "u-1",
+      projectId: "proj-1",
+      platform: "web",
+      foundationSlug: "netral-bersih",
+    });
+    expect(dupRes).toMatchObject({ ok: false, code: "CONFLICT" });
+  });
+
+  it("saveDesignPageTx rejects non-building stage and setDesignPageApprovalTx(request_revision) reopens done projects", async () => {
+    mockSelect.mockImplementation(() => ({
+      from: (table: unknown) => ({
+        where: () => {
+          if (table === projects) {
+            return makeWhereResult([{ id: "proj-1", title: "App" }]);
+          }
+          if (table === designProjects) {
+            return makeWhereResult([
+              { id: "dp-1", projectId: "proj-1", status: "done", platform: "web" },
+            ]);
+          }
+          return makeWhereResult([]);
+        },
+      }),
+    }));
+
+    const saveRes = await saveDesignPageTx({
+      userId: "u-1",
+      projectId: "proj-1",
+      pageKey: "beranda",
+      rawHtml: "<main><h1>Judul Halaman</h1><p>Isi halaman desain yang panjang.</p></main>",
+      summary: "Menulis draft halaman.",
+    });
+    expect(saveRes).toMatchObject({ ok: false, code: "FORBIDDEN_STAGE" });
+
+    const updatedTables: unknown[] = [];
+    mockSelect.mockImplementation(() => ({
+      from: (table: unknown) => ({
+        where: () => {
+          if (table === projects) return makeWhereResult([{ id: "proj-1" }]);
+          if (table === designProjects) {
+            return makeWhereResult([
+              { id: "dp-1", projectId: "proj-1", status: "done" },
+            ]);
+          }
+          if (table === designPages) {
+            return makeWhereResult([
+              {
+                id: "page-1",
+                projectId: "proj-1",
+                key: "beranda",
+                status: "approved",
+                html: "<main><h1>OK</h1></main>",
+              },
+            ]);
+          }
+          return makeWhereResult([]);
+        },
+      }),
+    }));
+    mockUpdate.mockImplementation((table: unknown) => {
+      updatedTables.push(table);
+      return {
+        set: () => ({
+          where: () => ({
+            returning: async () => [
+              { id: "page-1", key: "beranda", status: "revising" },
+            ],
+          }),
+        }),
+      };
+    });
+
+    const revRes = await setDesignPageApprovalTx({
+      userId: "u-1",
+      projectId: "proj-1",
+      pageKey: "beranda",
+      action: "request_revision",
+    });
+    expect(revRes.ok).toBe(true);
+    expect(updatedTables).toContain(designProjects);
+  });
+
+  it("createDesignCommentTx rejects planned/empty pages and resolveOrUpdateDesignCommentTx preserves approved status & reopens done on open", async () => {
+    mockSelect.mockImplementation(() => ({
+      from: (table: unknown) => ({
+        where: () => {
+          if (table === projects) return makeWhereResult([{ id: "proj-1" }]);
+          if (table === designProjects) {
+            return makeWhereResult([
+              { id: "dp-1", projectId: "proj-1", status: "building" },
+            ]);
+          }
+          if (table === designPages) {
+            return makeWhereResult([
+              {
+                id: "page-1",
+                projectId: "proj-1",
+                key: "beranda",
+                status: "planned",
+                html: null,
+              },
+            ]);
+          }
+          return makeWhereResult([]);
+        },
+      }),
+    }));
+
+    const plannedComment = await createDesignCommentTx({
+      userId: "u-1",
+      projectId: "proj-1",
+      pageKey: "beranda",
+      vkId: "frame",
+      tag: "screen",
+      textSnippet: "",
+      rect: { x: 0, y: 0, width: 0, height: 0 },
+      text: "Tambahkan header.",
+    });
+    expect(plannedComment).toMatchObject({ ok: false, code: "CONFLICT" });
+
+    // Resolving last comment on an approved page must keep page status as "approved"
+    const pageSetPayloads: Array<{ table: unknown; values: Record<string, unknown> }> = [];
+    mockSelect.mockImplementation((cols?: Record<string, unknown>) => ({
+      from: (table: unknown) => {
+        const makeJoin = () => ({
+          innerJoin: () => makeJoin(),
+          where: () =>
+            makeWhereResult([
+              {
+                commentId: "c-1",
+                pageId: "page-1",
+                pageKey: "beranda",
+                pageStatus: "approved",
+                designId: "dp-1",
+                designStatus: "building",
+              },
+            ]),
+        });
+        if (table === designComments && !cols) {
+          return makeJoin();
+        }
+        if (table === designComments && cols && "commentId" in cols) {
+          return makeJoin();
+        }
+        return {
+          where: () => {
+            if (table === designPages) {
+              return makeWhereResult([{ id: "page-1", key: "beranda", status: "approved", html: "<main/>" }]);
+            }
+            if (table === designProjects) {
+              return makeWhereResult([{ id: "dp-1", status: "building" }]);
+            }
+            if (table === designComments && cols && "total" in cols) {
+              return makeWhereResult([{ total: 0 }]);
+            }
+            return makeWhereResult([]);
+          },
+        };
+      },
+    }));
+    mockUpdate.mockImplementation((table: unknown) => ({
+      set: (values: Record<string, unknown>) => {
+        pageSetPayloads.push({ table, values });
+        return {
+          where: () => ({
+            returning: async () => [{ id: "c-1", status: "resolved" }],
+          }),
+        };
+      },
+    }));
+
+    const resResolve = await resolveOrUpdateDesignCommentTx({
+      userId: "u-1",
+      projectId: "proj-1",
+      commentId: "c-1",
+      status: "resolved",
+      note: "Sudah rapi.",
+    });
+    expect(resResolve?.pageStatus).toBe("approved");
+    expect(
+      pageSetPayloads.some(
+        (p) => p.table === designPages && p.values.status === "drafted",
+      ),
+    ).toBe(false);
+  });
+
+  it("rejects saving over approved pages, clears claimedAt on approve, and preserves resolutionNote when omitted", async () => {
+    mockSelect.mockImplementation(() => ({
+      from: (table: unknown) => ({
+        where: () => {
+          if (table === projects) return makeWhereResult([{ id: "proj-1", title: "App" }]);
+          if (table === designProjects) {
+            return makeWhereResult([
+              { id: "dp-1", projectId: "proj-1", status: "building", platform: "web" },
+            ]);
+          }
+          return makeWhereResult([]);
+        },
+      }),
+    }));
+    mockExecute.mockResolvedValueOnce({
+      rows: [
+        {
+          id: "page-1",
+          key: "beranda",
+          status: "approved",
+          version: 2,
+          states: [],
+        },
+      ],
+    });
+
+    const overwriteApproved = await saveDesignPageTx({
+      userId: "u-1",
+      projectId: "proj-1",
+      pageKey: "beranda",
+      rawHtml: "<main><h1>Judul</h1><p>Isi baru yang panjang sekali untuk test.</p></main>",
+      summary: "Mencoba menimpa halaman approved.",
+    });
+    expect(overwriteApproved).toMatchObject({ ok: false, code: "CONFLICT" });
+
+    // Approve clears claimedAt
+    const approvePayloads: Array<Record<string, unknown>> = [];
+    mockSelect.mockImplementation(() => ({
+      from: (table: unknown) => ({
+        where: () => {
+          if (table === projects) return makeWhereResult([{ id: "proj-1" }]);
+          if (table === designProjects) {
+            return makeWhereResult([{ id: "dp-1", projectId: "proj-1", status: "building" }]);
+          }
+          if (table === designPages) {
+            return makeWhereResult([
+              {
+                id: "page-1",
+                key: "beranda",
+                status: "drafted",
+                html: "<main><h1>OK</h1></main>",
+              },
+            ]);
+          }
+          return makeWhereResult([]);
+        },
+      }),
+    }));
+    mockUpdate.mockImplementation(() => ({
+      set: (values: Record<string, unknown>) => {
+        approvePayloads.push(values);
+        return {
+          where: () => ({
+            returning: async () => [{ id: "page-1", key: "beranda", status: "approved" }],
+          }),
+        };
+      },
+    }));
+
+    const approveRes = await setDesignPageApprovalTx({
+      userId: "u-1",
+      projectId: "proj-1",
+      pageKey: "beranda",
+      action: "approve",
+    });
+    expect(approveRes.ok).toBe(true);
+    expect(approvePayloads[0]).toMatchObject({ status: "approved", claimedAt: null });
+
+    // Preserves existing resolutionNote when note is omitted and keeps revising when comment was already resolved
+    const commentUpdates: Array<{ table: unknown; values: Record<string, unknown> }> = [];
+    mockSelect.mockImplementation((cols?: Record<string, unknown>) => ({
+      from: (table: unknown) => {
+        const makeJoin = () => ({
+          innerJoin: () => makeJoin(),
+          where: () =>
+            makeWhereResult([
+              {
+                commentId: "c-2",
+                commentStatus: "resolved",
+                resolutionNote: "Catatan lama",
+                pageId: "page-1",
+                pageKey: "beranda",
+              },
+            ]),
+        });
+        if (table === designComments && cols && "commentId" in cols) {
+          return makeJoin();
+        }
+        return {
+          where: () => {
+            if (table === designProjects) {
+              return makeWhereResult([{ id: "dp-1", status: "building" }]);
+            }
+            if (table === designPages) {
+              return makeWhereResult([{ id: "page-1", status: "revising" }]);
+            }
+            if (table === designComments && cols && "total" in cols) {
+              return makeWhereResult([{ total: 0 }]);
+            }
+            return makeWhereResult([]);
+          },
+        };
+      },
+    }));
+    mockUpdate.mockImplementation((table: unknown) => ({
+      set: (values: Record<string, unknown>) => {
+        commentUpdates.push({ table, values });
+        return {
+          where: () => ({
+            returning: async () => [{ id: "c-2", status: "resolved", resolutionNote: "Catatan lama" }],
+          }),
+        };
+      },
+    }));
+
+    const keepRes = await resolveOrUpdateDesignCommentTx({
+      userId: "u-1",
+      projectId: "proj-1",
+      commentId: "c-2",
+      status: "resolved",
+    });
+    expect(keepRes && !("error" in keepRes) ? keepRes.pageStatus : null).toBe("revising");
+    expect(
+      commentUpdates.find((u) => u.table === designComments)?.values.resolutionNote,
+    ).toBe("Catatan lama");
+  });
+});

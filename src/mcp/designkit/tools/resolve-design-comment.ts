@@ -57,6 +57,13 @@ export const resolveDesignCommentTool: McpToolDefinition<
         fix: "Panggil list_design_comments untuk melihat ID komentar yang valid.",
       });
     }
+    if ("error" in result) {
+      return formatMcpError({
+        code: "CONFLICT",
+        problem: result.message ?? "Konflik status komentar.",
+        fix: "Pastikan status desain sedang building/done, halaman tidak planned, dan jumlah komentar terbuka tidak melebihi batas.",
+      });
+    }
 
     return formatMcpSuccess({
       summary: `Komentar ditandai resolved (status halaman: ${result.pageStatus}).`,

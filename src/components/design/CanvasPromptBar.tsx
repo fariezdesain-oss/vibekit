@@ -20,6 +20,7 @@ import { cn } from "@/lib/utils";
 
 interface CanvasPromptBarProps {
   projectId: string;
+  projectStatus?: string;
   selectedPage: DesignPageViewItem | null;
   pendingTarget: { pageKey: string; element: SelectedElementPayload } | null;
   draft: string;
@@ -33,6 +34,7 @@ interface CanvasPromptBarProps {
 
 export function CanvasPromptBar({
   projectId,
+  projectStatus,
   selectedPage,
   pendingTarget,
   draft,
@@ -48,10 +50,19 @@ export function CanvasPromptBar({
   const [error, setError] = useState<string | null>(null);
 
   const activePageKey = pendingTarget?.pageKey ?? selectedPage?.key ?? null;
+  const [prevActivePageKey, setPrevActivePageKey] = useState(activePageKey);
+  if (activePageKey !== prevActivePageKey) {
+    setPrevActivePageKey(activePageKey);
+    setError(null);
+  }
   const activePageTitle =
     selectedPage && selectedPage.key === activePageKey
       ? selectedPage.title
       : activePageKey ?? "";
+  const isCommentBlocked =
+    selectedPage?.status === "planned" ||
+    projectStatus === "planning" ||
+    projectStatus === "plan_ready";
 
   if (!activePageKey) return null;
 
@@ -65,7 +76,9 @@ export function CanvasPromptBar({
     Boolean(anchorPosition) && anchorPosition?.placement !== "bottom";
 
   async function handleSubmit() {
-    if (!activePageKey || draft.trim().length < 2) return;
+    if (saving || isCommentBlocked || !activePageKey || draft.trim().length < 2) {
+      return;
+    }
     setSaving(true);
     setError(null);
     const element = pendingTarget
@@ -124,6 +137,7 @@ export function CanvasPromptBar({
     <div
       ref={popoverRef}
       role="region"
+      data-canvas-overlay="true"
       aria-label="Popover Instruksi Revisi UI"
       onClick={(e) => e.stopPropagation()}
       onMouseDown={(e) => e.stopPropagation()}
@@ -218,17 +232,26 @@ export function CanvasPromptBar({
           <button
             key={chip}
             type="button"
+            disabled={isCommentBlocked}
             onClick={() =>
               onDraftChange(
                 draft.trim() ? `${draft.trim()}. ${chip}` : `${chip}: `,
               )
             }
-            className="rounded border border-border bg-background px-1.5 sm:px-2 py-0.5 text-[10px] text-muted hover:text-foreground hover:border-accent/50 transition-colors cursor-pointer"
+            className="rounded border border-border bg-background px-1.5 sm:px-2 py-0.5 text-[10px] text-muted hover:text-foreground hover:border-accent/50 transition-colors cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed"
           >
             + {chip}
           </button>
         ))}
       </div>
+
+      {isCommentBlocked && (
+        <p role="status" className="text-[11px] sm:text-xs text-muted">
+          {selectedPage?.status === "planned"
+            ? "Halaman ini belum dibuat HTML-nya oleh agent (masih planned), sehingga komentar revisi belum tersedia."
+            : "Setujui rencana halaman terlebih dahulu sebelum menambahkan komentar revisi."}
+        </p>
+      )}
 
       {error && (
         <p role="alert" className="text-[11px] sm:text-xs text-danger">
@@ -239,13 +262,18 @@ export function CanvasPromptBar({
       <div className="flex flex-col gap-1.5 sm:gap-2">
         <textarea
           rows={2}
+          disabled={isCommentBlocked}
           aria-label="Instruksi revisi desain untuk agent"
-          placeholder={`Tulis instruksi revisi untuk ${areaLabel ?? "layar ini"} (Enter untuk kirim)...`}
+          placeholder={
+            isCommentBlocked
+              ? "Komentar aktif setelah rencana disetujui dan halaman selesai didraf..."
+              : `Tulis instruksi revisi untuk ${areaLabel ?? "layar ini"} (Enter untuk kirim)...`
+          }
           value={draft}
           onChange={(e) => onDraftChange(e.target.value)}
           onKeyDown={handleKeyDown}
           maxLength={500}
-          className="min-h-[56px] sm:min-h-[68px] w-full resize-none rounded-[8px] sm:rounded-[10px] border border-border bg-background px-2.5 py-1.5 sm:px-3 sm:py-2 text-xs text-foreground placeholder:text-muted focus-visible:outline-2 focus-visible:outline-accent"
+          className="min-h-[56px] sm:min-h-[68px] w-full resize-none rounded-[8px] sm:rounded-[10px] border border-border bg-background px-2.5 py-1.5 sm:px-3 sm:py-2 text-xs text-foreground placeholder:text-muted focus-visible:outline-2 focus-visible:outline-accent disabled:opacity-50"
         />
         <div className="flex flex-wrap items-center justify-end gap-1.5">
           <Button
@@ -272,7 +300,7 @@ export function CanvasPromptBar({
           <Button
             size="compact"
             variant="primary"
-            disabled={saving || draft.trim().length < 2}
+            disabled={isCommentBlocked || saving || draft.trim().length < 2}
             onClick={() => void handleSubmit()}
             title="Simpan catatan ke antrean revisi untuk dikerjakan agent via MCP"
           >

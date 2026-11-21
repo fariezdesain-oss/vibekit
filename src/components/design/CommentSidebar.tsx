@@ -67,11 +67,14 @@ export function CommentSidebar({
     setLocalFilter(next);
     onFilterChange?.(next);
   };
+  const [busyId, setBusyId] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
   const visible = comments.filter((c) => c.status === filter);
 
   async function toggleStatus(c: DesignCommentViewItem) {
+    if (busyId) return;
+    setBusyId(c.id);
     setError(null);
     try {
       const res = await fetch(
@@ -93,10 +96,14 @@ export function CommentSidebar({
       onChanged();
     } catch {
       setError("Gagal terhubung ke server.");
+    } finally {
+      setBusyId(null);
     }
   }
 
   async function removeComment(cid: string) {
+    if (busyId) return;
+    setBusyId(cid);
     setError(null);
     try {
       const res = await fetch(
@@ -112,6 +119,8 @@ export function CommentSidebar({
       onChanged();
     } catch {
       setError("Gagal terhubung ke server.");
+    } finally {
+      setBusyId(null);
     }
   }
 
@@ -233,24 +242,26 @@ export function CommentSidebar({
                   <Button
                     size="compact"
                     variant="ghost"
+                    disabled={busyId !== null}
                     className="h-7 text-[11px]"
                     onClick={() => toggleStatus(c)}
                   >
                     {c.status === "open" ? (
                       <>
                         <Check className="h-3 w-3" aria-hidden="true" />{" "}
-                        Selesaikan
+                        {busyId === c.id ? "Menyimpan..." : "Selesaikan"}
                       </>
                     ) : (
                       <>
-                        <RotateCcw className="h-3 w-3" aria-hidden="true" /> Buka
-                        lagi
+                        <RotateCcw className="h-3 w-3" aria-hidden="true" />{" "}
+                        {busyId === c.id ? "Menyimpan..." : "Buka lagi"}
                       </>
                     )}
                   </Button>
                   <Button
                     size="icon-xs"
                     variant="ghost"
+                    disabled={busyId !== null}
                     onClick={() => removeComment(c.id)}
                     className="h-7 w-7 text-danger"
                     aria-label="Hapus komentar"

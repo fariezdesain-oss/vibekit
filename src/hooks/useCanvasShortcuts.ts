@@ -28,6 +28,61 @@ function isTypingElement(): boolean {
   return ["INPUT", "TEXTAREA", "SELECT", "OPTION"].includes(el.tagName);
 }
 
+export interface CanvasShortcutKeyEvent {
+  key: string;
+  code: string;
+  shiftKey?: boolean;
+  ctrlKey?: boolean;
+  metaKey?: boolean;
+  altKey?: boolean;
+}
+
+/**
+ * Matches keyboard shortcut payloads from either the parent window or
+ * forwarded iframe `vk-keydown` messages against canvas actions.
+ */
+export function matchCanvasShortcutAction(
+  e: CanvasShortcutKeyEvent,
+  handlers: {
+    onSelectTool: (tool: CanvasTool) => void;
+    onFitAll: () => void;
+    onZoomToSelected: () => void;
+    onEscape: () => void;
+  },
+): boolean {
+  if (e.key === "Escape") {
+    handlers.onEscape();
+    return true;
+  }
+  if (e.ctrlKey || e.metaKey || e.altKey) {
+    return false;
+  }
+  if (e.shiftKey && (e.code === "Digit1" || e.key === "!")) {
+    handlers.onFitAll();
+    return true;
+  }
+  if (e.shiftKey && (e.code === "Digit2" || e.key === "@")) {
+    handlers.onZoomToSelected();
+    return true;
+  }
+  if (e.shiftKey) return false;
+
+  const lower = e.key.toLowerCase();
+  if (lower === "v") {
+    handlers.onSelectTool("select");
+    return true;
+  }
+  if (lower === "c") {
+    handlers.onSelectTool("comment");
+    return true;
+  }
+  if (lower === "p") {
+    handlers.onSelectTool("prototype");
+    return true;
+  }
+  return false;
+}
+
 /**
  * Keyboard shortcuts matching Stitch/Figma canvas conventions:
  * V (Select), C (Comment/Area), P (Prototype),
@@ -59,34 +114,19 @@ export function useCanvasShortcuts({
         return;
       }
 
-      if (isTypingElement() || e.ctrlKey || e.metaKey || e.altKey) {
+      if (isTypingElement()) {
         return;
       }
 
-      if (e.shiftKey && (e.code === "Digit1" || e.key === "!")) {
+      if (
+        matchCanvasShortcutAction(e, {
+          onSelectTool,
+          onFitAll,
+          onZoomToSelected,
+          onEscape,
+        })
+      ) {
         e.preventDefault();
-        onFitAll();
-        return;
-      }
-
-      if (e.shiftKey && (e.code === "Digit2" || e.key === "@")) {
-        e.preventDefault();
-        onZoomToSelected();
-        return;
-      }
-
-      if (e.shiftKey) return;
-
-      const lower = e.key.toLowerCase();
-      if (lower === "v") {
-        e.preventDefault();
-        onSelectTool("select");
-      } else if (lower === "c") {
-        e.preventDefault();
-        onSelectTool("comment");
-      } else if (lower === "p") {
-        e.preventDefault();
-        onSelectTool("prototype");
       }
     };
 

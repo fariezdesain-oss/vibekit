@@ -4,6 +4,24 @@ export function getFrameInspectorScript(): string {
   var forwardWheel = false;
   var hovered = null;
 
+  function escapeSelectorValue(val) {
+    if (window.CSS && typeof window.CSS.escape === 'function') {
+      return window.CSS.escape(String(val));
+    }
+    return String(val).replace(/[^a-zA-Z0-9_-]/g, '\\\\$&');
+  }
+
+  var protoGetAttr = typeof Element !== 'undefined' && Element.prototype && Element.prototype.getAttribute;
+  var protoQuerySel = typeof Element !== 'undefined' && Element.prototype && Element.prototype.querySelector;
+  function getAttr(el, name) {
+    if (!el || !protoGetAttr) return null;
+    try { return protoGetAttr.call(el, name); } catch (_e) { return null; }
+  }
+  function querySel(root, sel) {
+    if (!root || !protoQuerySel) return null;
+    try { return protoQuerySel.call(root, sel); } catch (_e) { return null; }
+  }
+
   function makeBoxStyle(borderColor, bgColor, zIdx) {
     return 'position:fixed;pointer-events:none;z-index:' + zIdx + ';border:2px solid ' + borderColor + ';background:' + bgColor + ';border-radius:6px;display:none;transition:all 80ms ease-out;';
   }
@@ -99,9 +117,9 @@ export function getFrameInspectorScript(): string {
     var tag = el.tagName.toLowerCase();
     if (tag === 'main') return false;
     if (SEMANTIC_TAGS[tag]) return true;
-    var role = (el.getAttribute && el.getAttribute('role') || '').toLowerCase();
+    var role = (getAttr(el, 'role') || '').toLowerCase();
     if (role === 'banner' || role === 'navigation' || role === 'contentinfo' || role === 'dialog') return true;
-    var cls = (el.getAttribute && el.getAttribute('class') || '').toLowerCase();
+    var cls = (getAttr(el, 'class') || '').toLowerCase();
     if (/header|topbar|navbar|appbar|hero|banner|sidebar|footer|card|panel/.test(cls)) return true;
     return isStructuralDiv(el);
   }
@@ -109,7 +127,7 @@ export function getFrameInspectorScript(): string {
   function findVkEl(target) {
     var el = target;
     while (el && el !== document.body && el !== document.documentElement) {
-      if (el.getAttribute && el.getAttribute('data-vk-id')) return el;
+      if (getAttr(el, 'data-vk-id')) return el;
       el = el.parentElement;
     }
     return null;
@@ -119,12 +137,18 @@ export function getFrameInspectorScript(): string {
     var rawEl = findVkEl(target);
     if (!rawEl) return null;
     var rawTag = rawEl.tagName.toLowerCase();
-    if (INTERACTIVE_TAGS[rawTag] || (rawEl.getAttribute && rawEl.getAttribute('role') === 'button')) {
+    if (INTERACTIVE_TAGS[rawTag] || (getAttr(rawEl, 'role') || '').toLowerCase() === 'button') {
       return rawEl;
     }
     var cur = rawEl;
     while (cur && cur !== document.body && cur !== document.documentElement) {
-      if (cur.getAttribute && cur.getAttribute('data-vk-id') && isSemanticContainer(cur)) {
+      var curTag = cur.tagName ? cur.tagName.toLowerCase() : '';
+      if (
+        getAttr(cur, 'data-vk-id') &&
+        (INTERACTIVE_TAGS[curTag] ||
+          (getAttr(cur, 'role') || '').toLowerCase() === 'button' ||
+          isSemanticContainer(cur))
+      ) {
         return cur;
       }
       cur = cur.parentElement;
@@ -208,18 +232,21 @@ export function getFrameInspectorScript(): string {
     return 'Contoh Data Uji';
   }
 
-  function collectDummyFormData(triggerEl) {
+  function collectDummyFormData(triggerEl, actionKind) {
     var form = triggerEl.closest ? triggerEl.closest('form') : null;
-    var scope = form || (triggerEl.closest ? triggerEl.closest('section, article, main, div') : null);
+    if (!form && actionKind !== 'submit') return [];
+    var scope = form || (triggerEl.tagName && triggerEl.tagName.toLowerCase() === 'form' ? triggerEl : null) || (triggerEl.closest ? triggerEl.closest('section, article, main, div') : null);
     if (!scope) return [];
     var fields = scope.querySelectorAll('input, select, textarea');
     var entries = [];
     for (var i = 0; i < fields.length && entries.length < 8; i++) {
       var f = fields[i];
       var t = (f.getAttribute('type') || '').toLowerCase();
-      if (t === 'hidden' || t === 'submit' || t === 'button' || t === 'reset') continue;
+      if (t === 'hidden' || t === 'submit' || t === 'button' || t === 'reset' || t === 'image') continue;
       var val = '';
-      if (t === 'checkbox' || t === 'radio') {
+      if (t === 'file') {
+        val = (f.files && f.files.length > 0 && f.files[0].name) ? f.files[0].name : 'contoh-berkas.pdf';
+      } else if (t === 'checkbox' || t === 'radio') {
         val = f.checked ? 'Dipilih' : 'Tidak dipilih';
       } else if (f.tagName.toLowerCase() === 'select') {
         var opt = f.options && f.selectedIndex >= 0 ? f.options[f.selectedIndex] : null;
@@ -229,7 +256,11 @@ export function getFrameInspectorScript(): string {
         if (!val) {
           val = makeDummyValue(f);
           if (t !== 'password') {
-            f.value = val;
+            try {
+              f.value = val;
+            } catch (_e) {
+              // Ignore read-only or browser-restricted input value assignments
+            }
           }
         } else if (t === 'password') {
           val = '••••••••';
@@ -238,7 +269,7 @@ export function getFrameInspectorScript(): string {
       var lbl = f.getAttribute('aria-label') || f.getAttribute('placeholder') || f.getAttribute('name') || ('Field #' + (i + 1));
       var idAttr = f.getAttribute('id');
       if (idAttr) {
-        var labelEl = scope.querySelector('label[for="' + idAttr.replace(/"/g, '') + '"]');
+        var labelEl = scope.querySelector('label[for="' + escapeSelectorValue(idAttr) + '"]');
         if (labelEl && labelEl.textContent) {
           lbl = labelEl.textContent.replace(/\\s+/g, ' ').trim();
         }
@@ -257,23 +288,27 @@ export function getFrameInspectorScript(): string {
     var vkEl = findVkEl(triggerEl) || triggerEl;
     var tag = triggerEl.tagName.toLowerCase();
     var form = triggerEl.closest ? triggerEl.closest('form') : null;
-    var kind = forcedKind || (tag === 'a' ? 'link' : (form && (tag === 'form' || (triggerEl.getAttribute('type') || 'submit').toLowerCase() === 'submit') ? 'submit' : 'button'));
-    var rawTarget = (triggerEl.getAttribute && (triggerEl.getAttribute('data-vk-target') || triggerEl.getAttribute('data-link'))) || (form && form.getAttribute && (form.getAttribute('data-vk-target') || form.getAttribute('data-link'))) || null;
-    var label = extractSnippet(triggerEl) || triggerEl.getAttribute('value') || (kind === 'submit' ? 'Kirim Form' : 'Tombol UI');
+    var kind = forcedKind || (tag === 'a' ? 'link' : (form && (tag === 'form' || (getAttr(triggerEl, 'type') || 'submit').toLowerCase() === 'submit') ? 'submit' : 'button'));
+    var rawAttr = (getAttr(triggerEl, 'data-vk-target') || getAttr(triggerEl, 'data-link')) || (form ? (getAttr(form, 'data-vk-target') || getAttr(form, 'data-link')) : null);
+    var rawTarget = rawAttr ? (String(rawAttr).trim().slice(0, 160) || null) : null;
+    var snippetLabel = extractSnippet(triggerEl).trim();
+    var attrVal = (getAttr(triggerEl, 'value') || '').trim();
+    var label = snippetLabel || attrVal || (kind === 'submit' ? 'Kirim Form' : 'Tombol UI');
     var r = triggerEl.getBoundingClientRect();
     window.parent.postMessage({
       type: 'vk-action',
       kind: kind,
       label: label.slice(0, 120),
       target: rawTarget,
-      vk_id: (vkEl.getAttribute && vkEl.getAttribute('data-vk-id')) || 'v1',
+      vk_id: (getAttr(vkEl, 'data-vk-id')) || 'v1',
       tag: tag,
       rect: { x: Math.round(r.left), y: Math.round(r.top), width: Math.round(r.width), height: Math.round(r.height) },
-      dummyData: collectDummyFormData(triggerEl)
+      dummyData: collectDummyFormData(triggerEl, kind)
     }, '*');
   }
 
   window.addEventListener('message', function(ev) {
+    if (ev.source !== window.parent) return;
     if (!ev.data || typeof ev.data !== 'object') return;
     if (ev.data.type === 'vk-set-mode') {
       commentMode = Boolean(ev.data.enabled);
@@ -289,10 +324,27 @@ export function getFrameInspectorScript(): string {
     } else if (ev.data.type === 'vk-clear-selection') {
       paintBox(selectedBox, selectedLabel, null);
     } else if (ev.data.type === 'vk-highlight-target' && typeof ev.data.vk_id === 'string') {
-      var targetNode = document.querySelector('[data-vk-id="' + ev.data.vk_id.replace(/"/g, '') + '"]');
+      var targetNode = querySel(document, '[data-vk-id="' + escapeSelectorValue(ev.data.vk_id) + '"]');
       paintBox(selectedBox, selectedLabel, targetNode);
     }
   });
+
+  window.addEventListener('keydown', function(ev) {
+    if (!forwardWheel) return;
+    var activeEl = document.activeElement;
+    var editing = isEditableFormControl(activeEl) || (activeEl && activeEl.isContentEditable);
+    if (ev.key === 'Escape' || (!editing && (ev.code === 'Space' || ev.key === 'v' || ev.key === 'V' || ev.key === 'c' || ev.key === 'C' || ev.key === 'p' || ev.key === 'P' || (ev.shiftKey && (ev.code === 'Digit1' || ev.code === 'Digit2' || ev.key === '!' || ev.key === '@'))))) {
+      window.parent.postMessage({
+        type: 'vk-keydown',
+        key: String(ev.key || ''),
+        code: String(ev.code || ''),
+        shiftKey: Boolean(ev.shiftKey),
+        ctrlKey: Boolean(ev.ctrlKey),
+        metaKey: Boolean(ev.metaKey),
+        altKey: Boolean(ev.altKey)
+      }, '*');
+    }
+  }, true);
 
   window.addEventListener('wheel', function(ev) {
     if (!forwardWheel) return;
@@ -334,23 +386,28 @@ export function getFrameInspectorScript(): string {
   }
 
   document.addEventListener('mousedown', function(ev) {
+    if (!forwardWheel) return;
     if (ev.button !== 0) return;
     if (!commentMode && isEditableFormControl(ev.target)) return;
     panActive = false;
     suppressNextClick = false;
     panCandidate = {
       startX: ev.clientX || 0,
-      startY: ev.clientY || 0
+      startY: ev.clientY || 0,
+      startScreenX: ev.screenX || 0,
+      startScreenY: ev.screenY || 0
     };
   }, true);
 
   document.addEventListener('mousemove', function(ev) {
-    if (panCandidate) {
+    if (forwardWheel && panCandidate) {
       if ((ev.buttons & 1) === 0) {
         finishIframePan(true);
       } else {
         var cx = ev.clientX || 0;
         var cy = ev.clientY || 0;
+        var sx = ev.screenX || 0;
+        var sy = ev.screenY || 0;
         if (!panActive) {
           var dist = Math.hypot(cx - panCandidate.startX, cy - panCandidate.startY);
           if (dist > DRAG_PAN_THRESHOLD_PX) {
@@ -361,12 +418,16 @@ export function getFrameInspectorScript(): string {
             window.parent.postMessage({
               type: 'vk-pan-start',
               clientX: panCandidate.startX,
-              clientY: panCandidate.startY
+              clientY: panCandidate.startY,
+              screenX: panCandidate.startScreenX,
+              screenY: panCandidate.startScreenY
             }, '*');
             window.parent.postMessage({
               type: 'vk-pan-move',
               clientX: cx,
-              clientY: cy
+              clientY: cy,
+              screenX: sx,
+              screenY: sy
             }, '*');
           }
           return;
@@ -374,7 +435,9 @@ export function getFrameInspectorScript(): string {
         window.parent.postMessage({
           type: 'vk-pan-move',
           clientX: cx,
-          clientY: cy
+          clientY: cy,
+          screenX: sx,
+          screenY: sy
         }, '*');
         return;
       }

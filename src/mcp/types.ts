@@ -18,7 +18,14 @@ export interface McpRuntimeDeps {
   authenticate: (
     authorizationHeader: string | null | undefined,
   ) => Promise<AuthenticatedTokenContext | null>;
-  listProjects: (userId: string) => Promise<McpProjectSummary[]>;
+  listProjects: (
+    userId: string,
+    scopedProjectId?: string | null,
+  ) => Promise<McpProjectSummary[]>;
+  listDesignProjects?: (
+    userId: string,
+    scopedProjectId?: string | null,
+  ) => Promise<Array<{ id: string; title: string }>>;
   appBaseUrl?: string;
 }
 

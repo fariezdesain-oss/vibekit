@@ -108,5 +108,67 @@ describe("Multi-scope API token authentication", () => {
       expect(dkDenied.status).toBe(403);
     }
   });
+
+  it("handles Invalid Date in shouldUpdateLastUsedAt safely", async () => {
+    const { shouldUpdateLastUsedAt } = await import(
+      "@/db/repositories/tokens-repo"
+    );
+    expect(shouldUpdateLastUsedAt(new Date("not-a-date"))).toBe(true);
+    expect(shouldUpdateLastUsedAt(new Date(Date.now() - 1_000))).toBe(false);
+  });
+
+  it("recognizes active OAuth 2.1 connections and legacy vibekit tokens in hasUserConnectedScope", async () => {
+    vi.resetModules();
+    const { apiTokens, oauthTokens } = await import("@/db/schema");
+    let staticRows: Array<{
+      scopes: string[];
+      lastUsedByScope: Record<string, string>;
+      lastUsedAt: Date | null;
+    }> = [];
+    let oauthRows: Array<{ scopes: string[] }> = [];
+
+    vi.doMock("@/db/client", () => ({
+      getDb: () => ({
+        select: () => ({
+          from: (table: unknown) => ({
+            where: () => {
+              if (table === apiTokens) {
+                return {
+                  orderBy: async () => staticRows,
+                };
+              }
+              if (table === oauthTokens) {
+                return Promise.resolve(oauthRows);
+              }
+              return Promise.resolve([]);
+            },
+          }),
+        }),
+      }),
+    }));
+
+    try {
+      const { hasUserConnectedScope } = await import(
+        "@/db/repositories/tokens-repo"
+      );
+
+      staticRows = [];
+      oauthRows = [{ scopes: ["vibekit", "designkit", "offline_access"] }];
+      expect(await hasUserConnectedScope("u-1", "designkit")).toBe(true);
+
+      staticRows = [
+        {
+          scopes: ["vibekit"],
+          lastUsedByScope: {},
+          lastUsedAt: new Date("2026-11-18T10:00:00.000Z"),
+        },
+      ];
+      oauthRows = [];
+      expect(await hasUserConnectedScope("u-1", "vibekit")).toBe(true);
+      expect(await hasUserConnectedScope("u-1", "designkit")).toBe(false);
+    } finally {
+      vi.doUnmock("@/db/client");
+    }
+  });
 });
 

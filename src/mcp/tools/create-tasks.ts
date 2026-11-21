@@ -97,7 +97,11 @@ export const createTasksTool: McpToolDefinition<typeof createTasksSchema> = {
         created_count: saved.tasks.length,
         tasks_url: tasksUrl,
       },
-      nextSteps: getCreateTasksNextSteps(project.language, tasksUrl),
+      nextSteps: getCreateTasksNextSteps(project.language, tasksUrl, {
+        executionApproved:
+          Boolean(project.executionApprovedAt) ||
+          stageAtLeast(project.stage, "implementation"),
+      }),
     });
   },
 };

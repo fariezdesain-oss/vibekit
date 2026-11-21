@@ -3,11 +3,13 @@ import type { AnyObjectSchema } from "@modelcontextprotocol/sdk/server/zod-compa
 import { toJsonSchemaCompat } from "@modelcontextprotocol/sdk/server/zod-json-schema-compat.js";
 import {
   CallToolRequestSchema,
+  ErrorCode,
   GetPromptRequestSchema,
   ListPromptsRequestSchema,
   ListResourcesRequestSchema,
   ListResourceTemplatesRequestSchema,
   ListToolsRequestSchema,
+  McpError,
   ReadResourceRequestSchema,
 } from "@modelcontextprotocol/sdk/types.js";
 import {
@@ -80,7 +82,7 @@ const COMBINED_TOOLS: McpToolDefinition[] = [
 ];
 
 const DESIGN_RESOURCE_RE =
-  /^vibekit:\/\/project\/[0-9a-f-]{36}\/(design-md|design\/pages\/[a-z0-9-]+)$/i;
+  /^vibekit:\/\/project\/([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})\/(design-md|design\/pages\/[a-z0-9-]+)$/i;
 
 /**
  * Creates a combined VibeKit + DesignKit MCP server instance intended for single-connector
@@ -132,33 +134,71 @@ export function createCombinedMcpServer(ctx: McpToolExecutionContext): Server {
       return formatZodMcpError(parsed.error, tool.fixHint, tool.example);
     }
 
-    return tool.execute(parsed.data, ctx);
+    const maybeProjectId = (parsed.data as { project_id?: string }).project_id;
+    if (
+      ctx.auth.scopedProjectId &&
+      maybeProjectId &&
+      maybeProjectId.toLowerCase() !== ctx.auth.scopedProjectId.toLowerCase()
+    ) {
+      return formatMcpError({
+        code: "NOT_FOUND",
+        problem: "Token API ini tidak memiliki akses ke project tersebut.",
+        fix: `Gunakan project_id ${ctx.auth.scopedProjectId} atau buat token user-wide baru di /app/connect.`,
+      });
+    }
+
+    try {
+      return await tool.execute(parsed.data, ctx);
+    } catch {
+      return formatMcpError({
+        code: "CONFLICT",
+        problem: `Terjadi kesalahan internal saat menjalankan tool "${request.params.name}".`,
+        fix: "Periksa input lalu ulangi pemanggilan tool.",
+      });
+    }
   });
 
   server.setRequestHandler(ListResourcesRequestSchema, async () => {
-    const projects = await ctx.deps.listProjects(ctx.auth.userId);
-    const resources = projects.flatMap((p) => [
-      {
-        uri: `vibekit://project/${p.id}/prd`,
-        name: `${p.title} - PRD`,
-        mimeType: "text/markdown",
-      },
-      {
-        uri: `vibekit://project/${p.id}/structure`,
-        name: `${p.title} - Struktur Fitur`,
-        mimeType: "application/json",
-      },
-      {
-        uri: `vibekit://project/${p.id}/tasks`,
-        name: `${p.title} - Daftar Task`,
-        mimeType: "application/json",
-      },
-      {
-        uri: `vibekit://project/${p.id}/design-md`,
-        name: `${p.title} - DESIGN.md`,
-        mimeType: "text/markdown",
-      },
+    const scopedId = ctx.auth.scopedProjectId?.toLowerCase() ?? null;
+    const [projects, designProjects] = await Promise.all([
+      ctx.deps.listProjects(ctx.auth.userId, ctx.auth.scopedProjectId),
+      ctx.deps.listDesignProjects
+        ? ctx.deps.listDesignProjects(ctx.auth.userId, ctx.auth.scopedProjectId)
+        : Promise.resolve(null),
     ]);
+    const designProjectIds = designProjects
+      ? new Set(designProjects.map((d) => d.id.toLowerCase()))
+      : null;
+    const visibleProjects = scopedId
+      ? projects.filter((p) => p.id.toLowerCase() === scopedId)
+      : projects;
+    const resources = visibleProjects.flatMap((p) => {
+      const entries = [
+        {
+          uri: `vibekit://project/${p.id}/prd`,
+          name: `${p.title} - PRD`,
+          mimeType: "text/markdown",
+        },
+        {
+          uri: `vibekit://project/${p.id}/structure`,
+          name: `${p.title} - Struktur Fitur`,
+          mimeType: "application/json",
+        },
+        {
+          uri: `vibekit://project/${p.id}/tasks`,
+          name: `${p.title} - Daftar Task`,
+          mimeType: "application/json",
+        },
+      ];
+      if (!designProjectIds || designProjectIds.has(p.id.toLowerCase())) {
+        entries.push({
+          uri: `vibekit://project/${p.id}/design-md`,
+          name: `${p.title} - DESIGN.md`,
+          mimeType: "text/markdown",
+        });
+      }
+      return entries;
+    });
     return { resources };
   });
 
@@ -170,19 +210,35 @@ export function createCombinedMcpServer(ctx: McpToolExecutionContext): Server {
   }));
 
   server.setRequestHandler(ReadResourceRequestSchema, async (request) => {
-    if (DESIGN_RESOURCE_RE.test(request.params.uri.trim())) {
-      return readDesignKitResource(request.params.uri, ctx.auth);
+    try {
+      if (DESIGN_RESOURCE_RE.test(request.params.uri.trim())) {
+        return await readDesignKitResource(request.params.uri, ctx.auth);
+      }
+      return await readVibeKitResource(request.params.uri, ctx.auth);
+    } catch (err) {
+      if (err instanceof McpError) throw err;
+      throw new McpError(
+        ErrorCode.InvalidParams,
+        err instanceof Error ? err.message : "Resource tidak dapat dibaca.",
+      );
     }
-    return readVibeKitResource(request.params.uri, ctx.auth);
   });
 
   server.setRequestHandler(ListPromptsRequestSchema, async () => ({
     prompts: listVibeKitPrompts(),
   }));
 
-  server.setRequestHandler(GetPromptRequestSchema, async (request) =>
-    getVibeKitPrompt(request.params.name, request.params.arguments),
-  );
+  server.setRequestHandler(GetPromptRequestSchema, async (request) => {
+    try {
+      return getVibeKitPrompt(request.params.name, request.params.arguments);
+    } catch (err) {
+      if (err instanceof McpError) throw err;
+      throw new McpError(
+        ErrorCode.InvalidParams,
+        err instanceof Error ? err.message : "Prompt tidak ditemukan.",
+      );
+    }
+  });
 
   return server;
 }

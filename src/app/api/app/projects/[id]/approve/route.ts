@@ -40,6 +40,9 @@ export async function POST(
   if (!updated) {
     return apiError("NOT_FOUND", "Project tidak ditemukan.", 404);
   }
+  if ("ok" in updated && !updated.ok) {
+    return apiError(updated.code, updated.message, 409);
+  }
 
   return NextResponse.json({ project: updated });
 }

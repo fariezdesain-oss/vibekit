@@ -92,6 +92,27 @@
       "when": 1795199000000,
       "tag": "0012_mcp_oauth21",
       "breakpoints": true
+    },
+    {
+      "idx": 13,
+      "version": "7",
+      "when": 1795205000000,
+      "tag": "0013_oauth_token_family",
+      "breakpoints": true
+    },
+    {
+      "idx": 14,
+      "version": "7",
+      "when": 1795210000000,
+      "tag": "0014_oauth_auth_code_family",
+      "breakpoints": true
+    },
+    {
+      "idx": 15,
+      "version": "7",
+      "when": 1795285278442,
+      "tag": "0015_design_brief_and_references",
+      "breakpoints": true
     }
   ]
 }

@@ -65,6 +65,7 @@ interface MindMapCanvasProps {
   initialTasks?: KanbanTaskItem[];
   initialStructureApproved?: boolean;
   prdDoneCount?: number;
+  initialStructureUpdated?: boolean;
 }
 
 export function MindMapCanvas({
@@ -76,6 +77,7 @@ export function MindMapCanvas({
   initialTasks = [],
   initialStructureApproved = false,
   prdDoneCount = 0,
+  initialStructureUpdated = false,
 }: MindMapCanvasProps) {
   const router = useRouter();
   const [prevInitialFeatures, setPrevInitialFeatures] = useState(initialFeatures);
@@ -133,7 +135,16 @@ export function MindMapCanvas({
   const [saving, setSaving] = useState(false);
   const [saveMessage, setSaveMessage] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [structureUpdatedSync, setStructureUpdatedSync] = useState(false);
+  const [prevInitialStructureUpdated, setPrevInitialStructureUpdated] = useState(
+    initialStructureUpdated,
+  );
+  const [structureUpdatedSync, setStructureUpdatedSync] = useState(
+    initialStructureUpdated,
+  );
+  if (initialStructureUpdated !== prevInitialStructureUpdated) {
+    setPrevInitialStructureUpdated(initialStructureUpdated);
+    setStructureUpdatedSync(initialStructureUpdated);
+  }
   const [createModalOpen, setCreateModalOpen] = useState(false);
   const [desktopListOpen, setDesktopListOpen] = useState(true);
   const [mobileListOpen, setMobileListOpen] = useState(false);
@@ -151,7 +162,10 @@ export function MindMapCanvas({
       ) {
         setStructureUpdatedSync(false);
       }
-      if (data.events.some((ev) => REFRESH_EVENT_TYPES.has(ev.type))) {
+      if (
+        data.stageChanged ||
+        data.events.some((ev) => REFRESH_EVENT_TYPES.has(ev.type))
+      ) {
         router.refresh();
       }
     },

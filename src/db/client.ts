@@ -6,6 +6,8 @@ export type AppDatabase = NodePgDatabase<typeof schema>;
 export type DbTransaction = Parameters<Parameters<AppDatabase["transaction"]>[0]>[0];
 
 const POOL_MAX_CONNECTIONS = 5;
+const POOL_CONNECTION_TIMEOUT_MS = 15_000;
+const POOL_IDLE_TIMEOUT_MS = 30_000;
 
 export function getPoolConfig(databaseUrl?: string): PoolConfig {
   const connectionString = (databaseUrl ?? process.env.DATABASE_URL ?? "").trim();
@@ -17,6 +19,8 @@ export function getPoolConfig(databaseUrl?: string): PoolConfig {
   return {
     connectionString,
     max: POOL_MAX_CONNECTIONS,
+    connectionTimeoutMillis: POOL_CONNECTION_TIMEOUT_MS,
+    idleTimeoutMillis: POOL_IDLE_TIMEOUT_MS,
   };
 }
 
@@ -27,7 +31,11 @@ const globalForDb = globalThis as unknown as {
 
 export function getPool(): Pool {
   if (!globalForDb.__vibekitPool) {
-    globalForDb.__vibekitPool = new Pool(getPoolConfig());
+    const pool = new Pool(getPoolConfig());
+    pool.on("error", (err) => {
+      console.error("[db] Unexpected idle PostgreSQL pool error:", err);
+    });
+    globalForDb.__vibekitPool = pool;
   }
   return globalForDb.__vibekitPool;
 }

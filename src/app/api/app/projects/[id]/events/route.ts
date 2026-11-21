@@ -38,7 +38,25 @@ export async function GET(
   }
 
   const afterRaw = url.searchParams.get("after");
-  const afterId = afterRaw ? Math.max(0, Number.parseInt(afterRaw, 10) || 0) : 0;
+  let afterId = 0;
+  if (afterRaw !== null && afterRaw !== "") {
+    if (!/^\d+$/.test(afterRaw)) {
+      return apiError(
+        "VALIDATION_FAILED",
+        "Parameter after harus berupa angka bulat non-negatif.",
+        400,
+      );
+    }
+    const parsedAfter = Number(afterRaw);
+    if (!Number.isSafeInteger(parsedAfter) || parsedAfter < 0) {
+      return apiError(
+        "VALIDATION_FAILED",
+        "Parameter after di luar batas integer aman.",
+        400,
+      );
+    }
+    afterId = parsedAfter;
+  }
 
   const events = await getProjectEventsAfter(session.user.id, id, afterId);
   const latestEventId = events[events.length - 1]?.id ?? afterId;

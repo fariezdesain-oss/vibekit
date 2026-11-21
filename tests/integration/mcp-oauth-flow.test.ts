@@ -1,5 +1,8 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { computePkceS256Challenge } from "@/core/oauth";
+import {
+  computePkceS256Challenge,
+  createOAuthConsentToken,
+} from "@/core/oauth";
 import {
   oauthAuthCodes,
   oauthClients,
@@ -37,6 +40,7 @@ interface AuthCodeRow {
 
 interface TokenRow {
   id: string;
+  familyId: string;
   clientId: string;
   clientName: string;
   userId: string;
@@ -160,6 +164,7 @@ const { mockDbObj } = vi.hoisted(() => {
         if (table === oauthTokens) {
           const row: TokenRow = {
             id: `tok-${memStore.tokens.length + 1}`,
+            familyId: String(vals.familyId ?? "fam-1"),
             clientId: String(vals.clientId),
             clientName: String(vals.clientName),
             userId: String(vals.userId),
@@ -196,6 +201,7 @@ const { mockDbObj } = vi.hoisted(() => {
             for (const t of memStore.tokens) {
               const matches =
                 strs.includes(t.id) ||
+                strs.includes(t.familyId) ||
                 strs.includes(t.accessTokenHash) ||
                 (t.refreshTokenHash && strs.includes(t.refreshTokenHash)) ||
                 (strs.includes(t.clientId) && strs.includes(t.userId));
@@ -239,6 +245,7 @@ const { mockDbObj } = vi.hoisted(() => {
           rows: [
             {
               id: foundToken.id,
+              family_id: foundToken.familyId,
               client_id: foundToken.clientId,
               client_name: foundToken.clientName,
               user_id: foundToken.userId,
@@ -379,12 +386,26 @@ describe("MCP OAuth 2.1 end-to-end flow for Claude & ChatGPT", () => {
     // 5. Authorize Consent Decision (PKCE S256)
     const codeVerifier = "verifier_claude_web_free_pkce_secret_value_0123456789";
     const codeChallenge = computePkceS256Challenge(codeVerifier);
+    const consentToken = createOAuthConsentToken({
+      userId: "user-oauth-1",
+      clientId: dcr.client_id,
+      redirectUri: "https://claude.ai/api/mcp/auth_callback",
+      codeChallenge,
+      scopes: ["vibekit", "designkit", "offline_access"],
+      resource: `${ORIGIN}/api/oauth/all/mcp`,
+      state: "xyz-state-1",
+    });
     const decisionRes = await postDecision(
       new Request(`${ORIGIN}/api/oauth/authorize/decision`, {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: {
+          ...PROXY_HEADERS,
+          "Content-Type": "application/json",
+          Origin: ORIGIN,
+        },
         body: JSON.stringify({
           decision: "approve",
+          consent_token: consentToken,
           client_id: dcr.client_id,
           redirect_uri: "https://claude.ai/api/mcp/auth_callback",
           code_challenge: codeChallenge,
@@ -534,7 +555,10 @@ describe("MCP OAuth 2.1 end-to-end flow for Claude & ChatGPT", () => {
       new Request(`${ORIGIN}/api/oauth/revoke`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ token: rotated.access_token }),
+        body: JSON.stringify({
+          token: rotated.access_token,
+          client_id: dcr.client_id,
+        }),
       }),
     );
     expect(revokeRes.status).toBe(200);

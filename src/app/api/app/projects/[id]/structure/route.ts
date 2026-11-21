@@ -75,6 +75,13 @@ export async function PUT(
   });
 
   if (!saved.ok) {
+    if (saved.code === "CONFLICT") {
+      return apiError(
+        "CONFLICT",
+        "Terjadi konflik pembaruan struktur fitur. Coba lagi.",
+        409,
+      );
+    }
     return apiError("NOT_FOUND", "Project tidak ditemukan.", 404);
   }
 

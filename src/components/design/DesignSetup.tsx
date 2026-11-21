@@ -1,22 +1,41 @@
 "use client";
 
 import {
+  AlertCircle,
   Layers,
   Monitor,
   Palette,
+  Paperclip,
   Plug,
-  Search,
+  SlidersHorizontal,
   Smartphone,
-  Sparkles,
 } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useMemo, useState } from "react";
-import { FoundationCard } from "@/components/design/FoundationCard";
-import { UiStylePicker } from "@/components/design/UiStylePicker";
+import {
+  useMemo,
+  useRef,
+  useState,
+  type ClipboardEvent,
+  type DragEvent,
+} from "react";
+import {
+  DesignPickerModal,
+  type DesignPickerMode,
+} from "@/components/design/DesignPickerModal";
+import { DesignReferenceStrip } from "@/components/design/DesignReferenceStrip";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
-import { Input } from "@/components/ui/input";
+import { Textarea } from "@/components/ui/textarea";
+import {
+  ACCEPT_REFERENCE_FILE_ATTR,
+  DESIGN_BRIEF_MAX_LENGTH,
+  formatReferenceBytes,
+  MAX_DESIGN_REFERENCE_BYTES,
+  MAX_DESIGN_REFERENCES,
+  resolveAllowedReferenceType,
+  type DesignReferenceMeta,
+} from "@/core/design-references";
 import type { DesignFoundationSeed } from "@/design/foundations/catalog";
 import { renderScopedStylePreviewCss } from "@/design/render";
 import {
@@ -27,7 +46,7 @@ import {
   buildCatalogGoogleFontsHref,
   resolveDesignTokens,
 } from "@/design/tokens";
-import { readApiErrorMessage } from "@/lib/http-client";
+import { readApiErrorMessage, readJsonSafe } from "@/lib/http-client";
 import type {
   DesignPlatform,
   DesignRadiusPreset,
@@ -39,34 +58,23 @@ interface DesignSetupProps {
   defaultPlatform: DesignPlatform;
   foundations: DesignFoundationSeed[];
   hasDesignKitConnected: boolean;
+  initialReferences?: DesignReferenceMeta[];
 }
-
-const RADIUS_OPTIONS: Array<{ value: DesignRadiusPreset; label: string }> = [
-  { value: "sharp", label: "Tajam" },
-  { value: "medium", label: "Sedang" },
-  { value: "round", label: "Bulat" },
-];
 
 export function DesignSetup({
   projectId,
   defaultPlatform,
   foundations,
   hasDesignKitConnected,
+  initialReferences = [],
 }: DesignSetupProps) {
   const router = useRouter();
+  const fileInputRef = useRef<HTMLInputElement | null>(null);
   const brandFoundations = useMemo(
     () => foundations.filter((f) => f.category === "brand"),
     [foundations],
   );
-  const classicFoundations = useMemo(
-    () => foundations.filter((f) => f.category === "classic"),
-    [foundations],
-  );
 
-  const [foundationTab, setFoundationTab] = useState<"brand" | "classic">(
-    brandFoundations.length > 0 ? "brand" : "classic",
-  );
-  const [foundationQuery, setFoundationQuery] = useState("");
   const [platform, setPlatform] = useState<DesignPlatform>(defaultPlatform);
   const [foundationSlug, setFoundationSlug] = useState<string>(
     brandFoundations[0]?.slug ?? foundations[0]?.slug ?? "ramp",
@@ -75,32 +83,16 @@ export function DesignSetup({
   const [primaryOverride, setPrimaryOverride] = useState("");
   const [radiusPreset, setRadiusPreset] =
     useState<DesignRadiusPreset>("medium");
+  const [userBrief, setUserBrief] = useState("");
+  const [references, setReferences] =
+    useState<DesignReferenceMeta[]>(initialReferences);
+  const [uploadingCount, setUploadingCount] = useState(0);
+  const [deletingId, setDeletingId] = useState<string | null>(null);
+  const [isDragging, setIsDragging] = useState(false);
+  const [pickerMode, setPickerMode] = useState<DesignPickerMode | null>(null);
   const [previewClicked, setPreviewClicked] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
-
-  const visibleFoundations = useMemo(() => {
-    const base =
-      foundationTab === "brand" && brandFoundations.length > 0
-        ? brandFoundations
-        : classicFoundations.length > 0
-          ? classicFoundations
-          : foundations;
-    const q = foundationQuery.trim().toLowerCase();
-    if (!q) return base;
-    return base.filter(
-      (f) =>
-        f.name.toLowerCase().includes(q) ||
-        f.fontDisplayName.toLowerCase().includes(q) ||
-        f.description.toLowerCase().includes(q),
-    );
-  }, [
-    foundationTab,
-    brandFoundations,
-    classicFoundations,
-    foundations,
-    foundationQuery,
-  ]);
 
   const activeFoundation = useMemo(
     () =>
@@ -148,8 +140,152 @@ export function DesignSetup({
     activeStyle.slug === "liquid-glass" ||
     activeStyle.slug === "spatial-ui";
 
+  async function uploadReferenceFiles(fileList: FileList | File[]) {
+    const incoming = Array.from(fileList);
+    if (incoming.length === 0) return;
+
+    setError(null);
+    const remainingSlots = MAX_DESIGN_REFERENCES - references.length;
+    if (remainingSlots <= 0) {
+      setError(
+        `Maksimal ${MAX_DESIGN_REFERENCES} file referensi per project sudah tercapai. Hapus salah satu lampiran terlebih dahulu.`,
+      );
+      return;
+    }
+
+    const candidates = incoming.slice(0, remainingSlots);
+    const ignoredOverflow = incoming.length > remainingSlots;
+
+    for (const file of candidates) {
+      if (file.size === 0) {
+        setError(
+          `File "${file.name}" kosong (0 byte). Pilih file lain yang memiliki isi.`,
+        );
+        return;
+      }
+      if (file.size > MAX_DESIGN_REFERENCE_BYTES) {
+        setError(
+          `File "${file.name}" (${formatReferenceBytes(file.size)}) melebihi batas maksimal 2 MB per file.`,
+        );
+        return;
+      }
+      if (!resolveAllowedReferenceType(file.type, file.name)) {
+        setError(
+          `Format "${file.name}" belum didukung. Gunakan PNG, JPEG, WebP, SVG, PDF, HTML, CSS, Markdown, TXT, atau JSON.`,
+        );
+        return;
+      }
+    }
+
+    setUploadingCount((prev) => prev + candidates.length);
+    try {
+      const formData = new FormData();
+      for (const file of candidates) {
+        formData.append("files", file);
+      }
+
+      const res = await fetch(
+        `/api/designkit/projects/${projectId}/references`,
+        {
+          method: "POST",
+          body: formData,
+        },
+      );
+
+      if (!res.ok) {
+        setError(
+          await readApiErrorMessage(res, "Gagal mengunggah file referensi."),
+        );
+        return;
+      }
+
+      const json = await readJsonSafe<{
+        references?: DesignReferenceMeta[];
+      }>(res);
+      if (json?.references && json.references.length > 0) {
+        setReferences((prev) => [...prev, ...json.references!]);
+      }
+
+      if (ignoredOverflow) {
+        setError(
+          `Sebagian file dilewati karena batas maksimal ${MAX_DESIGN_REFERENCES} lampiran per project.`,
+        );
+      }
+    } catch {
+      setError("Gagal terhubung ke server saat mengunggah file referensi.");
+    } finally {
+      setUploadingCount((prev) => Math.max(0, prev - candidates.length));
+    }
+  }
+
+  async function handleDeleteReference(refId: string) {
+    setError(null);
+    setDeletingId(refId);
+    try {
+      const res = await fetch(
+        `/api/designkit/projects/${projectId}/references/${refId}`,
+        { method: "DELETE" },
+      );
+      if (!res.ok) {
+        setError(
+          await readApiErrorMessage(res, "Gagal menghapus file referensi."),
+        );
+        return;
+      }
+      setReferences((prev) => prev.filter((item) => item.id !== refId));
+    } catch {
+      setError("Gagal terhubung ke server saat menghapus lampiran.");
+    } finally {
+      setDeletingId(null);
+    }
+  }
+
+  function handleDragOver(e: DragEvent<HTMLDivElement>) {
+    e.preventDefault();
+    if (!isDragging) setIsDragging(true);
+  }
+
+  function handleDragLeave(e: DragEvent<HTMLDivElement>) {
+    if (e.currentTarget.contains(e.relatedTarget as Node | null)) {
+      return;
+    }
+    setIsDragging(false);
+  }
+
+  function handleDrop(e: DragEvent<HTMLDivElement>) {
+    e.preventDefault();
+    setIsDragging(false);
+    if (e.dataTransfer.files && e.dataTransfer.files.length > 0) {
+      void uploadReferenceFiles(e.dataTransfer.files);
+    }
+  }
+
+  function handlePaste(e: ClipboardEvent<HTMLTextAreaElement>) {
+    const pastedFiles: File[] = [];
+    for (const item of Array.from(e.clipboardData.items)) {
+      if (item.kind === "file") {
+        const file = item.getAsFile();
+        if (file) pastedFiles.push(file);
+      }
+    }
+    if (pastedFiles.length > 0) {
+      e.preventDefault();
+      void uploadReferenceFiles(pastedFiles);
+    }
+  }
+
   async function handleStart() {
     setError(null);
+    if (
+      primaryOverride.trim() !== "" &&
+      !/^#[0-9a-fA-F]{6}$/.test(primaryOverride.trim())
+    ) {
+      setError(
+        "Format warna utama kustom harus hex 6 digit (#RRGGBB). Periksa di Kustomisasi atau kosongkan.",
+      );
+      return;
+    }
+
     setSubmitting(true);
     try {
       const override: { primary?: string; radiusPreset?: DesignRadiusPreset } =
@@ -161,6 +297,7 @@ export function DesignSetup({
         override.radiusPreset = radiusPreset;
       }
 
+      const trimmedBrief = userBrief.trim();
       const res = await fetch(`/api/designkit/projects/${projectId}`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -170,6 +307,7 @@ export function DesignSetup({
           ui_style: uiStyle,
           tokens_override:
             Object.keys(override).length > 0 ? override : undefined,
+          ...(trimmedBrief ? { user_brief: trimmedBrief } : {}),
         }),
       });
       if (!res.ok) {
@@ -178,329 +316,337 @@ export function DesignSetup({
       }
       router.refresh();
     } catch {
-      setError("Gagal terhubung ke server.");
+      setError("Gagal terhubung ke server saat memulai desain.");
     } finally {
       setSubmitting(false);
     }
   }
 
   return (
-    <div className="mx-auto flex w-full max-w-5xl flex-1 flex-col gap-4 sm:gap-6 px-3 py-4 sm:px-4 sm:py-6">
+    <div className="mx-auto flex w-full max-w-3xl flex-1 flex-col justify-center gap-4 px-3 py-5 sm:px-4 sm:py-10">
       <link rel="stylesheet" href={catalogFontsHref} />
       <style>{scopedPreviewCss}</style>
+
       {!hasDesignKitConnected && (
-        <Card className="flex flex-wrap items-center justify-between gap-2.5 sm:gap-3 border-warning/40 bg-warning/10 p-3 sm:p-4">
-          <div className="flex items-start gap-2 sm:gap-3">
-            <Plug className="mt-0.5 h-3.5 w-3.5 sm:h-4 sm:w-4 text-warning shrink-0" />
-            <div className="text-xs sm:text-sm">
+        <Card className="flex flex-wrap items-center justify-between gap-2.5 border-warning/40 bg-warning/10 p-3">
+          <div className="flex items-start gap-2.5 min-w-0">
+            <Plug
+              className="mt-0.5 h-4 w-4 shrink-0 text-warning"
+              aria-hidden="true"
+            />
+            <div className="text-xs min-w-0">
               <p className="font-semibold text-foreground">
                 Belum ada agent terhubung ke MCP DesignKit
               </p>
-              <p className="text-[11px] sm:text-xs text-muted">
-                Tambahkan scope <code className="font-mono">designkit</code> ke
-                token Anda lalu daftarkan server MCP{" "}
-                <code className="font-mono">designkit</code> di agent agar agent
-                bisa merancang halaman otomatis.
+              <p className="text-[11px] text-muted">
+                Tambahkan scope <code className="font-mono">designkit</code> lalu
+                hubungkan agent agar arahan dan referensi ini langsung dibaca saat
+                merancang halaman.
               </p>
             </div>
           </div>
           <Link
             href={`/designkit/connect?projectId=${projectId}`}
-            className={buttonVariants({ variant: "secondary", size: "compact" })}
+            className={buttonVariants({
+              variant: "secondary",
+              size: "compact",
+            })}
           >
             Hubungkan DesignKit
           </Link>
         </Card>
       )}
 
-      <div>
-        <h1 className="text-lg sm:text-2xl font-bold text-foreground">
-          Mulai Desain di DesignKit
+      <div className="text-center space-y-1.5">
+        <h1 className="text-xl sm:text-3xl font-bold tracking-tight text-foreground">
+          Mau desain tampilan seperti apa?
         </h1>
-        <p className="mt-1 text-xs sm:text-sm text-muted">
-          Tentukan platform, pilih Foundation terlebih dahulu, lalu padukan
-          dengan salah satu dari 34 gaya UI/UX sebelum AI agent menyusun desain.
+        <p className="text-xs sm:text-sm text-muted">
+          Tulis arahan visual atau lampirkan file referensi (opsional), lalu pilih
+          platform, fondasi, dan gaya UI/UX untuk dikirim ke agent.
         </p>
       </div>
 
-      <section className="space-y-2.5 sm:space-y-3">
-        <h2 className="text-xs sm:text-sm font-semibold text-foreground">
-          1. Pilih Jenis Desain
-        </h2>
-        <div className="grid grid-cols-2 gap-2 sm:gap-3">
-          <button
-            type="button"
-            onClick={() => setPlatform("web")}
-            className={cn(
-              "flex flex-col sm:flex-row items-start sm:items-center gap-2 sm:gap-4 rounded-[10px] sm:rounded-[12px] border p-2.5 sm:p-4 text-left transition-all cursor-pointer",
-              platform === "web"
-                ? "border-accent bg-accent/10 ring-1 ring-accent"
-                : "border-border bg-surface hover:border-accent/50",
-            )}
+      <div
+        onDragOver={handleDragOver}
+        onDragLeave={handleDragLeave}
+        onDrop={handleDrop}
+        className={cn(
+          "rounded-[12px] border bg-surface p-3 sm:p-4 shadow-sm transition-colors focus-within:border-accent/70",
+          isDragging
+            ? "border-accent bg-accent/5 ring-2 ring-accent/30"
+            : "border-border",
+        )}
+      >
+        <label htmlFor="design-user-brief" className="sr-only">
+          Arahan desain dan instruksi referensi untuk AI agent
+        </label>
+        <Textarea
+          id="design-user-brief"
+          aria-label="Arahan desain untuk AI agent"
+          placeholder="Opsional: Jelaskan tampilan yang kamu inginkan, nuansa, tata letak, atau tempel/seret screenshot & file referensi ke kotak ini..."
+          value={userBrief}
+          onChange={(e) => setUserBrief(e.target.value)}
+          onPaste={handlePaste}
+          maxLength={DESIGN_BRIEF_MAX_LENGTH}
+          rows={4}
+          className="border-0 bg-transparent px-1 py-1 text-[13px] sm:text-sm leading-relaxed focus-visible:outline-none resize-none min-h-[96px] sm:min-h-[120px] max-h-[260px] overflow-y-auto"
+        />
+
+        {isDragging && (
+          <p className="rounded-[8px] border border-dashed border-accent bg-accent/10 px-3 py-2 text-center text-xs font-medium text-foreground">
+            Lepaskan file di sini untuk melampirkan sebagai referensi desain
+          </p>
+        )}
+
+        <DesignReferenceStrip
+          projectId={projectId}
+          references={references}
+          uploadingCount={uploadingCount}
+          deletingId={deletingId}
+          onDelete={handleDeleteReference}
+        />
+
+        {error && (
+          <div
+            role="alert"
+            className="mt-2.5 flex items-start gap-2 rounded-[8px] border border-danger/40 bg-danger/10 px-3 py-2 text-xs text-danger"
           >
-            <Monitor className="h-5 w-5 sm:h-8 sm:w-8 text-accent shrink-0" />
-            <div>
-              <p className="text-xs sm:text-sm font-semibold text-foreground">Web Responsif</p>
-              <p className="text-[10.5px] sm:text-xs text-muted leading-snug">
-                Desktop 1440px, Tablet 768px, dan Ponsel 390px dari satu HTML
-                responsif.
-              </p>
-            </div>
-          </button>
+            <AlertCircle
+              className="mt-0.5 h-3.5 w-3.5 shrink-0"
+              aria-hidden="true"
+            />
+            <span>{error}</span>
+          </div>
+        )}
 
-          <button
-            type="button"
-            onClick={() => setPlatform("mobile")}
-            className={cn(
-              "flex flex-col sm:flex-row items-start sm:items-center gap-2 sm:gap-4 rounded-[10px] sm:rounded-[12px] border p-2.5 sm:p-4 text-left transition-all cursor-pointer",
-              platform === "mobile"
-                ? "border-accent bg-accent/10 ring-1 ring-accent"
-                : "border-border bg-surface hover:border-accent/50",
-            )}
-          >
-            <Smartphone className="h-5 w-5 sm:h-8 sm:w-8 text-accent shrink-0" />
-            <div>
-              <p className="text-xs sm:text-sm font-semibold text-foreground">Aplikasi Mobile</p>
-              <p className="text-[10.5px] sm:text-xs text-muted leading-snug">
-                Frame ponsel 390x844 / 360x800 dengan navigasi bawah & area aman
-                sentuh.
-              </p>
-            </div>
-          </button>
-        </div>
-      </section>
-
-      <section className="space-y-2.5 sm:space-y-3">
-        <div className="flex flex-wrap items-center justify-between gap-1.5 sm:gap-2">
-          <h2 className="text-xs sm:text-sm font-semibold text-foreground flex items-center gap-1.5 sm:gap-2">
-            <Palette className="h-3.5 w-3.5 sm:h-4 sm:w-4 text-accent" />
-            2. Tentukan Foundation Terlebih Dahulu
-          </h2>
-          <span className="text-[11px] sm:text-xs text-muted">
-            Dipilih: <strong className="text-foreground">{activeFoundation.name}</strong> ({activeFoundation.fontDisplayName})
-          </span>
-        </div>
-
-        <div className="rounded-[10px] sm:rounded-[12px] border border-border bg-surface p-2.5 sm:p-3 space-y-2.5 sm:space-y-3">
-          <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
-            <div
-              role="tablist"
-              aria-label="Kategori Foundation"
-              className="inline-flex rounded-[8px] sm:rounded-[10px] border border-border bg-background p-0.5 sm:p-1 self-start"
+        <div className="mt-2.5 flex flex-wrap items-center justify-between gap-2 border-t border-border/60 pt-2.5">
+          <div className="flex flex-wrap items-center gap-1.5">
+            <span className="mr-0.5 text-[11px] font-medium text-muted">
+              Platform:
+            </span>
+            <button
+              type="button"
+              aria-pressed={platform === "web"}
+              onClick={() => setPlatform("web")}
+              className={cn(
+                "inline-flex min-h-[44px] sm:min-h-[32px] items-center gap-1.5 rounded-full border px-3 py-1 text-xs transition-colors focus-visible:outline-2 focus-visible:outline-accent",
+                platform === "web"
+                  ? "border-accent bg-accent/15 text-foreground font-medium"
+                  : "border-border bg-surface-elevated text-muted hover:text-foreground hover:border-accent/40",
+              )}
             >
-              <button
-                type="button"
-                role="tab"
-                aria-selected={foundationTab === "brand"}
-                onClick={() => setFoundationTab("brand")}
-                className={cn(
-                  "h-7 sm:min-h-[36px] rounded-[6px] sm:rounded-[8px] px-2.5 sm:px-3 py-0.5 sm:py-1 text-[11px] sm:text-xs font-medium transition-colors cursor-pointer",
-                  foundationTab === "brand"
-                    ? "bg-surface text-foreground shadow-sm border border-border"
-                    : "text-muted hover:text-foreground",
-                )}
-              >
-                Foundation ({brandFoundations.length})
-              </button>
-              <button
-                type="button"
-                role="tab"
-                aria-selected={foundationTab === "classic"}
-                onClick={() => setFoundationTab("classic")}
-                className={cn(
-                  "h-7 sm:min-h-[36px] rounded-[6px] sm:rounded-[8px] px-2.5 sm:px-3 py-0.5 sm:py-1 text-[11px] sm:text-xs font-medium transition-colors cursor-pointer",
-                  foundationTab === "classic"
-                    ? "bg-surface text-foreground shadow-sm border border-border"
-                    : "text-muted hover:text-foreground",
-                )}
-              >
-                Klasik ({classicFoundations.length})
-              </button>
-            </div>
+              <Monitor className="h-3.5 w-3.5" aria-hidden="true" />
+              Web Responsif
+            </button>
+            <button
+              type="button"
+              aria-pressed={platform === "mobile"}
+              onClick={() => setPlatform("mobile")}
+              className={cn(
+                "inline-flex min-h-[44px] sm:min-h-[32px] items-center gap-1.5 rounded-full border px-3 py-1 text-xs transition-colors focus-visible:outline-2 focus-visible:outline-accent",
+                platform === "mobile"
+                  ? "border-accent bg-accent/15 text-foreground font-medium"
+                  : "border-border bg-surface-elevated text-muted hover:text-foreground hover:border-accent/40",
+              )}
+            >
+              <Smartphone className="h-3.5 w-3.5" aria-hidden="true" />
+              Aplikasi Mobile
+            </button>
+          </div>
 
-            <div className="relative sm:w-64">
-              <Search
-                className="pointer-events-none absolute left-2.5 sm:left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted"
+          <button
+            type="button"
+            onClick={() => setPickerMode("customize")}
+            className="inline-flex min-h-[44px] sm:min-h-[32px] items-center gap-2 rounded-full border border-border bg-surface-elevated px-2.5 py-1 text-[11px] text-foreground hover:border-accent/50 focus-visible:outline-2 focus-visible:outline-accent"
+            title="Lihat pratinjau paduan atau ubah warna dan sudut"
+          >
+            <span className="inline-flex items-center gap-0.5" aria-hidden="true">
+              {activeFoundation.swatches.slice(0, 3).map((hex, idx) => (
+                <span
+                  key={`${activeFoundation.slug}-dot-${idx}`}
+                  className="h-2.5 w-2.5 rounded-full border border-black/15"
+                  style={{ backgroundColor: hex }}
+                />
+              ))}
+            </span>
+            <span className="truncate max-w-[200px] font-medium">
+              {activeFoundation.name} x {activeStyle.name}
+            </span>
+          </button>
+        </div>
+
+        <div className="mt-2.5 flex flex-wrap items-center justify-between gap-2 border-t border-border/60 pt-2.5">
+          <div className="flex flex-wrap items-center gap-1.5 sm:gap-2">
+            <input
+              ref={fileInputRef}
+              type="file"
+              multiple
+              accept={ACCEPT_REFERENCE_FILE_ATTR}
+              aria-label="Pilih file referensi desain"
+              className="hidden"
+              onChange={(e) => {
+                if (e.target.files) {
+                  void uploadReferenceFiles(e.target.files);
+                  e.target.value = "";
+                }
+              }}
+            />
+
+            <Button
+              variant="secondary"
+              size="sm"
+              onClick={() => fileInputRef.current?.click()}
+              disabled={
+                uploadingCount > 0 || references.length >= MAX_DESIGN_REFERENCES
+              }
+              className="min-h-[44px] sm:min-h-[34px]"
+              title="Lampirkan gambar (PNG/JPEG/WebP) atau dokumen (PDF/SVG/HTML/CSS/MD/TXT/JSON), maks 5 file @ 2 MB"
+            >
+              <Paperclip className="h-3.5 w-3.5 text-accent" aria-hidden="true" />
+              <span>
+                Lampirkan
+                {references.length > 0
+                  ? ` (${references.length}/${MAX_DESIGN_REFERENCES})`
+                  : ""}
+              </span>
+            </Button>
+
+            <Button
+              variant="secondary"
+              size="sm"
+              onClick={() => setPickerMode("foundation")}
+              className="min-h-[44px] sm:min-h-[34px]"
+            >
+              <Palette className="h-3.5 w-3.5 text-accent" aria-hidden="true" />
+              <span className="truncate max-w-[140px]">
+                Fondasi: {activeFoundation.name}
+              </span>
+            </Button>
+
+            <Button
+              variant="secondary"
+              size="sm"
+              onClick={() => setPickerMode("style")}
+              className="min-h-[44px] sm:min-h-[34px]"
+            >
+              <Layers className="h-3.5 w-3.5 text-accent" aria-hidden="true" />
+              <span className="truncate max-w-[170px]">
+                Gaya: {activeStyle.number}. {activeStyle.name}
+              </span>
+            </Button>
+
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() => setPickerMode("customize")}
+              className="min-h-[44px] sm:min-h-[34px]"
+            >
+              <SlidersHorizontal
+                className="h-3.5 w-3.5 text-muted"
                 aria-hidden="true"
               />
-              <input
-                type="search"
-                value={foundationQuery}
-                onChange={(e) => setFoundationQuery(e.target.value)}
-                placeholder="Cari foundation atau font..."
-                aria-label="Cari foundation"
-                className="h-8 sm:min-h-[38px] w-full rounded-[8px] sm:rounded-[10px] border border-border bg-background pl-8 pr-3 py-1 text-[11px] sm:text-xs text-foreground placeholder:text-muted focus-visible:outline-2 focus-visible:outline-accent"
-              />
-            </div>
+              <span>Kustomisasi</span>
+            </Button>
           </div>
 
-          <div className="max-h-[240px] sm:max-h-[280px] overflow-y-auto space-y-1 pr-1">
-            {visibleFoundations.map((f) => (
-              <FoundationCard
-                key={f.slug}
-                foundation={f}
-                selected={foundationSlug === f.slug}
-                onSelect={() => setFoundationSlug(f.slug)}
-              />
-            ))}
-          </div>
-        </div>
-      </section>
-
-      <section className="space-y-2.5 sm:space-y-3">
-        <div className="flex flex-wrap items-center justify-between gap-1.5 sm:gap-2">
-          <h2 className="text-xs sm:text-sm font-semibold text-foreground flex items-center gap-1.5 sm:gap-2">
-            <Layers className="h-3.5 w-3.5 sm:h-4 sm:w-4 text-accent" />
-            3. Pilih Gaya UI/UX (34 Pilihan)
-          </h2>
-          <span className="text-[11px] sm:text-xs text-muted">
-            Dipilih:{" "}
-            <strong className="text-foreground">
-              {activeStyle.number}. {activeStyle.name}
-            </strong>
-          </span>
-        </div>
-
-        <UiStylePicker value={uiStyle} onChange={setUiStyle} />
-      </section>
-
-      <section className="space-y-2.5 sm:space-y-3">
-        <h2 className="text-xs sm:text-sm font-semibold text-foreground">
-          4. Pratinjau Paduan (Foundation + Gaya UI/UX + Tombol Interaktif)
-        </h2>
-        <div
-          className={cn(
-            "vk-setup-preview rounded-[10px] sm:rounded-[12px] border border-border p-3 sm:p-5 transition-all",
-            `vk-style-${activeStyle.slug}`,
-          )}
-        >
-          <div
-            className="card p-3 sm:p-4 space-y-2.5 sm:space-y-3 transition-all"
-            style={{
-              backgroundColor: isTranslucentStyle
-                ? "color-mix(in srgb, var(--vk-color-surface) 78%, transparent)"
-                : "var(--vk-color-surface)",
-            }}
-          >
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <div>
-                <h3
-                  className="text-base font-bold"
-                  style={{ color: "var(--vk-color-text)" }}
-                >
-                  {activeFoundation.name} x {activeStyle.name}
-                </h3>
-                <p
-                  className="text-xs mt-0.5"
-                  style={{ color: "var(--vk-color-muted)" }}
-                >
-                  {activeStyle.summary}
-                </p>
-              </div>
-              <span
-                className="px-2.5 py-0.5 text-[11px] font-semibold"
-                style={{
-                  backgroundColor: "var(--vk-color-surface-alt)",
-                  color: "var(--vk-color-text)",
-                  borderRadius: "var(--vk-radius-sm)",
-                  border: "1px solid var(--vk-color-border)",
-                }}
-              >
-                {previewTokens.mode === "dark" ? "Gelap" : "Terang"} · {activeFoundation.fontDisplayName}
-              </span>
-            </div>
-
-            <div className="flex flex-wrap items-center gap-2.5 pt-1">
-              <button
-                type="button"
-                onClick={() => {
-                  setPreviewClicked(true);
-                  setTimeout(() => setPreviewClicked(false), 1200);
-                }}
-                className="px-4 py-2 text-xs font-semibold"
-                style={{
-                  backgroundColor: "var(--vk-color-primary)",
-                  color: "var(--vk-color-primary-contrast)",
-                }}
-              >
-                {previewClicked ? "Tombol Interaktif Aktif!" : "Uji Tombol Utama"}
-              </button>
-
-              <button
-                type="button"
-                onClick={() => {
-                  setPreviewClicked(true);
-                  setTimeout(() => setPreviewClicked(false), 1200);
-                }}
-                className="px-3.5 py-2 text-xs font-medium"
-                style={{
-                  backgroundColor: "var(--vk-color-surface-alt)",
-                  color: "var(--vk-color-text)",
-                }}
-              >
-                Aksi Sekunder
-              </button>
-            </div>
-          </div>
-        </div>
-      </section>
-
-      <section className="space-y-2.5 sm:space-y-3">
-        <h2 className="text-xs sm:text-sm font-semibold text-foreground">
-          5. Penyesuaian Opsional
-        </h2>
-        <Card className="grid grid-cols-1 gap-3 sm:gap-4 p-3 sm:p-4 sm:grid-cols-2">
-          <div className="space-y-1 sm:space-y-1.5">
-            <label
-              htmlFor="primary-override"
-              className="text-[11px] sm:text-xs font-medium text-foreground"
+          <div className="ml-auto flex items-center gap-2.5">
+            <span className="text-[11px] tabular-nums text-muted">
+              {userBrief.length}/{DESIGN_BRIEF_MAX_LENGTH}
+            </span>
+            <Button
+              onClick={handleStart}
+              disabled={submitting || uploadingCount > 0}
+              size="sm"
+              className="min-h-[44px] sm:min-h-[36px] px-4"
             >
-              Warna Utama Kustom (Hex opsional)
-            </label>
-            <Input
-              id="primary-override"
-              placeholder="#2563EB (kosongkan untuk bawaan fondasi)"
-              value={primaryOverride}
-              onChange={(e) => setPrimaryOverride(e.target.value)}
-            />
-            <p className="text-[10.5px] sm:text-[11px] text-muted">
-              Server otomatis memeriksa kontras teks &gt;= 4.5:1.
+              {submitting ? "Memulai desain..." : "Mulai desain"}
+            </Button>
+          </div>
+        </div>
+      </div>
+
+      <div
+        className={cn(
+          "vk-setup-preview rounded-[12px] border border-border p-3 transition-all",
+          `vk-style-${activeStyle.slug}`,
+        )}
+      >
+        <div
+          className="card flex flex-wrap items-center justify-between gap-3 px-3.5 py-2.5 transition-all"
+          style={{
+            backgroundColor: isTranslucentStyle
+              ? "color-mix(in srgb, var(--vk-color-surface) 78%, transparent)"
+              : "var(--vk-color-surface)",
+          }}
+        >
+          <div className="min-w-0">
+            <p
+              className="truncate text-xs sm:text-sm font-bold"
+              style={{ color: "var(--vk-color-text)" }}
+            >
+              Pratinjau: {activeFoundation.name} x {activeStyle.name}
+            </p>
+            <p
+              className="text-[11px]"
+              style={{ color: "var(--vk-color-muted)" }}
+            >
+              {previewTokens.mode === "dark" ? "Mode Gelap" : "Mode Terang"} ·{" "}
+              {activeFoundation.fontDisplayName}
             </p>
           </div>
 
-          <div className="space-y-1 sm:space-y-1.5">
-            <span className="text-[11px] sm:text-xs font-medium text-foreground block">
-              Kebulatan Sudut
-            </span>
-            <div className="flex items-center gap-1.5 sm:gap-2">
-              {RADIUS_OPTIONS.map((opt) => (
-                <button
-                  key={opt.value}
-                  type="button"
-                  onClick={() => setRadiusPreset(opt.value)}
-                  className={cn(
-                    "rounded-[8px] sm:rounded-[10px] border px-2.5 py-1 sm:px-3 sm:py-1.5 text-[11px] sm:text-xs font-medium transition-colors cursor-pointer",
-                    radiusPreset === opt.value
-                      ? "border-accent bg-accent/15 text-accent"
-                      : "border-border bg-surface text-muted hover:text-foreground",
-                  )}
-                >
-                  {opt.label}
-                </button>
-              ))}
-            </div>
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              onClick={() => {
+                setPreviewClicked(true);
+                setTimeout(() => setPreviewClicked(false), 1200);
+              }}
+              className="min-h-[44px] sm:min-h-[32px] px-3 py-1 text-xs font-semibold"
+              style={{
+                backgroundColor: "var(--vk-color-primary)",
+                color: "var(--vk-color-primary-contrast)",
+              }}
+            >
+              {previewClicked ? "Aktif" : "Tombol Utama"}
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setPickerMode("customize")}
+              className="min-h-[44px] sm:min-h-[32px] px-3 py-1 text-xs font-medium"
+              style={{
+                backgroundColor: "var(--vk-color-surface-alt)",
+                color: "var(--vk-color-text)",
+              }}
+            >
+              Ubah
+            </button>
           </div>
-        </Card>
-      </section>
-
-      {error && <p className="text-xs sm:text-sm text-danger">{error}</p>}
-
-      <div className="flex justify-end">
-        <Button onClick={handleStart} disabled={submitting}>
-          <Sparkles className="h-3.5 w-3.5 sm:h-4 sm:w-4" />
-          {submitting ? "Memulai desain..." : "Mulai desain"}
-        </Button>
+        </div>
       </div>
+
+      {pickerMode && (
+        <DesignPickerModal
+          mode={pickerMode}
+          onChangeMode={setPickerMode}
+          onClose={() => setPickerMode(null)}
+          foundations={foundations}
+          foundationSlug={foundationSlug}
+          onSelectFoundation={setFoundationSlug}
+          uiStyle={uiStyle}
+          onSelectStyle={setUiStyle}
+          primaryOverride={primaryOverride}
+          onChangePrimaryOverride={setPrimaryOverride}
+          radiusPreset={radiusPreset}
+          onChangeRadiusPreset={setRadiusPreset}
+          activeFoundation={activeFoundation}
+          activeStyle={activeStyle}
+          previewTokens={previewTokens}
+          isTranslucentStyle={isTranslucentStyle}
+        />
+      )}
     </div>
   );
 }

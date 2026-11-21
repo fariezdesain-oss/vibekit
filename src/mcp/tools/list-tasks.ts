@@ -37,6 +37,12 @@ export const listTasksTool: McpToolDefinition<typeof listTasksSchema> = {
           priority: t.priority,
           status: t.status,
           depends_on: t.dependsOn,
+          design_page_key: t.designPageKey,
+          design_version: t.designVersion,
+          design_stale: t.designStale,
+          fail_reason: t.failReason,
+          retryable: t.retryable,
+          attempts: t.attempts,
         })),
       },
       nextSteps: [

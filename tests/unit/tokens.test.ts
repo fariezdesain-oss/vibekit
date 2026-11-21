@@ -63,5 +63,22 @@ describe("API tokens module", () => {
     expect(() => decryptApiToken(encryptedA, "wrong-secret-key-value-32chars")).toThrow();
     expect(() => decryptApiToken("invalid-payload", secret)).toThrow();
   });
+
+  it("falls back to BETTER_AUTH_SECRET when API_TOKEN_ENCRYPTION_KEY is an empty string", () => {
+    const prevKey = process.env.API_TOKEN_ENCRYPTION_KEY;
+    const prevAuth = process.env.BETTER_AUTH_SECRET;
+    process.env.API_TOKEN_ENCRYPTION_KEY = "   ";
+    process.env.BETTER_AUTH_SECRET = "fallback-better-auth-secret-value-1234";
+    try {
+      const { plaintext } = generateApiToken();
+      const encrypted = encryptApiToken(plaintext);
+      expect(decryptApiToken(encrypted)).toBe(plaintext);
+    } finally {
+      if (prevKey === undefined) delete process.env.API_TOKEN_ENCRYPTION_KEY;
+      else process.env.API_TOKEN_ENCRYPTION_KEY = prevKey;
+      if (prevAuth === undefined) delete process.env.BETTER_AUTH_SECRET;
+      else process.env.BETTER_AUTH_SECRET = prevAuth;
+    }
+  });
 });
 

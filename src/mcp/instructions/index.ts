@@ -42,8 +42,9 @@ export function getAnswersNextSteps(params: {
 export function getSaveStructureNextSteps(
   language?: string,
   mapUrl?: string,
+  options?: { structureApproved?: boolean },
 ): string[] {
-  return getPack(language).saveStructureNextSteps(mapUrl);
+  return getPack(language).saveStructureNextSteps(mapUrl, options);
 }
 
 export function getPrdSectionNextSteps(
@@ -51,15 +52,22 @@ export function getPrdSectionNextSteps(
   missing: string[],
   prdUrl?: string,
   designUrl?: string,
+  options?: { prdApproved?: boolean },
 ): string[] {
-  return getPack(language).prdNextSectionSteps(missing, prdUrl, designUrl);
+  return getPack(language).prdNextSectionSteps(
+    missing,
+    prdUrl,
+    designUrl,
+    options,
+  );
 }
 
 export function getCreateTasksNextSteps(
   language?: string,
   tasksUrl?: string,
+  options?: { executionApproved?: boolean },
 ): string[] {
-  return getPack(language).createTasksNextSteps(tasksUrl);
+  return getPack(language).createTasksNextSteps(tasksUrl, options);
 }
 
 export function getImplementationLoopSteps(language?: string): string[] {
@@ -75,6 +83,14 @@ export function getNoNextTaskSteps(
   reason: NoNextTaskReason,
 ): string[] {
   return getPack(language).noNextTaskSteps(reason);
+}
+
+export function getWaitingDesignSteps(
+  language: string | undefined,
+  waitingPages: string[],
+  designUrl: string,
+): string[] {
+  return getPack(language).waitingDesignSteps(waitingPages, designUrl);
 }
 
 export function getCompleteTaskNextSteps(
@@ -103,6 +119,7 @@ export function getStatusNextSteps(params: {
   prdMissing: string[];
   syncState?: ProjectSyncState;
   hasStartedTasks?: boolean;
+  hasTasks?: boolean;
   design?: DesignStatusSummaryInput | null;
   tasksWaitingDesign?: number;
   tasksDesignChanged?: number;
@@ -134,6 +151,7 @@ export function getStatusNextSteps(params: {
       stage: params.stage,
       syncState: params.syncState,
       hasStartedTasks: Boolean(params.hasStartedTasks),
+      hasTasks: params.hasTasks,
     });
   }
 

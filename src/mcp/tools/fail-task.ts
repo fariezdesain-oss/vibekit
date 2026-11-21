@@ -51,6 +51,13 @@ export const failTaskTool: McpToolDefinition<typeof failTaskSchema> = {
     });
 
     if (!failed.ok) {
+      if (failed.code === "CONFLICT") {
+        return formatMcpError({
+          code: "CONFLICT",
+          problem: `Task "${input.task_key}" berstatus "${failed.currentStatus}" dan tidak sedang diklaim (in_progress).`,
+          fix: "Hanya task berstatus in_progress yang dapat ditandai gagal via fail_task.",
+        });
+      }
       return formatMcpError({
         code: "NOT_FOUND",
         problem: `Task "${input.task_key}" tidak ditemukan pada project ini.`,

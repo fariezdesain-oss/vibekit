@@ -3,9 +3,11 @@ import { toJsonSchemaCompat } from "@modelcontextprotocol/sdk/server/zod-json-sc
 import type { AnyObjectSchema } from "@modelcontextprotocol/sdk/server/zod-compat.js";
 import {
   CallToolRequestSchema,
+  ErrorCode,
   ListResourcesRequestSchema,
   ListResourceTemplatesRequestSchema,
   ListToolsRequestSchema,
+  McpError,
   ReadResourceRequestSchema,
 } from "@modelcontextprotocol/sdk/types.js";
 import {
@@ -89,7 +91,7 @@ export function createDesignKitMcpServer(
     if (
       ctx.auth.scopedProjectId &&
       maybeProjectId &&
-      maybeProjectId !== ctx.auth.scopedProjectId
+      maybeProjectId.toLowerCase() !== ctx.auth.scopedProjectId.toLowerCase()
     ) {
       return formatMcpError({
         code: "NOT_FOUND",
@@ -98,18 +100,44 @@ export function createDesignKitMcpServer(
       });
     }
 
-    return tool.execute(parsed.data, ctx);
+    try {
+      return await tool.execute(parsed.data, ctx);
+    } catch {
+      return formatMcpError({
+        code: "CONFLICT",
+        problem: `Terjadi kesalahan internal saat menjalankan tool "${request.params.name}".`,
+        fix: "Periksa input lalu ulangi pemanggilan tool.",
+      });
+    }
   });
 
   server.setRequestHandler(ListResourcesRequestSchema, async () => {
-    const projects = await ctx.deps.listProjects(ctx.auth.userId);
-    const visible = ctx.auth.scopedProjectId
-      ? projects.filter((p) => p.id === ctx.auth.scopedProjectId)
+    const scopedId = ctx.auth.scopedProjectId?.toLowerCase() ?? null;
+    if (ctx.deps.listDesignProjects) {
+      const designProjectsList = await ctx.deps.listDesignProjects(
+        ctx.auth.userId,
+        ctx.auth.scopedProjectId,
+      );
+      return {
+        resources: designProjectsList.map((p) => ({
+          uri: `vibekit://project/${p.id}/design-md`,
+          name: `${p.title} - DESIGN.md`,
+          mimeType: "text/markdown",
+        })),
+      };
+    }
+
+    const projects = await ctx.deps.listProjects(
+      ctx.auth.userId,
+      ctx.auth.scopedProjectId,
+    );
+    const visible = scopedId
+      ? projects.filter((p) => p.id.toLowerCase() === scopedId)
       : projects;
     return {
       resources: visible.map((p) => ({
         uri: `vibekit://project/${p.id}/design-md`,
-        name: `${p.title} — DESIGN.md`,
+        name: `${p.title} - DESIGN.md`,
         mimeType: "text/markdown",
       })),
     };
@@ -119,9 +147,17 @@ export function createDesignKitMcpServer(
     resourceTemplates: listDesignKitResourceTemplates(),
   }));
 
-  server.setRequestHandler(ReadResourceRequestSchema, async (request) =>
-    readDesignKitResource(request.params.uri, ctx.auth),
-  );
+  server.setRequestHandler(ReadResourceRequestSchema, async (request) => {
+    try {
+      return await readDesignKitResource(request.params.uri, ctx.auth);
+    } catch (err) {
+      if (err instanceof McpError) throw err;
+      throw new McpError(
+        ErrorCode.InvalidParams,
+        err instanceof Error ? err.message : "Resource tidak dapat dibaca.",
+      );
+    }
+  });
 
   return server;
 }

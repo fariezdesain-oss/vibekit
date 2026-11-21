@@ -36,6 +36,7 @@ interface TokenManagerProps {
   defaultScopes?: TokenScope[];
   onTokenCreated: (plaintext: string) => void;
   onTokenSelected?: (plaintext: string) => void;
+  onTokenRevoked?: (revokedPlaintext?: string) => void;
 }
 
 export function TokenManager({
@@ -43,6 +44,7 @@ export function TokenManager({
   defaultScopes = ["vibekit"],
   onTokenCreated,
   onTokenSelected,
+  onTokenRevoked,
 }: TokenManagerProps) {
   const [tokens, setTokens] = useState<TokenListItem[]>(initialTokens);
   const [name, setName] = useState("");
@@ -272,7 +274,12 @@ export function TokenManager({
         setError(await readApiErrorMessage(res, "Gagal mencabut token."));
         return;
       }
+      const revokedPlaintext = revealedMap[id];
       setTokens((prev) => removeRevokedToken(prev, id));
+      if (revokedPlaintext && bannerToken === revokedPlaintext) {
+        setBannerToken(null);
+      }
+      onTokenRevoked?.(revokedPlaintext);
       setRevealedMap((prev) => {
         const next = { ...prev };
         delete next[id];

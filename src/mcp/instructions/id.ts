@@ -1,3 +1,4 @@
+import { stageAtLeast } from "@/core/state-machine";
 import type { InstructionPack } from "./types";
 
 export const ID_INSTRUCTIONS: InstructionPack = {
@@ -24,20 +25,34 @@ export const ID_INSTRUCTIONS: InstructionPack = {
     "Judul fitur singkat (maks 4 kata), deskripsi satu kalimat, key kebab-case unik. Jangan menambah fitur yang tidak didukung ide atau jawaban user.",
     "Panggil save_structure dengan project_id dan daftar fitur tersebut.",
   ],
-  saveStructureNextSteps: (mapUrl?: string) => [
-    `Beri tahu user: buka ${mapUrl ?? "halaman Struktur (/map)"} untuk meninjau atau mengedit peta fitur, lalu tekan tombol "Lanjut ke PRD".`,
-    'Minta user kembali ke sini dan mengetik "lanjut" setelah menekan tombol tersebut. JANGAN mulai menulis PRD sebelum user menekan "Lanjut ke PRD" dan bilang lanjut.',
-  ],
-  prdNextSectionSteps: (missing: string[], prdUrl?: string, designUrl?: string) =>
+  saveStructureNextSteps: (mapUrl?: string, options?: { structureApproved?: boolean }) =>
+    options?.structureApproved
+      ? [
+          `Struktur tersimpan dan gerbang struktur sudah disetujui! Lanjutkan memeriksa PRD (get_prd) atau menyimpan bagian PRD (save_prd_section).`,
+        ]
+      : [
+          `Beri tahu user: buka ${mapUrl ?? "halaman Struktur (/map)"} untuk meninjau atau mengedit peta fitur, lalu tekan tombol "Lanjut ke PRD".`,
+          'Minta user kembali ke sini dan mengetik "lanjut" setelah menekan tombol tersebut. JANGAN mulai menulis PRD sebelum user menekan "Lanjut ke PRD" dan bilang lanjut.',
+        ],
+  prdNextSectionSteps: (
+    missing: string[],
+    prdUrl?: string,
+    designUrl?: string,
+    options?: { prdApproved?: boolean },
+  ) =>
     missing.length > 0
       ? [
           `Lanjutkan menulis bagian PRD berikutnya: "${missing[0]}" menggunakan save_prd_section. Bagian tersisa: ${missing.join(", ")}.`,
         ]
-      : [
-          `Seluruh 7 bagian PRD sudah lengkap! Beri tahu user untuk meninjau atau mengedit dokumen PRD di ${prdUrl ?? "halaman PRD (/prd)"}.`,
-          `Tanyakan apakah user ingin merancang tampilan di DesignKit dulu (disarankan untuk project ber-UI via ${designUrl ?? "DesignKit (/designkit)"}) atau langsung menekan tombol "Buka Kanban Task".`,
-          'Minta user kembali ke sini dan mengetik "lanjut" setelah menekan "Buka Kanban Task" (atau selesai di DesignKit). JANGAN memanggil create_tasks sebelum user memilih dan menekan tombol tersebut.',
-        ],
+      : options?.prdApproved
+        ? [
+            "Seluruh 7 bagian PRD sudah lengkap dan gerbang PRD sudah disetujui! Panggil get_project_status atau lanjutkan ke tahap aktif project.",
+          ]
+        : [
+            `Seluruh 7 bagian PRD sudah lengkap! Beri tahu user untuk meninjau atau mengedit dokumen PRD di ${prdUrl ?? "halaman PRD (/prd)"}.`,
+            `Tanyakan apakah user ingin merancang tampilan di DesignKit dulu (disarankan untuk project ber-UI via ${designUrl ?? "DesignKit (/designkit)"}) atau langsung menekan tombol "Buka Kanban Task".`,
+            'Minta user kembali ke sini dan mengetik "lanjut" setelah menekan "Buka Kanban Task" (atau selesai di DesignKit). JANGAN memanggil create_tasks sebelum user memilih dan menekan tombol tersebut.',
+          ],
   prdReadyForTasksSteps: (hasDesign?: boolean) =>
     hasDesign
       ? [
@@ -67,16 +82,26 @@ export const ID_INSTRUCTIONS: InstructionPack = {
   unlinkedDesignPagesSteps: (pageKeys, projectId) => [
     `Catatan: ada halaman DesignKit yang belum tertaut ke task UI (${pageKeys.join(", ")}). Panggil link_tasks_to_design untuk project_id "${projectId}" atau tambahkan task UI yang kurang lewat create_tasks (mode: append).`,
   ],
-  createTasksNextSteps: (tasksUrl?: string) => [
-    `Daftar task sudah siap di papan Kanban! Beri tahu user untuk memeriksa daftar task di ${tasksUrl ?? "halaman Kanban (/tasks)"}, lalu tekan tombol "Kerjakan Agent".`,
-    'Minta user kembali ke sini dan mengetik "lanjut" (atau memerintahkan pengerjaan) setelah menekan tombol "Kerjakan Agent". JANGAN memanggil get_next_task sebelum user menekan "Kerjakan Agent".',
-  ],
-  syncNextSteps: ({ projectId, stage, syncState, hasStartedTasks }) => {
+  createTasksNextSteps: (tasksUrl?: string, options?: { executionApproved?: boolean }) =>
+    options?.executionApproved
+      ? [
+          `Daftar task tersimpan di papan Kanban (${tasksUrl ?? "halaman Kanban (/tasks)"}). Eksekusi sudah disetujui — panggil get_next_task untuk melanjutkan pengerjaan.`,
+        ]
+      : [
+          `Daftar task sudah siap di papan Kanban! Beri tahu user untuk memeriksa daftar task di ${tasksUrl ?? "halaman Kanban (/tasks)"}, lalu tekan tombol "Kerjakan Agent".`,
+          'Minta user kembali ke sini dan mengetik "lanjut" (atau memerintahkan pengerjaan) setelah menekan tombol "Kerjakan Agent". JANGAN memanggil get_next_task sebelum user menekan "Kerjakan Agent".',
+        ],
+  syncNextSteps: ({ projectId, stage, syncState, hasStartedTasks, hasTasks }) => {
     const steps: string[] = [];
     const readTools: string[] = [];
     if (syncState.answersUpdated) readTools.push("get_answers");
     readTools.push("get_structure");
-    if (syncState.tasksNeedsUpdate || stage === "tasks" || stage === "implementation" || stage === "done") {
+    const tasksExist =
+      Boolean(hasTasks) ||
+      hasStartedTasks ||
+      syncState.tasksNeedsUpdate ||
+      stageAtLeast(stage, "tasks");
+    if (tasksExist) {
       readTools.push("list_tasks");
     }
 
@@ -84,7 +109,7 @@ export const ID_INSTRUCTIONS: InstructionPack = {
       `Terdeteksi pembaruan dari pengguna (${syncState.answersUpdated ? "jawaban klarifikasi" : "struktur fitur"}). Panggil ${readTools.join(", ")} untuk project_id "${projectId}" guna melihat perubahan terbaru.`,
     );
 
-    if (stage === "structure" && syncState.answersUpdated && !syncState.tasksNeedsUpdate) {
+    if (stage === "structure" && syncState.answersUpdated && !syncState.tasksNeedsUpdate && !tasksExist) {
       steps.push(
         "Jika struktur perlu disesuaikan dengan jawaban terbaru dan belum ada task, perbarui peta fitur lewat save_structure lalu minta user meninjau di /map.",
       );
@@ -92,13 +117,15 @@ export const ID_INSTRUCTIONS: InstructionPack = {
     }
 
     if (syncState.answersUpdated || syncState.structureNeedsUpdate) {
-      const keepKeysRule =
-        hasStartedTasks || syncState.tasksNeedsUpdate
-          ? " Pertahankan key fitur lama yang sudah memiliki task agar progres task existing tidak hilang."
-          : "";
-      steps.push(
-        `Jika jawaban terbaru menambah atau mengubah fitur maupun alur utama, perbarui peta Struktur terlebih dahulu via save_structure.${keepKeysRule}`,
-      );
+      if (tasksExist) {
+        steps.push(
+          "Karena project sudah memiliki task, Struktur tidak dapat ditimpa lewat save_structure. Jika jawaban terbaru menambah/mengubah fitur utama, minta user mengedit Struktur lewat dashboard (/map) sambil mempertahankan key fitur lama yang sudah memiliki task.",
+        );
+      } else {
+        steps.push(
+          "Jika jawaban terbaru menambah atau mengubah fitur maupun alur utama, perbarui peta Struktur terlebih dahulu via save_structure.",
+        );
+      }
     }
 
     if (syncState.prdNeedsUpdate || syncState.answersUpdated || syncState.structureUpdated) {
@@ -127,6 +154,9 @@ export const ID_INSTRUCTIONS: InstructionPack = {
     `Jika sesi chat ini belum membaca PRD lengkap, panggil get_prd sekali di awal untuk project_id "${projectId}" guna memahami arsitektur, skema database, dan user flow; pada task selanjutnya cukup gunakan context.relevant_prd (atau get_prd dengan filter section bila perlu detail penuh).`,
     `Panggil get_next_task dengan project_id "${projectId}" dan lanjutkan implementasi hingga seluruh task selesai.`,
   ],
+  waitingDesignSteps: (waitingPages, designUrl) => [
+    `Beri tahu user: setujui halaman desain ini (${waitingPages.join(", ")}) di DesignKit (${designUrl}) agar task UI bisa dikerjakan. Sementara itu tidak ada task lain yang bisa dikerjakan.`,
+  ],
   implementationLoopSteps: () => [
     "Kerjakan HANYA task yang diberikan. Ikuti context.tech_stack, context.relevant_prd, dan context.rules (panggil get_prd per section bila perlu detail penuh).",
     "Setelah selesai, jalankan pengecekan proyek (build/lint/test jika ada) dan pastikan seluruh acceptance_criteria terpenuhi.",
@@ -144,6 +174,10 @@ export const ID_INSTRUCTIONS: InstructionPack = {
       case "all_done":
         return [
           "Semua task telah selesai! Beri tahu user bahwa project sudah rampung.",
+        ];
+      case "no_tasks":
+        return [
+          "Belum ada task pada project ini. Panggil create_tasks terlebih dahulu untuk membuat daftar task.",
         ];
       case "waiting_in_progress":
         return [

@@ -1,5 +1,6 @@
-import { and, asc, count, eq } from "drizzle-orm";
+import { and, asc, count, eq, sql } from "drizzle-orm";
 import { getDb, withTransaction } from "@/db/client";
+import { awaitForUpdate } from "@/db/tx-helpers";
 import {
   deleteDesignCommentEventsInTx,
   recordEventInTx,
@@ -54,7 +55,10 @@ export async function listDesignCommentsForProject(params: {
     .from(designComments)
     .innerJoin(designPages, eq(designComments.pageId, designPages.id))
     .where(and(...conditions))
-    .orderBy(asc(designComments.createdAt))
+    .orderBy(
+      sql`CASE WHEN ${designComments.status} = 'open' THEN 0 ELSE 1 END ASC`,
+      asc(designComments.createdAt),
+    )
     .limit(100);
 
   return rows;
@@ -71,20 +75,24 @@ export async function createDesignCommentTx(params: {
   text: string;
 }) {
   return withTransaction(async (tx) => {
-    const [project] = await tx
-      .select({ id: projects.id })
-      .from(projects)
-      .where(
-        and(eq(projects.id, params.projectId), eq(projects.userId, params.userId)),
-      )
-      .limit(1);
+    const [project] = await awaitForUpdate(
+      tx
+        .select({ id: projects.id })
+        .from(projects)
+        .where(
+          and(eq(projects.id, params.projectId), eq(projects.userId, params.userId)),
+        )
+        .limit(1),
+    );
     if (!project) return { ok: false as const, code: "NOT_FOUND" as const, message: "Project tidak ditemukan." };
 
-    const [design] = await tx
-      .select()
-      .from(designProjects)
-      .where(eq(designProjects.projectId, params.projectId))
-      .limit(1);
+    const [design] = await awaitForUpdate(
+      tx
+        .select()
+        .from(designProjects)
+        .where(eq(designProjects.projectId, params.projectId))
+        .limit(1),
+    );
     if (!design) {
       return {
         ok: false as const,
@@ -101,17 +109,28 @@ export async function createDesignCommentTx(params: {
       };
     }
 
-    const [page] = await tx
-      .select()
-      .from(designPages)
-      .where(
-        and(
-          eq(designPages.projectId, params.projectId),
-          eq(designPages.key, params.pageKey),
-        ),
-      )
-      .limit(1);
+    const [page] = await awaitForUpdate(
+      tx
+        .select()
+        .from(designPages)
+        .where(
+          and(
+            eq(designPages.projectId, params.projectId),
+            eq(designPages.key, params.pageKey),
+          ),
+        )
+        .limit(1),
+    );
     if (!page) return { ok: false as const, code: "NOT_FOUND" as const, message: "Halaman desain tidak ditemukan." };
+
+    if (page.status === "planned" || (page.html !== undefined && !page.html)) {
+      return {
+        ok: false as const,
+        code: "CONFLICT" as const,
+        message:
+          "Halaman masih berstatus planned dan belum memiliki HTML, sehingga belum dapat diberi komentar.",
+      };
+    }
 
     const [openCountRow] = await tx
       .select({ total: count() })
@@ -181,6 +200,8 @@ export async function resolveOrUpdateDesignCommentTx(params: {
     const [row] = await tx
       .select({
         commentId: designComments.id,
+        commentStatus: designComments.status,
+        resolutionNote: designComments.resolutionNote,
         pageId: designComments.pageId,
         pageKey: designPages.key,
       })
@@ -198,12 +219,84 @@ export async function resolveOrUpdateDesignCommentTx(params: {
 
     if (!row) return null;
 
+    const [design] = await awaitForUpdate(
+      tx
+        .select({ id: designProjects.id, status: designProjects.status })
+        .from(designProjects)
+        .where(eq(designProjects.projectId, params.projectId))
+        .limit(1),
+    );
+
+    const [page] = await awaitForUpdate(
+      tx
+        .select({ id: designPages.id, status: designPages.status })
+        .from(designPages)
+        .where(eq(designPages.id, row.pageId))
+        .limit(1),
+    );
+    if (!page) return null;
+
+    if (
+      design &&
+      (design.status === "planning" || design.status === "plan_ready")
+    ) {
+      return {
+        error: "CONFLICT" as const,
+        message:
+          "Komentar revisi hanya dapat diubah setelah rencana halaman disetujui (status building atau done).",
+      };
+    }
+
+    if (page.status === "planned") {
+      return {
+        error: "CONFLICT" as const,
+        message:
+          "Halaman masih berstatus planned dan belum memiliki HTML.",
+      };
+    }
+
+    if (
+      params.status === "open" &&
+      row.commentStatus &&
+      row.commentStatus !== "open"
+    ) {
+      const [currentOpen] = await tx
+        .select({ total: count() })
+        .from(designComments)
+        .where(
+          and(
+            eq(designComments.pageId, row.pageId),
+            eq(designComments.status, "open"),
+          ),
+        );
+      if (Number(currentOpen?.total ?? 0) >= MAX_OPEN_COMMENTS_PER_PAGE) {
+        return {
+          error: "CONFLICT" as const,
+          message: `Maksimal ${MAX_OPEN_COMMENTS_PER_PAGE} komentar terbuka per halaman.`,
+        };
+      }
+    }
+
     const now = new Date();
+    if (params.status === "open" && design && design.status === "done") {
+      await tx
+        .update(designProjects)
+        .set({ status: "building", updatedAt: now })
+        .where(eq(designProjects.id, design.id));
+      await recordEventInTx(tx, params.projectId, "design.status_changed", {
+        status: "building",
+        source: "comment",
+      });
+    }
+
     const [updated] = await tx
       .update(designComments)
       .set({
         status: params.status,
-        resolutionNote: params.note ?? null,
+        resolutionNote:
+          params.note !== undefined
+            ? params.note
+            : (row.resolutionNote ?? null),
         resolvedAt: params.status === "resolved" ? now : null,
       })
       .where(eq(designComments.id, row.commentId))
@@ -219,12 +312,25 @@ export async function resolveOrUpdateDesignCommentTx(params: {
         ),
       );
 
+    const openCount = Number(remainingOpen?.total ?? 0);
+    const wasOpenComment = row.commentStatus !== "resolved";
     const nextPageStatus =
-      Number(remainingOpen?.total ?? 0) === 0 ? "drafted" : "revising";
-    await tx
-      .update(designPages)
-      .set({ status: nextPageStatus, updatedAt: now })
-      .where(eq(designPages.id, row.pageId));
+      params.status === "open" || openCount > 0
+        ? "revising"
+        : page.status === "revising" && wasOpenComment
+          ? "drafted"
+          : page.status;
+
+    if (nextPageStatus !== page.status || params.status === "open") {
+      await tx
+        .update(designPages)
+        .set({
+          status: nextPageStatus,
+          ...(params.status === "open" ? { claimedAt: null } : {}),
+          updatedAt: now,
+        })
+        .where(eq(designPages.id, row.pageId));
+    }
 
     await recordEventInTx(
       tx,
@@ -250,7 +356,11 @@ export async function deleteDesignCommentTx(params: {
 }) {
   return withTransaction(async (tx) => {
     const [row] = await tx
-      .select({ commentId: designComments.id, pageId: designComments.pageId })
+      .select({
+        commentId: designComments.id,
+        commentStatus: designComments.status,
+        pageId: designComments.pageId,
+      })
       .from(designComments)
       .innerJoin(designPages, eq(designComments.pageId, designPages.id))
       .innerJoin(projects, eq(designPages.projectId, projects.id))
@@ -263,6 +373,14 @@ export async function deleteDesignCommentTx(params: {
       )
       .limit(1);
     if (!row) return null;
+
+    const [page] = await awaitForUpdate(
+      tx
+        .select({ id: designPages.id, status: designPages.status })
+        .from(designPages)
+        .where(eq(designPages.id, row.pageId))
+        .limit(1),
+    );
 
     await tx
       .delete(designComments)
@@ -280,7 +398,11 @@ export async function deleteDesignCommentTx(params: {
         ),
       );
 
-    if (Number(remainingOpen?.total ?? 0) === 0) {
+    if (
+      row.commentStatus !== "resolved" &&
+      Number(remainingOpen?.total ?? 0) === 0 &&
+      page?.status === "revising"
+    ) {
       await tx
         .update(designPages)
         .set({ status: "drafted", updatedAt: new Date() })

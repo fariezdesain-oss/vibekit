@@ -14,6 +14,7 @@ export interface McpSuccessInput<T = unknown> {
   summary: string;
   data: T;
   nextSteps: string[];
+  extraContent?: CallToolResult["content"];
 }
 
 export interface McpErrorInput {
@@ -27,6 +28,7 @@ export function formatMcpSuccess<T = unknown>({
   summary,
   data,
   nextSteps,
+  extraContent,
 }: McpSuccessInput<T>): CallToolResult {
   const numberedSteps = nextSteps
     .map((step, index) => `${index + 1}. ${step}`)
@@ -49,7 +51,10 @@ export function formatMcpSuccess<T = unknown>({
   };
 
   return {
-    content: [{ type: "text", text }],
+    content: [
+      { type: "text", text },
+      ...(extraContent ?? []),
+    ],
     structuredContent,
   };
 }

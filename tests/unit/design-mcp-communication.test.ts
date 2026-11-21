@@ -26,13 +26,19 @@ vi.mock("@/db/client", () => ({
     }),
 }));
 
-const { mockGetSummary, mockResolveFoundation, mockListPrd, mockGetStructure } =
-  vi.hoisted(() => ({
-    mockGetSummary: vi.fn(),
-    mockResolveFoundation: vi.fn(),
-    mockListPrd: vi.fn(),
-    mockGetStructure: vi.fn(),
-  }));
+const {
+  mockGetSummary,
+  mockResolveFoundation,
+  mockListPrd,
+  mockGetStructure,
+  mockListReferences,
+} = vi.hoisted(() => ({
+  mockGetSummary: vi.fn(),
+  mockResolveFoundation: vi.fn(),
+  mockListPrd: vi.fn(),
+  mockGetStructure: vi.fn(),
+  mockListReferences: vi.fn(),
+}));
 
 vi.mock("@/db/repositories/design-projects-repo", () => ({
   getDesignProjectSummaryForUser: mockGetSummary,
@@ -45,6 +51,9 @@ vi.mock("@/db/repositories/prd-repo", () => ({
 }));
 vi.mock("@/db/repositories/features-repo", () => ({
   getProjectStructure: mockGetStructure,
+}));
+vi.mock("@/db/repositories/design-references-repo", () => ({
+  listDesignReferencesForProject: mockListReferences,
 }));
 
 import { createDesignCommentTx } from "@/db/repositories/design-comments-repo";
@@ -62,6 +71,7 @@ import type { McpToolExecutionContext } from "@/mcp/types";
 describe("DesignKit MCP communication fixes (Option A)", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    mockListReferences.mockResolvedValue([]);
   });
 
   it("auto-reopens done projects to building and clears claimedAt when user adds a comment", async () => {
@@ -375,6 +385,89 @@ describe("DesignKit MCP communication fixes (Option A)", () => {
     expect(structured.next_steps?.join(" ")).not.toContain("save_design_plan");
   });
 
+  it("includes user_brief, text references, and multimodal MCP image blocks in getDesignContextTool", async () => {
+    const foundation = DEFAULT_DESIGN_FOUNDATIONS[0]!;
+    mockResolveFoundation.mockResolvedValue(foundation);
+    mockListPrd.mockResolvedValue({ sections: [] });
+    mockGetStructure.mockResolvedValue({ features: [] });
+    mockListReferences.mockResolvedValue([
+      {
+        id: "ref-img-1",
+        filename: "inspirasi.png",
+        mimeType: "image/png",
+        kind: "image",
+        sizeBytes: 1280,
+        dataBase64: "iVBORw0KGgoAAAANSUhEUg==",
+        textContent: null,
+        createdAt: "2026-11-22T00:00:00.000Z",
+      },
+      {
+        id: "ref-md-1",
+        filename: "catatan-ui.md",
+        mimeType: "text/markdown",
+        kind: "text",
+        sizeBytes: 42,
+        dataBase64: null,
+        textContent: "Gunakan kartu ringkas untuk statistik absensi.",
+        createdAt: "2026-11-22T00:00:01.000Z",
+      },
+    ]);
+    mockGetSummary.mockResolvedValue({
+      project: {
+        id: "11111111-1111-4111-8111-111111111111",
+        title: "Absensi",
+        language: "id",
+      },
+      design: {
+        status: "planning",
+        platform: "web",
+        foundationSlug: foundation.slug,
+        uiStyle: "minimalism",
+        tokensOverride: null,
+        userBrief: "Buat sidebar kiri ringkas dengan kontras tinggi.",
+        designNotes: null,
+      },
+      pages: [],
+    });
+
+    const res = await getDesignContextTool.execute(
+      { project_id: "11111111-1111-4111-8111-111111111111" },
+      {
+        auth: {
+          tokenId: "tok-1",
+          userId: "user-1",
+          scopedProjectId: null,
+          scopes: ["designkit"],
+        },
+        appBaseUrl: "http://localhost:3000",
+        deps: { authenticate: vi.fn(), listProjects: vi.fn() },
+      },
+    );
+
+    expect(res.isError).not.toBe(true);
+    const structured = res.structuredContent as {
+      data?: {
+        user_brief?: string | null;
+        references?: Array<{ filename: string; text_content?: string }>;
+      };
+    };
+    expect(structured.data?.user_brief).toBe(
+      "Buat sidebar kiri ringkas dengan kontras tinggi.",
+    );
+    expect(structured.data?.references).toHaveLength(2);
+    expect(structured.data?.references?.[1]?.text_content).toContain(
+      "statistik absensi",
+    );
+    expect(
+      res.content.some(
+        (block) =>
+          block.type === "image" &&
+          block.mimeType === "image/png" &&
+          block.data === "iVBORw0KGgoAAAANSUhEUg==",
+      ),
+    ).toBe(true);
+  });
+
   it("includes UI style & foundation summary in getDesignStatusTool and resolved dark-mode brief in getNextDesignWorkTool", async () => {
     const calCom = DEFAULT_DESIGN_FOUNDATIONS.find((f) => f.slug === "cal-com")!;
     mockResolveFoundation.mockResolvedValue(calCom);
@@ -451,7 +544,9 @@ describe("DesignKit MCP communication fixes (Option A)", () => {
     mockSelect.mockImplementation(() => ({
       from: () => ({
         where: () => ({
-          limit: async () => [{ id: "11111111-1111-4111-8111-111111111111" }],
+          limit: async () => [
+            { id: "11111111-1111-4111-8111-111111111111", status: "building" },
+          ],
         }),
       }),
     }));

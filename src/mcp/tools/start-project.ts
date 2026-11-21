@@ -19,6 +19,15 @@ export const startProjectTool: McpToolDefinition<typeof startProjectSchema> = {
     language: "id",
   },
   async execute(input, ctx) {
+    if (ctx.auth.scopedProjectId) {
+      return formatMcpError({
+        code: "CONFLICT",
+        problem:
+          "Token API ini dibatasi hanya untuk 1 project sehingga tidak dapat membuat project baru.",
+        fix: `Lanjutkan project ${ctx.auth.scopedProjectId} atau buat token user-wide baru di /app/connect.`,
+      });
+    }
+
     if (input.template_slug) {
       const tpl = await getTemplateBySlug(input.template_slug);
       if (!tpl) {

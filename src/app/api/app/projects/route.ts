@@ -62,8 +62,10 @@ export async function POST(request: Request) {
 
   if (!created.ok) {
     return apiError(
-      "QUOTA_EXCEEDED",
-      "Batas maksimal 10 project per akun telah tercapai.",
+      created.code,
+      created.code === "CONFLICT"
+        ? "Terjadi konflik pembuatan project. Coba lagi."
+        : "Batas maksimal 10 project per akun telah tercapai.",
       409,
     );
   }

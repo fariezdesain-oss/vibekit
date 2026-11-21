@@ -88,7 +88,9 @@ export const saveAnswerItemSchema = z.object({
   value: z
     .union([
       z.string().max(QUESTION_TEXT_ANSWER_MAX_LENGTH),
-      z.array(z.string().max(300)).max(20),
+      z
+        .array(z.string().trim().min(1, "Opsi jawaban tidak boleh kosong.").max(300))
+        .max(20),
       z.null(),
     ])
     .optional()

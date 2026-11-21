@@ -85,7 +85,10 @@ export const getProjectStatusTool: McpToolDefinition<
         (t.status === "todo" ||
           (t.status === "failed" &&
             t.retryable &&
-            (t.attempts ?? 0) < MAX_RETRYABLE_ATTEMPTS)) &&
+            (t.attempts ?? 0) < MAX_RETRYABLE_ATTEMPTS) ||
+          (t.status === "in_progress" &&
+            (!t.claimedAt ||
+              Date.now() - t.claimedAt.getTime() > 2 * 60 * 60 * 1000))) &&
         t.designPageKey &&
         pageStatusMap.get(t.designPageKey) &&
         pageStatusMap.get(t.designPageKey) !== "approved",
@@ -168,6 +171,7 @@ export const getProjectStatusTool: McpToolDefinition<
         prdMissing,
         syncState,
         hasStartedTasks,
+        hasTasks: totalTasks > 0,
         design: designInfo,
         tasksWaitingDesign,
         tasksDesignChanged,

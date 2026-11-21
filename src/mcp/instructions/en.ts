@@ -1,3 +1,4 @@
+import { stageAtLeast } from "@/core/state-machine";
 import type { InstructionPack } from "./types";
 
 export const EN_INSTRUCTIONS: InstructionPack = {
@@ -24,20 +25,34 @@ export const EN_INSTRUCTIONS: InstructionPack = {
     "Keep feature titles short (max 4 words), one-sentence descriptions, unique kebab-case keys. Do not invent unsupported features.",
     "Call save_structure with project_id and the features tree.",
   ],
-  saveStructureNextSteps: (mapUrl?: string) => [
-    `Tell the user to review/edit the feature map at ${mapUrl ?? "the Structure page (/map)"}, then click "Lanjut ke PRD".`,
-    'Ask the user to reply "lanjut" or "continue" after clicking. DO NOT start writing the PRD until the user clicks "Lanjut ke PRD" and confirms.',
-  ],
-  prdNextSectionSteps: (missing: string[], prdUrl?: string, designUrl?: string) =>
+  saveStructureNextSteps: (mapUrl?: string, options?: { structureApproved?: boolean }) =>
+    options?.structureApproved
+      ? [
+          "Structure saved and structure approval is already active! Continue reviewing (get_prd) or updating PRD sections (save_prd_section).",
+        ]
+      : [
+          `Tell the user to review/edit the feature map at ${mapUrl ?? "the Structure page (/map)"}, then click "Lanjut ke PRD".`,
+          'Ask the user to reply "lanjut" or "continue" after clicking. DO NOT start writing the PRD until the user clicks "Lanjut ke PRD" and confirms.',
+        ],
+  prdNextSectionSteps: (
+    missing: string[],
+    prdUrl?: string,
+    designUrl?: string,
+    options?: { prdApproved?: boolean },
+  ) =>
     missing.length > 0
       ? [
           `Write the next missing PRD section: "${missing[0]}" via save_prd_section. Remaining: ${missing.join(", ")}.`,
         ]
-      : [
-          `All 7 PRD sections are complete! Tell the user to review/edit the PRD at ${prdUrl ?? "the PRD page (/prd)"}.`,
-          `Ask if the user wants to design the UI in DesignKit first (recommended for UI projects at ${designUrl ?? "DesignKit (/designkit)"}) or proceed by clicking "Buka Kanban Task".`,
-          'Ask the user to reply "lanjut" or "continue" after clicking. DO NOT call create_tasks until the user chooses and confirms.',
-        ],
+      : options?.prdApproved
+        ? [
+            "All 7 PRD sections are complete and the PRD gate is already approved! Call get_project_status or proceed with the active project stage.",
+          ]
+        : [
+            `All 7 PRD sections are complete! Tell the user to review/edit the PRD at ${prdUrl ?? "the PRD page (/prd)"}.`,
+            `Ask if the user wants to design the UI in DesignKit first (recommended for UI projects at ${designUrl ?? "DesignKit (/designkit)"}) or proceed by clicking "Buka Kanban Task".`,
+            'Ask the user to reply "lanjut" or "continue" after clicking. DO NOT call create_tasks until the user chooses and confirms.',
+          ],
   prdReadyForTasksSteps: (hasDesign?: boolean) =>
     hasDesign
       ? [
@@ -67,16 +82,26 @@ export const EN_INSTRUCTIONS: InstructionPack = {
   unlinkedDesignPagesSteps: (pageKeys, projectId) => [
     `Note: DesignKit page(s) have no linked UI tasks yet (${pageKeys.join(", ")}). Call link_tasks_to_design for project_id "${projectId}" or add missing UI tasks via create_tasks (mode: append).`,
   ],
-  createTasksNextSteps: (tasksUrl?: string) => [
-    `Tasks are ready on the Kanban board! Tell the user to review the tasks at ${tasksUrl ?? "the Kanban page (/tasks)"}, then click "Kerjakan Agent".`,
-    'Ask the user to reply "lanjut" or "continue" after clicking "Kerjakan Agent". DO NOT call get_next_task before the user clicks "Kerjakan Agent".',
-  ],
-  syncNextSteps: ({ projectId, stage, syncState, hasStartedTasks }) => {
+  createTasksNextSteps: (tasksUrl?: string, options?: { executionApproved?: boolean }) =>
+    options?.executionApproved
+      ? [
+          `Tasks saved to the Kanban board (${tasksUrl ?? "the Kanban page (/tasks)"}). Execution is already approved — call get_next_task to continue implementation.`,
+        ]
+      : [
+          `Tasks are ready on the Kanban board! Tell the user to review the tasks at ${tasksUrl ?? "the Kanban page (/tasks)"}, then click "Kerjakan Agent".`,
+          'Ask the user to reply "lanjut" or "continue" after clicking "Kerjakan Agent". DO NOT call get_next_task before the user clicks "Kerjakan Agent".',
+        ],
+  syncNextSteps: ({ projectId, stage, syncState, hasStartedTasks, hasTasks }) => {
     const steps: string[] = [];
     const readTools: string[] = [];
     if (syncState.answersUpdated) readTools.push("get_answers");
     readTools.push("get_structure");
-    if (syncState.tasksNeedsUpdate || stage === "tasks" || stage === "implementation" || stage === "done") {
+    const tasksExist =
+      Boolean(hasTasks) ||
+      hasStartedTasks ||
+      syncState.tasksNeedsUpdate ||
+      stageAtLeast(stage, "tasks");
+    if (tasksExist) {
       readTools.push("list_tasks");
     }
 
@@ -84,7 +109,7 @@ export const EN_INSTRUCTIONS: InstructionPack = {
       `Upstream updates detected (${syncState.answersUpdated ? "clarification answers" : "feature structure"}). Call ${readTools.join(", ")} for project_id "${projectId}" to inspect the latest changes.`,
     );
 
-    if (stage === "structure" && syncState.answersUpdated && !syncState.tasksNeedsUpdate) {
+    if (stage === "structure" && syncState.answersUpdated && !syncState.tasksNeedsUpdate && !tasksExist) {
       steps.push(
         "Update the feature structure via save_structure if no tasks exist yet, then ask the user to review on /map.",
       );
@@ -92,13 +117,15 @@ export const EN_INSTRUCTIONS: InstructionPack = {
     }
 
     if (syncState.answersUpdated || syncState.structureNeedsUpdate) {
-      const keepKeysRule =
-        hasStartedTasks || syncState.tasksNeedsUpdate
-          ? " Keep existing feature keys that already have tasks so existing task progress stays intact."
-          : "";
-      steps.push(
-        `If the updated answers add or change features/flows, update the feature structure first via save_structure.${keepKeysRule}`,
-      );
+      if (tasksExist) {
+        steps.push(
+          "Because this project already has tasks, Structure cannot be overwritten via save_structure. If the latest answers add or change core features, ask the user to update Structure on the dashboard (/map) while keeping existing task feature keys.",
+        );
+      } else {
+        steps.push(
+          "If the updated answers add or change features/flows, update the feature structure first via save_structure.",
+        );
+      }
     }
 
     if (syncState.prdNeedsUpdate || syncState.answersUpdated || syncState.structureUpdated) {
@@ -127,6 +154,9 @@ export const EN_INSTRUCTIONS: InstructionPack = {
     `If this session has not read the full PRD yet, call get_prd once at the start for project_id "${projectId}" to review architecture, database schema, and user flow; for subsequent tasks rely on context.relevant_prd (or call get_prd with a section filter when full detail is needed).`,
     `Call get_next_task with project_id "${projectId}" and continue implementation until all tasks are complete.`,
   ],
+  waitingDesignSteps: (waitingPages, designUrl) => [
+    `Ask the user to approve the design pages (${waitingPages.join(", ")}) in DesignKit (${designUrl}) so UI tasks can start. No other tasks are currently available.`,
+  ],
   implementationLoopSteps: () => [
     "Work ONLY on the claimed task following context.tech_stack, context.relevant_prd, and context.rules (call get_prd with section filter if full detail is needed).",
     "Run project checks (build/lint/test) and verify every acceptance criterion.",
@@ -144,6 +174,10 @@ export const EN_INSTRUCTIONS: InstructionPack = {
       case "all_done":
         return [
           "All tasks are complete! Inform the user that the project is finished.",
+        ];
+      case "no_tasks":
+        return [
+          "No tasks exist on this project yet. Call create_tasks first to generate the task list.",
         ];
       case "waiting_in_progress":
         return [

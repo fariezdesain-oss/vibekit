@@ -1,4 +1,6 @@
+import { assertAllowedDesignStage } from "@/core/design-state";
 import { getDesignPageWithVersions } from "@/db/repositories/design-pages-repo";
+import { getDesignProjectSummaryForUser } from "@/db/repositories/design-projects-repo";
 import { getDesignPageSchema } from "@/lib/schemas/design";
 import { formatMcpError, formatMcpSuccess } from "@/mcp/format";
 import type { McpToolDefinition } from "@/mcp/types";
@@ -10,9 +12,33 @@ export const getDesignPageTool: McpToolDefinition<typeof getDesignPageSchema> = 
   fixHint: "Berikan project_id UUID, page_key yang valid, dan opsional version.",
   example: { project_id: "<uuid>", page_key: "layar-kasir" },
   async execute(input, ctx) {
-    const data = await getDesignPageWithVersions(
+    const summary = await getDesignProjectSummaryForUser(
       ctx.auth.userId,
       input.project_id,
+    );
+    if (!summary) {
+      return formatMcpError({
+        code: "NOT_FOUND",
+        problem: `Project "${input.project_id}" tidak ditemukan.`,
+        fix: "Periksa project_id melalui MCP VibeKit.",
+      });
+    }
+
+    const stageCheck = assertAllowedDesignStage(
+      summary.design?.status ?? "not_started",
+      "get_design_page",
+    );
+    if (!stageCheck.allowed) {
+      return formatMcpError({
+        code: stageCheck.code,
+        problem: stageCheck.problem,
+        fix: stageCheck.fix,
+      });
+    }
+
+    const data = await getDesignPageWithVersions(
+      ctx.auth.userId,
+      summary.project.id,
       input.page_key,
       input.version,
     );

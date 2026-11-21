@@ -23,10 +23,12 @@ import {
 import {
   vkActionMessageSchema,
   vkFrameClickMessageSchema,
+  vkKeydownMessageSchema,
   vkPanMessageSchema,
   vkSelectMessageSchema,
   vkWheelMessageSchema,
   type DummyActionPayload,
+  type IframeKeydownPayload,
   type IframePanPayload,
   type SelectedElementPayload,
 } from "@/design/inspector-helpers";
@@ -44,6 +46,7 @@ interface PageFrameProps {
   viewport: DeviceViewportKey;
   commentMode: boolean;
   spacePanning?: boolean;
+  iframePanning?: boolean;
   isSelected?: boolean;
   isPulseTarget?: boolean;
   selectedVkId?: string | null;
@@ -55,8 +58,9 @@ interface PageFrameProps {
   onTriggerAction?: (pageKey: string, payload: DummyActionPayload) => void;
   onIframeWheel?: (input: SmoothWheelInput) => void;
   onIframePan?: (payload: IframePanPayload) => void;
-  onApprove: (pageKey: string) => void;
-  onRequestRevision: (pageKey: string) => void;
+  onIframeKeydown?: (payload: IframeKeydownPayload) => void;
+  onApprove: (pageKey: string) => Promise<boolean> | void;
+  onRequestRevision: (pageKey: string) => Promise<boolean> | void;
   onFocus: (pageKey: string) => void;
 }
 
@@ -68,6 +72,7 @@ export function PageFrame({
   viewport,
   commentMode,
   spacePanning = false,
+  iframePanning = false,
   isSelected = false,
   isPulseTarget = false,
   selectedVkId = null,
@@ -79,6 +84,7 @@ export function PageFrame({
   onTriggerAction,
   onIframeWheel,
   onIframePan,
+  onIframeKeydown,
   onApprove,
   onRequestRevision,
   onFocus,
@@ -86,6 +92,7 @@ export function PageFrame({
   const containerRef = useRef<HTMLDivElement | null>(null);
   const iframeRef = useRef<HTMLIFrameElement | null>(null);
   const [inView, setInView] = useState(true);
+  const [pageActionBusy, setPageActionBusy] = useState(false);
 
   const { dims, scale, scaledWidth, scaledHeight, outerWidth } =
     getFrameBoxMetrics(platform, viewport);
@@ -162,9 +169,20 @@ export function PageFrame({
           onIframePan({ type: "vk-pan-end" });
           return;
         }
+        if (
+          typeof panParsed.data.screenX === "number" &&
+          typeof panParsed.data.screenY === "number"
+        ) {
+          onIframePan({
+            type: panParsed.data.type,
+            screenX: panParsed.data.screenX,
+            screenY: panParsed.data.screenY,
+          });
+          return;
+        }
         const pt = toParentClientPoint(
-          panParsed.data.clientX,
-          panParsed.data.clientY,
+          panParsed.data.clientX ?? 0,
+          panParsed.data.clientY ?? 0,
         );
         if (pt) {
           onIframePan({
@@ -173,6 +191,12 @@ export function PageFrame({
             clientY: pt.clientY,
           });
         }
+        return;
+      }
+
+      const keyParsed = vkKeydownMessageSchema.safeParse(event.data);
+      if (keyParsed.success && onIframeKeydown) {
+        onIframeKeydown(keyParsed.data);
         return;
       }
 
@@ -201,6 +225,7 @@ export function PageFrame({
   }, [
     dims.height,
     dims.width,
+    onIframeKeydown,
     onIframePan,
     onIframeWheel,
     onSelectElement,
@@ -211,7 +236,21 @@ export function PageFrame({
   ]);
 
   const warnCount = page.lint?.warnings.length ?? 0;
-  const disableIframePointer = spacePanning;
+  const disableIframePointer = spacePanning || iframePanning;
+
+  async function runPageAction(kind: "approve" | "request-revision") {
+    if (pageActionBusy) return;
+    setPageActionBusy(true);
+    try {
+      if (kind === "approve") {
+        await onApprove(page.key);
+      } else {
+        await onRequestRevision(page.key);
+      }
+    } finally {
+      setPageActionBusy(false);
+    }
+  }
 
   return (
     <div
@@ -257,8 +296,9 @@ export function PageFrame({
             <Button
               variant="primary"
               size="xs"
+              disabled={pageActionBusy}
               className="min-h-[36px] sm:min-h-7"
-              onClick={() => onApprove(page.key)}
+              onClick={() => void runPageAction("approve")}
             >
               <CheckCircle2 className="h-3 w-3" aria-hidden="true" />
               Setujui
@@ -268,8 +308,9 @@ export function PageFrame({
             <Button
               variant="secondary"
               size="xs"
+              disabled={pageActionBusy}
               className="min-h-[36px] sm:min-h-7"
-              onClick={() => onRequestRevision(page.key)}
+              onClick={() => void runPageAction("request-revision")}
             >
               <RotateCcw className="h-3 w-3" aria-hidden="true" />
               Minta revisi
@@ -356,17 +397,21 @@ export function PageFrame({
         )}
         style={{ width: `${outerWidth}px` }}
       >
+        {platform === "mobile" && (
+          <div className="flex h-[22px] items-center justify-between rounded-t-[8px] bg-black/85 px-3 text-[10px] font-mono text-white">
+            <span>09:41</span>
+            <span>5G · 100%</span>
+          </div>
+        )}
+
         <div
           data-vk-preview-box={page.key}
-          className="relative overflow-hidden rounded-[8px] bg-background"
+          className={cn(
+            "relative overflow-hidden bg-background",
+            platform === "mobile" ? "rounded-b-[8px]" : "rounded-[8px]",
+          )}
           style={{ width: `${scaledWidth}px`, height: `${scaledHeight}px` }}
         >
-          {platform === "mobile" && (
-            <div className="flex items-center justify-between bg-black/80 px-3 py-1 text-[10px] font-mono text-white">
-              <span>09:41</span>
-              <span>5G · 100%</span>
-            </div>
-          )}
 
           {!renderedSrcDoc ? (
             <div className="flex h-full items-center justify-center p-4 text-center text-xs text-muted">

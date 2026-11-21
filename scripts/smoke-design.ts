@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import path from "node:path";
-import { pathToFileURL } from "node:url";
+import { fileURLToPath } from "node:url";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
 
@@ -478,7 +478,8 @@ async function main() {
 const entryArg = process.argv[1];
 if (
   entryArg &&
-  import.meta.url === pathToFileURL(path.resolve(entryArg)).href
+  path.resolve(fileURLToPath(import.meta.url)).toLowerCase() ===
+    path.resolve(entryArg).toLowerCase()
 ) {
   main().catch((err) => {
     console.error("[FAIL] smoke-design error:", err);

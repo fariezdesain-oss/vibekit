@@ -3,11 +3,13 @@ import { toJsonSchemaCompat } from "@modelcontextprotocol/sdk/server/zod-json-sc
 import type { AnyObjectSchema } from "@modelcontextprotocol/sdk/server/zod-compat.js";
 import {
   CallToolRequestSchema,
+  ErrorCode,
   GetPromptRequestSchema,
   ListPromptsRequestSchema,
   ListResourcesRequestSchema,
   ListResourceTemplatesRequestSchema,
   ListToolsRequestSchema,
+  McpError,
   ReadResourceRequestSchema,
 } from "@modelcontextprotocol/sdk/types.js";
 import { formatMcpError, formatZodMcpError } from "@/mcp/format";
@@ -107,7 +109,7 @@ export function createVibeKitMcpServer(ctx: McpToolExecutionContext): Server {
     if (
       ctx.auth.scopedProjectId &&
       maybeProjectId &&
-      maybeProjectId !== ctx.auth.scopedProjectId
+      maybeProjectId.toLowerCase() !== ctx.auth.scopedProjectId.toLowerCase()
     ) {
       return formatMcpError({
         code: "NOT_FOUND",
@@ -116,28 +118,40 @@ export function createVibeKitMcpServer(ctx: McpToolExecutionContext): Server {
       });
     }
 
-    return tool.execute(parsed.data, ctx);
+    try {
+      return await tool.execute(parsed.data, ctx);
+    } catch {
+      return formatMcpError({
+        code: "CONFLICT",
+        problem: `Terjadi kesalahan internal saat menjalankan tool "${request.params.name}".`,
+        fix: "Periksa input lalu ulangi pemanggilan tool.",
+      });
+    }
   });
 
   server.setRequestHandler(ListResourcesRequestSchema, async () => {
-    const projects = await ctx.deps.listProjects(ctx.auth.userId);
-    const visibleProjects = ctx.auth.scopedProjectId
-      ? projects.filter((p) => p.id === ctx.auth.scopedProjectId)
+    const projects = await ctx.deps.listProjects(
+      ctx.auth.userId,
+      ctx.auth.scopedProjectId,
+    );
+    const scopedId = ctx.auth.scopedProjectId?.toLowerCase() ?? null;
+    const visibleProjects = scopedId
+      ? projects.filter((p) => p.id.toLowerCase() === scopedId)
       : projects;
     const resources = visibleProjects.flatMap((p) => [
       {
         uri: `vibekit://project/${p.id}/prd`,
-        name: `${p.title} — PRD`,
+        name: `${p.title} - PRD`,
         mimeType: "text/markdown",
       },
       {
         uri: `vibekit://project/${p.id}/structure`,
-        name: `${p.title} — Struktur Fitur`,
+        name: `${p.title} - Struktur Fitur`,
         mimeType: "application/json",
       },
       {
         uri: `vibekit://project/${p.id}/tasks`,
-        name: `${p.title} — Daftar Task`,
+        name: `${p.title} - Daftar Task`,
         mimeType: "application/json",
       },
     ]);
@@ -149,7 +163,15 @@ export function createVibeKitMcpServer(ctx: McpToolExecutionContext): Server {
   }));
 
   server.setRequestHandler(ReadResourceRequestSchema, async (request) => {
-    return readVibeKitResource(request.params.uri, ctx.auth);
+    try {
+      return await readVibeKitResource(request.params.uri, ctx.auth);
+    } catch (err) {
+      if (err instanceof McpError) throw err;
+      throw new McpError(
+        ErrorCode.InvalidParams,
+        err instanceof Error ? err.message : "Resource tidak dapat dibaca.",
+      );
+    }
   });
 
   server.setRequestHandler(ListPromptsRequestSchema, async () => ({
@@ -157,7 +179,15 @@ export function createVibeKitMcpServer(ctx: McpToolExecutionContext): Server {
   }));
 
   server.setRequestHandler(GetPromptRequestSchema, async (request) => {
-    return getVibeKitPrompt(request.params.name, request.params.arguments);
+    try {
+      return getVibeKitPrompt(request.params.name, request.params.arguments);
+    } catch (err) {
+      if (err instanceof McpError) throw err;
+      throw new McpError(
+        ErrorCode.InvalidParams,
+        err instanceof Error ? err.message : "Prompt tidak ditemukan.",
+      );
+    }
   });
 
   return server;

@@ -1,6 +1,8 @@
-import { and, asc, count, eq, inArray } from "drizzle-orm";
+import { and, asc, count, desc, eq, inArray } from "drizzle-orm";
+import { getMaxDesignPagesForPlatform } from "@/core/design-plan-validator";
 import { canModifyDesignSetup } from "@/core/design-state";
 import { getDb, withTransaction } from "@/db/client";
+import { awaitForUpdate, isPgUniqueViolation } from "@/db/tx-helpers";
 import {
   ensureFoundationRowInDb,
   resolveDesignFoundationBySlug,
@@ -188,6 +190,31 @@ export async function listUserDesignProjects(userId: string) {
     );
 }
 
+export async function listDesignProjectsForMcp(
+  userId: string,
+  scopedProjectId?: string | null,
+) {
+  const conditions = [eq(projects.userId, userId)];
+  if (scopedProjectId) {
+    conditions.push(eq(projects.id, scopedProjectId));
+  }
+  return getDb()
+    .select({
+      id: projects.id,
+      title: projects.title,
+    })
+    .from(projects)
+    .innerJoin(designProjects, eq(projects.id, designProjects.projectId))
+    .where(and(...conditions))
+    .orderBy(desc(projects.updatedAt))
+    .limit(20);
+}
+
+function normalizeUserBrief(raw: string | null | undefined): string | null {
+  const trimmed = raw?.trim() ?? "";
+  return trimmed.length > 0 ? trimmed : null;
+}
+
 export async function startDesignProjectTx(params: {
   userId: string;
   projectId: string;
@@ -195,6 +222,7 @@ export async function startDesignProjectTx(params: {
   foundationSlug: string;
   uiStyle?: DesignUiStyleSlug;
   tokensOverride?: DesignTokensOverride | null;
+  userBrief?: string | null;
 }) {
   const foundation = await resolveDesignFoundationBySlug(params.foundationSlug);
   if (!foundation) {
@@ -217,13 +245,15 @@ export async function startDesignProjectTx(params: {
   }
 
   return withTransaction(async (tx) => {
-    const [project] = await tx
-      .select()
-      .from(projects)
-      .where(
-        and(eq(projects.id, params.projectId), eq(projects.userId, params.userId)),
-      )
-      .limit(1);
+    const [project] = await awaitForUpdate(
+      tx
+        .select()
+        .from(projects)
+        .where(
+          and(eq(projects.id, params.projectId), eq(projects.userId, params.userId)),
+        )
+        .limit(1),
+    );
 
     if (!project) {
       return {
@@ -233,7 +263,7 @@ export async function startDesignProjectTx(params: {
       };
     }
 
-    const prd = await getPrdCompletenessForProject(params.projectId);
+    const prd = await getPrdCompletenessForProject(params.projectId, tx);
     if (prd.missing.length > 0) {
       return {
         ok: false as const,
@@ -242,11 +272,13 @@ export async function startDesignProjectTx(params: {
       };
     }
 
-    const [existing] = await tx
-      .select()
-      .from(designProjects)
-      .where(eq(designProjects.projectId, params.projectId))
-      .limit(1);
+    const [existing] = await awaitForUpdate(
+      tx
+        .select()
+        .from(designProjects)
+        .where(eq(designProjects.projectId, params.projectId))
+        .limit(1),
+    );
 
     if (existing) {
       return {
@@ -256,20 +288,34 @@ export async function startDesignProjectTx(params: {
       };
     }
 
-    await ensureFoundationRowInDb(params.foundationSlug);
+    await ensureFoundationRowInDb(params.foundationSlug, tx);
 
     const uiStyle: DesignUiStyleSlug = params.uiStyle ?? "minimalism";
-    const [created] = await tx
-      .insert(designProjects)
-      .values({
-        projectId: params.projectId,
-        platform: params.platform,
-        foundationSlug: params.foundationSlug,
-        uiStyle,
-        tokensOverride: params.tokensOverride ?? null,
-        status: "planning",
-      })
-      .returning();
+    let created;
+    try {
+      const [insertedRow] = await tx
+        .insert(designProjects)
+        .values({
+          projectId: params.projectId,
+          platform: params.platform,
+          foundationSlug: params.foundationSlug,
+          uiStyle,
+          tokensOverride: params.tokensOverride ?? null,
+          userBrief: normalizeUserBrief(params.userBrief),
+          status: "planning",
+        })
+        .returning();
+      created = insertedRow;
+    } catch (err) {
+      if (isPgUniqueViolation(err)) {
+        return {
+          ok: false as const,
+          code: "CONFLICT" as const,
+          message: "Desain untuk project ini sudah dimulai.",
+        };
+      }
+      throw err;
+    }
 
     await recordEventInTx(tx, params.projectId, "design.status_changed", {
       status: "planning",
@@ -289,6 +335,7 @@ export async function updateDesignSetupTx(params: {
   foundationSlug?: string;
   uiStyle?: DesignUiStyleSlug;
   tokensOverride?: DesignTokensOverride | null;
+  userBrief?: string | null;
 }) {
   if (params.foundationSlug) {
     const foundation = await resolveDesignFoundationBySlug(
@@ -301,7 +348,6 @@ export async function updateDesignSetupTx(params: {
         message: `Fondasi desain "${params.foundationSlug}" tidak ditemukan.`,
       };
     }
-    await ensureFoundationRowInDb(params.foundationSlug);
   }
 
   if (params.tokensOverride?.primary) {
@@ -316,13 +362,15 @@ export async function updateDesignSetupTx(params: {
   }
 
   return withTransaction(async (tx) => {
-    const [project] = await tx
-      .select({ id: projects.id })
-      .from(projects)
-      .where(
-        and(eq(projects.id, params.projectId), eq(projects.userId, params.userId)),
-      )
-      .limit(1);
+    const [project] = await awaitForUpdate(
+      tx
+        .select({ id: projects.id })
+        .from(projects)
+        .where(
+          and(eq(projects.id, params.projectId), eq(projects.userId, params.userId)),
+        )
+        .limit(1),
+    );
 
     if (!project) {
       return {
@@ -332,11 +380,13 @@ export async function updateDesignSetupTx(params: {
       };
     }
 
-    const [design] = await tx
-      .select()
-      .from(designProjects)
-      .where(eq(designProjects.projectId, params.projectId))
-      .limit(1);
+    const [design] = await awaitForUpdate(
+      tx
+        .select()
+        .from(designProjects)
+        .where(eq(designProjects.projectId, params.projectId))
+        .limit(1),
+    );
 
     if (!design) {
       return {
@@ -361,16 +411,34 @@ export async function updateDesignSetupTx(params: {
       };
     }
 
+    const targetPlatform = params.platform ?? design.platform;
+    const maxPagesForTarget = getMaxDesignPagesForPlatform(targetPlatform);
+    if (pages.length > maxPagesForTarget) {
+      return {
+        ok: false as const,
+        code: "CONFLICT" as const,
+        message: `Jumlah halaman rencana (${pages.length}) melebihi batas maksimal platform ${targetPlatform} (${maxPagesForTarget} halaman).`,
+      };
+    }
+
+    if (params.foundationSlug) {
+      await ensureFoundationRowInDb(params.foundationSlug, tx);
+    }
+
     const [updated] = await tx
       .update(designProjects)
       .set({
-        platform: params.platform ?? design.platform,
+        platform: targetPlatform,
         foundationSlug: params.foundationSlug ?? design.foundationSlug,
         uiStyle: params.uiStyle ?? design.uiStyle,
         tokensOverride:
           params.tokensOverride !== undefined
             ? params.tokensOverride
             : design.tokensOverride,
+        userBrief:
+          params.userBrief !== undefined
+            ? normalizeUserBrief(params.userBrief)
+            : design.userBrief,
         updatedAt: new Date(),
       })
       .where(eq(designProjects.id, design.id))
@@ -388,11 +456,13 @@ export async function updateDesignSetupTx(params: {
 
 export async function deleteDesignProjectTx(userId: string, projectId: string) {
   return withTransaction(async (tx) => {
-    const [project] = await tx
-      .select({ id: projects.id })
-      .from(projects)
-      .where(and(eq(projects.id, projectId), eq(projects.userId, userId)))
-      .limit(1);
+    const [project] = await awaitForUpdate(
+      tx
+        .select({ id: projects.id })
+        .from(projects)
+        .where(and(eq(projects.id, projectId), eq(projects.userId, userId)))
+        .limit(1),
+    );
 
     if (!project) {
       return null;

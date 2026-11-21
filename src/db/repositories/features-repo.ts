@@ -1,6 +1,7 @@
 import { and, asc, count, eq, inArray, isNull } from "drizzle-orm";
 import { diffRemovedStructureKeys } from "@/core/structure-validator";
 import { getDb, withTransaction } from "@/db/client";
+import { awaitForUpdate, isPgUniqueViolation } from "@/db/tx-helpers";
 import { recordEventInTx } from "@/db/repositories/events-repo";
 import {
   cleanupDeletedTaskReferencesTx,
@@ -123,13 +124,18 @@ export async function replaceProjectStructureTx(params: {
   source: "mcp" | "user";
 }) {
   return withTransaction(async (tx) => {
-    const [project] = await tx
-      .select()
-      .from(projects)
-      .where(
-        and(eq(projects.id, params.projectId), eq(projects.userId, params.userId)),
-      )
-      .limit(1);
+    const [project] = await awaitForUpdate(
+      tx
+        .select()
+        .from(projects)
+        .where(
+          and(
+            eq(projects.id, params.projectId),
+            eq(projects.userId, params.userId),
+          ),
+        )
+        .limit(1),
+    );
 
     if (!project) {
       return { ok: false as const, code: "NOT_FOUND" as const };
@@ -150,41 +156,48 @@ export async function replaceProjectStructureTx(params: {
       .from(features)
       .where(eq(features.projectId, params.projectId));
 
-    const { removedFeatureKeys, removedSubFeatureKeys } =
+    const { removedFeatureKeys, removedSubFeatureLinks } =
       diffRemovedStructureKeys(existingFeatureRows, params.features);
 
     await tx.delete(features).where(eq(features.projectId, params.projectId));
 
-    for (let fIdx = 0; fIdx < params.features.length; fIdx += 1) {
-      const feature = params.features[fIdx]!;
-      const [insertedParent] = await tx
-        .insert(features)
-        .values({
-          projectId: params.projectId,
-          parentId: null,
-          key: feature.key,
-          title: feature.title,
-          description: feature.description,
-          phase: feature.phase,
-          priority: feature.priority,
-          position: fIdx,
-        })
-        .returning({ id: features.id });
-
-      if (feature.sub_features.length > 0) {
-        await tx.insert(features).values(
-          feature.sub_features.map((sub, sIdx) => ({
+    try {
+      for (let fIdx = 0; fIdx < params.features.length; fIdx += 1) {
+        const feature = params.features[fIdx]!;
+        const [insertedParent] = await tx
+          .insert(features)
+          .values({
             projectId: params.projectId,
-            parentId: insertedParent.id,
-            key: sub.key,
-            title: sub.title,
-            description: sub.description,
+            parentId: null,
+            key: feature.key,
+            title: feature.title,
+            description: feature.description,
             phase: feature.phase,
             priority: feature.priority,
-            position: sIdx,
-          })),
-        );
+            position: fIdx,
+          })
+          .returning({ id: features.id });
+
+        if (feature.sub_features.length > 0) {
+          await tx.insert(features).values(
+            feature.sub_features.map((sub, sIdx) => ({
+              projectId: params.projectId,
+              parentId: insertedParent.id,
+              key: sub.key,
+              title: sub.title,
+              description: sub.description,
+              phase: feature.phase,
+              priority: feature.priority,
+              position: sIdx,
+            })),
+          );
+        }
       }
+    } catch (err) {
+      if (isPgUniqueViolation(err)) {
+        return { ok: false as const, code: "CONFLICT" as const };
+      }
+      throw err;
     }
 
     const now = new Date();
@@ -255,14 +268,15 @@ export async function replaceProjectStructureTx(params: {
       }
     }
 
-    if (removedSubFeatureKeys.length > 0) {
+    for (const link of removedSubFeatureLinks) {
       await tx
         .update(tasks)
         .set({ subFeatureKey: null })
         .where(
           and(
             eq(tasks.projectId, params.projectId),
-            inArray(tasks.subFeatureKey, removedSubFeatureKeys),
+            eq(tasks.featureKey, link.featureKey),
+            eq(tasks.subFeatureKey, link.subFeatureKey),
           ),
         );
     }

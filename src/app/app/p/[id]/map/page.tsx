@@ -2,6 +2,11 @@ import { notFound, redirect } from "next/navigation";
 import { AppHeader } from "@/components/layout/AppHeader";
 import { MindMapCanvas } from "@/components/mindmap/MindMapCanvas";
 import { stageAtLeast } from "@/core/state-machine";
+import {
+  computeProjectSyncState,
+  findUncoveredFeatureKeys,
+} from "@/core/sync-state";
+import { getLatestSyncEventIds } from "@/db/repositories/events-repo";
 import { getProjectStructure } from "@/db/repositories/features-repo";
 import { listPrdForProject } from "@/db/repositories/prd-repo";
 import { listTasksForProject } from "@/db/repositories/tasks-repo";
@@ -23,16 +28,34 @@ export default async function ProjectMapPage({
     notFound();
   }
 
-  const [data, prdData, tasksData] = await Promise.all([
+  const [data, prdData, tasksData, syncEvents] = await Promise.all([
     getProjectStructure(session.user.id, id),
     listPrdForProject(session.user.id, id),
     listTasksForProject(session.user.id, id),
+    getLatestSyncEventIds(id),
   ]);
   if (!data) {
     notFound();
   }
 
-  const serializedTasks = (tasksData?.allTasks ?? []).map((t) => ({
+  const prdDoneCount = prdData?.completeness.done.length ?? 0;
+  const allTaskRows = tasksData?.allTasks ?? [];
+  const uncoveredFeatures =
+    allTaskRows.length > 0
+      ? findUncoveredFeatureKeys(
+          data.features.map((f) => f.key),
+          allTaskRows.map((t) => t.featureKey),
+        )
+      : [];
+  const syncState = computeProjectSyncState({
+    stage: data.project.stage,
+    prdDoneCount,
+    totalTasks: allTaskRows.length,
+    uncoveredFeatures,
+    events: syncEvents,
+  });
+
+  const serializedTasks = allTaskRows.map((t) => ({
     id: t.id,
     key: t.key,
     title: t.title,
@@ -73,7 +96,12 @@ export default async function ProjectMapPage({
           Boolean(data.project.structureApprovedAt) ||
           stageAtLeast(data.project.stage, "prd")
         }
-        prdDoneCount={prdData?.completeness.done.length ?? 0}
+        prdDoneCount={prdDoneCount}
+        initialStructureUpdated={
+          syncState.structureUpdated ||
+          syncState.prdNeedsUpdate ||
+          syncState.tasksNeedsUpdate
+        }
       />
     </div>
   );

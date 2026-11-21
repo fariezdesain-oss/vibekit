@@ -34,6 +34,7 @@ describe("DesignKit HTML/CSS allowlist sanitizer (XSS corpus)", () => {
     expect(result.html).not.toMatch(/<script/i);
     expect(result.html).not.toMatch(/onerror|onload|onclick/i);
     expect(result.html).not.toMatch(/javascript:/i);
+    expect(result.html).not.toMatch(/data:image\/svg\+xml/i);
     expect(result.html).not.toMatch(/<iframe|<object|<embed|<base|<meta|<link/i);
     expect(result.html).not.toMatch(/evil\.example/i);
     expect(result.html).not.toMatch(/@import|expression\(/i);
@@ -173,6 +174,24 @@ describe("DesignKit HTML/CSS allowlist sanitizer (XSS corpus)", () => {
     expect(result.html).toContain('data-vk-target="kasir"');
     expect(result.html).not.toContain('data-vk-target="javascript:');
     expect(result.html).not.toMatch(/evil\.example/i);
+  });
+
+  it("blocks data:image/svg+xml URIs in img src and CSS url() while allowing raster data URIs", () => {
+    const raw = `
+      <style>
+        .svgbg { background-image: url("data:image/svg+xml;base64,PHN2ZyBvbmxvYWQ9ImFsZXJ0KDEpIj48L3N2Zz4="); color: red; }
+        .pngbg { background-image: url("data:image/png;base64,AAAA"); }
+      </style>
+      <main>
+        <img src="data:image/svg+xml;base64,PHN2ZyBvbmxvYWQ9ImFsZXJ0KDEpIj48L3N2Zz4=" alt="SVG jahat">
+        <img src="data:image/webp;base64,BBBB" alt="WebP aman">
+      </main>
+    `;
+
+    const result = sanitizeDesignHtml(raw);
+    expect(result.html).not.toMatch(/data:image\/svg\+xml/i);
+    expect(result.html).toContain("data:image/png;base64,AAAA");
+    expect(result.html).toContain("data:image/webp;base64,BBBB");
   });
 });
 

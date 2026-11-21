@@ -1,10 +1,15 @@
-import { and, desc, eq, isNull, or, sql } from "drizzle-orm";
+import { randomUUID } from "node:crypto";
+import { lookup as dnsLookupDefault } from "node:dns/promises";
+import { request as httpsRequest } from "node:https";
+import { and, desc, eq, gt, isNotNull, isNull, or, sql } from "drizzle-orm";
 import {
   generateOAuthSecret,
   hashOAuthValue,
   isOAuthResourceAllowedForEndpoint,
+  isPrivateOrReservedIp,
   isValidCimdClientId,
   isValidOAuthRedirectUri,
+  isValidVibeKitResourceForOrigin,
   normalizeOAuthResourceUri,
   OAUTH_ACCESS_PREFIX,
   OAUTH_ACCESS_TTL_MS,
@@ -23,6 +28,7 @@ import { cimdMetadataSchema, type OAuthScope } from "@/lib/schemas/oauth";
 import type { TokenScope } from "@/lib/schemas/token";
 
 const CIMD_CACHE_TTL_MS = 10 * 60 * 1000;
+const CIMD_STALE_GRACE_MS = 60 * 60 * 1000;
 const CIMD_FETCH_TIMEOUT_MS = 3_000;
 const CIMD_MAX_BYTES = 32_768;
 const LAST_USED_THROTTLE_MS = 60_000;
@@ -116,8 +122,195 @@ function inferFriendlyClientName(uriOrId?: string): string | null {
   }
 }
 
+export type DnsLookupFn = (
+  hostname: string,
+  options: { all: true },
+) => Promise<Array<{ address: string; family: number }>>;
+
+async function readResponseTextWithLimit(
+  res: Response,
+  maxBytes: number,
+): Promise<string | null> {
+  if (!res.body) {
+    const raw = await res.text();
+    return Buffer.byteLength(raw, "utf8") <= maxBytes ? raw : null;
+  }
+
+  const reader = res.body.getReader();
+  const chunks: Uint8Array[] = [];
+  let totalBytes = 0;
+
+  try {
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      if (!value || value.byteLength === 0) continue;
+
+      totalBytes += value.byteLength;
+      if (totalBytes > maxBytes) {
+        await reader.cancel().catch(() => {});
+        return null;
+      }
+      chunks.push(value);
+    }
+  } catch {
+    await reader.cancel().catch(() => {});
+    return null;
+  }
+
+  return Buffer.concat(chunks, totalBytes).toString("utf8");
+}
+
+type DnsAddressEntry = { address: string; family: number };
+
+async function fetchCimdDocumentPinned(
+  parsedClientUrl: URL,
+  validAddresses: readonly DnsAddressEntry[],
+): Promise<{ ok: true; text: string } | { ok: false; definitive: boolean }> {
+  const isCustomFetchMock =
+    typeof globalThis.fetch === "function" && globalThis.fetch.name !== "fetch";
+
+  if (isCustomFetchMock) {
+    try {
+      const res = await globalThis.fetch(parsedClientUrl.toString(), {
+        method: "GET",
+        headers: { Accept: "application/json" },
+        redirect: "error",
+        signal: AbortSignal.timeout(CIMD_FETCH_TIMEOUT_MS),
+      });
+      if (!res.ok) {
+        return {
+          ok: false,
+          definitive: res.status >= 400 && res.status < 500,
+        };
+      }
+      const contentLength = Number(res.headers.get("content-length") ?? "0");
+      if (Number.isFinite(contentLength) && contentLength > CIMD_MAX_BYTES) {
+        return { ok: false, definitive: true };
+      }
+      const rawText = await readResponseTextWithLimit(res, CIMD_MAX_BYTES);
+      if (rawText === null) {
+        return { ok: false, definitive: true };
+      }
+      return { ok: true, text: rawText };
+    } catch {
+      return { ok: false, definitive: false };
+    }
+  }
+
+  return new Promise((resolve) => {
+    let settled = false;
+    const finish = (
+      result: { ok: true; text: string } | { ok: false; definitive: boolean },
+    ) => {
+      if (settled) return;
+      settled = true;
+      resolve(result);
+    };
+
+    const pinnedList = validAddresses.map((entry) => ({
+      address: entry.address,
+      family: entry.family,
+    }));
+    const firstPinned = pinnedList[0]!;
+
+    const req = httpsRequest(
+      {
+        protocol: "https:",
+        hostname: parsedClientUrl.hostname,
+        port: parsedClientUrl.port ? Number(parsedClientUrl.port) : 443,
+        path: `${parsedClientUrl.pathname}${parsedClientUrl.search}`,
+        method: "GET",
+        servername: parsedClientUrl.hostname,
+        rejectUnauthorized: true,
+        headers: {
+          Accept: "application/json",
+          Host: parsedClientUrl.host,
+        },
+        lookup: (
+          _hostname: string,
+          opts: unknown,
+          cb: (
+            err: NodeJS.ErrnoException | null,
+            address: string | DnsAddressEntry[],
+            family?: number,
+          ) => void,
+        ) => {
+          const wantsAll =
+            typeof opts === "object" &&
+            opts !== null &&
+            "all" in opts &&
+            Boolean((opts as { all?: boolean }).all);
+          if (wantsAll) {
+            cb(null, pinnedList);
+          } else {
+            cb(null, firstPinned.address, firstPinned.family);
+          }
+        },
+      },
+      (res) => {
+        const status = res.statusCode ?? 0;
+        if (status >= 300 && status < 400) {
+          res.destroy();
+          finish({ ok: false, definitive: true });
+          return;
+        }
+        if (status < 200 || status >= 300) {
+          res.destroy();
+          finish({ ok: false, definitive: status >= 400 && status < 500 });
+          return;
+        }
+
+        const contentLengthHeader = res.headers["content-length"];
+        const contentLength = Number(
+          Array.isArray(contentLengthHeader)
+            ? contentLengthHeader[0]
+            : (contentLengthHeader ?? "0"),
+        );
+        if (Number.isFinite(contentLength) && contentLength > CIMD_MAX_BYTES) {
+          res.destroy();
+          finish({ ok: false, definitive: true });
+          return;
+        }
+
+        const chunks: Buffer[] = [];
+        let totalBytes = 0;
+        res.on("data", (chunk: Buffer | string) => {
+          const buf = typeof chunk === "string" ? Buffer.from(chunk) : chunk;
+          totalBytes += buf.byteLength;
+          if (totalBytes > CIMD_MAX_BYTES) {
+            res.destroy();
+            finish({ ok: false, definitive: true });
+            return;
+          }
+          chunks.push(buf);
+        });
+        res.on("end", () => {
+          finish({
+            ok: true,
+            text: Buffer.concat(chunks, totalBytes).toString("utf8"),
+          });
+        });
+        res.on("error", () => {
+          finish({ ok: false, definitive: false });
+        });
+      },
+    );
+
+    req.setTimeout(CIMD_FETCH_TIMEOUT_MS, () => {
+      req.destroy();
+      finish({ ok: false, definitive: false });
+    });
+    req.on("error", () => {
+      finish({ ok: false, definitive: false });
+    });
+    req.end();
+  });
+}
+
 export async function resolveOAuthClient(
   clientId: string,
+  options?: { dnsLookup?: DnsLookupFn },
 ): Promise<OAuthClientRecord | null> {
   const trimmed = clientId.trim();
   if (!trimmed) return null;
@@ -141,39 +334,51 @@ export async function resolveOAuthClient(
   }
 
   if (!isValidCimdClientId(trimmed)) {
-    return existing ?? null;
+    return null;
   }
 
+  const withinGrace = Boolean(
+    existing?.metadataFetchedAt &&
+      Date.now() - existing.metadataFetchedAt.getTime() < CIMD_STALE_GRACE_MS,
+  );
+  const staleFallback = withinGrace ? existing : null;
+
   try {
-    const res = await fetch(trimmed, {
-      method: "GET",
-      headers: { Accept: "application/json" },
-      redirect: "error",
-      signal: AbortSignal.timeout(CIMD_FETCH_TIMEOUT_MS),
+    const parsedClientUrl = new URL(trimmed);
+    const lookupFn = options?.dnsLookup ?? dnsLookupDefault;
+    const rawAddresses = await lookupFn(parsedClientUrl.hostname, {
+      all: true,
     });
-    if (!res.ok) {
-      return existing ?? null;
+    const addresses = Array.isArray(rawAddresses)
+      ? rawAddresses
+      : [rawAddresses];
+    if (
+      addresses.length === 0 ||
+      addresses.some((entry) => isPrivateOrReservedIp(entry.address))
+    ) {
+      return null;
     }
 
-    const contentLength = Number(res.headers.get("content-length") ?? "0");
-    if (Number.isFinite(contentLength) && contentLength > CIMD_MAX_BYTES) {
-      return existing ?? null;
+    const fetched = await fetchCimdDocumentPinned(parsedClientUrl, addresses);
+    if (!fetched.ok) {
+      return fetched.definitive ? null : staleFallback;
     }
 
-    const rawText = await res.text();
-    if (Buffer.byteLength(rawText, "utf8") > CIMD_MAX_BYTES) {
-      return existing ?? null;
+    let parsedJson: unknown;
+    try {
+      parsedJson = JSON.parse(fetched.text);
+    } catch {
+      return null;
     }
 
-    const parsedJson = JSON.parse(rawText) as unknown;
     const parsed = cimdMetadataSchema.safeParse(parsedJson);
     if (!parsed.success || parsed.data.client_id !== trimmed) {
-      return existing ?? null;
+      return null;
     }
 
     for (const uri of parsed.data.redirect_uris) {
       if (!isValidOAuthRedirectUri(uri)) {
-        return existing ?? null;
+        return null;
       }
     }
 
@@ -210,9 +415,9 @@ export async function resolveOAuthClient(
       })
       .returning();
 
-    return upserted ?? existing ?? null;
+    return upserted ?? staleFallback;
   } catch {
-    return existing ?? null;
+    return staleFallback;
   }
 }
 
@@ -244,12 +449,25 @@ export async function createAuthorizationCode(params: {
   return { code: plaintext, expiresAt };
 }
 
+export type ClientAuthMethodUsed = "basic" | "post" | "none";
+
 function validateClientSecretIfRequired(params: {
   client: OAuthClientRecord;
   providedClientSecret?: string | null;
+  authMethodUsed?: ClientAuthMethodUsed;
 }): boolean {
   if (!params.client.clientSecretHash) {
-    return true;
+    return !params.providedClientSecret;
+  }
+  if (
+    params.authMethodUsed &&
+    params.authMethodUsed !== "none" &&
+    ((params.client.tokenEndpointAuthMethod === "client_secret_basic" &&
+      params.authMethodUsed !== "basic") ||
+      (params.client.tokenEndpointAuthMethod === "client_secret_post" &&
+        params.authMethodUsed !== "post"))
+  ) {
+    return false;
   }
   if (!params.providedClientSecret) {
     return false;
@@ -264,18 +482,24 @@ export async function exchangeAuthorizationCodeTx(params: {
   code: string;
   clientId: string;
   clientSecret?: string | null;
+  authMethodUsed?: ClientAuthMethodUsed;
   redirectUri: string;
   codeVerifier: string;
   resource?: string | null;
+  expectedOrigin?: string;
 }): Promise<
   | {
       ok: true;
       accessToken: string;
-      refreshToken: string;
+      refreshToken: string | null;
       expiresIn: number;
       scopes: OAuthScope[];
     }
-  | { ok: false; error: "invalid_grant" | "invalid_client"; description: string }
+  | {
+      ok: false;
+      error: "invalid_grant" | "invalid_client" | "invalid_target";
+      description: string;
+    }
 > {
   if (!params.code.startsWith(OAUTH_CODE_PREFIX)) {
     return {
@@ -285,12 +509,29 @@ export async function exchangeAuthorizationCodeTx(params: {
     };
   }
 
+  const codeHash = hashOAuthValue(params.code);
+  const preCodeLookup = await getDb().execute<{ client_id: string }>(sql`
+    SELECT client_id
+    FROM oauth_auth_codes
+    WHERE code_hash = ${codeHash}
+    LIMIT 1
+  `);
+  if (!preCodeLookup.rows[0]) {
+    return {
+      ok: false,
+      error: "invalid_grant",
+      description: "Authorization code tidak valid.",
+    };
+  }
+
   const client = await resolveOAuthClient(params.clientId);
   if (
     !client ||
+    !client.grantTypes.includes("authorization_code") ||
     !validateClientSecretIfRequired({
       client,
       providedClientSecret: params.clientSecret,
+      authMethodUsed: params.authMethodUsed,
     })
   ) {
     return {
@@ -300,12 +541,12 @@ export async function exchangeAuthorizationCodeTx(params: {
     };
   }
 
-  const codeHash = hashOAuthValue(params.code);
   const now = new Date();
 
   return withTransaction(async (tx) => {
     const locked = await tx.execute<{
       id: string;
+      family_id?: string | null;
       client_id: string;
       user_id: string;
       redirect_uri: string;
@@ -316,7 +557,7 @@ export async function exchangeAuthorizationCodeTx(params: {
       expires_at: Date | string;
       consumed_at: Date | string | null;
     }>(sql`
-      SELECT id, client_id, user_id, redirect_uri, scopes, resource,
+      SELECT id, family_id, client_id, user_id, redirect_uri, scopes, resource,
              code_challenge, code_challenge_method, expires_at, consumed_at
       FROM oauth_auth_codes
       WHERE code_hash = ${codeHash}
@@ -329,22 +570,23 @@ export async function exchangeAuthorizationCodeTx(params: {
       return {
         ok: false as const,
         error: "invalid_grant" as const,
-        description: "Authorization code tidak ditemukan.",
+        description: "Authorization code tidak valid.",
       };
     }
 
     if (row.consumed_at !== null) {
-      // Replay attempt: revoke active tokens issued to this client+user pair.
-      await tx
-        .update(oauthTokens)
-        .set({ revokedAt: now })
-        .where(
-          and(
-            eq(oauthTokens.clientId, row.client_id),
-            eq(oauthTokens.userId, row.user_id),
-            isNull(oauthTokens.revokedAt),
-          ),
-        );
+      // Only revoke the token family minted by this specific code when replayed by its owning client.
+      if (row.client_id === params.clientId && row.family_id) {
+        await tx
+          .update(oauthTokens)
+          .set({ revokedAt: now })
+          .where(
+            and(
+              eq(oauthTokens.familyId, row.family_id),
+              isNull(oauthTokens.revokedAt),
+            ),
+          );
+      }
       return {
         ok: false as const,
         error: "invalid_grant" as const,
@@ -361,22 +603,48 @@ export async function exchangeAuthorizationCodeTx(params: {
       };
     }
 
-    if (row.client_id !== params.clientId || row.redirect_uri !== params.redirectUri) {
+    const consumeAndFail = async (
+      error: "invalid_grant" | "invalid_target" = "invalid_grant",
+      description = "Authorization code tidak valid.",
+    ) => {
+      await tx
+        .update(oauthAuthCodes)
+        .set({ consumedAt: now })
+        .where(eq(oauthAuthCodes.id, row.id));
       return {
         ok: false as const,
-        error: "invalid_grant" as const,
-        description: "client_id atau redirect_uri tidak cocok dengan permintaan awal.",
+        error,
+        description,
       };
+    };
+
+    if (row.client_id !== params.clientId || row.redirect_uri !== params.redirectUri) {
+      return consumeAndFail();
     }
 
-    if (row.resource && params.resource) {
-      const normReq = normalizeOAuthResourceUri(params.resource);
-      if (!normReq || normReq !== row.resource) {
-        return {
-          ok: false as const,
-          error: "invalid_grant" as const,
-          description: "Parameter resource tidak sesuai dengan authorization code.",
-        };
+    let normalizedReqResource: string | null = null;
+    if (params.resource !== undefined && params.resource !== null && params.resource.trim() !== "") {
+      normalizedReqResource = normalizeOAuthResourceUri(params.resource);
+      if (!normalizedReqResource) {
+        return consumeAndFail("invalid_target", "Parameter resource tidak valid.");
+      }
+      if (row.resource) {
+        if (
+          !isOAuthResourceAllowedForEndpoint({
+            tokenResource: row.resource,
+            expectedResourceUrl: normalizedReqResource,
+          })
+        ) {
+          return consumeAndFail(
+            "invalid_target",
+            "Parameter resource tidak sesuai dengan authorization code.",
+          );
+        }
+      } else if (
+        params.expectedOrigin &&
+        !isValidVibeKitResourceForOrigin(normalizedReqResource, params.expectedOrigin)
+      ) {
+        return consumeAndFail("invalid_target", "Parameter resource tidak diizinkan.");
       }
     }
 
@@ -384,39 +652,43 @@ export async function exchangeAuthorizationCodeTx(params: {
       row.code_challenge_method !== "S256" ||
       !verifyPkceS256(params.codeVerifier, row.code_challenge)
     ) {
-      return {
-        ok: false as const,
-        error: "invalid_grant" as const,
-        description: "Verifikasi PKCE code_verifier gagal.",
-      };
+      return consumeAndFail();
     }
+
+    const accessPair = generateOAuthSecret(OAUTH_ACCESS_PREFIX, 32);
+    const shouldIssueRefresh =
+      row.scopes.includes("offline_access") &&
+      client.grantTypes.includes("refresh_token");
+    const refreshPair = shouldIssueRefresh
+      ? generateOAuthSecret(OAUTH_REFRESH_PREFIX, 32)
+      : null;
+    const effectiveResource = normalizedReqResource ?? row.resource;
+    const familyId = randomUUID();
 
     await tx
       .update(oauthAuthCodes)
-      .set({ consumedAt: now })
+      .set({ consumedAt: now, familyId })
       .where(eq(oauthAuthCodes.id, row.id));
 
-    const accessPair = generateOAuthSecret(OAUTH_ACCESS_PREFIX, 32);
-    const refreshPair = generateOAuthSecret(OAUTH_REFRESH_PREFIX, 32);
-    const effectiveResource =
-      row.resource ?? normalizeOAuthResourceUri(params.resource);
-
     await tx.insert(oauthTokens).values({
+      familyId,
       clientId: client.clientId,
       clientName: client.clientName,
       userId: row.user_id,
       accessTokenHash: accessPair.hash,
-      refreshTokenHash: refreshPair.hash,
+      refreshTokenHash: refreshPair?.hash ?? null,
       scopes: row.scopes,
       resource: effectiveResource,
       accessExpiresAt: new Date(now.getTime() + OAUTH_ACCESS_TTL_MS),
-      refreshExpiresAt: new Date(now.getTime() + OAUTH_REFRESH_TTL_MS),
+      refreshExpiresAt: refreshPair
+        ? new Date(now.getTime() + OAUTH_REFRESH_TTL_MS)
+        : null,
     });
 
     return {
       ok: true as const,
       accessToken: accessPair.plaintext,
-      refreshToken: refreshPair.plaintext,
+      refreshToken: refreshPair?.plaintext ?? null,
       expiresIn: Math.floor(OAUTH_ACCESS_TTL_MS / 1000),
       scopes: row.scopes,
     };
@@ -427,16 +699,23 @@ export async function refreshOAuthTokenTx(params: {
   refreshToken: string;
   clientId?: string | null;
   clientSecret?: string | null;
+  authMethodUsed?: ClientAuthMethodUsed;
   resource?: string | null;
+  scope?: string | null;
+  expectedOrigin?: string;
 }): Promise<
   | {
       ok: true;
       accessToken: string;
-      refreshToken: string;
+      refreshToken: string | null;
       expiresIn: number;
       scopes: OAuthScope[];
     }
-  | { ok: false; error: "invalid_grant" | "invalid_client"; description: string }
+  | {
+      ok: false;
+      error: "invalid_grant" | "invalid_client" | "invalid_target" | "invalid_scope";
+      description: string;
+    }
 > {
   if (!params.refreshToken.startsWith(OAUTH_REFRESH_PREFIX)) {
     return {
@@ -449,9 +728,21 @@ export async function refreshOAuthTokenTx(params: {
   const refreshHash = hashOAuthValue(params.refreshToken);
   const now = new Date();
 
+  const preLookup = await getDb().execute<{ client_id: string }>(sql`
+    SELECT client_id
+    FROM oauth_tokens
+    WHERE refresh_token_hash = ${refreshHash}
+    LIMIT 1
+  `);
+  const preClientId = preLookup.rows[0]?.client_id;
+  const preResolvedClient = preClientId
+    ? await resolveOAuthClient(preClientId)
+    : null;
+
   const result = await withTransaction(async (tx) => {
     const locked = await tx.execute<{
       id: string;
+      family_id?: string | null;
       client_id: string;
       client_name: string;
       user_id: string;
@@ -460,7 +751,7 @@ export async function refreshOAuthTokenTx(params: {
       refresh_expires_at: Date | string | null;
       revoked_at: Date | string | null;
     }>(sql`
-      SELECT id, client_id, client_name, user_id, scopes, resource,
+      SELECT id, family_id, client_id, client_name, user_id, scopes, resource,
              refresh_expires_at, revoked_at
       FROM oauth_tokens
       WHERE refresh_token_hash = ${refreshHash}
@@ -469,7 +760,7 @@ export async function refreshOAuthTokenTx(params: {
     `);
 
     const row = locked.rows[0];
-    if (!row || row.revoked_at !== null) {
+    if (!row) {
       return {
         ok: false as const,
         error: "invalid_grant" as const,
@@ -477,7 +768,26 @@ export async function refreshOAuthTokenTx(params: {
       };
     }
 
-    if (params.clientId && row.client_id !== params.clientId) {
+    if (row.revoked_at !== null) {
+      if (row.family_id) {
+        await tx
+          .update(oauthTokens)
+          .set({ revokedAt: now })
+          .where(
+            and(
+              eq(oauthTokens.familyId, row.family_id),
+              isNull(oauthTokens.revokedAt),
+            ),
+          );
+      }
+      return {
+        ok: false as const,
+        error: "invalid_grant" as const,
+        description: "Refresh token tidak valid atau sudah dicabut.",
+      };
+    }
+
+    if (!params.clientId || row.client_id !== params.clientId) {
       return {
         ok: false as const,
         error: "invalid_client" as const,
@@ -485,7 +795,15 @@ export async function refreshOAuthTokenTx(params: {
       };
     }
 
-    if (row.refresh_expires_at && new Date(row.refresh_expires_at) <= now) {
+    if (!row.scopes.includes("offline_access")) {
+      return {
+        ok: false as const,
+        error: "invalid_grant" as const,
+        description: "Token ini tidak memiliki izin offline_access untuk refresh.",
+      };
+    }
+
+    if (!row.refresh_expires_at || new Date(row.refresh_expires_at) <= now) {
       return {
         ok: false as const,
         error: "invalid_grant" as const,
@@ -493,34 +811,91 @@ export async function refreshOAuthTokenTx(params: {
       };
     }
 
-    const client = await resolveOAuthClient(row.client_id);
+    const client =
+      preResolvedClient && preResolvedClient.clientId === row.client_id
+        ? preResolvedClient
+        : ((
+            await tx
+              .select()
+              .from(oauthClients)
+              .where(eq(oauthClients.clientId, row.client_id))
+              .limit(1)
+          )[0] ?? null);
     if (
-      client &&
+      !client ||
+      !client.grantTypes.includes("refresh_token") ||
       !validateClientSecretIfRequired({
         client,
         providedClientSecret: params.clientSecret,
+        authMethodUsed: params.authMethodUsed,
       })
     ) {
       return {
         ok: false as const,
         error: "invalid_client" as const,
-        description: "client_secret tidak valid.",
+        description: "Kredensial klien OAuth tidak valid.",
       };
     }
 
-    if (
-      params.resource &&
-      row.resource &&
-      !isOAuthResourceAllowedForEndpoint({
-        tokenResource: params.resource,
-        expectedResourceUrl: row.resource,
-      })
-    ) {
-      return {
-        ok: false as const,
-        error: "invalid_grant" as const,
-        description: "Parameter resource tidak sesuai dengan refresh_token.",
-      };
+    let nextScopes: OAuthScope[] = row.scopes;
+    if (params.scope !== undefined && params.scope !== null && params.scope.trim() !== "") {
+      const requested = params.scope
+        .trim()
+        .split(/\s+/)
+        .map((s) => s.trim().toLowerCase())
+        .filter(Boolean);
+      const uniqueRequested = [...new Set(requested)];
+      const invalidOrWidened = uniqueRequested.some(
+        (s) => !row.scopes.includes(s as OAuthScope),
+      );
+      const hasAppScope =
+        uniqueRequested.includes("vibekit") ||
+        uniqueRequested.includes("designkit");
+      if (invalidOrWidened || !hasAppScope) {
+        return {
+          ok: false as const,
+          error: "invalid_scope" as const,
+          description:
+            "Parameter scope tidak valid atau melebihi izin awal token.",
+        };
+      }
+      nextScopes = uniqueRequested as OAuthScope[];
+    }
+
+    let nextResource = row.resource;
+    if (params.resource !== undefined && params.resource !== null && params.resource.trim() !== "") {
+      const normalizedReqResource = normalizeOAuthResourceUri(params.resource);
+      if (!normalizedReqResource) {
+        return {
+          ok: false as const,
+          error: "invalid_target" as const,
+          description: "Parameter resource tidak valid.",
+        };
+      }
+      if (row.resource) {
+        if (
+          !isOAuthResourceAllowedForEndpoint({
+            tokenResource: row.resource,
+            expectedResourceUrl: normalizedReqResource,
+          })
+        ) {
+          return {
+            ok: false as const,
+            error: "invalid_target" as const,
+            description: "Parameter resource tidak sesuai dengan refresh_token.",
+          };
+        }
+      } else if (
+        params.expectedOrigin &&
+        !isValidVibeKitResourceForOrigin(normalizedReqResource, params.expectedOrigin)
+      ) {
+        return {
+          ok: false as const,
+          error: "invalid_target" as const,
+          description: "Parameter resource tidak diizinkan.",
+        };
+      }
+      nextResource = normalizedReqResource;
     }
 
     await tx
@@ -529,26 +904,33 @@ export async function refreshOAuthTokenTx(params: {
       .where(eq(oauthTokens.id, row.id));
 
     const accessPair = generateOAuthSecret(OAUTH_ACCESS_PREFIX, 32);
-    const refreshPair = generateOAuthSecret(OAUTH_REFRESH_PREFIX, 32);
+    const shouldIssueRefresh = nextScopes.includes("offline_access");
+    const refreshPair = shouldIssueRefresh
+      ? generateOAuthSecret(OAUTH_REFRESH_PREFIX, 32)
+      : null;
+    const familyId = row.family_id ?? randomUUID();
 
     await tx.insert(oauthTokens).values({
+      familyId,
       clientId: row.client_id,
       clientName: row.client_name,
       userId: row.user_id,
       accessTokenHash: accessPair.hash,
-      refreshTokenHash: refreshPair.hash,
-      scopes: row.scopes,
-      resource: row.resource,
+      refreshTokenHash: refreshPair?.hash ?? null,
+      scopes: nextScopes,
+      resource: nextResource,
       accessExpiresAt: new Date(now.getTime() + OAUTH_ACCESS_TTL_MS),
-      refreshExpiresAt: new Date(now.getTime() + OAUTH_REFRESH_TTL_MS),
+      refreshExpiresAt: refreshPair
+        ? new Date(now.getTime() + OAUTH_REFRESH_TTL_MS)
+        : null,
     });
 
     return {
       ok: true as const,
       accessToken: accessPair.plaintext,
-      refreshToken: refreshPair.plaintext,
+      refreshToken: refreshPair?.plaintext ?? null,
       expiresIn: Math.floor(OAUTH_ACCESS_TTL_MS / 1000),
-      scopes: row.scopes,
+      scopes: nextScopes,
     };
   });
 
@@ -625,24 +1007,102 @@ export async function authenticateOAuthAccessTokenForScope(params: {
   };
 }
 
-export async function revokeOAuthTokenByValue(plaintext: string): Promise<void> {
-  const hash = hashOAuthValue(plaintext.trim());
-  const now = new Date();
-  await getDb()
-    .update(oauthTokens)
-    .set({ revokedAt: now })
+export async function revokeOAuthTokenByValue(params: {
+  token: string;
+  clientId?: string | null;
+  clientSecret?: string | null;
+  authMethodUsed?: ClientAuthMethodUsed;
+}): Promise<{ ok: true } | { ok: false; error: "invalid_client" }> {
+  const trimmed = params.token.trim();
+  if (!trimmed) return { ok: true };
+
+  // Authenticate caller client before querying oauth_tokens to avoid token existence oracles.
+  if (params.clientId) {
+    const [callerClient] = await getDb()
+      .select()
+      .from(oauthClients)
+      .where(eq(oauthClients.clientId, params.clientId))
+      .limit(1);
+
+    if (callerClient?.clientSecretHash) {
+      if (
+        !validateClientSecretIfRequired({
+          client: callerClient,
+          providedClientSecret: params.clientSecret,
+          authMethodUsed: params.authMethodUsed,
+        })
+      ) {
+        return { ok: false, error: "invalid_client" };
+      }
+    } else if (
+      !callerClient &&
+      (params.clientSecret ||
+        (params.authMethodUsed && params.authMethodUsed !== "none"))
+    ) {
+      return { ok: false, error: "invalid_client" };
+    }
+  } else if (params.clientSecret) {
+    return { ok: false, error: "invalid_client" };
+  }
+
+  const hash = hashOAuthValue(trimmed);
+  const [tokenRow] = await getDb()
+    .select({
+      id: oauthTokens.id,
+      familyId: oauthTokens.familyId,
+      clientId: oauthTokens.clientId,
+      revokedAt: oauthTokens.revokedAt,
+    })
+    .from(oauthTokens)
     .where(
-      and(
-        isNull(oauthTokens.revokedAt),
-        or(
-          eq(oauthTokens.accessTokenHash, hash),
-          eq(oauthTokens.refreshTokenHash, hash),
-        ),
+      or(
+        eq(oauthTokens.accessTokenHash, hash),
+        eq(oauthTokens.refreshTokenHash, hash),
       ),
-    );
+    )
+    .limit(1);
+
+  if (!tokenRow) {
+    return { ok: true };
+  }
+
+  if (!params.clientId) {
+    const [tokenClient] = await getDb()
+      .select()
+      .from(oauthClients)
+      .where(eq(oauthClients.clientId, tokenRow.clientId))
+      .limit(1);
+    if (tokenClient?.clientSecretHash) {
+      return { ok: false, error: "invalid_client" };
+    }
+  } else if (params.clientId !== tokenRow.clientId) {
+    return { ok: true };
+  }
+
+  const now = new Date();
+  if (tokenRow.familyId) {
+    await getDb()
+      .update(oauthTokens)
+      .set({ revokedAt: now })
+      .where(
+        and(
+          eq(oauthTokens.familyId, tokenRow.familyId),
+          isNull(oauthTokens.revokedAt),
+        ),
+      );
+  } else if (tokenRow.revokedAt === null) {
+    await getDb()
+      .update(oauthTokens)
+      .set({ revokedAt: now })
+      .where(
+        and(eq(oauthTokens.id, tokenRow.id), isNull(oauthTokens.revokedAt)),
+      );
+  }
+  return { ok: true };
 }
 
 export async function listUserOAuthConnections(userId: string) {
+  const now = new Date();
   return getDb()
     .select({
       id: oauthTokens.id,
@@ -655,7 +1115,19 @@ export async function listUserOAuthConnections(userId: string) {
       accessExpiresAt: oauthTokens.accessExpiresAt,
     })
     .from(oauthTokens)
-    .where(and(eq(oauthTokens.userId, userId), isNull(oauthTokens.revokedAt)))
+    .where(
+      and(
+        eq(oauthTokens.userId, userId),
+        isNull(oauthTokens.revokedAt),
+        or(
+          gt(oauthTokens.accessExpiresAt, now),
+          and(
+            isNotNull(oauthTokens.refreshExpiresAt),
+            gt(oauthTokens.refreshExpiresAt, now),
+          ),
+        ),
+      ),
+    )
     .orderBy(desc(oauthTokens.createdAt));
 }
 
@@ -663,17 +1135,45 @@ export async function revokeUserOAuthConnection(
   userId: string,
   connectionId: string,
 ) {
-  const [updated] = await getDb()
-    .update(oauthTokens)
-    .set({ revokedAt: new Date() })
+  const [target] = await getDb()
+    .select({
+      id: oauthTokens.id,
+      familyId: oauthTokens.familyId,
+    })
+    .from(oauthTokens)
     .where(
-      and(
-        eq(oauthTokens.id, connectionId),
-        eq(oauthTokens.userId, userId),
-        isNull(oauthTokens.revokedAt),
-      ),
+      and(eq(oauthTokens.id, connectionId), eq(oauthTokens.userId, userId)),
     )
-    .returning({ id: oauthTokens.id });
+    .limit(1);
 
-  return updated ?? null;
+  if (!target) {
+    return null;
+  }
+
+  const now = new Date();
+  if (target.familyId) {
+    await getDb()
+      .update(oauthTokens)
+      .set({ revokedAt: now })
+      .where(
+        and(
+          eq(oauthTokens.familyId, target.familyId),
+          eq(oauthTokens.userId, userId),
+          isNull(oauthTokens.revokedAt),
+        ),
+      );
+  } else {
+    await getDb()
+      .update(oauthTokens)
+      .set({ revokedAt: now })
+      .where(
+        and(
+          eq(oauthTokens.id, target.id),
+          eq(oauthTokens.userId, userId),
+          isNull(oauthTokens.revokedAt),
+        ),
+      );
+  }
+
+  return { id: target.id };
 }

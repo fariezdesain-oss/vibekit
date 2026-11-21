@@ -78,6 +78,11 @@ export function DesignConnectClient({
         defaultScopes={["vibekit", "designkit"]}
         onTokenCreated={(plaintext) => setFreshToken(plaintext)}
         onTokenSelected={(plaintext) => setFreshToken(plaintext)}
+        onTokenRevoked={(revokedPlaintext) => {
+          if (!revokedPlaintext || freshToken === revokedPlaintext) {
+            setFreshToken(null);
+          }
+        }}
       />
 
       <HarnessGuideTabs

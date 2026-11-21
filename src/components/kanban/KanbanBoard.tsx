@@ -102,15 +102,12 @@ export function KanbanBoard({
   });
 
   const executionApproved = executionApprovedLocal || initialExecutionApproved;
-  const executionStarted =
-    executionApproved ||
-    tasks.some((t) => t.status === "in_progress" || t.status === "done");
   const tasksNeedsSync =
     tasks.length > 0 &&
     (syncState.tasksNeedsUpdate || syncState.uncoveredFeatures.length > 0);
   const bannerState = deriveTasksBannerState({
     tasks,
-    executionApproved: executionStarted,
+    executionApproved,
     syncState,
   });
   const designBanner = useMemo(
@@ -185,7 +182,7 @@ export function KanbanBoard({
     patch: ManualTaskPatchInput,
   ) {
     setActionError(null);
-    const snapshot = tasks;
+    const prevTask = tasks.find((t) => t.key === key);
     const localPatch: Partial<KanbanTaskItem> = {
       ...(patch.title !== undefined ? { title: patch.title } : {}),
       ...(patch.description !== undefined ? { description: patch.description } : {}),
@@ -204,7 +201,9 @@ export function KanbanBoard({
         body: JSON.stringify(patch),
       });
       if (!res.ok) {
-        setTasks(snapshot);
+        if (prevTask) {
+          setTasks((prev) => prev.map((t) => (t.key === key ? prevTask : t)));
+        }
         setActionError(
           await readApiErrorMessage(res, "Gagal memperbarui task."),
         );
@@ -251,7 +250,9 @@ export function KanbanBoard({
       );
       router.refresh();
     } catch {
-      setTasks(snapshot);
+      if (prevTask) {
+        setTasks((prev) => prev.map((t) => (t.key === key ? prevTask : t)));
+      }
       setActionError("Gagal terhubung ke server saat memperbarui task.");
     }
   }
@@ -261,9 +262,12 @@ export function KanbanBoard({
     if (keys.length === 0) return;
 
     setActionError(null);
-    const snapshot = tasks;
+    const keySet = new Set(keys);
+    const prevStatusByKey = new Map(
+      tasks.filter((t) => keySet.has(t.key)).map((t) => [t.key, t.status]),
+    );
     setTasks((prev) =>
-      prev.map((t) => (selectedKeys.has(t.key) ? { ...t, status } : t)),
+      prev.map((t) => (keySet.has(t.key) ? { ...t, status } : t)),
     );
     setSelectedKeys(new Set());
 
@@ -274,7 +278,12 @@ export function KanbanBoard({
         body: JSON.stringify({ keys, status }),
       });
       if (!res.ok) {
-        setTasks(snapshot);
+        setTasks((prev) =>
+          prev.map((t) => {
+            const oldStatus = prevStatusByKey.get(t.key);
+            return oldStatus !== undefined ? { ...t, status: oldStatus } : t;
+          }),
+        );
         setActionError(
           await readApiErrorMessage(res, "Gagal memperbarui status task massal."),
         );
@@ -282,7 +291,12 @@ export function KanbanBoard({
       }
       router.refresh();
     } catch {
-      setTasks(snapshot);
+      setTasks((prev) =>
+        prev.map((t) => {
+          const oldStatus = prevStatusByKey.get(t.key);
+          return oldStatus !== undefined ? { ...t, status: oldStatus } : t;
+        }),
+      );
       setActionError("Gagal terhubung ke server saat memperbarui task.");
     }
   }
@@ -298,6 +312,12 @@ export function KanbanBoard({
         return;
       }
       setTasks((prev) => prev.filter((t) => t.key !== key));
+      setSelectedKeys((prev) => {
+        if (!prev.has(key)) return prev;
+        const next = new Set(prev);
+        next.delete(key);
+        return next;
+      });
       setDetailTask(null);
       router.refresh();
     } catch {
@@ -315,8 +335,8 @@ export function KanbanBoard({
     if (!confirmed) return;
 
     setActionError(null);
-    const snapshot = tasks;
     const removedSet = new Set(keys);
+    const removedTasks = tasks.filter((t) => removedSet.has(t.key));
     setTasks((prev) => prev.filter((t) => !removedSet.has(t.key)));
     setSelectedKeys(new Set());
     if (detailTask && removedSet.has(detailTask.key)) {
@@ -330,7 +350,11 @@ export function KanbanBoard({
         body: JSON.stringify({ keys }),
       });
       if (!res.ok) {
-        setTasks(snapshot);
+        setTasks((prev) => {
+          const existing = new Set(prev.map((t) => t.key));
+          const toRestore = removedTasks.filter((t) => !existing.has(t.key));
+          return [...prev, ...toRestore];
+        });
         setActionError(
           await readApiErrorMessage(res, "Gagal menghapus task terpilih."),
         );
@@ -338,7 +362,11 @@ export function KanbanBoard({
       }
       router.refresh();
     } catch {
-      setTasks(snapshot);
+      setTasks((prev) => {
+        const existing = new Set(prev.map((t) => t.key));
+        const toRestore = removedTasks.filter((t) => !existing.has(t.key));
+        return [...prev, ...toRestore];
+      });
       setActionError("Gagal terhubung ke server saat menghapus task terpilih.");
     }
   }
@@ -408,7 +436,16 @@ export function KanbanBoard({
         />
         {designBannerNode}
         <div className="flex justify-end">
-          <Button variant="secondary" onClick={() => setShowCreateModal(true)}>
+          <Button
+            variant="secondary"
+            disabled={features.length === 0}
+            title={
+              features.length === 0
+                ? "Tambahkan fitur di Struktur terlebih dahulu"
+                : undefined
+            }
+            onClick={() => setShowCreateModal(true)}
+          >
             <Plus className="h-4 w-4" />
             Tambah Task Manual
           </Button>
@@ -433,10 +470,10 @@ export function KanbanBoard({
         statusLabel={bannerState.statusLabel}
         title={bannerState.title}
         description={bannerState.description}
-        compact={!tasksNeedsSync && (!executionStarted || doneCount === tasks.length)}
+        compact={!tasksNeedsSync && (!executionApproved || doneCount === tasks.length)}
         showPrompt={
           tasksNeedsSync ||
-          (executionStarted &&
+          (executionApproved &&
             doneCount < tasks.length &&
             bannerState.status === "loading")
         }
@@ -447,13 +484,13 @@ export function KanbanBoard({
                 uncoveredFeatures: syncState.uncoveredFeatures,
                 answersUpdated: syncState.answersUpdated,
               })
-            : executionStarted && doneCount < tasks.length
+            : executionApproved && doneCount < tasks.length
               ? `lanjut kerjakan seluruh task project ${projectId} sampai selesai`
               : undefined
         }
         action={
           !tasksNeedsSync &&
-          !executionStarted &&
+          !executionApproved &&
           doneCount < tasks.length &&
           bannerState.status !== "blocked" ? (
             <Button
@@ -497,7 +534,24 @@ export function KanbanBoard({
           <select
             aria-label="Filter berdasarkan fitur"
             value={featureFilter}
-            onChange={(e) => setFeatureFilter(e.target.value)}
+            onChange={(e) => {
+              const nextFilter = e.target.value;
+              setFeatureFilter(nextFilter);
+              if (nextFilter !== "all") {
+                const visibleKeys = new Set(
+                  tasks
+                    .filter((t) => t.featureKey === nextFilter)
+                    .map((t) => t.key),
+                );
+                setSelectedKeys((prev) => {
+                  const next = new Set<string>();
+                  for (const key of prev) {
+                    if (visibleKeys.has(key)) next.add(key);
+                  }
+                  return next;
+                });
+              }
+            }}
             className="h-8 sm:h-9 rounded-[8px] sm:rounded-[10px] border border-border bg-surface px-2.5 sm:px-3 text-[11px] sm:text-xs text-foreground"
           >
             <option value="all">Semua fitur</option>
@@ -546,6 +600,12 @@ export function KanbanBoard({
         <Button
           variant="primary"
           size="sm"
+          disabled={features.length === 0}
+          title={
+            features.length === 0
+              ? "Tambahkan fitur di Struktur terlebih dahulu"
+              : undefined
+          }
           onClick={() => setShowCreateModal(true)}
         >
           <Plus className="h-3 w-3 sm:h-3.5 sm:w-3.5" />
@@ -585,7 +645,7 @@ export function KanbanBoard({
 
       {detailTask && (
         <TaskDetailDrawer
-          key={`${detailTask.key}:${detailTask.status}:${detailTask.title}`}
+          key={detailTask.key}
           projectId={projectId}
           task={detailTask}
           featureTitle={

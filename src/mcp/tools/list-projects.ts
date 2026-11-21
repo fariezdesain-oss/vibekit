@@ -12,9 +12,13 @@ export const listProjectsTool: McpToolDefinition<typeof listProjectsSchema> = {
   fixHint: "Panggil list_projects tanpa parameter: {}",
   example: {},
   async execute(_input, ctx) {
-    const projects = await ctx.deps.listProjects(ctx.auth.userId);
-    const filtered = ctx.auth.scopedProjectId
-      ? projects.filter((p) => p.id === ctx.auth.scopedProjectId)
+    const projects = await ctx.deps.listProjects(
+      ctx.auth.userId,
+      ctx.auth.scopedProjectId,
+    );
+    const scopedId = ctx.auth.scopedProjectId?.toLowerCase() ?? null;
+    const filtered = scopedId
+      ? projects.filter((p) => p.id.toLowerCase() === scopedId)
       : projects;
 
     return formatMcpSuccess({
@@ -22,13 +26,21 @@ export const listProjectsTool: McpToolDefinition<typeof listProjectsSchema> = {
       data: { projects: filtered },
       nextSteps:
         filtered.length > 0
-          ? [
-              "Untuk melanjutkan project, panggil get_project_status dengan project_id yang dipilih.",
-              "Atau panggil start_project untuk memulai project baru.",
-            ]
-          : [
-              "Belum ada project. Minta ide aplikasi dari user lalu panggil start_project.",
-            ],
+          ? scopedId
+            ? [
+                "Untuk melanjutkan project, panggil get_project_status dengan project_id yang dipilih.",
+              ]
+            : [
+                "Untuk melanjutkan project, panggil get_project_status dengan project_id yang dipilih.",
+                "Atau panggil start_project untuk memulai project baru.",
+              ]
+          : scopedId
+            ? [
+                `Token API ini dibatasi untuk project ${ctx.auth.scopedProjectId}, namun project tidak ditemukan.`,
+              ]
+            : [
+                "Belum ada project. Minta ide aplikasi dari user lalu panggil start_project.",
+              ],
     });
   },
 };

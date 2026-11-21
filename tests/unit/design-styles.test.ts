@@ -160,5 +160,13 @@ describe("DesignKit 34 UI/UX styles & Foundation fusion", () => {
     });
     expect(scoped).toContain(".vk-setup-preview {");
     expect(scoped).toContain(".vk-setup-preview.vk-style-cyberpunk-scifi");
+
+    // Ensures --vk-shadow-1 never creates a self-referential CSS variable cycle
+    for (const style of DESIGN_UI_STYLES) {
+      const resolved = resolveDesignTokens(ramp, null, style.slug);
+      expect(resolved.shadow.s1).not.toContain("var(--vk-shadow-");
+      const varsCss = renderCssVariables(resolved, "web", style.slug);
+      expect(varsCss).not.toContain("--vk-shadow-1: var(--vk-shadow-1)");
+    }
   });
 });

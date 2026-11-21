@@ -1,0 +1,147 @@
+import { NextResponse } from "next/server";
+import {
+  formatReferenceBytes,
+  MAX_DESIGN_REFERENCE_BYTES,
+  MAX_DESIGN_REFERENCES,
+  validateAndExtractReferenceFile,
+} from "@/core/design-references";
+import {
+  addDesignReferenceTx,
+  listDesignReferencesForProject,
+  toDesignReferenceMeta,
+} from "@/db/repositories/design-references-repo";
+import { getProjectForUser } from "@/db/repositories/projects-repo";
+import { apiError, isValidUuid } from "@/lib/api-response";
+import { requireSession } from "@/lib/auth";
+import { verifySameOriginMutation } from "@/lib/csrf";
+
+export const runtime = "nodejs";
+
+export async function GET(
+  _request: Request,
+  context: { params: Promise<{ id: string }> },
+) {
+  const session = await requireSession();
+  if (!session) {
+    return apiError("UNAUTHORIZED", "Silakan masuk terlebih dahulu.", 401);
+  }
+
+  const { id } = await context.params;
+  if (!isValidUuid(id)) {
+    return apiError("VALIDATION_FAILED", "ID project tidak valid.", 400);
+  }
+
+  const project = await getProjectForUser(session.user.id, id);
+  if (!project) {
+    return apiError("NOT_FOUND", "Project tidak ditemukan.", 404);
+  }
+
+  const rows = await listDesignReferencesForProject(session.user.id, id);
+  return NextResponse.json({
+    references: rows.map(toDesignReferenceMeta),
+  });
+}
+
+export async function POST(
+  request: Request,
+  context: { params: Promise<{ id: string }> },
+) {
+  if (!verifySameOriginMutation(request.headers, request)) {
+    return apiError(
+      "FORBIDDEN",
+      "Permintaan unggah dari origin lain ditolak.",
+      403,
+    );
+  }
+
+  const session = await requireSession();
+  if (!session) {
+    return apiError("UNAUTHORIZED", "Silakan masuk terlebih dahulu.", 401);
+  }
+
+  const { id } = await context.params;
+  if (!isValidUuid(id)) {
+    return apiError("VALIDATION_FAILED", "ID project tidak valid.", 400);
+  }
+
+  let formData: FormData;
+  try {
+    formData = await request.formData();
+  } catch {
+    return apiError(
+      "VALIDATION_FAILED",
+      "Body unggahan harus berupa multipart/form-data.",
+      400,
+    );
+  }
+
+  const rawEntries = [
+    ...formData.getAll("files"),
+    ...formData.getAll("file"),
+  ].filter((entry): entry is File => entry instanceof File);
+
+  if (rawEntries.length === 0) {
+    return apiError(
+      "VALIDATION_FAILED",
+      "Pilih minimal satu file referensi untuk diunggah.",
+      400,
+    );
+  }
+
+  if (rawEntries.length > MAX_DESIGN_REFERENCES) {
+    return apiError(
+      "VALIDATION_FAILED",
+      `Maksimal ${MAX_DESIGN_REFERENCES} file referensi dapat diunggah per project.`,
+      400,
+    );
+  }
+
+  const parsedFiles = [];
+  for (const file of rawEntries) {
+    if (file.size > MAX_DESIGN_REFERENCE_BYTES) {
+      return apiError(
+        "VALIDATION_FAILED",
+        `File "${file.name || "referensi"}" (${formatReferenceBytes(file.size)}) melebihi batas maksimal 2 MB per file.`,
+        400,
+      );
+    }
+    const bytes = new Uint8Array(await file.arrayBuffer());
+    const parsed = validateAndExtractReferenceFile({
+      filename: file.name || "referensi",
+      mimeType: file.type,
+      bytes,
+    });
+    if (!parsed.ok) {
+      return apiError("VALIDATION_FAILED", parsed.message, 400);
+    }
+    parsedFiles.push(parsed);
+  }
+
+  const savedReferences = [];
+  for (const parsed of parsedFiles) {
+    const added = await addDesignReferenceTx({
+      userId: session.user.id,
+      projectId: id,
+      filename: parsed.filename,
+      mimeType: parsed.mimeType,
+      kind: parsed.kind,
+      sizeBytes: parsed.sizeBytes,
+      dataBase64: parsed.dataBase64,
+      textContent: parsed.textContent,
+    });
+
+    if (!added.ok) {
+      const status = added.code === "NOT_FOUND" ? 404 : 409;
+      return apiError(added.code, added.message, status);
+    }
+    savedReferences.push(added.reference);
+  }
+
+  return NextResponse.json(
+    {
+      reference: savedReferences[0],
+      references: savedReferences,
+    },
+    { status: 201 },
+  );
+}

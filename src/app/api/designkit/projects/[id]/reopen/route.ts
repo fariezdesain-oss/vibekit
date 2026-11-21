@@ -19,7 +19,7 @@ export async function POST(
     action: "reopen",
   });
   if (!res.ok) {
-    return apiError(res.code, res.message, 404);
+    return apiError(res.code, res.message, res.code === "CONFLICT" ? 409 : 404);
   }
 
   return NextResponse.json({ design: res.design });

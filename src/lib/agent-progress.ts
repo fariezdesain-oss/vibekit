@@ -235,7 +235,13 @@ export function derivePrdBannerState(params: {
 }
 
 export function deriveTasksBannerState(params: {
-  tasks: Array<{ status: TaskStatus; retryable: boolean }>;
+  tasks: Array<{
+    status: TaskStatus;
+    retryable: boolean;
+    key?: string;
+    attempts?: number;
+    dependsOn?: string[];
+  }>;
   executionApproved?: boolean;
   syncState?: BannerSyncContext;
 }): AgentProgressBannerState {
@@ -281,12 +287,57 @@ export function deriveTasksBannerState(params: {
     };
   }
 
-  const hasRunnableTask = params.tasks.some(
-    (t) =>
-      t.status === "todo" ||
-      t.status === "in_progress" ||
-      (t.status === "failed" && t.retryable),
-  );
+  const MAX_RETRY_ATTEMPTS = 3;
+  const isPermanentlyFailed = (t: (typeof params.tasks)[number]) =>
+    t.status === "failed" &&
+    (!t.retryable || (t.attempts ?? 0) >= MAX_RETRY_ATTEMPTS);
+
+  let hasRunnableTask: boolean;
+  const allHaveKeys =
+    params.tasks.length > 0 && params.tasks.every((t) => Boolean(t.key));
+  if (allHaveKeys) {
+    const statusByKey = new Map(params.tasks.map((t) => [t.key!, t.status]));
+    const permanentlyBlocked = new Set(
+      params.tasks.filter(isPermanentlyFailed).map((t) => t.key!),
+    );
+    let changed = true;
+    while (changed) {
+      changed = false;
+      for (const t of params.tasks) {
+        if (permanentlyBlocked.has(t.key!)) continue;
+        if (
+          (t.dependsOn ?? []).some((depKey) => {
+            const depStatus = statusByKey.get(depKey);
+            return (
+              depStatus !== "done" &&
+              (permanentlyBlocked.has(depKey) || !statusByKey.has(depKey))
+            );
+          })
+        ) {
+          permanentlyBlocked.add(t.key!);
+          changed = true;
+        }
+      }
+    }
+    hasRunnableTask = params.tasks.some(
+      (t) =>
+        !permanentlyBlocked.has(t.key!) &&
+        (t.status === "todo" ||
+          t.status === "in_progress" ||
+          (t.status === "failed" &&
+            t.retryable &&
+            (t.attempts ?? 0) < MAX_RETRY_ATTEMPTS)),
+    );
+  } else {
+    hasRunnableTask = params.tasks.some(
+      (t) =>
+        t.status === "todo" ||
+        t.status === "in_progress" ||
+        (t.status === "failed" &&
+          t.retryable &&
+          (t.attempts ?? 0) < MAX_RETRY_ATTEMPTS),
+    );
+  }
 
   if (!hasRunnableTask) {
     return {
@@ -298,10 +349,7 @@ export function deriveTasksBannerState(params: {
     };
   }
 
-  const hasStartedWork = params.tasks.some(
-    (t) => t.status === "in_progress" || t.status === "done",
-  );
-  if (!params.executionApproved && !hasStartedWork) {
+  if (!params.executionApproved) {
     return {
       status: "completed",
       title: `${total} task siap di papan Kanban!`,

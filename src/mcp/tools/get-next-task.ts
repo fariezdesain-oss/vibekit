@@ -7,6 +7,7 @@ import {
   getImplementationLoopSteps,
   getImplementationRules,
   getNoNextTaskSteps,
+  getWaitingDesignSteps,
 } from "@/mcp/instructions";
 import type { McpToolDefinition } from "@/mcp/types";
 
@@ -64,9 +65,11 @@ export const getNextTaskTool: McpToolDefinition<typeof projectIdInputSchema> = {
             reason: "waiting_design",
             waiting_pages: waitingPages,
           },
-          nextSteps: [
-            `Beri tahu user: setujui halaman desain ini (${waitingPages.join(", ")}) di DesignKit (${designUrl}) agar task UI bisa dikerjakan. Sementara itu tidak ada task lain yang bisa dikerjakan.`,
-          ],
+          nextSteps: getWaitingDesignSteps(
+            project.language,
+            waitingPages,
+            designUrl,
+          ),
         });
       }
       return formatMcpSuccess({

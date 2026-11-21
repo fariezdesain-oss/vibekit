@@ -52,7 +52,7 @@ export function AreaCommentComposer({
   const [error, setError] = useState<string | null>(null);
 
   async function submitComment() {
-    if (draft.trim().length < 2) return;
+    if (saving || draft.trim().length < 2) return;
     setSaving(true);
     setError(null);
     const res = await submitAreaComment({

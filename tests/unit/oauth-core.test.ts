@@ -136,4 +136,48 @@ describe("MCP OAuth 2.1 core domain", () => {
       clientSecret: "vkcl_secret+1",
     });
   });
+
+  it("handles HTTPS loopback URIs, userinfo in resources, grantTypes-filtered offline_access, and Basic prefix checks", async () => {
+    const {
+      hasHttpBasicAuthorization,
+      isValidOAuthRedirectUri,
+      matchesRegisteredOAuthRedirectUri,
+      normalizeOAuthResourceUri,
+      resolveRequestedOAuthScopes,
+    } = await import("@/core/oauth");
+
+    expect(isValidOAuthRedirectUri("https://localhost:3000/callback")).toBe(true);
+    expect(isValidOAuthRedirectUri("https://127.0.0.1:8443/cb")).toBe(true);
+    expect(
+      matchesRegisteredOAuthRedirectUri("http://127.0.0.1:54321/callback", [
+        "http://127.0.0.1/callback",
+      ]),
+    ).toBe(true);
+    expect(
+      matchesRegisteredOAuthRedirectUri("http://localhost:9999/cb", [
+        "http://localhost:3000/cb",
+      ]),
+    ).toBe(true);
+    expect(
+      matchesRegisteredOAuthRedirectUri("http://127.0.0.1:54321/other", [
+        "http://127.0.0.1/callback",
+      ]),
+    ).toBe(false);
+    expect(
+      matchesRegisteredOAuthRedirectUri("https://claude.ai:8443/cb", [
+        "https://claude.ai/cb",
+      ]),
+    ).toBe(false);
+    expect(
+      normalizeOAuthResourceUri("https://user:pass@vibekit.app/api/oauth/mcp"),
+    ).toBeNull();
+    expect(
+      resolveRequestedOAuthScopes({
+        rawScope: "vibekit offline_access",
+        grantTypes: ["authorization_code"],
+      }),
+    ).toEqual(["vibekit"]);
+    expect(hasHttpBasicAuthorization("Basic invalid!!!")).toBe(true);
+    expect(hasHttpBasicAuthorization("Bearer vko_123")).toBe(false);
+  });
 });

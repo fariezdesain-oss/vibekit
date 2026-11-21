@@ -1,6 +1,7 @@
 import type { Server } from "@modelcontextprotocol/sdk/server/index.js";
 import { WebStandardStreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/webStandardStreamableHttp.js";
 import { NextResponse } from "next/server";
+import { listDesignProjectsForMcp } from "@/db/repositories/design-projects-repo";
 import { listProjectsForUser } from "@/db/repositories/projects-repo";
 import { getTaskCountsMap } from "@/db/repositories/tasks-repo";
 import {
@@ -8,8 +9,14 @@ import {
   authenticateBearerTokenForScope,
   type ScopedTokenAuthResult,
 } from "@/db/repositories/tokens-repo";
-import { checkMcpRateLimit } from "@/lib/ratelimit";
+import {
+  buildRateLimitHeaders,
+  checkMcpRateLimit,
+  checkRateLimit,
+  extractClientIp,
+} from "@/lib/ratelimit";
 import type { TokenScope } from "@/lib/schemas/token";
+import { readRequestTextWithLimit } from "@/mcp/http-body";
 import { createVibeKitMcpServer } from "@/mcp/server";
 import type { McpRuntimeDeps, McpToolExecutionContext } from "@/mcp/types";
 
@@ -45,8 +52,8 @@ function isAllowedOrigin(request: Request, appBaseUrl?: string): boolean {
 
 const defaultDeps: McpRuntimeDeps = {
   authenticate: authenticateBearerToken,
-  async listProjects(userId: string) {
-    const rows = await listProjectsForUser(userId, 20);
+  async listProjects(userId: string, scopedProjectId?: string | null) {
+    const rows = await listProjectsForUser(userId, 20, scopedProjectId);
     const countsMap = await getTaskCountsMap(rows.map((r) => r.id));
     return rows.map((p) => ({
       id: p.id,
@@ -60,6 +67,7 @@ const defaultDeps: McpRuntimeDeps = {
       },
     }));
   },
+  listDesignProjects: listDesignProjectsForMcp,
 };
 
 export interface ScopedMcpHandlerOptions {
@@ -85,6 +93,22 @@ export async function handleScopedMcpHttpRequest(
         },
       },
       { status: 403 },
+    );
+  }
+
+  const preAuthRate = await checkRateLimit(
+    `mcp-ip:${extractClientIp(request)}`,
+    { limit: 120, window: "1 m", prefix: "vibekit:mcp-ip" },
+  );
+  if (!preAuthRate.allowed) {
+    return NextResponse.json(
+      {
+        error: {
+          code: "RATE_LIMITED",
+          message: "Terlalu banyak permintaan ke endpoint MCP. Tunggu sebentar lalu coba lagi.",
+        },
+      },
+      { status: 429, headers: buildRateLimitHeaders(preAuthRate.resetAt) },
     );
   }
 
@@ -187,7 +211,7 @@ export async function handleScopedMcpHttpRequest(
     );
   }
 
-  const rateLimit = await checkMcpRateLimit(authContext.tokenId);
+  const rateLimit = await checkMcpRateLimit(`user:${authContext.userId}`);
   if (!rateLimit.allowed) {
     return NextResponse.json(
       {
@@ -196,14 +220,14 @@ export async function handleScopedMcpHttpRequest(
           message: "Batas 60 request per menit terlampaui. Tunggu sebentar lalu coba lagi.",
         },
       },
-      { status: 429 },
+      { status: 429, headers: buildRateLimitHeaders(rateLimit.resetAt) },
     );
   }
 
   let parsedBody: unknown;
   if (request.method === "POST") {
-    const rawText = await request.text();
-    if (Buffer.byteLength(rawText, "utf8") > MAX_MCP_BODY_BYTES) {
+    const bodyRead = await readRequestTextWithLimit(request, MAX_MCP_BODY_BYTES);
+    if (!bodyRead.ok) {
       return NextResponse.json(
         {
           error: {
@@ -215,7 +239,7 @@ export async function handleScopedMcpHttpRequest(
       );
     }
     try {
-      parsedBody = JSON.parse(rawText);
+      parsedBody = JSON.parse(bodyRead.text);
     } catch {
       return NextResponse.json(
         {
@@ -228,11 +252,12 @@ export async function handleScopedMcpHttpRequest(
     }
   }
 
-  const appBaseUrl =
+  const appBaseUrl = (
     deps.appBaseUrl ??
     process.env.NEXT_PUBLIC_APP_URL ??
     process.env.BETTER_AUTH_URL ??
-    new URL(request.url).origin;
+    new URL(request.url).origin
+  ).replace(/\/+$/, "");
 
   const transport = new WebStandardStreamableHTTPServerTransport({
     sessionIdGenerator: undefined,

@@ -55,6 +55,13 @@ export const completeTaskTool: McpToolDefinition<typeof completeTaskSchema> = {
     });
 
     if (!completed.ok) {
+      if (completed.code === "CONFLICT") {
+        return formatMcpError({
+          code: "CONFLICT",
+          problem: `Task "${input.task_key}" berstatus "${completed.currentStatus}" dan belum diklaim (in_progress).`,
+          fix: "Panggil get_next_task terlebih dahulu untuk mengklaim task yang siap dikerjakan.",
+        });
+      }
       return formatMcpError({
         code: "NOT_FOUND",
         problem: `Task "${input.task_key}" tidak ditemukan pada project ini.`,

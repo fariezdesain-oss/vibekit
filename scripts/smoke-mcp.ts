@@ -127,7 +127,12 @@ async function main() {
     }),
   );
   assert.equal(started.status, "ok");
-  const projectId = String(started.data?.project_id);
+  assert.equal(
+    typeof started.data?.project_id,
+    "string",
+    "project_id string should be returned",
+  );
+  const projectId = started.data?.project_id as string;
   assert.ok(projectId, "project_id should be returned");
   console.log(`[PASS] start_project -> ${projectId}`);
 
@@ -206,11 +211,12 @@ async function main() {
   }
 
   // 8. Simulate answering + submitting via dashboard API
-  await fetch(`${baseOrigin}/api/app/projects/${projectId}/answers`, {
+  const putRes = await fetch(`${baseOrigin}/api/app/projects/${projectId}/answers`, {
     method: "PUT",
     headers: { "Content-Type": "application/json", Cookie: cookie },
     body: JSON.stringify({ key: "pengguna", value: "Pemilik warung", skipped: false }),
   });
+  assert.equal(putRes.status, 200, "Dashboard answer save should succeed");
   const submitRes = await fetch(
     `${baseOrigin}/api/app/projects/${projectId}/answers/submit`,
     {

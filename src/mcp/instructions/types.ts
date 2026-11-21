@@ -6,9 +6,14 @@ export interface SyncInstructionInput {
   stage: ProjectStage;
   syncState: ProjectSyncState;
   hasStartedTasks: boolean;
+  hasTasks?: boolean;
 }
 
-export type NoNextTaskReason = "all_done" | "blocked" | "waiting_in_progress";
+export type NoNextTaskReason =
+  | "all_done"
+  | "no_tasks"
+  | "blocked"
+  | "waiting_in_progress";
 
 export interface DesignStatusSummaryInput {
   status: string;
@@ -22,11 +27,15 @@ export interface InstructionPack {
   pendingAnswersSteps: (answerUrl: string) => string[];
   fetchAnswersStep: (projectId: string) => string;
   answeredAnswersSteps: () => string[];
-  saveStructureNextSteps: (mapUrl?: string) => string[];
+  saveStructureNextSteps: (
+    mapUrl?: string,
+    options?: { structureApproved?: boolean },
+  ) => string[];
   prdNextSectionSteps: (
     missing: string[],
     prdUrl?: string,
     designUrl?: string,
+    options?: { prdApproved?: boolean },
   ) => string[];
   prdReadyForTasksSteps: (hasDesign?: boolean) => string[];
   prdCompleteWithDoneDesignSteps: (prdUrl: string, designUrl: string) => string[];
@@ -41,9 +50,13 @@ export interface InstructionPack {
   ) => string[];
   tasksWaitingDesignSteps: (waitingCount: number, designUrl: string) => string[];
   unlinkedDesignPagesSteps: (pageKeys: string[], projectId: string) => string[];
-  createTasksNextSteps: (tasksUrl?: string) => string[];
+  createTasksNextSteps: (
+    tasksUrl?: string,
+    options?: { executionApproved?: boolean },
+  ) => string[];
   syncNextSteps: (input: SyncInstructionInput) => string[];
   startImplementationSteps: (projectId: string) => string[];
+  waitingDesignSteps: (waitingPages: string[], designUrl: string) => string[];
   implementationLoopSteps: () => string[];
   implementationRules: string[];
   noNextTaskSteps: (reason: NoNextTaskReason) => string[];

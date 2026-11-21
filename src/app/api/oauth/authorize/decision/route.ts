@@ -1,11 +1,18 @@
 import { NextResponse } from "next/server";
-import { isValidOAuthRedirectUri } from "@/core/oauth";
+import {
+  isValidOAuthRedirectUri,
+  isValidVibeKitResourceForOrigin,
+  matchesRegisteredOAuthRedirectUri,
+  resolveCanonicalOrigin,
+  verifyOAuthConsentToken,
+} from "@/core/oauth";
 import {
   createAuthorizationCode,
   resolveOAuthClient,
 } from "@/db/repositories/oauth-repo";
 import { apiError, parseJsonBody } from "@/lib/api-response";
 import { requireSession } from "@/lib/auth";
+import { buildRateLimitHeaders, checkRateLimit } from "@/lib/ratelimit";
 import { oauthAuthorizeDecisionSchema } from "@/lib/schemas/oauth";
 
 export const runtime = "nodejs";
@@ -18,6 +25,63 @@ export async function POST(request: Request) {
       "Silakan masuk terlebih dahulu sebelum menyetujui akses.",
       401,
     );
+  }
+
+  const rate = await checkRateLimit(
+    `oauth-decision:${session.user.id}`,
+    { limit: 30, window: "1 m", prefix: "vibekit:oauth:decision" },
+  );
+  if (!rate.allowed) {
+    return NextResponse.json(
+      {
+        error: {
+          code: "RATE_LIMITED",
+          message: "Terlalu banyak permintaan otorisasi. Tunggu sebentar lalu coba lagi.",
+        },
+      },
+      { status: 429, headers: buildRateLimitHeaders(rate.resetAt) },
+    );
+  }
+
+  const contentType = request.headers.get("content-type")?.toLowerCase() ?? "";
+  if (!contentType.includes("application/json")) {
+    return apiError(
+      "VALIDATION_FAILED",
+      "Content-Type application/json wajib digunakan.",
+      400,
+    );
+  }
+
+  const canonicalOrigin = resolveCanonicalOrigin(request);
+  const secFetchSite = request.headers.get("sec-fetch-site")?.trim().toLowerCase();
+  if (secFetchSite === "cross-site") {
+    return apiError(
+      "FORBIDDEN",
+      "Permintaan lintas situs tidak diizinkan untuk otorisasi OAuth.",
+      403,
+    );
+  }
+  const originHeader = request.headers.get("origin");
+  if (!originHeader) {
+    if (process.env.NODE_ENV === "production" && secFetchSite !== "same-origin") {
+      return apiError(
+        "FORBIDDEN",
+        "Header Origin wajib disertakan pada permintaan otorisasi.",
+        403,
+      );
+    }
+  } else {
+    try {
+      if (new URL(originHeader).origin !== canonicalOrigin) {
+        return apiError(
+          "FORBIDDEN",
+          "Origin tidak diizinkan untuk menyetujui permintaan otorisasi.",
+          403,
+        );
+      }
+    } catch {
+      return apiError("FORBIDDEN", "Origin request tidak valid.", 403);
+    }
   }
 
   const body = await parseJsonBody(request);
@@ -37,8 +101,40 @@ export async function POST(request: Request) {
     return apiError("VALIDATION_FAILED", "redirect_uri tidak valid.", 400);
   }
 
+  if (
+    data.resource &&
+    !isValidVibeKitResourceForOrigin(data.resource, canonicalOrigin)
+  ) {
+    return apiError(
+      "VALIDATION_FAILED",
+      "Parameter resource tidak valid untuk endpoint VibeKit.",
+      400,
+    );
+  }
+
+  const validConsent = verifyOAuthConsentToken(data.consent_token, {
+    userId: session.user.id,
+    clientId: data.client_id,
+    redirectUri: data.redirect_uri,
+    codeChallenge: data.code_challenge,
+    scopes: data.scopes,
+    resource: data.resource ?? null,
+    state: data.state ?? null,
+  });
+  if (!validConsent) {
+    return apiError(
+      "FORBIDDEN",
+      "Token persetujuan OAuth tidak valid atau sudah kedaluwarsa. Muat ulang halaman otorisasi.",
+      403,
+    );
+  }
+
   const client = await resolveOAuthClient(data.client_id);
-  if (!client || !client.redirectUris.includes(data.redirect_uri)) {
+  if (
+    !client ||
+    !client.grantTypes.includes("authorization_code") ||
+    !matchesRegisteredOAuthRedirectUri(data.redirect_uri, client.redirectUris)
+  ) {
     return apiError(
       "VALIDATION_FAILED",
       "Klien OAuth tidak dikenali atau redirect_uri tidak terdaftar.",
@@ -56,7 +152,10 @@ export async function POST(request: Request) {
     if (data.state !== undefined) {
       redirectTarget.searchParams.set("state", data.state);
     }
-    return NextResponse.json({ redirectTo: redirectTarget.toString() });
+    return NextResponse.json(
+      { redirectTo: redirectTarget.toString() },
+      { headers: { "Cache-Control": "no-store" } },
+    );
   }
 
   const { code } = await createAuthorizationCode({
@@ -74,5 +173,8 @@ export async function POST(request: Request) {
     redirectTarget.searchParams.set("state", data.state);
   }
 
-  return NextResponse.json({ redirectTo: redirectTarget.toString() });
+  return NextResponse.json(
+    { redirectTo: redirectTarget.toString() },
+    { headers: { "Cache-Control": "no-store" } },
+  );
 }

@@ -7,7 +7,7 @@ export const subFeatureInputSchema = z.object({
   key: z
     .string()
     .trim()
-    .min(1, "Key sub-fitur wajib diisi.")
+    .min(2, "Key sub-fitur minimal 2 karakter.")
     .max(60, "Key sub-fitur maksimal 60 karakter.")
     .regex(KEBAB_KEY_REGEX, "Key sub-fitur harus kebab-case huruf kecil & angka."),
   title: z
@@ -26,7 +26,7 @@ export const featureInputSchema = z.object({
   key: z
     .string()
     .trim()
-    .min(1, "Key fitur wajib diisi.")
+    .min(2, "Key fitur minimal 2 karakter.")
     .max(60, "Key fitur maksimal 60 karakter.")
     .regex(KEBAB_KEY_REGEX, "Key fitur harus kebab-case huruf kecil & angka."),
   title: z

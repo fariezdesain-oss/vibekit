@@ -38,25 +38,50 @@ export function TaskDetailDrawer({
   onDelete,
   onClose,
 }: TaskDetailDrawerProps) {
+  const [prevTask, setPrevTask] = useState(task);
   const [title, setTitle] = useState(task.title);
   const [description, setDescription] = useState(task.description);
   const [status, setStatus] = useState<TaskStatus>(task.status);
+  const [dirtyTitle, setDirtyTitle] = useState(false);
+  const [dirtyDescription, setDirtyDescription] = useState(false);
+  const [dirtyStatus, setDirtyStatus] = useState(false);
   const [saving, setSaving] = useState(false);
+  const [deleting, setDeleting] = useState(false);
+
+  if (task !== prevTask) {
+    setPrevTask(task);
+    if (!dirtyTitle) setTitle(task.title);
+    if (!dirtyDescription) setDescription(task.description);
+    if (!dirtyStatus) setStatus(task.status);
+  }
 
   useEffect(() => {
     function onKeyDown(e: KeyboardEvent) {
-      if (e.key === "Escape") onClose();
+      if (e.key === "Escape" && !deleting) onClose();
     }
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [onClose]);
+  }, [onClose, deleting]);
 
   async function handleSave() {
     setSaving(true);
     try {
       await onUpdate(task.key, { title, description, status });
+      setDirtyTitle(false);
+      setDirtyDescription(false);
+      setDirtyStatus(false);
     } finally {
       setSaving(false);
+    }
+  }
+
+  async function handleDelete() {
+    if (deleting || saving) return;
+    setDeleting(true);
+    try {
+      await onDelete(task.key);
+    } finally {
+      setDeleting(false);
     }
   }
 
@@ -96,7 +121,13 @@ export function TaskDetailDrawer({
           <label className="mb-1 sm:mb-1.5 block text-[11px] sm:text-xs font-medium text-muted">
             Judul Task
           </label>
-          <Input value={title} onChange={(e) => setTitle(e.target.value)} />
+          <Input
+            value={title}
+            onChange={(e) => {
+              setTitle(e.target.value);
+              setDirtyTitle(true);
+            }}
+          />
         </div>
 
         <div>
@@ -105,7 +136,10 @@ export function TaskDetailDrawer({
           </label>
           <select
             value={status}
-            onChange={(e) => setStatus(e.target.value as TaskStatus)}
+            onChange={(e) => {
+              setStatus(e.target.value as TaskStatus);
+              setDirtyStatus(true);
+            }}
             className="h-9 sm:h-10 w-full rounded-[10px] sm:rounded-[12px] border border-border bg-background px-2.5 sm:px-3 text-[13px] sm:text-sm text-foreground"
           >
             <option value="todo">Belum mulai</option>
@@ -121,7 +155,10 @@ export function TaskDetailDrawer({
           </label>
           <Textarea
             value={description}
-            onChange={(e) => setDescription(e.target.value)}
+            onChange={(e) => {
+              setDescription(e.target.value);
+              setDirtyDescription(true);
+            }}
             rows={4}
           />
         </div>
@@ -266,16 +303,17 @@ export function TaskDetailDrawer({
           variant="danger"
           size="compact"
           className="sm:h-8 sm:px-3 sm:text-xs"
-          onClick={() => onDelete(task.key)}
+          disabled={deleting || saving}
+          onClick={() => void handleDelete()}
         >
           <Trash2 className="h-3 w-3 sm:h-3.5 sm:w-3.5" aria-hidden="true" />
-          Hapus Task
+          {deleting ? "Menghapus..." : "Hapus Task"}
         </Button>
 
         <Button
           size="compact"
           className="sm:h-8 sm:px-3 sm:text-xs"
-          disabled={saving}
+          disabled={saving || deleting}
           onClick={handleSave}
         >
           <Save className="h-3 w-3 sm:h-3.5 sm:w-3.5" aria-hidden="true" />

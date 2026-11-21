@@ -13,6 +13,10 @@ import {
   resolveDesignFoundationBySlug,
 } from "@/db/repositories/design-foundations-repo";
 import { getDesignProjectSummaryForUser } from "@/db/repositories/design-projects-repo";
+import {
+  listDesignReferencesForProject,
+  toDesignReferenceMeta,
+} from "@/db/repositories/design-references-repo";
 import { hasUserConnectedScope } from "@/db/repositories/tokens-repo";
 import { generateDesignMd } from "@/design/design-md";
 import { DEFAULT_DESIGN_FOUNDATIONS } from "@/design/foundations/catalog";
@@ -33,10 +37,11 @@ export default async function DesignKitProjectPage({
   const { id } = await params;
   if (!isValidUuid(id)) notFound();
 
-  const [summary, foundations, hasConnected] = await Promise.all([
+  const [summary, foundations, hasConnected, references] = await Promise.all([
     getDesignProjectSummaryForUser(session.user.id, id),
     listActiveDesignFoundations(),
     hasUserConnectedScope(session.user.id, "designkit"),
+    listDesignReferencesForProject(session.user.id, id),
   ]);
 
   if (!summary) notFound();
@@ -84,6 +89,7 @@ export default async function DesignKitProjectPage({
           defaultPlatform={inferDefaultDesignPlatform(summary.project.platforms)}
           foundations={foundations}
           hasDesignKitConnected={hasConnected}
+          initialReferences={references.map(toDesignReferenceMeta)}
         />
       </div>
     );
@@ -113,6 +119,8 @@ export default async function DesignKitProjectPage({
     uiStyle: activeStyle.slug,
     tokens,
     pages: summary.pages,
+    userBrief: summary.design.userBrief,
+    references,
     designNotes: summary.design.designNotes,
   });
 

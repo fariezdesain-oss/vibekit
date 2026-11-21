@@ -1,6 +1,7 @@
 import { and, asc, count, eq, inArray, sql } from "drizzle-orm";
 import {
   deriveStageAfterTaskChange,
+  stageAtLeast,
   type ProjectStage,
 } from "@/core/state-machine";
 import {
@@ -14,6 +15,7 @@ import {
   validateTasksBatch,
 } from "@/core/task-validator";
 import { getDb, withTransaction, type DbTransaction } from "@/db/client";
+import { awaitForUpdate, isPgUniqueViolation } from "@/db/tx-helpers";
 import { resolveDesignFoundationBySlug } from "@/db/repositories/design-foundations-repo";
 import {
   deleteTaskEventsInTx,
@@ -176,6 +178,37 @@ export async function listTasksForProject(
   return { project, tasks: filtered, allTasks, counts };
 }
 
+async function loadValidFeatureMapTx(tx: DbTransaction, projectId: string) {
+  const featureRows = await tx
+    .select({
+      id: features.id,
+      parentId: features.parentId,
+      key: features.key,
+    })
+    .from(features)
+    .where(eq(features.projectId, projectId));
+
+  const parentKeyById = new Map<string, string>();
+  const validFeatures = new Map<string, Set<string>>();
+
+  for (const row of featureRows) {
+    if (row.parentId === null) {
+      parentKeyById.set(row.id, row.key);
+      validFeatures.set(row.key, new Set<string>());
+    }
+  }
+  for (const row of featureRows) {
+    if (row.parentId !== null) {
+      const parentKey = parentKeyById.get(row.parentId);
+      if (parentKey) {
+        validFeatures.get(parentKey)?.add(row.key);
+      }
+    }
+  }
+
+  return validFeatures;
+}
+
 export async function createTasksTx(params: {
   userId: string;
   projectId: string;
@@ -183,44 +216,21 @@ export async function createTasksTx(params: {
   items: TaskItemInput[];
 }) {
   return withTransaction(async (tx) => {
-    const [project] = await tx
-      .select()
-      .from(projects)
-      .where(
-        and(eq(projects.id, params.projectId), eq(projects.userId, params.userId)),
-      )
-      .limit(1);
+    const [project] = await awaitForUpdate(
+      tx
+        .select()
+        .from(projects)
+        .where(
+          and(eq(projects.id, params.projectId), eq(projects.userId, params.userId)),
+        )
+        .limit(1),
+    );
 
     if (!project) {
       return { ok: false as const, code: "NOT_FOUND" as const };
     }
 
-    const featureRows = await tx
-      .select({
-        id: features.id,
-        parentId: features.parentId,
-        key: features.key,
-      })
-      .from(features)
-      .where(eq(features.projectId, params.projectId));
-
-    const parentKeyById = new Map<string, string>();
-    const validFeatures = new Map<string, Set<string>>();
-
-    for (const row of featureRows) {
-      if (row.parentId === null) {
-        parentKeyById.set(row.id, row.key);
-        validFeatures.set(row.key, new Set<string>());
-      }
-    }
-    for (const row of featureRows) {
-      if (row.parentId !== null) {
-        const parentKey = parentKeyById.get(row.parentId);
-        if (parentKey) {
-          validFeatures.get(parentKey)?.add(row.key);
-        }
-      }
-    }
+    const validFeatures = await loadValidFeatureMapTx(tx, params.projectId);
 
     const existingRows = await tx
       .select({
@@ -311,32 +321,44 @@ export async function createTasksTx(params: {
         existingRows.reduce((max, r) => Math.max(max, r.position), -1) + 1;
     }
 
-    const inserted = await tx
-      .insert(tasks)
-      .values(
-        params.items.map((item, idx) => ({
-          projectId: params.projectId,
-          key: item.key,
-          title: item.title,
-          description: item.description,
-          featureKey: item.feature_key,
-          subFeatureKey: item.sub_feature_key ?? null,
-          phase: item.phase,
-          priority: item.priority,
-          acceptanceCriteria: item.acceptance_criteria,
-          dependsOn: item.depends_on,
-          status: "todo" as const,
-          position: startPosition + idx,
-          designPageKey: item.design_page_key ?? null,
-          designVersion: item.design_page_key
-            ? (designPageVersionsByKey.get(item.design_page_key) ?? 0)
-            : null,
-        })),
-      )
-      .returning();
+    let inserted;
+    try {
+      inserted = await tx
+        .insert(tasks)
+        .values(
+          params.items.map((item, idx) => ({
+            projectId: params.projectId,
+            key: item.key,
+            title: item.title,
+            description: item.description,
+            featureKey: item.feature_key,
+            subFeatureKey: item.sub_feature_key ?? null,
+            phase: item.phase,
+            priority: item.priority,
+            acceptanceCriteria: item.acceptance_criteria,
+            dependsOn: item.depends_on,
+            status: "todo" as const,
+            position: startPosition + idx,
+            designPageKey: item.design_page_key ?? null,
+            designVersion: item.design_page_key
+              ? (designPageVersionsByKey.get(item.design_page_key) ?? 0)
+              : null,
+          })),
+        )
+        .returning();
+    } catch (err) {
+      if (isPgUniqueViolation(err)) {
+        return {
+          ok: false as const,
+          code: "CONFLICT" as const,
+          errors: ["Terjadi konflik key task. Coba lagi."],
+        };
+      }
+      throw err;
+    }
 
     const now = new Date();
-    if (project.stage === "prd") {
+    if (!stageAtLeast(project.stage, "tasks")) {
       await tx
         .update(projects)
         .set({ stage: "tasks", updatedAt: now })
@@ -361,11 +383,13 @@ export async function createTasksTx(params: {
 
 export async function claimNextTaskTx(userId: string, projectId: string) {
   return withTransaction(async (tx) => {
-    const [project] = await tx
-      .select()
-      .from(projects)
-      .where(and(eq(projects.id, projectId), eq(projects.userId, userId)))
-      .limit(1);
+    const [project] = await awaitForUpdate(
+      tx
+        .select()
+        .from(projects)
+        .where(and(eq(projects.id, projectId), eq(projects.userId, userId)))
+        .limit(1),
+    );
 
     if (!project) {
       return { ok: false as const, code: "NOT_FOUND" as const };
@@ -511,6 +535,7 @@ export async function claimNextTaskTx(userId: string, projectId: string) {
         claimedDesignVersion = matchedPage.version;
         const foundation = await resolveDesignFoundationBySlug(
           designProj.foundationSlug,
+          tx,
         );
         if (foundation) {
           const tokens = resolveDesignTokens(
@@ -559,7 +584,7 @@ export async function claimNextTaskTx(userId: string, projectId: string) {
         claimedAt: now,
         attempts: claimedRow.attempts + 1,
         ...(claimedDesignVersion !== null
-          ? { designVersion: claimedDesignVersion }
+          ? { designVersion: claimedDesignVersion, designStale: false }
           : {}),
       })
       .where(eq(tasks.id, claimedRow.id))
@@ -637,13 +662,15 @@ export async function linkTasksToDesignTx(params: {
   links: Array<{ task_key: string; design_page_key: string }>;
 }) {
   return withTransaction(async (tx) => {
-    const [project] = await tx
-      .select({ id: projects.id })
-      .from(projects)
-      .where(
-        and(eq(projects.id, params.projectId), eq(projects.userId, params.userId)),
-      )
-      .limit(1);
+    const [project] = await awaitForUpdate(
+      tx
+        .select({ id: projects.id })
+        .from(projects)
+        .where(
+          and(eq(projects.id, params.projectId), eq(projects.userId, params.userId)),
+        )
+        .limit(1),
+    );
     if (!project) return { ok: false as const, code: "NOT_FOUND" as const };
 
     const [taskRows, pageRows] = await Promise.all([
@@ -706,16 +733,66 @@ export async function completeTaskTx(params: {
   filesChanged: string[];
 }) {
   return withTransaction(async (tx) => {
-    const [project] = await tx
-      .select()
-      .from(projects)
-      .where(
-        and(eq(projects.id, params.projectId), eq(projects.userId, params.userId)),
-      )
-      .limit(1);
+    const [project] = await awaitForUpdate(
+      tx
+        .select()
+        .from(projects)
+        .where(
+          and(eq(projects.id, params.projectId), eq(projects.userId, params.userId)),
+        )
+        .limit(1),
+    );
 
     if (!project) {
       return { ok: false as const, code: "NOT_FOUND" as const };
+    }
+
+    const lockedTask = await tx.execute<{
+      id: string;
+      key: string;
+      status: string;
+      design_page_key: string | null;
+      design_version: number | null;
+      design_stale: boolean;
+    }>(sql`
+      SELECT id, key, status, design_page_key, design_version, design_stale
+      FROM tasks
+      WHERE project_id = ${params.projectId} AND key = ${params.taskKey}
+      LIMIT 1
+      FOR UPDATE
+    `);
+
+    const existingTask = lockedTask.rows[0];
+    if (!existingTask) {
+      return { ok: false as const, code: "NOT_FOUND" as const };
+    }
+
+    if (existingTask.status !== "in_progress") {
+      return {
+        ok: false as const,
+        code: "CONFLICT" as const,
+        currentStatus: existingTask.status,
+      };
+    }
+
+    let nextDesignStale = false;
+    if (existingTask.design_page_key) {
+      const [linkedPage] = await tx
+        .select({ version: designPages.version })
+        .from(designPages)
+        .where(
+          and(
+            eq(designPages.projectId, params.projectId),
+            eq(designPages.key, existingTask.design_page_key),
+          ),
+        )
+        .limit(1);
+      if (
+        linkedPage &&
+        linkedPage.version > (existingTask.design_version ?? 0)
+      ) {
+        nextDesignStale = true;
+      }
     }
 
     const now = new Date();
@@ -727,7 +804,7 @@ export async function completeTaskTx(params: {
         resultSummary: params.summary,
         filesChanged: params.filesChanged,
         failReason: null,
-        designStale: false,
+        designStale: nextDesignStale,
       })
       .where(
         and(
@@ -765,16 +842,43 @@ export async function failTaskTx(params: {
   retryable: boolean;
 }) {
   return withTransaction(async (tx) => {
-    const [project] = await tx
-      .select()
-      .from(projects)
-      .where(
-        and(eq(projects.id, params.projectId), eq(projects.userId, params.userId)),
-      )
-      .limit(1);
+    const [project] = await awaitForUpdate(
+      tx
+        .select()
+        .from(projects)
+        .where(
+          and(eq(projects.id, params.projectId), eq(projects.userId, params.userId)),
+        )
+        .limit(1),
+    );
 
     if (!project) {
       return { ok: false as const, code: "NOT_FOUND" as const };
+    }
+
+    const lockedTask = await tx.execute<{
+      id: string;
+      key: string;
+      status: string;
+    }>(sql`
+      SELECT id, key, status
+      FROM tasks
+      WHERE project_id = ${params.projectId} AND key = ${params.taskKey}
+      LIMIT 1
+      FOR UPDATE
+    `);
+
+    const existingTask = lockedTask.rows[0];
+    if (!existingTask) {
+      return { ok: false as const, code: "NOT_FOUND" as const };
+    }
+
+    if (existingTask.status !== "in_progress") {
+      return {
+        ok: false as const,
+        code: "CONFLICT" as const,
+        currentStatus: existingTask.status,
+      };
     }
 
     const now = new Date();
@@ -784,6 +888,10 @@ export async function failTaskTx(params: {
         status: "failed",
         failReason: params.reason,
         retryable: params.retryable,
+        completedAt: null,
+        claimedAt: null,
+        resultSummary: null,
+        filesChanged: [],
       })
       .where(
         and(
@@ -797,10 +905,12 @@ export async function failTaskTx(params: {
       return { ok: false as const, code: "NOT_FOUND" as const };
     }
 
-    await tx
-      .update(projects)
-      .set({ updatedAt: now })
-      .where(eq(projects.id, params.projectId));
+    await syncProjectStageFromTasksTx(
+      tx,
+      params.projectId,
+      project.stage,
+      now,
+    );
 
     await recordEventInTx(tx, params.projectId, "task.failed", {
       key: updated.key,
@@ -817,16 +927,61 @@ export async function createManualTaskTx(params: {
   item: Omit<TaskItemInput, "key"> & { key?: string };
 }) {
   return withTransaction(async (tx) => {
-    const [project] = await tx
-      .select()
-      .from(projects)
-      .where(
-        and(eq(projects.id, params.projectId), eq(projects.userId, params.userId)),
-      )
-      .limit(1);
+    const [project] = await awaitForUpdate(
+      tx
+        .select()
+        .from(projects)
+        .where(
+          and(eq(projects.id, params.projectId), eq(projects.userId, params.userId)),
+        )
+        .limit(1),
+    );
 
     if (!project) {
       return { ok: false as const, code: "NOT_FOUND" as const };
+    }
+
+    const validFeatures = await loadValidFeatureMapTx(tx, params.projectId);
+    const validSubFeatures = validFeatures.get(params.item.feature_key);
+    if (!validSubFeatures) {
+      return {
+        ok: false as const,
+        code: "VALIDATION_FAILED" as const,
+        message: `feature_key "${params.item.feature_key}" tidak ada di structure project.`,
+      };
+    }
+    if (
+      params.item.sub_feature_key &&
+      !validSubFeatures.has(params.item.sub_feature_key)
+    ) {
+      return {
+        ok: false as const,
+        code: "VALIDATION_FAILED" as const,
+        message: `sub_feature_key "${params.item.sub_feature_key}" tidak ada di bawah fitur "${params.item.feature_key}".`,
+      };
+    }
+
+    let designVersion: number | null = null;
+    if (params.item.design_page_key) {
+      const [linkedPage] = await tx
+        .select({ version: designPages.version })
+        .from(designPages)
+        .where(
+          and(
+            eq(designPages.projectId, params.projectId),
+            eq(designPages.key, params.item.design_page_key),
+          ),
+        )
+        .limit(1);
+
+      if (!linkedPage) {
+        return {
+          ok: false as const,
+          code: "VALIDATION_FAILED" as const,
+          message: `design_page_key "${params.item.design_page_key}" tidak ditemukan di DesignKit.`,
+        };
+      }
+      designVersion = linkedPage.version;
     }
 
     const existing = await tx
@@ -848,12 +1003,30 @@ export async function createManualTaskTx(params: {
 
     let nextKey = params.item.key;
     if (!nextKey) {
+      const existingKeys = new Set(existing.map((row) => row.key));
       let maxNum = 0;
       for (const row of existing) {
         const num = Number.parseInt(row.key.replace(/^T-/, ""), 10);
         if (!Number.isNaN(num)) maxNum = Math.max(maxNum, num);
       }
-      nextKey = `T-${String(maxNum + 1).padStart(3, "0")}`;
+      if (maxNum < 999) {
+        nextKey = `T-${String(maxNum + 1).padStart(3, "0")}`;
+      } else {
+        for (let n = 1; n <= 999; n += 1) {
+          const candidate = `T-${String(n).padStart(3, "0")}`;
+          if (!existingKeys.has(candidate)) {
+            nextKey = candidate;
+            break;
+          }
+        }
+        if (!nextKey) {
+          return {
+            ok: false as const,
+            code: "QUOTA_EXCEEDED" as const,
+            message: `Maksimal ${MAX_TASKS_PER_PROJECT} task per project.`,
+          };
+        }
+      }
     } else if (existing.some((row) => row.key === nextKey)) {
       return {
         ok: false as const,
@@ -880,29 +1053,43 @@ export async function createManualTaskTx(params: {
     const nextPosition =
       existing.reduce((max, r) => Math.max(max, r.position), -1) + 1;
 
-    const [created] = await tx
-      .insert(tasks)
-      .values({
-        projectId: params.projectId,
-        key: nextKey,
-        title: params.item.title,
-        description: params.item.description,
-        featureKey: params.item.feature_key,
-        subFeatureKey: params.item.sub_feature_key ?? null,
-        phase: params.item.phase,
-        priority: params.item.priority,
-        acceptanceCriteria: params.item.acceptance_criteria,
-        dependsOn: params.item.depends_on ?? [],
-        status: "todo",
-        position: nextPosition,
-      })
-      .returning();
+    let created;
+    try {
+      const [insertedRow] = await tx
+        .insert(tasks)
+        .values({
+          projectId: params.projectId,
+          key: nextKey,
+          title: params.item.title,
+          description: params.item.description,
+          featureKey: params.item.feature_key,
+          subFeatureKey: params.item.sub_feature_key ?? null,
+          phase: params.item.phase,
+          priority: params.item.priority,
+          acceptanceCriteria: params.item.acceptance_criteria,
+          dependsOn: params.item.depends_on ?? [],
+          status: "todo",
+          position: nextPosition,
+          designPageKey: params.item.design_page_key ?? null,
+          designVersion,
+        })
+        .returning();
+      created = insertedRow;
+    } catch (err) {
+      if (isPgUniqueViolation(err)) {
+        return {
+          ok: false as const,
+          code: "CONFLICT" as const,
+          message: `Key task "${nextKey}" sudah digunakan.`,
+        };
+      }
+      throw err;
+    }
 
     const now = new Date();
-    const nextStage =
-      project.stage === "prd"
-        ? "tasks"
-        : deriveStageAfterTaskChange(project.stage, ["todo"]);
+    const nextStage = !stageAtLeast(project.stage, "tasks")
+      ? "tasks"
+      : deriveStageAfterTaskChange(project.stage, ["todo"]);
     await tx
       .update(projects)
       .set({ stage: nextStage, updatedAt: now })
@@ -924,26 +1111,46 @@ export async function bulkUpdateTaskStatusTx(params: {
   status: TaskStatus;
 }) {
   return withTransaction(async (tx) => {
-    const [project] = await tx
-      .select()
-      .from(projects)
-      .where(
-        and(eq(projects.id, params.projectId), eq(projects.userId, params.userId)),
-      )
-      .limit(1);
+    const [project] = await awaitForUpdate(
+      tx
+        .select()
+        .from(projects)
+        .where(
+          and(eq(projects.id, params.projectId), eq(projects.userId, params.userId)),
+        )
+        .limit(1),
+    );
 
     if (!project) {
       return { ok: false as const, code: "NOT_FOUND" as const };
     }
 
     const now = new Date();
+    const updateFields: Partial<typeof tasks.$inferInsert> = {
+      status: params.status,
+      completedAt: params.status === "done" ? now : null,
+      claimedAt: params.status === "in_progress" ? now : null,
+    };
+    if (params.status === "todo" || params.status === "done") {
+      updateFields.failReason = null;
+    }
+    if (params.status === "done") {
+      updateFields.designStale = false;
+      updateFields.designVersion = sql<number | null>`CASE
+        WHEN ${tasks.designPageKey} IS NOT NULL THEN COALESCE(
+          (SELECT dp.version FROM design_pages dp WHERE dp.project_id = ${tasks.projectId} AND dp.key = ${tasks.designPageKey}),
+          ${tasks.designVersion}
+        )
+        ELSE ${tasks.designVersion}
+      END` as unknown as number | null;
+    }
+    if (params.status === "todo") {
+      updateFields.attempts = 0;
+    }
+
     const updated = await tx
       .update(tasks)
-      .set({
-        status: params.status,
-        completedAt: params.status === "done" ? now : null,
-        claimedAt: params.status === "in_progress" ? now : null,
-      })
+      .set(updateFields)
       .where(
         and(
           eq(tasks.projectId, params.projectId),
@@ -952,17 +1159,19 @@ export async function bulkUpdateTaskStatusTx(params: {
       )
       .returning({ key: tasks.key });
 
-    await syncProjectStageFromTasksTx(
-      tx,
-      params.projectId,
-      project.stage,
-      now,
-    );
+    if (updated.length > 0) {
+      await syncProjectStageFromTasksTx(
+        tx,
+        params.projectId,
+        project.stage,
+        now,
+      );
 
-    await recordEventInTx(tx, params.projectId, "tasks.bulk_updated", {
-      keys: updated.map((u) => u.key),
-      status: params.status,
-    });
+      await recordEventInTx(tx, params.projectId, "tasks.bulk_updated", {
+        keys: updated.map((u) => u.key),
+        status: params.status,
+      });
+    }
 
     return { ok: true as const, updatedCount: updated.length };
   });
@@ -975,13 +1184,15 @@ export async function updateManualTaskTx(params: {
   patch: ManualTaskPatchInput;
 }) {
   return withTransaction(async (tx) => {
-    const [project] = await tx
-      .select()
-      .from(projects)
-      .where(
-        and(eq(projects.id, params.projectId), eq(projects.userId, params.userId)),
-      )
-      .limit(1);
+    const [project] = await awaitForUpdate(
+      tx
+        .select()
+        .from(projects)
+        .where(
+          and(eq(projects.id, params.projectId), eq(projects.userId, params.userId)),
+        )
+        .limit(1),
+    );
 
     if (!project) {
       return { ok: false as const, code: "NOT_FOUND" as const };
@@ -1021,39 +1232,44 @@ export async function updateManualTaskTx(params: {
       updateSet.dependsOn = params.patch.depends_on;
     if (params.patch.retryable !== undefined)
       updateSet.retryable = params.patch.retryable;
+    const syncDesignVersion =
+      params.patch.design_stale === false ||
+      (params.patch.status === "done" && params.patch.design_stale !== true);
+
     if (params.patch.design_stale !== undefined) {
       updateSet.designStale = params.patch.design_stale;
-      if (params.patch.design_stale === false) {
-        const [existingTask] = await tx
-          .select({ designPageKey: tasks.designPageKey })
-          .from(tasks)
+    }
+
+    if (syncDesignVersion) {
+      const [existingTask] = await tx
+        .select({ designPageKey: tasks.designPageKey })
+        .from(tasks)
+        .where(
+          and(
+            eq(tasks.projectId, params.projectId),
+            eq(tasks.key, params.taskKey),
+          ),
+        )
+        .limit(1);
+
+      if (!existingTask) {
+        return { ok: false as const, code: "NOT_FOUND" as const };
+      }
+
+      if (existingTask.designPageKey) {
+        const [linkedPage] = await tx
+          .select({ version: designPages.version })
+          .from(designPages)
           .where(
             and(
-              eq(tasks.projectId, params.projectId),
-              eq(tasks.key, params.taskKey),
+              eq(designPages.projectId, params.projectId),
+              eq(designPages.key, existingTask.designPageKey),
             ),
           )
           .limit(1);
 
-        if (!existingTask) {
-          return { ok: false as const, code: "NOT_FOUND" as const };
-        }
-
-        if (existingTask.designPageKey) {
-          const [linkedPage] = await tx
-            .select({ version: designPages.version })
-            .from(designPages)
-            .where(
-              and(
-                eq(designPages.projectId, params.projectId),
-                eq(designPages.key, existingTask.designPageKey),
-              ),
-            )
-            .limit(1);
-
-          if (linkedPage) {
-            updateSet.designVersion = linkedPage.version;
-          }
+        if (linkedPage) {
+          updateSet.designVersion = linkedPage.version;
         }
       }
     }
@@ -1061,9 +1277,19 @@ export async function updateManualTaskTx(params: {
       updateSet.status = params.patch.status;
       updateSet.completedAt = params.patch.status === "done" ? now : null;
       if (params.patch.status === "in_progress") updateSet.claimedAt = now;
+      if (params.patch.status === "done") {
+        updateSet.failReason = null;
+        if (params.patch.design_stale === undefined) {
+          updateSet.designStale = false;
+        }
+      }
+      if (params.patch.status === "failed") {
+        updateSet.claimedAt = null;
+      }
       if (params.patch.status === "todo") {
         updateSet.claimedAt = null;
         updateSet.failReason = null;
+        updateSet.attempts = 0;
       }
     }
 
@@ -1075,16 +1301,29 @@ export async function updateManualTaskTx(params: {
       };
     }
 
-    const [updated] = await tx
-      .update(tasks)
-      .set(updateSet)
-      .where(
-        and(
-          eq(tasks.projectId, params.projectId),
-          eq(tasks.key, params.taskKey),
-        ),
-      )
-      .returning();
+    let updated;
+    try {
+      const [row] = await tx
+        .update(tasks)
+        .set(updateSet)
+        .where(
+          and(
+            eq(tasks.projectId, params.projectId),
+            eq(tasks.key, params.taskKey),
+          ),
+        )
+        .returning();
+      updated = row;
+    } catch (err) {
+      if (isPgUniqueViolation(err)) {
+        return {
+          ok: false as const,
+          code: "CONFLICT" as const,
+          message: "Terjadi konflik pembaruan task. Coba lagi.",
+        };
+      }
+      throw err;
+    }
 
     if (!updated) {
       return { ok: false as const, code: "NOT_FOUND" as const };
@@ -1112,11 +1351,13 @@ export async function deleteManualTaskTx(
   taskKey: string,
 ) {
   return withTransaction(async (tx) => {
-    const [project] = await tx
-      .select()
-      .from(projects)
-      .where(and(eq(projects.id, projectId), eq(projects.userId, userId)))
-      .limit(1);
+    const [project] = await awaitForUpdate(
+      tx
+        .select()
+        .from(projects)
+        .where(and(eq(projects.id, projectId), eq(projects.userId, userId)))
+        .limit(1),
+    );
 
     if (!project) {
       return null;
@@ -1151,13 +1392,15 @@ export async function bulkDeleteTasksTx(params: {
   keys: string[];
 }) {
   return withTransaction(async (tx) => {
-    const [project] = await tx
-      .select()
-      .from(projects)
-      .where(
-        and(eq(projects.id, params.projectId), eq(projects.userId, params.userId)),
-      )
-      .limit(1);
+    const [project] = await awaitForUpdate(
+      tx
+        .select()
+        .from(projects)
+        .where(
+          and(eq(projects.id, params.projectId), eq(projects.userId, params.userId)),
+        )
+        .limit(1),
+    );
 
     if (!project) {
       return { ok: false as const, code: "NOT_FOUND" as const };

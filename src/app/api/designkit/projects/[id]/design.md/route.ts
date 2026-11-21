@@ -1,5 +1,6 @@
 import { resolveDesignFoundationBySlug } from "@/db/repositories/design-foundations-repo";
 import { getDesignProjectSummaryForUser } from "@/db/repositories/design-projects-repo";
+import { listDesignReferencesForProject } from "@/db/repositories/design-references-repo";
 import { generateDesignMd } from "@/design/design-md";
 import { resolveDesignTokens } from "@/design/tokens";
 import { apiError, isValidUuid } from "@/lib/api-response";
@@ -20,9 +21,10 @@ export async function GET(
     return apiError("NOT_FOUND", "Desain tidak ditemukan.", 404);
   }
 
-  const foundation = await resolveDesignFoundationBySlug(
-    summary.design.foundationSlug,
-  );
+  const [foundation, references] = await Promise.all([
+    resolveDesignFoundationBySlug(summary.design.foundationSlug),
+    listDesignReferencesForProject(session.user.id, id),
+  ]);
   if (!foundation) return apiError("NOT_FOUND", "Fondasi desain tidak ditemukan.", 404);
 
   const tokens = resolveDesignTokens(
@@ -37,6 +39,8 @@ export async function GET(
     uiStyle: summary.design.uiStyle,
     tokens,
     pages: summary.pages,
+    userBrief: summary.design.userBrief,
+    references,
     designNotes: summary.design.designNotes,
   });
 

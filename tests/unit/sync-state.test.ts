@@ -86,8 +86,8 @@ describe("Upstream-to-downstream project sync state", () => {
     expect(afterStructureUpdatedWithNewFeature.prdNeedsUpdate).toBe(true);
     expect(afterStructureUpdatedWithNewFeature.tasksNeedsUpdate).toBe(true);
 
-    // Once PRD is updated (id=55) and no features remain uncovered, sync clears cleanly.
-    const cleared = computeProjectSyncState({
+    // Once PRD is updated (id=55) while tasks haven't synced (id=40 < 50), PRD clears but tasks stay due.
+    const afterPrdSync = computeProjectSyncState({
       stage: "tasks",
       prdDoneCount: 7,
       totalTasks: 5,
@@ -99,7 +99,27 @@ describe("Upstream-to-downstream project sync state", () => {
         tasksCreatedId: 40,
       },
     });
+    expect(afterPrdSync.prdNeedsUpdate).toBe(false);
+    expect(afterPrdSync.tasksNeedsUpdate).toBe(true);
+    expect(afterPrdSync.answersUpdated).toBe(true);
+    expect(afterPrdSync.needsSync).toBe(true);
+
+    // Once tasks are also updated (id=60 >= 50), sync clears cleanly even without re-saving structure.
+    const cleared = computeProjectSyncState({
+      stage: "tasks",
+      prdDoneCount: 7,
+      totalTasks: 5,
+      uncoveredFeatures: [],
+      events: {
+        answersSubmittedId: 50,
+        structureSavedId: 20,
+        prdUpdatedId: 55,
+        tasksCreatedId: 60,
+      },
+    });
     expect(cleared.needsSync).toBe(false);
+    expect(cleared.answersUpdated).toBe(false);
+    expect(cleared.structureNeedsUpdate).toBe(false);
   });
 
   it("keeps requiring tasks sync when a newly added feature has no tasks yet", () => {

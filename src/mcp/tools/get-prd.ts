@@ -1,4 +1,4 @@
-import { assertAllowedStageForTool } from "@/core/state-machine";
+import { assertAllowedStageForTool, stageAtLeast } from "@/core/state-machine";
 import { listPrdForProject } from "@/db/repositories/prd-repo";
 import { getPrdSchema } from "@/lib/schemas/prd";
 import { formatMcpError, formatMcpSuccess } from "@/mcp/format";
@@ -50,6 +50,13 @@ export const getPrdTool: McpToolDefinition<typeof getPrdSchema> = {
       nextSteps: getPrdSectionNextSteps(
         data.project.language,
         data.completeness.missing,
+        `${ctx.appBaseUrl}/app/p/${data.project.id}/prd`,
+        `${ctx.appBaseUrl}/designkit/p/${data.project.id}`,
+        {
+          prdApproved:
+            Boolean(data.project.prdApprovedAt) ||
+            stageAtLeast(data.project.stage, "tasks"),
+        },
       ),
     });
   },

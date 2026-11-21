@@ -14,6 +14,7 @@ import {
   type AnyPgColumn,
 } from "drizzle-orm/pg-core";
 
+import type { DesignReferenceKind } from "@/core/design-references";
 import type {
   StorageMode,
   TargetPlatform,
@@ -386,6 +387,7 @@ export const designProjects = pgTable("design_projects", {
   tokensOverride: jsonb("tokens_override").$type<DesignTokensOverride | null>(),
   status: designProjectStatusEnum("status").notNull().default("planning"),
   planApprovedAt: timestamp("plan_approved_at", { withTimezone: true }),
+  userBrief: text("user_brief"),
   designNotes: text("design_notes"),
   createdAt: timestamp("created_at", { withTimezone: true })
     .notNull()
@@ -394,6 +396,31 @@ export const designProjects = pgTable("design_projects", {
     .notNull()
     .defaultNow(),
 });
+
+export const designReferences = pgTable(
+  "design_references",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    projectId: uuid("project_id")
+      .notNull()
+      .references(() => projects.id, { onDelete: "cascade" }),
+    filename: text("filename").notNull(),
+    mimeType: text("mime_type").notNull(),
+    kind: text("kind").$type<DesignReferenceKind>().notNull(),
+    sizeBytes: integer("size_bytes").notNull(),
+    dataBase64: text("data_base64"),
+    textContent: text("text_content"),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+  },
+  (table) => [
+    index("design_references_project_created_idx").on(
+      table.projectId,
+      table.createdAt,
+    ),
+  ],
+);
 
 export const designPages = pgTable(
   "design_pages",
@@ -511,6 +538,7 @@ export const oauthAuthCodes = pgTable(
   {
     id: uuid("id").defaultRandom().primaryKey(),
     codeHash: text("code_hash").notNull().unique(),
+    familyId: uuid("family_id"),
     clientId: text("client_id").notNull(),
     userId: text("user_id")
       .notNull()
@@ -533,6 +561,7 @@ export const oauthTokens = pgTable(
   "oauth_tokens",
   {
     id: uuid("id").defaultRandom().primaryKey(),
+    familyId: uuid("family_id").defaultRandom().notNull(),
     clientId: text("client_id").notNull(),
     clientName: text("client_name").notNull(),
     userId: text("user_id")
@@ -554,5 +583,6 @@ export const oauthTokens = pgTable(
   },
   (table) => [
     index("oauth_tokens_user_revoked_idx").on(table.userId, table.revokedAt),
+    index("oauth_tokens_family_idx").on(table.familyId),
   ],
 );

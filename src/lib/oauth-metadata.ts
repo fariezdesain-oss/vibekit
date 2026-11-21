@@ -35,13 +35,14 @@ export function oauthErrorResponse(params: {
   error: string;
   description: string;
   status: number;
+  headers?: Record<string, string>;
 }): Response {
   return oauthJsonResponse(
     {
       error: params.error,
       error_description: params.description,
     },
-    { status: params.status },
+    { status: params.status, headers: params.headers },
   );
 }
 
@@ -80,6 +81,11 @@ export function buildAuthorizationServerMetadataResponse(
     response_modes_supported: ["query"],
     grant_types_supported: ["authorization_code", "refresh_token"],
     token_endpoint_auth_methods_supported: [
+      "none",
+      "client_secret_post",
+      "client_secret_basic",
+    ],
+    revocation_endpoint_auth_methods_supported: [
       "none",
       "client_secret_post",
       "client_secret_basic",

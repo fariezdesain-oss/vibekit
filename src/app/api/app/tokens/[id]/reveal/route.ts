@@ -3,14 +3,37 @@ import { z } from "zod";
 import { revealUserToken } from "@/db/repositories/tokens-repo";
 import { apiError } from "@/lib/api-response";
 import { requireSession } from "@/lib/auth";
+import { verifySameOriginMutation } from "@/lib/csrf";
+import { buildRateLimitHeaders, checkRateLimit } from "@/lib/ratelimit";
 
 export async function POST(
-  _request: Request,
+  request: Request,
   context: { params: Promise<{ id: string }> },
 ) {
-  const session = await requireSession();
+  if (!verifySameOriginMutation(request.headers, request)) {
+    return apiError("FORBIDDEN", "Origin permintaan tidak diizinkan.", 403);
+  }
+
+  const session = await requireSession({ disableCookieCache: true });
   if (!session) {
     return apiError("UNAUTHORIZED", "Silakan masuk terlebih dahulu.", 401);
+  }
+
+  const rate = await checkRateLimit(`app-tokens-reveal:${session.user.id}`, {
+    limit: 30,
+    window: "1 m",
+    prefix: "vibekit:tokens:reveal",
+  });
+  if (!rate.allowed) {
+    return NextResponse.json(
+      {
+        error: {
+          code: "RATE_LIMITED",
+          message: "Terlalu banyak permintaan melihat token. Tunggu sebentar lalu coba lagi.",
+        },
+      },
+      { status: 429, headers: buildRateLimitHeaders(rate.resetAt) },
+    );
   }
 
   const { id } = await context.params;

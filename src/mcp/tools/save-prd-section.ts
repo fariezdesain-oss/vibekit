@@ -57,6 +57,13 @@ export const savePrdSectionTool: McpToolDefinition<
     });
 
     if (!saved.ok) {
+      if (saved.code === "CONFLICT") {
+        return formatMcpError({
+          code: "CONFLICT",
+          problem: `Bagian PRD "${input.section}" gagal disimpan karena konflik pembaruan.`,
+          fix: "Coba ulangi save_prd_section untuk menyimpan bagian ini.",
+        });
+      }
       return formatMcpError({
         code: "NOT_FOUND",
         problem: `Project "${input.project_id}" tidak ditemukan.`,
@@ -80,6 +87,11 @@ export const savePrdSectionTool: McpToolDefinition<
         saved.missing,
         prdUrl,
         designUrl,
+        {
+          prdApproved:
+            Boolean(project.prdApprovedAt) ||
+            stageAtLeast(project.stage, "tasks"),
+        },
       ),
     });
   },

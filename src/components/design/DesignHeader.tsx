@@ -56,9 +56,10 @@ export function DesignHeader({ projectId, projectTitle }: DesignHeaderProps) {
         <div className="flex items-center gap-1.5 shrink-0">
           <Link
             href={connectHref}
+            aria-label="Koneksi DesignKit"
             className={buttonVariants({ variant: "secondary", size: "compact" })}
           >
-            <Plug className="h-3 w-3 text-accent" />
+            <Plug className="h-3 w-3 text-accent" aria-hidden="true" />
             <span className="hidden sm:inline">Koneksi DesignKit</span>
           </Link>
           <ThemeToggle />

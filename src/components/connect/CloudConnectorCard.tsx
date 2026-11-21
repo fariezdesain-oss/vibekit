@@ -36,6 +36,7 @@ export function CloudConnectorCard({
   const [connections, setConnections] = useState<OAuthConnectionItem[]>([]);
   const [loadingConnections, setLoadingConnections] = useState(true);
   const [revokingId, setRevokingId] = useState<string | null>(null);
+  const [revokeError, setRevokeError] = useState<string | null>(null);
 
   useEffect(() => {
     let cancelled = false;
@@ -84,13 +85,23 @@ export function CloudConnectorCard({
 
   async function handleRevoke(id: string) {
     setRevokingId(id);
+    setRevokeError(null);
     try {
       const res = await fetch(`/api/app/oauth-connections/${id}`, {
         method: "DELETE",
       });
-      if (res.ok) {
-        setConnections((prev) => prev.filter((c) => c.id !== id));
+      if (!res.ok) {
+        const errBody = (await res.json().catch(() => null)) as {
+          error?: { message?: string };
+        } | null;
+        setRevokeError(
+          errBody?.error?.message ?? "Gagal mencabut akses koneksi OAuth.",
+        );
+        return;
       }
+      setConnections((prev) => prev.filter((c) => c.id !== id));
+    } catch {
+      setRevokeError("Koneksi jaringan terganggu saat mencabut akses OAuth.");
     } finally {
       setRevokingId(null);
     }
@@ -247,6 +258,14 @@ export function CloudConnectorCard({
         <p className="text-xs font-semibold text-foreground">
           Koneksi OAuth Aktif ({connections.length})
         </p>
+        {revokeError && (
+          <p
+            role="alert"
+            className="rounded-[8px] border border-danger/40 bg-danger/10 px-2.5 py-2 text-[11px] sm:text-xs text-danger"
+          >
+            {revokeError}
+          </p>
+        )}
         {loadingConnections ? (
           <p className="text-xs text-muted">Memuat daftar koneksi OAuth...</p>
         ) : connections.length === 0 ? (

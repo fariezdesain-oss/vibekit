@@ -208,5 +208,14 @@ describe("DesignKit Stitch canvas layout, flow connectors, and prompt builder", 
       frameRect: { left: 20, top: 60, width: 340, height: 480 },
     });
     expect(mobileDock.placement).toBe("bottom");
+
+    const mobileMetrics = getFrameBoxMetrics("mobile", "mobile_390");
+    const webMobileMetrics = getFrameBoxMetrics("web", "mobile_390");
+    expect(mobileMetrics.headerHeightPx).toBe(
+      webMobileMetrics.headerHeightPx + 22,
+    );
+    expect(mobileMetrics.outerHeight).toBe(
+      webMobileMetrics.outerHeight + 22,
+    );
   });
 });

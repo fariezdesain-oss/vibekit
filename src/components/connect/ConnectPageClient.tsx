@@ -72,6 +72,11 @@ export function ConnectPageClient({
         initialTokens={initialTokens}
         onTokenCreated={(plaintext) => setActiveToken(plaintext)}
         onTokenSelected={(plaintext) => setActiveToken(plaintext)}
+        onTokenRevoked={(revokedPlaintext) => {
+          if (!revokedPlaintext || activeToken === revokedPlaintext) {
+            setActiveToken(null);
+          }
+        }}
       />
 
       <HarnessGuideTabs mcpUrl={mcpUrl} activeToken={activeToken} />

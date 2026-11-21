@@ -41,12 +41,11 @@ export function hashToken(plaintext: string): string {
 }
 
 function deriveEncryptionKey(secretOverride?: string): Buffer {
-  const rawSecret = (
-    secretOverride ??
-    process.env.API_TOKEN_ENCRYPTION_KEY ??
-    process.env.BETTER_AUTH_SECRET ??
-    ""
-  ).trim();
+  const rawSecret =
+    secretOverride?.trim() ||
+    process.env.API_TOKEN_ENCRYPTION_KEY?.trim() ||
+    process.env.BETTER_AUTH_SECRET?.trim() ||
+    "";
 
   if (!rawSecret) {
     throw new Error(

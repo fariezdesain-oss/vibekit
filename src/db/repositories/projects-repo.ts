@@ -1,13 +1,24 @@
 import { and, count, desc, eq } from "drizzle-orm";
-import { deriveProjectTitle, type ProjectStage } from "@/core/state-machine";
+import {
+  deriveProjectTitle,
+  stageAtLeast,
+  type ProjectStage,
+} from "@/core/state-machine";
 import {
   normalizePlatforms,
   type StorageMode,
   type TargetPlatform,
 } from "@/core/templates";
 import { getDb, withTransaction } from "@/db/client";
+import { awaitForUpdate, isPgUniqueViolation } from "@/db/tx-helpers";
 import { recordEventInTx } from "@/db/repositories/events-repo";
-import { projects } from "@/db/schema";
+import {
+  features,
+  prdSections,
+  projects,
+  tasks,
+  users,
+} from "@/db/schema";
 import type { ProjectApprovalGate } from "@/lib/schemas/project";
 
 export const MAX_PROJECTS_PER_USER = 10;
@@ -33,6 +44,14 @@ export async function countUserProjects(userId: string): Promise<number> {
 
 export async function createProjectTx(params: CreateProjectParams) {
   return withTransaction(async (tx) => {
+    await awaitForUpdate(
+      tx
+        .select({ id: users.id })
+        .from(users)
+        .where(eq(users.id, params.userId))
+        .limit(1),
+    );
+
     const [countRow] = await tx
       .select({ total: count() })
       .from(projects)
@@ -45,19 +64,28 @@ export async function createProjectTx(params: CreateProjectParams) {
     const title = deriveProjectTitle(params.title, params.idea);
     const platforms = normalizePlatforms(params.platforms);
     const storageMode = params.storageMode ?? null;
-    const [created] = await tx
-      .insert(projects)
-      .values({
-        userId: params.userId,
-        title,
-        idea: params.idea,
-        language: params.language ?? "id",
-        stage: params.stage ?? "idea",
-        platforms,
-        storageMode,
-        templateSlug: params.templateSlug ?? null,
-      })
-      .returning();
+
+    let created;
+    try {
+      [created] = await tx
+        .insert(projects)
+        .values({
+          userId: params.userId,
+          title,
+          idea: params.idea,
+          language: params.language ?? "id",
+          stage: params.stage ?? "idea",
+          platforms,
+          storageMode,
+          templateSlug: params.templateSlug ?? null,
+        })
+        .returning();
+    } catch (err) {
+      if (isPgUniqueViolation(err)) {
+        return { ok: false as const, code: "CONFLICT" as const };
+      }
+      throw err;
+    }
 
     await recordEventInTx(tx, created.id, "project.created", {
       stage: created.stage,
@@ -70,11 +98,19 @@ export async function createProjectTx(params: CreateProjectParams) {
   });
 }
 
-export async function listProjectsForUser(userId: string, limit = 20) {
+export async function listProjectsForUser(
+  userId: string,
+  limit = 20,
+  scopedProjectId?: string | null,
+) {
+  const conditions = [eq(projects.userId, userId)];
+  if (scopedProjectId) {
+    conditions.push(eq(projects.id, scopedProjectId));
+  }
   return getDb()
     .select()
     .from(projects)
-    .where(eq(projects.userId, userId))
+    .where(and(...conditions))
     .orderBy(desc(projects.updatedAt))
     .limit(limit);
 }
@@ -135,11 +171,13 @@ export async function approveProjectGateTx(
   gate: ProjectApprovalGate,
 ) {
   return withTransaction(async (tx) => {
-    const [project] = await tx
-      .select()
-      .from(projects)
-      .where(and(eq(projects.id, projectId), eq(projects.userId, userId)))
-      .limit(1);
+    const [project] = await awaitForUpdate(
+      tx
+        .select()
+        .from(projects)
+        .where(and(eq(projects.id, projectId), eq(projects.userId, userId)))
+        .limit(1),
+    );
 
     if (!project) {
       return null;
@@ -151,18 +189,74 @@ export async function approveProjectGateTx(
     };
 
     if (gate === "structure") {
+      if (!stageAtLeast(project.stage, "structure")) {
+        return {
+          ok: false as const,
+          code: "CONFLICT" as const,
+          message: "Peta fitur belum siap untuk disetujui.",
+        };
+      }
+      const [featureCount] = await tx
+        .select({ total: count() })
+        .from(features)
+        .where(eq(features.projectId, projectId));
+      if (Number(featureCount?.total ?? 0) === 0) {
+        return {
+          ok: false as const,
+          code: "CONFLICT" as const,
+          message: "Peta fitur masih kosong.",
+        };
+      }
+
       patch.structureApprovedAt = project.structureApprovedAt ?? now;
-      if (
-        project.stage === "idea" ||
-        project.stage === "questions" ||
-        project.stage === "structure"
-      ) {
+      if (project.stage === "structure") {
         patch.stage = "prd";
       }
     } else if (gate === "prd") {
+      if (!stageAtLeast(project.stage, "prd") && project.stage !== "structure") {
+        return {
+          ok: false as const,
+          code: "CONFLICT" as const,
+          message: "PRD belum siap untuk disetujui.",
+        };
+      }
+      const [prdCount] = await tx
+        .select({ total: count() })
+        .from(prdSections)
+        .where(eq(prdSections.projectId, projectId));
+      if (Number(prdCount?.total ?? 0) === 0) {
+        return {
+          ok: false as const,
+          code: "CONFLICT" as const,
+          message: "Belum ada bagian PRD yang ditulis untuk disetujui.",
+        };
+      }
+
       patch.structureApprovedAt = project.structureApprovedAt ?? now;
       patch.prdApprovedAt = project.prdApprovedAt ?? now;
+      if (!stageAtLeast(project.stage, "prd")) {
+        patch.stage = "prd";
+      }
     } else if (gate === "execution") {
+      if (!stageAtLeast(project.stage, "tasks")) {
+        return {
+          ok: false as const,
+          code: "CONFLICT" as const,
+          message: "Papan Kanban belum siap untuk disetujui eksekusinya.",
+        };
+      }
+      const [taskCount] = await tx
+        .select({ total: count() })
+        .from(tasks)
+        .where(eq(tasks.projectId, projectId));
+      if (Number(taskCount?.total ?? 0) === 0) {
+        return {
+          ok: false as const,
+          code: "CONFLICT" as const,
+          message: "Belum ada task di Kanban untuk disetujui eksekusinya.",
+        };
+      }
+
       patch.structureApprovedAt = project.structureApprovedAt ?? now;
       patch.prdApprovedAt = project.prdApprovedAt ?? now;
       patch.executionApprovedAt = project.executionApprovedAt ?? now;

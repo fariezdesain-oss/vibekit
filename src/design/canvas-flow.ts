@@ -44,6 +44,7 @@ export interface FlowEdge {
 }
 
 const FRAME_HEADER_OFFSET_PX = 34;
+const FRAME_MOBILE_STATUSBAR_PX = 22;
 const FRAME_CHROME_PADDING_PX = 10;
 
 /**
@@ -63,14 +64,19 @@ export function getFrameBoxMetrics(
         : 0.85;
   const scaledWidth = Math.round(dims.width * scale);
   const scaledHeight = Math.round(dims.height * scale);
+  const statusBarOffset = platform === "mobile" ? FRAME_MOBILE_STATUSBAR_PX : 0;
   return {
     dims,
     scale,
     scaledWidth,
     scaledHeight,
     outerWidth: scaledWidth + FRAME_CHROME_PADDING_PX,
-    outerHeight: FRAME_HEADER_OFFSET_PX + scaledHeight + FRAME_CHROME_PADDING_PX,
-    headerHeightPx: FRAME_HEADER_OFFSET_PX,
+    outerHeight:
+      FRAME_HEADER_OFFSET_PX +
+      statusBarOffset +
+      scaledHeight +
+      FRAME_CHROME_PADDING_PX,
+    headerHeightPx: FRAME_HEADER_OFFSET_PX + statusBarOffset,
   };
 }
 

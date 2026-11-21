@@ -178,6 +178,16 @@ describe("Agent progress banner state derivation", () => {
       expect(readyForReview.status).toBe("completed");
       expect(readyForReview.statusLabel).toBe("Siap ditinjau");
 
+      const partialUnapproved = deriveTasksBannerState({
+        tasks: [
+          { status: "done", retryable: true },
+          { status: "todo", retryable: true },
+        ],
+        executionApproved: false,
+      });
+      expect(partialUnapproved.status).toBe("completed");
+      expect(partialUnapproved.statusLabel).toBe("Siap ditinjau");
+
       const running = deriveTasksBannerState({
         tasks: [
           { status: "done", retryable: true },
@@ -190,7 +200,7 @@ describe("Agent progress banner state derivation", () => {
       expect(running.title).toContain("1/3");
     });
 
-    it("returns blocked when remaining tasks failed with retryable=false", () => {
+    it("returns blocked when remaining tasks failed with retryable=false, attempts>=3, or block downstream todos", () => {
       const blocked = deriveTasksBannerState({
         tasks: [
           { status: "done", retryable: true },
@@ -198,6 +208,26 @@ describe("Agent progress banner state derivation", () => {
         ],
       });
       expect(blocked.status).toBe("blocked");
+
+      const exhaustedRetry = deriveTasksBannerState({
+        tasks: [
+          {
+            key: "T-001",
+            status: "failed",
+            retryable: true,
+            attempts: 3,
+            dependsOn: [],
+          },
+          {
+            key: "T-002",
+            status: "todo",
+            retryable: true,
+            attempts: 0,
+            dependsOn: ["T-001"],
+          },
+        ],
+      });
+      expect(exhaustedRetry.status).toBe("blocked");
     });
 
     it("switches to completed checkmark when all tasks are done, unless sync is required", () => {

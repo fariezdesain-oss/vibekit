@@ -30,6 +30,14 @@ function escapeHtml(input: string): string {
     .replaceAll("'", "&#39;");
 }
 
+export function buildPlannedFallbackHtml(title: string, purpose: string): string {
+  return `<main><h1>${escapeHtml(title)}</h1><p>${escapeHtml(purpose)}</p></main>`;
+}
+
+export function sanitizeExportPageKey(key: string): string {
+  return key.replace(/[^a-zA-Z0-9._-]/g, "_").replace(/^\.+/, "") || "page";
+}
+
 export function renderStandalonePageHtml(params: {
   sanitizedHtml: string;
   tokens: DesignTokens;
@@ -75,14 +83,17 @@ export function buildDesignExportZip(params: {
     uiStyle: styleDef.slug,
     uiStyleName: styleDef.name,
     exportedAt: new Date().toISOString(),
-    pages: params.pages.map((p) => ({
-      key: p.key,
-      title: p.title,
-      route: p.route,
-      status: p.status,
-      version: p.version,
-      file: `pages/${p.key}.html`,
-    })),
+    pages: params.pages.map((p) => {
+      const safeKey = sanitizeExportPageKey(p.key);
+      return {
+        key: p.key,
+        title: p.title,
+        route: p.route,
+        status: p.status,
+        version: p.version,
+        file: `pages/${safeKey}.html`,
+      };
+    }),
   };
 
   const files: Record<string, Uint8Array> = {
@@ -91,16 +102,19 @@ export function buildDesignExportZip(params: {
   };
 
   for (const page of params.pages) {
+    const safeKey = sanitizeExportPageKey(page.key);
+    const sanitizedHtml =
+      page.html && page.html.trim().length > 0
+        ? page.html
+        : buildPlannedFallbackHtml(page.title, page.purpose);
     const standalone = renderStandalonePageHtml({
-      sanitizedHtml:
-        page.html ??
-        `<main><h1>${escapeHtml(page.title)}</h1><p>${escapeHtml(page.purpose)}</p></main>`,
+      sanitizedHtml,
       tokens: params.tokens,
       platform: params.platform,
       uiStyle: styleDef.slug,
       language: params.language,
     });
-    files[`pages/${page.key}.html`] = strToU8(standalone);
+    files[`pages/${safeKey}.html`] = strToU8(standalone);
   }
 
   return zipSync(files);

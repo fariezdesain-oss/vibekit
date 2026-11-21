@@ -16,6 +16,7 @@ export interface EventsPollResponse {
   answersSubmittedAt: string | null;
   latestEventId?: number;
   events: ProjectEventItem[];
+  stageChanged?: boolean;
 }
 
 export function useProjectEvents(
@@ -23,17 +24,40 @@ export function useProjectEvents(
   options?: {
     enabled?: boolean;
     initialStage?: string;
+    initialLatestEventId?: number;
     onNewEvents?: (data: EventsPollResponse) => void;
   },
 ) {
-  const lastIdRef = useRef<number>(0);
-  const initializedRef = useRef<boolean>(false);
-  const lastStageRef = useRef<string | undefined>(options?.initialStage);
+  const initialLatestId =
+    typeof options?.initialLatestEventId === "number" &&
+    options.initialLatestEventId > 0
+      ? options.initialLatestEventId
+      : 0;
+  const pollStateRef = useRef<{
+    projectId: string;
+    lastId: number;
+    initialized: boolean;
+    lastStage: string | undefined;
+  }>({
+    projectId,
+    lastId: initialLatestId,
+    initialized: initialLatestId > 0,
+    lastStage: options?.initialStage,
+  });
   const onNewEventsRef = useRef(options?.onNewEvents);
 
   useEffect(() => {
     onNewEventsRef.current = options?.onNewEvents;
   }, [options?.onNewEvents]);
+
+  useEffect(() => {
+    pollStateRef.current = {
+      projectId,
+      lastId: initialLatestId,
+      initialized: initialLatestId > 0,
+      lastStage: options?.initialStage,
+    };
+  }, [projectId, initialLatestId, options?.initialStage]);
 
   const query = useQuery<EventsPollResponse>({
     queryKey: ["project-events", projectId],
@@ -41,9 +65,18 @@ export function useProjectEvents(
     refetchInterval: 3_000,
     refetchIntervalInBackground: false,
     queryFn: async () => {
-      const url = !initializedRef.current
+      if (pollStateRef.current.projectId !== projectId) {
+        pollStateRef.current = {
+          projectId,
+          lastId: initialLatestId,
+          initialized: initialLatestId > 0,
+          lastStage: options?.initialStage,
+        };
+      }
+      const st = pollStateRef.current;
+      const url = !st.initialized
         ? `/api/app/projects/${projectId}/events?tail=1`
-        : `/api/app/projects/${projectId}/events?after=${lastIdRef.current}`;
+        : `/api/app/projects/${projectId}/events?after=${st.lastId}`;
       const res = await fetch(url, { cache: "no-store" });
       if (!res.ok) {
         throw new Error("Polling gagal");
@@ -53,34 +86,36 @@ export function useProjectEvents(
         throw new Error("Polling gagal");
       }
 
-      if (!initializedRef.current) {
-        initializedRef.current = true;
+      if (!st.initialized) {
+        st.initialized = true;
         if (typeof data.latestEventId === "number") {
-          lastIdRef.current = data.latestEventId;
+          st.lastId = data.latestEventId;
         } else if (data.events.length > 0) {
-          lastIdRef.current = data.events[data.events.length - 1]!.id;
+          st.lastId = data.events[data.events.length - 1]!.id;
         }
         const stageChangedSinceSsr =
-          lastStageRef.current !== undefined &&
-          data.stage !== lastStageRef.current;
-        lastStageRef.current = data.stage;
+          st.lastStage !== undefined && data.stage !== st.lastStage;
+        st.lastStage = data.stage;
         if (stageChangedSinceSsr) {
-          onNewEventsRef.current?.(data);
+          onNewEventsRef.current?.({
+            ...data,
+            stageChanged: true,
+          });
         }
-        return data;
+        return { ...data, stageChanged: stageChangedSinceSsr };
       }
 
-      const stageChanged = data.stage !== lastStageRef.current;
-      lastStageRef.current = data.stage;
+      const stageChanged = data.stage !== st.lastStage;
+      st.lastStage = data.stage;
 
       if (data.events.length > 0) {
-        lastIdRef.current = data.events[data.events.length - 1]!.id;
-        onNewEventsRef.current?.(data);
+        st.lastId = data.events[data.events.length - 1]!.id;
+        onNewEventsRef.current?.({ ...data, stageChanged });
       } else if (stageChanged) {
-        onNewEventsRef.current?.(data);
+        onNewEventsRef.current?.({ ...data, stageChanged: true });
       }
 
-      return data;
+      return { ...data, stageChanged };
     },
   });
 

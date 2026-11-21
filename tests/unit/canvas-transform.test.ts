@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   CANVAS_MAX_SCALE,
   CANVAS_MIN_SCALE,
+  cancelLibraryAnimation,
   clampCanvasPanPosition,
   classifyWheelGesture,
   computeExponentialZoomScale,
@@ -111,5 +112,31 @@ describe("DesignKit canvas smooth zoom and scroll-pan helpers", () => {
     const tooLow = clampCanvasPanPosition(0, 2000, 1, singleFrameBounds);
     expect(tooHigh.y).toBe(120 - 460);
     expect(tooLow.y).toBe(540 - 120);
+  });
+
+  it("cancels active react-zoom-pan-pinch animation frame and resolves pending promise", () => {
+    const cancelled: number[] = [];
+    const prevCancel = globalThis.cancelAnimationFrame;
+    globalThis.cancelAnimationFrame = (id: number) => {
+      cancelled.push(id);
+    };
+    try {
+      let resolved = false;
+      const fakeInstance = {
+        animation: () => {},
+        animationFrame: 42,
+        animationResolve: () => {
+          resolved = true;
+        },
+      };
+      cancelLibraryAnimation(fakeInstance);
+      expect(cancelled).toEqual([42]);
+      expect(fakeInstance.animation).toBeNull();
+      expect(fakeInstance.animationFrame).toBeNull();
+      expect(fakeInstance.animationResolve).toBeNull();
+      expect(resolved).toBe(true);
+    } finally {
+      globalThis.cancelAnimationFrame = prevCancel;
+    }
   });
 });

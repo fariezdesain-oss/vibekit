@@ -1,5 +1,12 @@
 import { and, desc, eq, inArray } from "drizzle-orm";
-import { getDb, withTransaction } from "@/db/client";
+import { stageAtLeast } from "@/core/state-machine";
+import {
+  getDb,
+  withTransaction,
+  type AppDatabase,
+  type DbTransaction,
+} from "@/db/client";
+import { awaitForUpdate, isPgUniqueViolation } from "@/db/tx-helpers";
 import { recordEventInTx } from "@/db/repositories/events-repo";
 import { prdRevisions, prdSections, projects } from "@/db/schema";
 import {
@@ -20,8 +27,11 @@ export interface PrdSectionRecord {
   updatedAt: Date;
 }
 
-export async function getPrdCompletenessForProject(projectId: string) {
-  const rows = await getDb()
+export async function getPrdCompletenessForProject(
+  projectId: string,
+  db: AppDatabase | DbTransaction = getDb(),
+) {
+  const rows = await db
     .select({ section: prdSections.section })
     .from(prdSections)
     .where(eq(prdSections.projectId, projectId));
@@ -82,13 +92,18 @@ export async function upsertPrdSectionTx(params: {
   updatedBy: "agent" | "user";
 }) {
   return withTransaction(async (tx) => {
-    const [project] = await tx
-      .select()
-      .from(projects)
-      .where(
-        and(eq(projects.id, params.projectId), eq(projects.userId, params.userId)),
-      )
-      .limit(1);
+    const [project] = await awaitForUpdate(
+      tx
+        .select()
+        .from(projects)
+        .where(
+          and(
+            eq(projects.id, params.projectId),
+            eq(projects.userId, params.userId),
+          ),
+        )
+        .limit(1),
+    );
 
     if (!project) {
       return { ok: false as const, code: "NOT_FOUND" as const };
@@ -108,58 +123,65 @@ export async function upsertPrdSectionTx(params: {
     const now = new Date();
     let version = 1;
 
-    if (existing) {
-      if (existing.content.trim() !== params.content.trim()) {
-        await tx.insert(prdRevisions).values({
-          projectId: params.projectId,
-          section: existing.section,
-          content: existing.content,
-          version: existing.version,
-          createdBy: existing.updatedBy,
-        });
+    try {
+      if (existing) {
+        if (existing.content.trim() !== params.content.trim()) {
+          await tx.insert(prdRevisions).values({
+            projectId: params.projectId,
+            section: existing.section,
+            content: existing.content,
+            version: existing.version,
+            createdBy: existing.updatedBy,
+          });
 
-        const oldRevisions = await tx
-          .select({ id: prdRevisions.id })
-          .from(prdRevisions)
-          .where(
-            and(
-              eq(prdRevisions.projectId, params.projectId),
-              eq(prdRevisions.section, params.section),
-            ),
-          )
-          .orderBy(desc(prdRevisions.version))
-          .offset(MAX_PRD_SECTION_REVISIONS);
-        if (oldRevisions.length > 0) {
-          await tx
-            .delete(prdRevisions)
+          const oldRevisions = await tx
+            .select({ id: prdRevisions.id })
+            .from(prdRevisions)
             .where(
-              inArray(
-                prdRevisions.id,
-                oldRevisions.map((r) => r.id),
+              and(
+                eq(prdRevisions.projectId, params.projectId),
+                eq(prdRevisions.section, params.section),
               ),
-            );
+            )
+            .orderBy(desc(prdRevisions.version))
+            .offset(MAX_PRD_SECTION_REVISIONS);
+          if (oldRevisions.length > 0) {
+            await tx
+              .delete(prdRevisions)
+              .where(
+                inArray(
+                  prdRevisions.id,
+                  oldRevisions.map((r) => r.id),
+                ),
+              );
+          }
         }
-      }
 
-      version = existing.version + 1;
-      await tx
-        .update(prdSections)
-        .set({
+        version = existing.version + 1;
+        await tx
+          .update(prdSections)
+          .set({
+            content: params.content,
+            version,
+            updatedBy: params.updatedBy,
+            updatedAt: now,
+          })
+          .where(eq(prdSections.id, existing.id));
+      } else {
+        await tx.insert(prdSections).values({
+          projectId: params.projectId,
+          section: params.section,
           content: params.content,
-          version,
+          version: 1,
           updatedBy: params.updatedBy,
           updatedAt: now,
-        })
-        .where(eq(prdSections.id, existing.id));
-    } else {
-      await tx.insert(prdSections).values({
-        projectId: params.projectId,
-        section: params.section,
-        content: params.content,
-        version: 1,
-        updatedBy: params.updatedBy,
-        updatedAt: now,
-      });
+        });
+      }
+    } catch (err) {
+      if (isPgUniqueViolation(err)) {
+        return { ok: false as const, code: "CONFLICT" as const };
+      }
+      throw err;
     }
 
     const allSections = await tx
@@ -171,9 +193,15 @@ export async function upsertPrdSectionTx(params: {
       allSections.map((s) => s.section),
     );
 
+    const nextStage =
+      project.stage && !stageAtLeast(project.stage, "prd")
+        ? "prd"
+        : project.stage;
+
     await tx
       .update(projects)
       .set({
+        ...(nextStage ? { stage: nextStage } : {}),
         updatedAt: now,
       })
       .where(eq(projects.id, params.projectId));

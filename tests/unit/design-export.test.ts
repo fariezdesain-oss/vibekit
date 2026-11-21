@@ -96,5 +96,30 @@ describe("DesignKit tokens, renderer, and ZIP export", () => {
     expect(pageHtml).toContain("&lt;img src=x onerror=alert(1)&gt;");
     expect(pageHtml).toContain("A &amp; B &quot;quoted&quot;");
   });
+
+  it("escapes pipe and newline characters in DESIGN.md Markdown table cells", () => {
+    const tokens = resolveDesignTokens(foundation, null);
+    const zipBytes = buildDesignExportZip({
+      projectTitle: "App | Satu\nDua",
+      platform: "web",
+      foundation,
+      tokens,
+      pages: [
+        {
+          key: "beranda",
+          title: "Beranda | Utama",
+          route: "/beranda",
+          purpose: "Ringkasan | cepat\nuntuk kasir",
+          status: "planned",
+          version: 0,
+          html: null,
+        },
+      ],
+    });
+    const files = unzipSync(zipBytes);
+    const md = strFromU8(files["DESIGN.md"]!);
+    expect(md).toContain("# DESIGN.md - App \\| Satu Dua");
+    expect(md).toContain("| `beranda` | Beranda \\| Utama | `/beranda` | planned (v0) | Ringkasan \\| cepat untuk kasir |");
+  });
 });
 

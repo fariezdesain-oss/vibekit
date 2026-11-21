@@ -48,6 +48,7 @@ import { UiStylePicker } from "@/components/design/UiStylePicker";
 import { WaitingAgentBanner } from "@/components/layout/WaitingAgentBanner";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
+import { canCompleteDesignWorkspace } from "@/core/design-state";
 import {
   buildStitchAgentPrompt,
   buildStitchQueuePrompt,
@@ -71,11 +72,15 @@ import {
   describeSemanticAreaLabel,
   resolveDummyTargetPage,
   type DummyActionPayload,
+  type IframeKeydownPayload,
   type IframePanPayload,
 } from "@/design/inspector-helpers";
 import type { DesignUiStyleSlug } from "@/design/styles/catalog";
 import { buildCatalogGoogleFontsHref } from "@/design/tokens";
-import { useCanvasShortcuts } from "@/hooks/useCanvasShortcuts";
+import {
+  matchCanvasShortcutAction,
+  useCanvasShortcuts,
+} from "@/hooks/useCanvasShortcuts";
 import { useProjectEvents } from "@/hooks/useProjectEvents";
 import { useSmoothCanvasWheel } from "@/hooks/useSmoothCanvasWheel";
 import { readApiErrorMessage } from "@/lib/http-client";
@@ -117,8 +122,21 @@ export function DesignWorkspace({
   const [tab, setTab] = useState<"canvas" | "plan" | "designmd">(
     status === "plan_ready" ? "plan" : "canvas",
   );
-  const [viewport, setViewport] = useState<DeviceViewportKey>(
-    platform === "mobile" ? "mobile_390" : "desktop",
+  const defaultViewport: DeviceViewportKey =
+    platform === "mobile" ? "mobile_390" : "desktop";
+  const [viewportSelection, setViewportSelection] = useState<{
+    platform: DesignPlatform;
+    value: DeviceViewportKey;
+  } | null>(null);
+  const viewport =
+    viewportSelection && viewportSelection.platform === platform
+      ? viewportSelection.value
+      : defaultViewport;
+  const setViewport = useCallback(
+    (next: DeviceViewportKey) => {
+      setViewportSelection({ platform, value: next });
+    },
+    [platform],
   );
   const [activeTool, setActiveTool] = useState<CanvasTool>("select");
   const [selectedPageKey, setSelectedPageKey] = useState<string | null>(null);
@@ -156,6 +174,7 @@ export function DesignWorkspace({
   const anchorRafRef = useRef<number | null>(null);
   const scheduleAnchorCallbackRef = useRef<(() => void) | null>(null);
   const iframePanRef = useRef<{ lastX: number; lastY: number } | null>(null);
+  const panStartPosRef = useRef<{ x: number; y: number } | null>(null);
   const justPannedUntilRef = useRef(0);
 
   const commentMode = activeTool === "comment";
@@ -213,14 +232,18 @@ export function DesignWorkspace({
       if (payload.type === "vk-pan-start") {
         cancelSmoothWheel();
         iframePanRef.current = {
-          lastX: payload.clientX,
-          lastY: payload.clientY,
+          lastX: payload.screenX ?? payload.clientX ?? 0,
+          lastY: payload.screenY ?? payload.clientY ?? 0,
         };
         setIframePanning(true);
         return;
       }
       if (payload.type === "vk-pan-move") {
-        applyIframePanPoint(payload.clientX, payload.clientY);
+        const panX = payload.screenX ?? payload.clientX;
+        const panY = payload.screenY ?? payload.clientY;
+        if (typeof panX === "number" && typeof panY === "number") {
+          applyIframePanPoint(panX, panY);
+        }
         return;
       }
       endIframePan();
@@ -230,7 +253,13 @@ export function DesignWorkspace({
 
   useEffect(() => {
     if (!iframePanning) return;
-    const onMove = (ev: MouseEvent) => applyIframePanPoint(ev.clientX, ev.clientY);
+    const onMove = (ev: MouseEvent) => {
+      if ((ev.buttons & 1) === 0) {
+        endIframePan();
+        return;
+      }
+      applyIframePanPoint(ev.screenX, ev.screenY);
+    };
     const onUp = () => endIframePan();
     window.addEventListener("mousemove", onMove);
     window.addEventListener("mouseup", onUp);
@@ -297,10 +326,35 @@ export function DesignWorkspace({
     setPendingTarget(null);
     setActiveDummyAction(null);
     setSelectedPageKey(null);
+    setCommentDraft("");
+    setActiveCommentId(null);
   }, []);
 
+  const handleIframeKeydown = useCallback(
+    (payload: IframeKeydownPayload) => {
+      if (!canvasActive || focusedPageKey || setupEditorOpen) {
+        return;
+      }
+      matchCanvasShortcutAction(payload, {
+        onSelectTool: handleSelectTool,
+        onFitAll: handleFitAll,
+        onZoomToSelected: handleZoomToSelected,
+        onEscape: handleEscape,
+      });
+    },
+    [
+      canvasActive,
+      focusedPageKey,
+      setupEditorOpen,
+      handleSelectTool,
+      handleFitAll,
+      handleZoomToSelected,
+      handleEscape,
+    ],
+  );
+
   useCanvasShortcuts({
-    enabled: canvasActive && !focusedPageKey,
+    enabled: canvasActive && !focusedPageKey && !setupEditorOpen,
     onSelectTool: handleSelectTool,
     onFitAll: handleFitAll,
     onZoomToSelected: handleZoomToSelected,
@@ -310,11 +364,37 @@ export function DesignWorkspace({
 
   const { isDisconnected } = useProjectEvents(projectId, {
     onNewEvents: (data) => {
-      if (data.events.some((ev) => ev.type.startsWith("design."))) {
+      if (
+        data.stageChanged ||
+        data.events.some((ev) => ev.type.startsWith("design."))
+      ) {
         router.refresh();
       }
     },
   });
+
+  const handleSidebarSelectComment = useCallback(
+    (commentId: string) => {
+      setActiveCommentId(commentId);
+      const target = comments.find((c) => c.id === commentId);
+      if (target) {
+        setSelectedPageKey(target.pageKey);
+        setPendingTarget(null);
+        setCommentDraft("");
+        setCommentFilter(target.status);
+        handleZoomToPage(target.pageKey);
+      }
+    },
+    [comments, handleZoomToPage],
+  );
+
+  const activeComment = useMemo(
+    () =>
+      activeCommentId
+        ? (comments.find((c) => c.id === activeCommentId) ?? null)
+        : null,
+    [comments, activeCommentId],
+  );
 
   const handleCloseFocus = useCallback(() => {
     setActionError(null);
@@ -423,7 +503,7 @@ export function DesignWorkspace({
     }
   }
 
-  const openCommentCount = comments.filter((c) => c.status === "open").length;
+  const openCommentCount = pages.reduce((sum, p) => sum + p.openComments, 0);
   const focusedPage = focusedPageKey
     ? (pages.find((p) => p.key === focusedPageKey) ?? null)
     : null;
@@ -484,7 +564,7 @@ export function DesignWorkspace({
           previewRect.top -
           vpRect.top +
           (pendingTarget.element.rect.y / frameMetrics.dims.height) *
-            previewRect.height;
+          previewRect.height;
         const rawHeight =
           (pendingTarget.element.rect.height / frameMetrics.dims.height) *
           previewRect.height;
@@ -515,9 +595,9 @@ export function DesignWorkspace({
 
       setPromptAnchor((prev) =>
         prev &&
-        prev.left === nextPos.left &&
-        prev.top === nextPos.top &&
-        prev.placement === nextPos.placement
+          prev.left === nextPos.left &&
+          prev.top === nextPos.top &&
+          prev.placement === nextPos.placement
           ? prev
           : nextPos,
       );
@@ -557,11 +637,11 @@ export function DesignWorkspace({
     schedulePromptAnchorUpdate,
   ]);
 
-  const canComplete =
-    status === "building" &&
-    pages.length > 0 &&
-    pages.every((p) => p.status !== "planned") &&
-    openCommentCount === 0;
+  const canComplete = canCompleteDesignWorkspace({
+    status,
+    pages,
+    openCommentCount,
+  });
 
   const canEditSetup =
     foundations.length > 0 &&
@@ -628,681 +708,702 @@ export function DesignWorkspace({
 
       <div className="flex flex-col gap-2.5 sm:gap-4">
         <div className="flex flex-wrap items-center justify-between gap-2">
-        <div className="flex items-center gap-1 overflow-x-auto no-scrollbar">
-          {(
-            [
-              ["canvas", "Canvas"],
-              ["plan", `Rencana (${pages.length})`],
-              ["designmd", "DESIGN.md"],
-            ] as const
-          ).map(([id, label]) => (
-            <button
-              key={id}
-              type="button"
-              onClick={() => setTab(id)}
-              className={`inline-flex shrink-0 h-7 items-center rounded-full px-2.5 py-0.5 text-[11px] font-medium transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent ${
-                tab === id
+          <div className="flex items-center gap-1 overflow-x-auto no-scrollbar">
+            {(
+              [
+                ["canvas", "Canvas"],
+                ["plan", `Rencana (${pages.length})`],
+                ["designmd", "DESIGN.md"],
+              ] as const
+            ).map(([id, label]) => (
+              <button
+                key={id}
+                type="button"
+                onClick={() => setTab(id)}
+                className={`inline-flex shrink-0 h-7 items-center rounded-full px-2.5 py-0.5 text-[11px] font-medium transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent ${tab === id
                   ? "bg-accent/15 text-accent border border-accent/40"
                   : "text-muted hover:text-foreground"
-              }`}
-            >
-              {label}
-            </button>
-          ))}
-        </div>
-
-        <div className="flex w-full sm:w-auto flex-nowrap overflow-x-auto no-scrollbar sm:flex-wrap items-center gap-1.5 pb-0.5 sm:pb-0">
-          {tab === "canvas" && (
-            <DeviceToggle
-              platform={platform}
-              value={viewport}
-              onChange={setViewport}
-            />
-          )}
-
-          <a
-            href={`/api/designkit/projects/${projectId}/export.zip`}
-            className={buttonVariants({
-              variant: "secondary",
-              size: "compact",
-              className: "shrink-0",
-            })}
-          >
-            <FileArchive className="h-3 w-3" aria-hidden="true" />
-            Export ZIP
-          </a>
-
-          {status === "building" && (
-            <Button
-              variant="primary"
-              size="compact"
-              className="shrink-0"
-              disabled={!canComplete || busy}
-              onClick={() => handleDesignStatusAction("complete")}
-              title={
-                canComplete
-                  ? "Selesaikan desain"
-                  : "Semua halaman harus minimal berstatus draft dan 0 komentar terbuka"
-              }
-            >
-              <CheckCircle2 className="h-3 w-3" aria-hidden="true" />
-              Selesaikan desain
-            </Button>
-          )}
-
-          {status === "done" && (
-            <Button
-              variant="secondary"
-              size="compact"
-              className="shrink-0"
-              disabled={busy}
-              onClick={() => handleDesignStatusAction("reopen")}
-            >
-              <RotateCcw className="h-3 w-3" aria-hidden="true" />
-              Lanjutkan revisi
-            </Button>
-          )}
-
-          {canEditSetup && (
-            <Button
-              variant="secondary"
-              size="compact"
-              className="shrink-0"
-              disabled={busy}
-              onClick={() => {
-                setDraftFoundationSlug(foundationSlug);
-                setDraftUiStyle(uiStyle);
-                setSetupEditorOpen((prev) => !prev);
-              }}
-            >
-              <Palette className="h-3 w-3" aria-hidden="true" />
-              {setupEditorOpen ? "Tutup Pengaturan" : "Ubah Foundation & Gaya"}
-            </Button>
-          )}
-
-          <Button
-            variant="danger"
-            size="compact"
-            className="shrink-0"
-            disabled={busy}
-            onClick={() => void handleDeleteDesign()}
-          >
-            <Trash2 className="h-3 w-3" aria-hidden="true" />
-            Hapus Desain
-          </Button>
-        </div>
-      </div>
-
-      {actionError && (
-        <p role="alert" className="text-xs text-danger">
-          {actionError}
-        </p>
-      )}
-
-      {setupEditorOpen && canEditSetup && (
-        <Card className="p-4 space-y-4 border-accent/40 bg-surface">
-          {catalogFontsHref && (
-            <link rel="stylesheet" href={catalogFontsHref} />
-          )}
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <div>
-              <h2 className="text-sm font-semibold text-foreground">
-                Ubah Foundation &amp; Gaya UI/UX (Sebelum Halaman Pertama Dibuat)
-              </h2>
-              <p className="text-xs text-muted">
-                Perubahan otomatis memperbarui token desain &amp; DESIGN.md sebelum AI agent merancang halaman.
-              </p>
-            </div>
-            <div className="flex items-center gap-2">
-              <Button
-                variant="ghost"
-                size="sm"
-                disabled={busy}
-                onClick={() => setSetupEditorOpen(false)}
+                  }`}
               >
-                Batal
+                {label}
+              </button>
+            ))}
+          </div>
+
+          <div className="flex w-full sm:w-auto flex-nowrap overflow-x-auto no-scrollbar sm:flex-wrap items-center gap-1.5 pb-0.5 sm:pb-0">
+            {tab === "canvas" && (
+              <DeviceToggle
+                platform={platform}
+                value={viewport}
+                onChange={setViewport}
+              />
+            )}
+
+            {canEditSetup && (
+              <Button
+                variant={setupEditorOpen ? "primary" : "secondary"}
+                size="compact"
+                className="shrink-0"
+                disabled={busy}
+                onClick={() => setSetupEditorOpen((prev) => !prev)}
+              >
+                <Palette className="h-3 w-3" aria-hidden="true" />
+                Fondasi &amp; Gaya
               </Button>
+            )}
+
+            <a
+              href={`/api/designkit/projects/${projectId}/export.zip`}
+              className={buttonVariants({
+                variant: "secondary",
+                size: "compact",
+                className: "shrink-0",
+              })}
+            >
+              <FileArchive className="h-3 w-3" aria-hidden="true" />
+              Export ZIP
+            </a>
+
+            {status === "done" && (
+              <Button
+                variant="secondary"
+                size="compact"
+                className="shrink-0"
+                disabled={busy}
+                onClick={() => handleDesignStatusAction("reopen")}
+              >
+                <RotateCcw className="h-3 w-3" aria-hidden="true" />
+                Lanjutkan revisi
+              </Button>
+            )}
+
+            {status === "building" && (
               <Button
                 variant="primary"
-                size="sm"
-                disabled={busy}
-                onClick={() => void handleSaveSetupUpdate()}
+                size="compact"
+                className="shrink-0"
+                disabled={!canComplete || busy}
+                onClick={() => handleDesignStatusAction("complete")}
+                title={
+                  canComplete
+                    ? "Selesaikan desain"
+                    : "Semua halaman harus berstatus drafted/approved (bukan planned atau revising) dan 0 komentar terbuka"
+                }
               >
-                {busy ? "Menyimpan..." : "Simpan Perubahan"}
+                <CheckCircle2 className="h-3 w-3" aria-hidden="true" />
+                Selesaikan desain
               </Button>
-            </div>
-          </div>
+            )}
 
-          <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
-            <div className="space-y-2">
-              <h3 className="text-xs font-semibold text-foreground">
-                Foundation ({foundations.length} Pilihan)
-              </h3>
-              <div className="max-h-[320px] overflow-y-auto rounded-[12px] border border-border bg-background p-2 space-y-1">
-                {foundations.map((f) => (
-                  <FoundationCard
-                    key={f.slug}
-                    foundation={f}
-                    selected={draftFoundationSlug === f.slug}
-                    onSelect={() => setDraftFoundationSlug(f.slug)}
-                  />
-                ))}
+            <Button
+              variant="danger"
+              size="compact"
+              className="shrink-0"
+              disabled={busy}
+              onClick={() => void handleDeleteDesign()}
+            >
+              <Trash2 className="h-3 w-3" aria-hidden="true" />
+              Hapus Desain
+            </Button>
+          </div>
+        </div>
+
+        {actionError && (
+          <p role="alert" className="text-xs text-danger">
+            {actionError}
+          </p>
+        )}
+
+        {setupEditorOpen && canEditSetup && (
+          <Card className="p-4 space-y-4 border-accent/40 bg-surface">
+            {catalogFontsHref && (
+              <link rel="stylesheet" href={catalogFontsHref} />
+            )}
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <h2 className="text-sm font-semibold text-foreground">
+                  Ubah Foundation &amp; Gaya UI/UX (Sebelum Halaman Pertama Dibuat)
+                </h2>
+                <p className="text-xs text-muted">
+                  Perubahan otomatis memperbarui token desain &amp; DESIGN.md sebelum AI agent merancang halaman.
+                </p>
+              </div>
+              <div className="flex items-center gap-2">
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  disabled={busy}
+                  onClick={() => setSetupEditorOpen(false)}
+                >
+                  Batal
+                </Button>
+                <Button
+                  variant="primary"
+                  size="sm"
+                  disabled={busy}
+                  onClick={() => void handleSaveSetupUpdate()}
+                >
+                  {busy ? "Menyimpan..." : "Simpan Perubahan"}
+                </Button>
               </div>
             </div>
 
-            <div className="space-y-2">
-              <h3 className="text-xs font-semibold text-foreground">
-                Gaya UI/UX (34 Pilihan)
-              </h3>
-              <UiStylePicker
-                value={draftUiStyle}
-                onChange={setDraftUiStyle}
-              />
-            </div>
-          </div>
-        </Card>
-      )}
-
-      {tab === "plan" && (
-        <div className="pt-1">
-          <PlanEditor
-            projectId={projectId}
-            pages={pages}
-            canApprove={status === "plan_ready"}
-            canEdit={
-              (status === "planning" || status === "plan_ready") &&
-              pages.every((p) => p.status === "planned")
-            }
-          />
-        </div>
-      )}
-
-      {tab === "designmd" && (
-        <div className="pt-1">
-          <DesignMdView projectId={projectId} markdown={designMd} />
-        </div>
-      )}
-
-      {tab === "canvas" && (
-        <div className="flex flex-col gap-3 sm:gap-4 lg:flex-row">
-          <div
-            ref={canvasViewportRef}
-            className="relative flex-1 overflow-hidden rounded-[10px] sm:rounded-[12px] border border-border bg-surface-elevated/40 min-h-[460px] h-[66dvh] sm:h-auto sm:min-h-[600px]"
-          >
-            {pages.length === 0 ? (
-              <div className="flex h-[600px] items-center justify-center p-6 text-center text-sm text-muted">
-                Belum ada halaman. Menunggu agent menyusun rencana desain.
-              </div>
-            ) : (
-              <TransformWrapper
-                ref={transformRef}
-                initialScale={1}
-                minScale={CANVAS_MIN_SCALE}
-                maxScale={CANVAS_MAX_SCALE}
-                limitToBounds={false}
-                wheel={{ disabled: true }}
-                trackPadPanning={{ disabled: true }}
-                doubleClick={{ disabled: true }}
-                panning={{
-                  disabled: false,
-                  velocityDisabled: false,
-                  excluded: ["button", "a", "textarea", "input"],
-                }}
-                onPanningStart={() => cancelSmoothWheel()}
-                onPanning={() => schedulePromptAnchorUpdate()}
-                onZoom={() => schedulePromptAnchorUpdate()}
-                onTransform={() => schedulePromptAnchorUpdate()}
-                onPanningStop={() => {
-                  justPannedUntilRef.current = performance.now() + 120;
-                  schedulePromptAnchorUpdate();
-                }}
-              >
-                {({ zoomIn, zoomOut, resetTransform }) => (
-                  <>
-                    <CanvasToolbar
-                      activeTool={activeTool}
-                      onSelectTool={handleSelectTool}
-                      onFitAll={handleFitAll}
+            <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
+              <div className="space-y-2">
+                <h3 className="text-xs font-semibold text-foreground">
+                  Foundation ({foundations.length} Pilihan)
+                </h3>
+                <div className="max-h-[320px] overflow-y-auto rounded-[12px] border border-border bg-background p-2 space-y-1">
+                  {foundations.map((f) => (
+                    <FoundationCard
+                      key={f.slug}
+                      foundation={f}
+                      selected={draftFoundationSlug === f.slug}
+                      onSelect={() => setDraftFoundationSlug(f.slug)}
                     />
+                  ))}
+                </div>
+              </div>
 
-                    <div className="absolute right-2 top-11 sm:right-3 sm:top-3 z-20 flex items-center gap-1.5">
-                      {commentsMinimized && (
-                        <button
-                          type="button"
-                          onClick={() => setCommentsMinimized(false)}
-                          aria-label={`Tampilkan panel komentar (${openCommentCount} terbuka)`}
-                          title="Tampilkan panel komentar"
-                          className="inline-flex h-7 items-center gap-1 rounded-[7px] border border-border bg-surface/95 px-2 py-0.5 text-[11px] font-medium leading-none text-foreground shadow-md hover:bg-surface-elevated transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-accent"
+              <div className="space-y-2">
+                <h3 className="text-xs font-semibold text-foreground">
+                  Gaya UI/UX (34 Pilihan)
+                </h3>
+                <UiStylePicker
+                  value={draftUiStyle}
+                  onChange={setDraftUiStyle}
+                />
+              </div>
+            </div>
+          </Card>
+        )}
+
+        {tab === "plan" && (
+          <div className="pt-1">
+            <PlanEditor
+              projectId={projectId}
+              pages={pages}
+              canApprove={status === "plan_ready"}
+              canEdit={
+                (status === "planning" || status === "plan_ready") &&
+                pages.every((p) => p.status === "planned")
+              }
+            />
+          </div>
+        )}
+
+        {tab === "designmd" && (
+          <div className="pt-1">
+            <DesignMdView projectId={projectId} markdown={designMd} />
+          </div>
+        )}
+
+        {tab === "canvas" && (
+          <div className="flex flex-col gap-3 sm:gap-4 lg:flex-row">
+            <div
+              ref={canvasViewportRef}
+              className="relative flex-1 overflow-hidden rounded-[10px] sm:rounded-[12px] border border-border bg-surface-elevated/40 min-h-[460px] h-[66dvh] sm:h-auto sm:min-h-[600px]"
+            >
+              {pages.length === 0 ? (
+                <div className="flex h-[600px] items-center justify-center p-6 text-center text-sm text-muted">
+                  Belum ada halaman. Menunggu agent menyusun rencana desain.
+                </div>
+              ) : (
+                <TransformWrapper
+                  ref={transformRef}
+                  initialScale={1}
+                  minScale={CANVAS_MIN_SCALE}
+                  maxScale={CANVAS_MAX_SCALE}
+                  limitToBounds={false}
+                  wheel={{ disabled: true }}
+                  trackPadPanning={{ disabled: true }}
+                  doubleClick={{ disabled: true }}
+                  panning={{
+                    disabled: false,
+                    velocityDisabled: false,
+                    excluded: ["button", "a", "textarea", "input"],
+                  }}
+                  onPanningStart={(ref) => {
+                    cancelSmoothWheel();
+                    panStartPosRef.current = {
+                      x: ref.state.positionX,
+                      y: ref.state.positionY,
+                    };
+                  }}
+                  onPanning={() => schedulePromptAnchorUpdate()}
+                  onZoom={() => schedulePromptAnchorUpdate()}
+                  onTransform={() => schedulePromptAnchorUpdate()}
+                  onPanningStop={(ref) => {
+                    const start = panStartPosRef.current;
+                    panStartPosRef.current = null;
+                    const dist = start
+                      ? Math.hypot(
+                        ref.state.positionX - start.x,
+                        ref.state.positionY - start.y,
+                      )
+                      : 0;
+                    if (dist > 3) {
+                      justPannedUntilRef.current = performance.now() + 120;
+                    }
+                    schedulePromptAnchorUpdate();
+                  }}
+                >
+                  {({ zoomIn, zoomOut, resetTransform }) => (
+                    <>
+                      <CanvasToolbar
+                        activeTool={activeTool}
+                        onSelectTool={handleSelectTool}
+                        onFitAll={handleFitAll}
+                      />
+
+                      <div className="absolute right-2 top-11 sm:right-3 sm:top-3 z-20 flex items-center gap-1.5">
+                        {commentsMinimized && (
+                          <button
+                            type="button"
+                            onClick={() => setCommentsMinimized(false)}
+                            aria-label={`Tampilkan panel komentar (${openCommentCount} terbuka)`}
+                            title="Tampilkan panel komentar"
+                            className="inline-flex h-7 items-center gap-1 rounded-[7px] border border-border bg-surface/95 px-2 py-0.5 text-[11px] font-medium leading-none text-foreground shadow-md hover:bg-surface-elevated transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-accent"
+                          >
+                            <MessageSquare
+                              className="h-3 w-3 text-accent"
+                              aria-hidden="true"
+                            />
+                            <span>Komentar ({openCommentCount})</span>
+                          </button>
+                        )}
+
+                        <div className="flex items-center gap-0.5 rounded-[8px] border border-border bg-surface/95 p-0.5 shadow-md">
+                          <Button
+                            size="icon-xs"
+                            variant="ghost"
+                            className="h-7 w-7 sm:h-[26px] sm:w-[26px] rounded-[6px]"
+                            onClick={() => {
+                              cancelSmoothWheel();
+                              zoomOut(0.25, 200, "easeOut");
+                            }}
+                            aria-label="Perkecil canvas"
+                            title="Perkecil canvas (Shift + Scroll bawah)"
+                          >
+                            <ZoomOut className="h-3 w-3" aria-hidden="true" />
+                          </Button>
+                          <Button
+                            size="icon-xs"
+                            variant="ghost"
+                            className="h-7 w-7 sm:h-[26px] sm:w-[26px] rounded-[6px]"
+                            onClick={() => {
+                              cancelSmoothWheel();
+                              zoomIn(0.25, 200, "easeOut");
+                            }}
+                            aria-label="Perbesar canvas"
+                            title="Perbesar canvas (Shift + Scroll atas)"
+                          >
+                            <ZoomIn className="h-3 w-3" aria-hidden="true" />
+                          </Button>
+                          <Button
+                            size="icon-xs"
+                            variant="ghost"
+                            className="h-7 w-7 sm:h-[26px] sm:w-[26px] rounded-[6px]"
+                            onClick={() => {
+                              cancelSmoothWheel();
+                              resetTransform(220, "easeOut");
+                            }}
+                            aria-label="Reset zoom"
+                            title="Reset zoom ke 100%"
+                          >
+                            <Maximize2 className="h-3 w-3" aria-hidden="true" />
+                          </Button>
+                        </div>
+                      </div>
+
+                      {!hasBottomOverlay && openCommentCount > 0 && (
+                        <div
+                          role="status"
+                          className="pointer-events-auto absolute bottom-3 left-1/2 z-20 flex w-[min(38rem,calc(100%-1.5rem))] -translate-x-1/2 flex-wrap items-center justify-between gap-2 rounded-[12px] border border-accent/45 bg-surface/95 px-3 py-2 text-xs shadow-lg"
                         >
-                          <MessageSquare
-                            className="h-3 w-3 text-accent"
-                            aria-hidden="true"
-                          />
-                          <span>Komentar ({openCommentCount})</span>
-                        </button>
+                          <div className="min-w-0 space-y-0.5">
+                            <p className="font-semibold text-foreground">
+                              {queueAddedNotice
+                                ? `Tersimpan ke antrean revisi (${openCommentCount} komentar terbuka)`
+                                : `Antrean revisi aktif: ${openCommentCount} komentar terbuka`}
+                            </p>
+                            <p className="text-[11px] text-muted">
+                              Salin prompt lalu tempel ke chat AI agent Anda agar antrean dikerjakan via MCP.
+                            </p>
+                          </div>
+                          <Button
+                            size="xs"
+                            variant="primary"
+                            className="min-h-[44px] sm:min-h-8 shrink-0"
+                            onClick={() => {
+                              const plannedCount = pages.filter(
+                                (p) => p.status === "planned",
+                              ).length;
+                              const queuePrompt = buildStitchQueuePrompt({
+                                projectId,
+                                openCommentCount,
+                                plannedCount,
+                              });
+                              void navigator.clipboard
+                                ?.writeText(queuePrompt)
+                                .then(() => {
+                                  setCopiedQueuePrompt(true);
+                                  setTimeout(
+                                    () => setCopiedQueuePrompt(false),
+                                    1800,
+                                  );
+                                })
+                                .catch(() => { });
+                            }}
+                          >
+                            {copiedQueuePrompt ? (
+                              <>
+                                <Check className="h-3.5 w-3.5" aria-hidden="true" />
+                                Prompt tersalin
+                              </>
+                            ) : (
+                              <>
+                                <Copy className="h-3.5 w-3.5" aria-hidden="true" />
+                                Salin prompt antrean
+                              </>
+                            )}
+                          </Button>
+                        </div>
                       )}
 
-                      <div className="flex items-center gap-0.5 rounded-[8px] border border-border bg-surface/95 p-0.5 shadow-md">
-                        <Button
-                          size="icon-xs"
-                          variant="ghost"
-                          className="h-7 w-7 sm:h-[26px] sm:w-[26px] rounded-[6px]"
-                          onClick={() => {
-                            cancelSmoothWheel();
-                            zoomOut(0.25, 200, "easeOut");
-                          }}
-                          aria-label="Perkecil canvas"
-                          title="Perkecil canvas (Shift + Scroll bawah)"
-                        >
-                          <ZoomOut className="h-3 w-3" aria-hidden="true" />
-                        </Button>
-                        <Button
-                          size="icon-xs"
-                          variant="ghost"
-                          className="h-7 w-7 sm:h-[26px] sm:w-[26px] rounded-[6px]"
-                          onClick={() => {
-                            cancelSmoothWheel();
-                            zoomIn(0.25, 200, "easeOut");
-                          }}
-                          aria-label="Perbesar canvas"
-                          title="Perbesar canvas (Shift + Scroll atas)"
-                        >
-                          <ZoomIn className="h-3 w-3" aria-hidden="true" />
-                        </Button>
-                        <Button
-                          size="icon-xs"
-                          variant="ghost"
-                          className="h-7 w-7 sm:h-[26px] sm:w-[26px] rounded-[6px]"
-                          onClick={() => {
-                            cancelSmoothWheel();
-                            resetTransform(220, "easeOut");
-                          }}
-                          aria-label="Reset zoom"
-                          title="Reset zoom ke 100%"
-                        >
-                          <Maximize2 className="h-3 w-3" aria-hidden="true" />
-                        </Button>
-                      </div>
-                    </div>
+                      {!hasBottomOverlay && openCommentCount === 0 && (
+                        <p className="pointer-events-none absolute bottom-3 left-3 z-20 hidden rounded-[8px] border border-border bg-surface/95 px-2.5 py-1 text-[11px] text-muted shadow-sm sm:block">
+                          {spacePanning
+                            ? "Tarik kanvas bebas · Scroll: geser atas/bawah · Shift+Scroll: zoom"
+                            : activeTool === "prototype"
+                              ? "Mode Prototipe: klik tombol UI untuk melompat atau seret untuk geser kanvas · Shift+Scroll: zoom"
+                              : activeTool === "comment"
+                                ? "Mode Area & Komen: klik area untuk komentar atau seret ke mana saja untuk geser kanvas"
+                                : "Klik layar untuk memilih atau seret untuk geser kanvas · V/C/P: ganti alat · Shift+1: Fit · Shift+Scroll: zoom"}
+                        </p>
+                      )}
 
-                    {!hasBottomOverlay && openCommentCount > 0 && (
-                      <div
-                        role="status"
-                        className="pointer-events-auto absolute bottom-3 left-1/2 z-20 flex w-[min(38rem,calc(100%-1.5rem))] -translate-x-1/2 flex-wrap items-center justify-between gap-2 rounded-[12px] border border-accent/45 bg-surface/95 px-3 py-2 text-xs shadow-lg"
-                      >
-                        <div className="min-w-0 space-y-0.5">
-                          <p className="font-semibold text-foreground">
-                            {queueAddedNotice
-                              ? `Tersimpan ke antrean revisi (${openCommentCount} komentar terbuka)`
-                              : `Antrean revisi aktif: ${openCommentCount} komentar terbuka`}
-                          </p>
-                          <p className="text-[11px] text-muted">
-                            Salin prompt lalu tempel ke chat AI agent Anda agar antrean dikerjakan via MCP.
-                          </p>
-                        </div>
-                        <Button
-                          size="xs"
-                          variant="primary"
-                          className="min-h-[44px] sm:min-h-8 shrink-0"
-                          onClick={() => {
-                            const plannedCount = pages.filter(
-                              (p) => p.status === "planned",
-                            ).length;
-                            const queuePrompt = buildStitchQueuePrompt({
-                              projectId,
-                              openCommentCount,
-                              plannedCount,
-                            });
-                            void navigator.clipboard
-                              ?.writeText(queuePrompt)
-                              .then(() => {
-                                setCopiedQueuePrompt(true);
-                                setTimeout(
-                                  () => setCopiedQueuePrompt(false),
-                                  1800,
-                                );
-                              })
-                              .catch(() => {});
+                      {showPromptBar && (
+                        <CanvasPromptBar
+                          projectId={projectId}
+                          projectStatus={status}
+                          selectedPage={selectedPage}
+                          pendingTarget={pendingTarget}
+                          draft={commentDraft}
+                          anchorPosition={promptAnchor}
+                          popoverRef={popoverRef}
+                          onDraftChange={setCommentDraft}
+                          onUpdateTargetElement={(el) =>
+                            setPendingTarget((prev) =>
+                              prev ? { ...prev, element: el } : null,
+                            )
+                          }
+                          onClearSelection={handleEscape}
+                          onSubmitted={() => {
+                            setQueueAddedNotice(true);
+                            router.refresh();
                           }}
-                        >
-                          {copiedQueuePrompt ? (
-                            <>
-                              <Check className="h-3.5 w-3.5" aria-hidden="true" />
-                              Prompt tersalin
-                            </>
-                          ) : (
-                            <>
-                              <Copy className="h-3.5 w-3.5" aria-hidden="true" />
-                              Salin prompt antrean
-                            </>
-                          )}
-                        </Button>
-                      </div>
-                    )}
+                        />
+                      )}
 
-                    {!hasBottomOverlay && openCommentCount === 0 && (
-                      <p className="pointer-events-none absolute bottom-3 left-3 z-20 hidden rounded-[8px] border border-border bg-surface/95 px-2.5 py-1 text-[11px] text-muted shadow-sm sm:block">
-                        {spacePanning
-                          ? "Tarik kanvas bebas · Scroll: geser atas/bawah · Shift+Scroll: zoom"
-                          : activeTool === "prototype"
-                            ? "Mode Prototipe: klik tombol UI untuk melompat atau seret untuk geser kanvas · Shift+Scroll: zoom"
-                            : activeTool === "comment"
-                              ? "Mode Area & Komen: klik area untuk komentar atau seret ke mana saja untuk geser kanvas"
-                              : "Klik layar untuk memilih atau seret untuk geser kanvas · V/C/P: ganti alat · Shift+1: Fit · Shift+Scroll: zoom"}
-                      </p>
-                    )}
+                      {showDummyCard &&
+                        activeDummyAction &&
+                        (() => {
+                          const resolved = resolveDummyTargetPage(
+                            activeDummyAction.action,
+                            pages,
+                            activeDummyAction.pageKey,
+                          );
+                          const dummyEntries = buildDummyActionPreviewEntries(
+                            activeDummyAction.action,
+                          );
+                          const sourcePage = pages.find(
+                            (p) => p.key === activeDummyAction.pageKey,
+                          );
+                          return (
+                            <div
+                              role="region"
+                              aria-label="Simulasi interaksi tombol UI"
+                              className="absolute bottom-3 left-1/2 z-20 w-[min(34rem,calc(100%-1.5rem))] -translate-x-1/2 rounded-[14px] border border-accent/50 bg-surface/95 p-3.5 text-xs shadow-xl space-y-2.5"
+                            >
+                              <div className="flex items-start justify-between gap-2">
+                                <div className="min-w-0 space-y-0.5">
+                                  <p className="flex items-center gap-1.5 font-semibold text-foreground">
+                                    <MousePointerClick
+                                      className="h-3.5 w-3.5 text-accent shrink-0"
+                                      aria-hidden="true"
+                                    />
+                                    Simulasi Tombol UI (Data Dummy)
+                                  </p>
+                                  <p className="text-[11px] text-muted truncate">
+                                    Dari halaman:{" "}
+                                    {sourcePage?.title ?? activeDummyAction.pageKey}
+                                  </p>
+                                </div>
+                                <button
+                                  type="button"
+                                  onClick={() => setActiveDummyAction(null)}
+                                  aria-label="Tutup simulasi aksi"
+                                  className="inline-flex min-h-[44px] min-w-[44px] sm:min-h-7 sm:min-w-7 shrink-0 items-center justify-center rounded text-muted hover:text-foreground cursor-pointer"
+                                >
+                                  <X className="h-3.5 w-3.5" aria-hidden="true" />
+                                </button>
+                              </div>
 
-                    {showPromptBar && (
-                      <CanvasPromptBar
-                        projectId={projectId}
-                        selectedPage={selectedPage}
-                        pendingTarget={pendingTarget}
-                        draft={commentDraft}
-                        anchorPosition={promptAnchor}
-                        popoverRef={popoverRef}
-                        onDraftChange={setCommentDraft}
-                        onUpdateTargetElement={(el) =>
-                          setPendingTarget((prev) =>
-                            prev ? { ...prev, element: el } : null,
-                          )
-                        }
-                        onClearSelection={handleEscape}
-                        onSubmitted={() => {
-                          setQueueAddedNotice(true);
-                          router.refresh();
-                        }}
-                      />
-                    )}
-
-                    {showDummyCard &&
-                      activeDummyAction &&
-                      (() => {
-                        const resolved = resolveDummyTargetPage(
-                          activeDummyAction.action,
-                          pages,
-                          activeDummyAction.pageKey,
-                        );
-                        const dummyEntries = buildDummyActionPreviewEntries(
-                          activeDummyAction.action,
-                        );
-                        const sourcePage = pages.find(
-                          (p) => p.key === activeDummyAction.pageKey,
-                        );
-                        return (
-                          <div
-                            role="region"
-                            aria-label="Simulasi interaksi tombol UI"
-                            className="absolute bottom-3 left-1/2 z-20 w-[min(34rem,calc(100%-1.5rem))] -translate-x-1/2 rounded-[14px] border border-accent/50 bg-surface/95 p-3.5 text-xs shadow-xl space-y-2.5"
-                          >
-                            <div className="flex items-start justify-between gap-2">
-                              <div className="min-w-0 space-y-0.5">
-                                <p className="flex items-center gap-1.5 font-semibold text-foreground">
-                                  <MousePointerClick
-                                    className="h-3.5 w-3.5 text-accent shrink-0"
-                                    aria-hidden="true"
-                                  />
-                                  Simulasi Tombol UI (Data Dummy)
+                              <div className="rounded-[8px] border border-border bg-background p-2.5 space-y-1">
+                                <p className="font-medium text-foreground">
+                                  Tombol: &ldquo;{activeDummyAction.action.label}
+                                  &rdquo;
                                 </p>
-                                <p className="text-[11px] text-muted truncate">
-                                  Dari halaman:{" "}
-                                  {sourcePage?.title ?? activeDummyAction.pageKey}
+                                <p className="text-[11px] text-accent">
+                                  {resolved.routeSummary}
                                 </p>
                               </div>
-                              <button
-                                type="button"
-                                onClick={() => setActiveDummyAction(null)}
-                                aria-label="Tutup simulasi aksi"
-                                className="inline-flex min-h-[44px] min-w-[44px] sm:min-h-7 sm:min-w-7 shrink-0 items-center justify-center rounded text-muted hover:text-foreground cursor-pointer"
-                              >
-                                <X className="h-3.5 w-3.5" aria-hidden="true" />
-                              </button>
-                            </div>
 
-                            <div className="rounded-[8px] border border-border bg-background p-2.5 space-y-1">
-                              <p className="font-medium text-foreground">
-                                Tombol: &ldquo;{activeDummyAction.action.label}
-                                &rdquo;
-                              </p>
-                              <p className="text-[11px] text-accent">
-                                {resolved.routeSummary}
-                              </p>
-                            </div>
+                              <div className="rounded-[8px] border border-border bg-background p-2.5 space-y-1">
+                                <p className="text-[10px] font-semibold uppercase tracking-wide text-muted">
+                                  Data Dummy yang Disimulasikan
+                                </p>
+                                <dl className="space-y-0.5 text-[11px]">
+                                  {dummyEntries.map((entry, idx) => (
+                                    <div
+                                      key={`${entry.label}-${idx}`}
+                                      className="flex items-center justify-between gap-2"
+                                    >
+                                      <dt className="text-muted truncate">
+                                        {entry.label}:
+                                      </dt>
+                                      <dd className="font-mono text-foreground truncate">
+                                        {entry.value}
+                                      </dd>
+                                    </div>
+                                  ))}
+                                </dl>
+                              </div>
 
-                            <div className="rounded-[8px] border border-border bg-background p-2.5 space-y-1">
-                              <p className="text-[10px] font-semibold uppercase tracking-wide text-muted">
-                                Data Dummy yang Disimulasikan
-                              </p>
-                              <dl className="space-y-0.5 text-[11px]">
-                                {dummyEntries.map((entry, idx) => (
-                                  <div
-                                    key={`${entry.label}-${idx}`}
-                                    className="flex items-center justify-between gap-2"
-                                  >
-                                    <dt className="text-muted truncate">
-                                      {entry.label}:
-                                    </dt>
-                                    <dd className="font-mono text-foreground truncate">
-                                      {entry.value}
-                                    </dd>
-                                  </div>
-                                ))}
-                              </dl>
-                            </div>
-
-                            <div className="flex flex-wrap items-center justify-end gap-1.5">
-                              <Button
-                                size="xs"
-                                variant="secondary"
-                                className="min-h-[44px] sm:min-h-7"
-                                onClick={() => {
-                                  const act = activeDummyAction.action;
-                                  const pKey = activeDummyAction.pageKey;
-                                  setActiveTool("comment");
-                                  setSelectedPageKey(pKey);
-                                  setPendingTarget({
-                                    pageKey: pKey,
-                                    element: {
-                                      type: "vk-select",
-                                      vk_id: act.vk_id,
-                                      tag: act.tag,
-                                      area_label: describeSemanticAreaLabel(
-                                        act.tag,
-                                      ),
-                                      text: act.label,
-                                      rect: act.rect,
-                                    },
-                                  });
-                                  setActiveDummyAction(null);
-                                }}
-                              >
-                                <MessageSquare
-                                  className="h-3 w-3"
-                                  aria-hidden="true"
-                                />
-                                Komentari Tombol Ini
-                              </Button>
-
-                              {!resolved.targetPage && (
+                              <div className="flex flex-wrap items-center justify-end gap-1.5">
                                 <Button
                                   size="xs"
                                   variant="secondary"
                                   className="min-h-[44px] sm:min-h-7"
                                   onClick={() => {
-                                    const promptText = buildStitchAgentPrompt({
-                                      projectId,
-                                      pageKey: activeDummyAction.pageKey,
-                                      pageTitle:
-                                        sourcePage?.title ??
-                                        activeDummyAction.pageKey,
-                                      instruction: `Buat halaman tujuan untuk tombol "${activeDummyAction.action.label}"`,
-                                      targetRouteToCreate:
-                                        activeDummyAction.action.target ??
-                                        `tujuan dari "${activeDummyAction.action.label}"`,
+                                    const act = activeDummyAction.action;
+                                    const pKey = activeDummyAction.pageKey;
+                                    setActiveTool("comment");
+                                    setSelectedPageKey(pKey);
+                                    setPendingTarget({
+                                      pageKey: pKey,
+                                      element: {
+                                        type: "vk-select",
+                                        vk_id: act.vk_id,
+                                        tag: act.tag,
+                                        area_label: describeSemanticAreaLabel(
+                                          act.tag,
+                                        ),
+                                        text: act.label,
+                                        rect: act.rect,
+                                      },
                                     });
-                                    void navigator.clipboard
-                                      ?.writeText(promptText)
-                                      .then(() => {
-                                        setCopiedMissingPrompt(true);
-                                        setTimeout(
-                                          () => setCopiedMissingPrompt(false),
-                                          1800,
-                                        );
-                                      })
-                                      .catch(() => {});
-                                  }}
-                                >
-                                  {copiedMissingPrompt ? (
-                                    <>
-                                      <Check
-                                        className="h-3 w-3 text-success"
-                                        aria-hidden="true"
-                                      />
-                                      Prompt disalin
-                                    </>
-                                  ) : (
-                                    <>
-                                      <Copy
-                                        className="h-3 w-3"
-                                        aria-hidden="true"
-                                      />
-                                      Salin prompt buat halaman ini
-                                    </>
-                                  )}
-                                </Button>
-                              )}
-
-                              {resolved.targetPage && (
-                                <Button
-                                  size="xs"
-                                  variant="primary"
-                                  className="min-h-[44px] sm:min-h-7"
-                                  onClick={() => {
-                                    const targetKey = resolved.targetPage!.key;
-                                    setSelectedPageKey(targetKey);
-                                    setPulseTargetKey(targetKey);
-                                    handleZoomToPage(targetKey);
                                     setActiveDummyAction(null);
                                   }}
                                 >
-                                  <ExternalLink
+                                  <MessageSquare
                                     className="h-3 w-3"
                                     aria-hidden="true"
                                   />
-                                  Lompat ke Layar Tujuan
+                                  Komentari Tombol Ini
                                 </Button>
-                              )}
-                            </div>
-                          </div>
-                        );
-                      })()}
 
-                    <TransformComponent
-                      wrapperClass={
-                        spacePanning || iframePanning
-                          ? "cursor-grabbing"
-                          : activeTool === "comment"
-                            ? "cursor-crosshair"
-                            : "cursor-grab active:cursor-grabbing"
-                      }
-                      wrapperStyle={{
-                        width: "100%",
-                        height: "100%",
-                        minHeight: "600px",
-                      }}
-                    >
-                      <div
-                        className="relative flex flex-nowrap items-start"
-                        style={{
-                          minWidth: `${stripWidth}px`,
-                          minHeight: `${stripHeight}px`,
-                          padding: "64px 40px 80px 40px",
-                          gap: "56px",
-                        }}
-                        onClick={() => {
-                          if (performance.now() < justPannedUntilRef.current) {
-                            return;
-                          }
-                          handleEscape();
+                                {!resolved.targetPage && (
+                                  <Button
+                                    size="xs"
+                                    variant="secondary"
+                                    className="min-h-[44px] sm:min-h-7"
+                                    onClick={() => {
+                                      const promptText = buildStitchAgentPrompt({
+                                        projectId,
+                                        pageKey: activeDummyAction.pageKey,
+                                        pageTitle:
+                                          sourcePage?.title ??
+                                          activeDummyAction.pageKey,
+                                        instruction: `Buat halaman tujuan untuk tombol "${activeDummyAction.action.label}"`,
+                                        targetRouteToCreate:
+                                          activeDummyAction.action.target ??
+                                          `tujuan dari "${activeDummyAction.action.label}"`,
+                                      });
+                                      void navigator.clipboard
+                                        ?.writeText(promptText)
+                                        .then(() => {
+                                          setCopiedMissingPrompt(true);
+                                          setTimeout(
+                                            () => setCopiedMissingPrompt(false),
+                                            1800,
+                                          );
+                                        })
+                                        .catch(() => { });
+                                    }}
+                                  >
+                                    {copiedMissingPrompt ? (
+                                      <>
+                                        <Check
+                                          className="h-3 w-3 text-success"
+                                          aria-hidden="true"
+                                        />
+                                        Prompt disalin
+                                      </>
+                                    ) : (
+                                      <>
+                                        <Copy
+                                          className="h-3 w-3"
+                                          aria-hidden="true"
+                                        />
+                                        Salin prompt buat halaman ini
+                                      </>
+                                    )}
+                                  </Button>
+                                )}
+
+                                {resolved.targetPage && (
+                                  <Button
+                                    size="xs"
+                                    variant="primary"
+                                    className="min-h-[44px] sm:min-h-7"
+                                    onClick={() => {
+                                      const targetKey = resolved.targetPage!.key;
+                                      setSelectedPageKey(targetKey);
+                                      setPulseTargetKey(targetKey);
+                                      handleZoomToPage(targetKey);
+                                      setActiveDummyAction(null);
+                                    }}
+                                  >
+                                    <ExternalLink
+                                      className="h-3 w-3"
+                                      aria-hidden="true"
+                                    />
+                                    Lompat ke Layar Tujuan
+                                  </Button>
+                                )}
+                              </div>
+                            </div>
+                          );
+                        })()}
+
+                      <TransformComponent
+                        wrapperClass={
+                          spacePanning || iframePanning
+                            ? "cursor-grabbing"
+                            : activeTool === "comment"
+                              ? "cursor-crosshair"
+                              : "cursor-grab active:cursor-grabbing"
+                        }
+                        wrapperStyle={{
+                          width: "100%",
+                          height: "100%",
                         }}
                       >
-                        {pages.map((page) => (
-                          <PageFrame
-                            key={page.key}
-                            projectId={projectId}
-                            page={page}
-                            renderedSrcDoc={renderedFrames[page.key] ?? null}
-                            platform={platform}
-                            viewport={viewport}
-                            commentMode={commentMode}
-                            spacePanning={spacePanning}
-                            isSelected={selectedPageKey === page.key}
-                            isPulseTarget={pulseTargetKey === page.key}
-                            selectedVkId={
-                              pendingTarget?.pageKey === page.key
-                                ? pendingTarget.element.vk_id
-                                : null
+                        <div
+                          className="relative flex flex-nowrap items-start"
+                          style={{
+                            minWidth: `${stripWidth}px`,
+                            minHeight: `${stripHeight}px`,
+                            padding: "64px 40px 80px 40px",
+                            gap: "56px",
+                          }}
+                          onClick={() => {
+                            if (performance.now() < justPannedUntilRef.current) {
+                              return;
                             }
-                            comments={comments.filter(
-                              (c) => c.pageKey === page.key,
-                            )}
-                            onSelectPage={(k) => {
-                              setSelectedPageKey(k);
-                              if (pendingTarget && pendingTarget.pageKey !== k) {
-                                setPendingTarget(null);
+                            handleEscape();
+                          }}
+                        >
+                          {pages.map((page) => (
+                            <PageFrame
+                              key={page.key}
+                              projectId={projectId}
+                              page={page}
+                              renderedSrcDoc={renderedFrames[page.key] ?? null}
+                              platform={platform}
+                              viewport={viewport}
+                              commentMode={commentMode}
+                              spacePanning={spacePanning}
+                              iframePanning={iframePanning}
+                              isSelected={selectedPageKey === page.key}
+                              isPulseTarget={pulseTargetKey === page.key}
+                              selectedVkId={
+                                pendingTarget?.pageKey === page.key
+                                  ? pendingTarget.element.vk_id
+                                  : activeComment?.pageKey === page.key &&
+                                      activeComment.vkId &&
+                                      activeComment.vkId !== "__page__"
+                                    ? activeComment.vkId
+                                    : null
                               }
-                            }}
-                            onZoomToPage={handleZoomToPage}
-                            onSelectComment={(cid) => {
-                              setCommentsMinimized(false);
-                              setCommentFilter("open");
-                              setActiveCommentId(cid);
-                            }}
-                            onSelectElement={handleSelectElement}
-                            onTriggerAction={handleTriggerAction}
-                            onIframeWheel={handleIframeWheel}
-                            onIframePan={handleIframePan}
-                            onApprove={(k) => handlePageAction(k, "approve")}
-                            onRequestRevision={(k) =>
-                              handlePageAction(k, "request-revision")
-                            }
-                            onFocus={(k) => {
-                              setActionError(null);
-                              setFocusedPageKey(k);
-                            }}
-                          />
-                        ))}
-                      </div>
-                    </TransformComponent>
-                  </>
-                )}
-              </TransformWrapper>
+                              comments={comments.filter(
+                                (c) => c.pageKey === page.key,
+                              )}
+                              onSelectPage={(k) => {
+                                if (selectedPageKey && selectedPageKey !== k) {
+                                  setCommentDraft("");
+                                  setActiveCommentId(null);
+                                }
+                                setSelectedPageKey(k);
+                                if (pendingTarget && pendingTarget.pageKey !== k) {
+                                  setPendingTarget(null);
+                                }
+                              }}
+                              onZoomToPage={handleZoomToPage}
+                              onSelectComment={(cid) => {
+                                setCommentsMinimized(false);
+                                setCommentFilter("open");
+                                setActiveCommentId(cid);
+                              }}
+                              onSelectElement={handleSelectElement}
+                              onTriggerAction={handleTriggerAction}
+                              onIframeWheel={handleIframeWheel}
+                              onIframePan={handleIframePan}
+                              onIframeKeydown={handleIframeKeydown}
+                              onApprove={(k) => handlePageAction(k, "approve")}
+                              onRequestRevision={(k) =>
+                                handlePageAction(k, "request-revision")
+                              }
+                              onFocus={(k) => {
+                                setActionError(null);
+                                setFocusedPageKey(k);
+                              }}
+                            />
+                          ))}
+                        </div>
+                      </TransformComponent>
+                    </>
+                  )}
+                </TransformWrapper>
+              )}
+            </div>
+
+            {!commentsMinimized && (
+              <CommentSidebar
+                projectId={projectId}
+                comments={comments}
+                pendingTarget={pendingTarget}
+                hideComposer={showPromptBar}
+                draft={commentDraft}
+                onDraftChange={setCommentDraft}
+                activeCommentId={activeCommentId}
+                filter={commentFilter}
+                onFilterChange={setCommentFilter}
+                onSelectComment={handleSidebarSelectComment}
+                onUpdateTargetElement={(el) =>
+                  setPendingTarget((prev) =>
+                    prev ? { ...prev, element: el } : null,
+                  )
+                }
+                onClearTarget={() => setPendingTarget(null)}
+                onMinimize={() => setCommentsMinimized(true)}
+                onChanged={() => router.refresh()}
+              />
             )}
           </div>
-
-          {!commentsMinimized && (
-            <CommentSidebar
-              projectId={projectId}
-              comments={comments}
-              pendingTarget={pendingTarget}
-              hideComposer={showPromptBar}
-              draft={commentDraft}
-              onDraftChange={setCommentDraft}
-              activeCommentId={activeCommentId}
-              filter={commentFilter}
-              onFilterChange={setCommentFilter}
-              onSelectComment={(cid) => setActiveCommentId(cid)}
-              onUpdateTargetElement={(el) =>
-                setPendingTarget((prev) =>
-                  prev ? { ...prev, element: el } : null,
-                )
-              }
-              onClearTarget={() => setPendingTarget(null)}
-              onMinimize={() => setCommentsMinimized(true)}
-              onChanged={() => router.refresh()}
-            />
-          )}
-        </div>
-      )}
+        )}
       </div>
 
       {focusedPage && (

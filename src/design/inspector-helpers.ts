@@ -61,18 +61,32 @@ export const vkFrameClickMessageSchema = z.object({
 export const vkPanMessageSchema = z.discriminatedUnion("type", [
   z.object({
     type: z.literal("vk-pan-start"),
-    clientX: z.number(),
-    clientY: z.number(),
+    clientX: z.number().optional(),
+    clientY: z.number().optional(),
+    screenX: z.number().optional(),
+    screenY: z.number().optional(),
   }),
   z.object({
     type: z.literal("vk-pan-move"),
-    clientX: z.number(),
-    clientY: z.number(),
+    clientX: z.number().optional(),
+    clientY: z.number().optional(),
+    screenX: z.number().optional(),
+    screenY: z.number().optional(),
   }),
   z.object({
     type: z.literal("vk-pan-end"),
   }),
 ]);
+
+export const vkKeydownMessageSchema = z.object({
+  type: z.literal("vk-keydown"),
+  key: z.string().max(32),
+  code: z.string().max(32),
+  shiftKey: z.boolean().optional(),
+  ctrlKey: z.boolean().optional(),
+  metaKey: z.boolean().optional(),
+  altKey: z.boolean().optional(),
+});
 
 export type ElementRect = z.infer<typeof elementRectSchema>;
 export type AreaAncestorItem = z.infer<typeof areaAncestorSchema>;
@@ -80,6 +94,7 @@ export type SelectedElementPayload = z.infer<typeof vkSelectMessageSchema>;
 export type DummyActionPayload = z.infer<typeof vkActionMessageSchema>;
 export type IframeWheelPayload = z.infer<typeof vkWheelMessageSchema>;
 export type IframePanPayload = z.infer<typeof vkPanMessageSchema>;
+export type IframeKeydownPayload = z.infer<typeof vkKeydownMessageSchema>;
 
 const SEMANTIC_AREA_LABELS: Record<string, string> = {
   header: "Area Header",

@@ -197,11 +197,30 @@ describe("MCP instruction templates", () => {
 
     expect(stepsStarted).toContain("get_answers");
     expect(stepsStarted).toContain("get_structure");
-    expect(stepsStarted).toContain("save_structure");
+    expect(stepsStarted).toContain("/map");
     expect(stepsStarted).toContain("save_prd_section");
     expect(stepsStarted).toContain("append");
     expect(stepsStarted).toContain("fitur-diskon");
     expect(stepsStarted).not.toContain("Panggil get_next_task");
+
+    const afterStructApproved = getSaveStructureNextSteps("id", "/map", {
+      structureApproved: true,
+    }).join(" ");
+    expect(afterStructApproved).toContain("save_prd_section");
+    expect(afterStructApproved).not.toContain("JANGAN");
+
+    const afterPrdApproved = getPrdSectionNextSteps("id", [], "/prd", "/dk", {
+      prdApproved: true,
+    }).join(" ");
+    expect(afterPrdApproved).not.toContain("JANGAN memanggil create_tasks");
+
+    const afterTasksExecApproved = getCreateTasksNextSteps("id", "/tasks", {
+      executionApproved: true,
+    }).join(" ");
+    expect(afterTasksExecApproved).toContain("get_next_task");
+    expect(afterTasksExecApproved).not.toContain("JANGAN memanggil get_next_task");
+    expect(getNoNextTaskSteps("id", "no_tasks").join(" ")).toContain("create_tasks");
+    expect(getNoNextTaskSteps("en", "no_tasks").join(" ")).toContain("create_tasks");
   });
 
   it("localizes status, empty next-task, complete_task, and fail_task nextSteps for en and id", () => {

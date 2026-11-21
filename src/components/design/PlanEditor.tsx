@@ -47,12 +47,15 @@ export function PlanEditor({
   const router = useRouter();
   const [prevInitialPages, setPrevInitialPages] = useState(initialPages);
   const [pages, setPages] = useState(initialPages);
+  const [dirty, setDirty] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   if (initialPages !== prevInitialPages) {
     setPrevInitialPages(initialPages);
-    setPages(initialPages);
+    if (!dirty) {
+      setPages(initialPages);
+    }
   }
 
   function movePage(index: number, delta: -1 | 1) {
@@ -62,6 +65,7 @@ export function PlanEditor({
     const [item] = next.splice(index, 1);
     next.splice(target, 0, item!);
     setPages(next);
+    setDirty(true);
   }
 
   function removePage(index: number) {
@@ -84,7 +88,7 @@ export function PlanEditor({
   async function persistPlan(
     nextPages: DesignPageViewItem[],
     rollbackPages?: DesignPageViewItem[],
-  ) {
+  ): Promise<boolean> {
     setBusy(true);
     setError(null);
     try {
@@ -111,20 +115,27 @@ export function PlanEditor({
         setError(
           await readApiErrorMessage(res, "Gagal menyimpan perubahan rencana."),
         );
-        return;
+        return false;
       }
+      setDirty(false);
       router.refresh();
+      return true;
     } catch {
       if (rollbackPages) {
         setPages(rollbackPages);
       }
       setError("Gagal terhubung ke server.");
+      return false;
     } finally {
       setBusy(false);
     }
   }
 
   async function handleAction(endpoint: "approve" | "reject") {
+    if (endpoint === "approve" && dirty) {
+      const savedOk = await persistPlan(pages);
+      if (!savedOk) return;
+    }
     setBusy(true);
     setError(null);
     try {
@@ -136,6 +147,7 @@ export function PlanEditor({
         setError(await readApiErrorMessage(res, "Gagal memproses rencana."));
         return;
       }
+      setDirty(false);
       router.refresh();
     } catch {
       setError("Gagal terhubung ke server.");

@@ -79,7 +79,7 @@ export function PageFocusModal({
   onClose,
 }: PageFocusModalProps) {
   const queryClient = useQueryClient();
-  const [selectedVersion, setSelectedVersion] = useState<number>(page.version);
+  const [selectedVersion, setSelectedVersion] = useState<number | null>(null);
   const [actionBusy, setActionBusy] = useState(false);
   const [versionClearing, setVersionClearing] = useState(false);
   const [versionActionError, setVersionActionError] = useState<string | null>(null);
@@ -94,20 +94,23 @@ export function PageFocusModal({
     onCloseRef.current = onClose;
   }, [onClose]);
 
-  const effectiveSelectedVersion =
-    selectedVersion > 0 ? selectedVersion : page.version;
+  const requestedVersion =
+    selectedVersion !== null && selectedVersion !== page.version
+      ? selectedVersion
+      : null;
 
   const versionQuery = useQuery<PageVersionResponse>({
     queryKey: [
       "designkit-page-version",
       projectId,
       page.key,
-      effectiveSelectedVersion,
+      requestedVersion ?? "latest",
+      requestedVersion === null ? page.version : requestedVersion,
     ],
     queryFn: async () => {
       const query =
-        effectiveSelectedVersion > 0
-          ? `?version=${effectiveSelectedVersion}`
+        requestedVersion !== null && requestedVersion > 0
+          ? `?version=${requestedVersion}`
           : "";
       const res = await fetch(
         `/api/designkit/projects/${projectId}/pages/${page.key}${query}`,
@@ -172,11 +175,12 @@ export function PageFocusModal({
   }, []);
 
   const versions = versionQuery.data?.versions ?? [];
-  const activeVersion = versionQuery.data?.version ?? effectiveSelectedVersion;
+  const activeVersion =
+    versionQuery.data?.version ?? requestedVersion ?? page.version;
   const activeLint = versionQuery.data?.lint ?? page.lint;
   const activeRenderedHtml =
     versionQuery.data?.renderedHtml ??
-    (effectiveSelectedVersion === page.version ? initialRenderedHtml : null);
+    (requestedVersion === null ? initialRenderedHtml : null);
 
   const dims = DEVICE_DIMENSIONS[viewport];
   const lintSummary = summarizeLintIssues(activeLint);
@@ -222,7 +226,7 @@ export function PageFocusModal({
         return;
       }
       if (!versionId || versionNumber === selectedVersion) {
-        setSelectedVersion(page.version);
+        setSelectedVersion(null);
       }
       await queryClient.invalidateQueries({
         queryKey: ["designkit-page-version", projectId, page.key],

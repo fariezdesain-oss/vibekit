@@ -10,19 +10,26 @@ import {
   authenticateOAuthAccessTokenForScope,
   type OAuthScopedAuthResult,
 } from "@/db/repositories/oauth-repo";
+import { listDesignProjectsForMcp } from "@/db/repositories/design-projects-repo";
 import { listProjectsForUser } from "@/db/repositories/projects-repo";
 import { getTaskCountsMap } from "@/db/repositories/tasks-repo";
-import { checkMcpRateLimit } from "@/lib/ratelimit";
+import {
+  buildRateLimitHeaders,
+  checkMcpRateLimit,
+  checkRateLimit,
+  extractClientIp,
+} from "@/lib/ratelimit";
 import { OAUTH_CORS_HEADERS, oauthOptionsResponse } from "@/lib/oauth-metadata";
 import type { TokenScope } from "@/lib/schemas/token";
+import { readRequestTextWithLimit } from "@/mcp/http-body";
 import type { McpRuntimeDeps, McpToolExecutionContext } from "@/mcp/types";
 
 const MAX_MCP_BODY_BYTES = 1_048_576;
 
 const defaultOAuthDeps: McpRuntimeDeps = {
   authenticate: async () => null,
-  async listProjects(userId: string) {
-    const rows = await listProjectsForUser(userId, 20);
+  async listProjects(userId: string, scopedProjectId?: string | null) {
+    const rows = await listProjectsForUser(userId, 20, scopedProjectId);
     const countsMap = await getTaskCountsMap(rows.map((r) => r.id));
     return rows.map((p) => ({
       id: p.id,
@@ -36,6 +43,7 @@ const defaultOAuthDeps: McpRuntimeDeps = {
       },
     }));
   },
+  listDesignProjects: listDesignProjectsForMcp,
 };
 
 export interface OAuthMcpHandlerOptions {
@@ -75,6 +83,28 @@ export async function handleOAuthMcpHttpRequest(
   const origin = deps.appBaseUrl?.replace(/\/+$/, "") || resolveCanonicalOrigin(request);
   const expectedResourceUrl = `${origin}${options.endpointPath}`;
   const resourceMetadataUrl = `${origin}/.well-known/oauth-protected-resource${options.endpointPath}`;
+
+  const preAuthRate = await checkRateLimit(
+    `oauth-mcp-ip:${extractClientIp(request)}`,
+    { limit: 120, window: "1 m", prefix: "vibekit:oauth:mcp-ip" },
+  );
+  if (!preAuthRate.allowed) {
+    return NextResponse.json(
+      {
+        error: {
+          code: "RATE_LIMITED",
+          message: "Terlalu banyak permintaan ke endpoint MCP. Tunggu sebentar lalu coba lagi.",
+        },
+      },
+      {
+        status: 429,
+        headers: {
+          ...OAUTH_CORS_HEADERS,
+          ...buildRateLimitHeaders(preAuthRate.resetAt),
+        },
+      },
+    );
+  }
 
   const contentLength = Number(request.headers.get("content-length") ?? "0");
   if (Number.isFinite(contentLength) && contentLength > MAX_MCP_BODY_BYTES) {
@@ -120,6 +150,7 @@ export async function handleOAuthMcpHttpRequest(
       );
     }
 
+    const hasAuthHeader = Boolean(request.headers.get("authorization")?.trim());
     return NextResponse.json(
       {
         error: {
@@ -133,6 +164,7 @@ export async function handleOAuthMcpHttpRequest(
           ...OAUTH_CORS_HEADERS,
           "WWW-Authenticate": buildOAuthWwwAuthenticateHeader({
             resourceMetadataUrl,
+            ...(hasAuthHeader ? { error: "invalid_token" as const } : {}),
           }),
         },
       },
@@ -159,7 +191,7 @@ export async function handleOAuthMcpHttpRequest(
     );
   }
 
-  const rateLimit = await checkMcpRateLimit(authResult.context.tokenId);
+  const rateLimit = await checkMcpRateLimit(`user:${authResult.context.userId}`);
   if (!rateLimit.allowed) {
     return NextResponse.json(
       {
@@ -168,13 +200,19 @@ export async function handleOAuthMcpHttpRequest(
           message: "Batas 60 request per menit terlampaui. Tunggu sebentar lalu coba lagi.",
         },
       },
-      { status: 429, headers: OAUTH_CORS_HEADERS },
+      {
+        status: 429,
+        headers: {
+          ...OAUTH_CORS_HEADERS,
+          ...buildRateLimitHeaders(rateLimit.resetAt),
+        },
+      },
     );
   }
 
   let parsedBody: unknown;
-  const rawText = await request.text();
-  if (Buffer.byteLength(rawText, "utf8") > MAX_MCP_BODY_BYTES) {
+  const bodyRead = await readRequestTextWithLimit(request, MAX_MCP_BODY_BYTES);
+  if (!bodyRead.ok) {
     return NextResponse.json(
       {
         error: {
@@ -186,7 +224,7 @@ export async function handleOAuthMcpHttpRequest(
     );
   }
   try {
-    parsedBody = JSON.parse(rawText);
+    parsedBody = JSON.parse(bodyRead.text);
   } catch {
     return NextResponse.json(
       {

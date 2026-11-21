@@ -74,6 +74,29 @@ export const saveDesignPageTool: McpToolDefinition<
           fix: saved.lint.errors.map((e) => e.hint).join(" "),
         });
       }
+      if (saved.code === "DESIGN_NOT_READY") {
+        return formatMcpError({
+          code: "DESIGN_NOT_READY",
+          problem: "Desain untuk project ini belum dimulai oleh user di DesignKit.",
+          fix: "Panggil get_design_status untuk memastikan status desain terlebih dahulu.",
+        });
+      }
+      if (saved.code === "FORBIDDEN_STAGE") {
+        return formatMcpError({
+          code: "FORBIDDEN_STAGE",
+          problem:
+            saved.message ??
+            "Halaman desain hanya bisa disimpan saat status proyek adalah building.",
+          fix: "Panggil get_design_status untuk memeriksa tahap DesignKit saat ini.",
+        });
+      }
+      if (saved.code === "CONFLICT") {
+        return formatMcpError({
+          code: "CONFLICT",
+          problem: saved.message,
+          fix: "Minta user mengklik Minta revisi pada halaman tersebut atau pilih halaman lain via get_next_design_work.",
+        });
+      }
       return formatMcpError({
         code: saved.code,
         problem: `Halaman "${input.page_key}" tidak ditemukan pada rencana desain.`,

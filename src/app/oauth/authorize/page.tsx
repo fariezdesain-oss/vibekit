@@ -1,15 +1,22 @@
 import { AlertTriangle } from "lucide-react";
+import { headers } from "next/headers";
 import Link from "next/link";
+import { redirect } from "next/navigation";
 import { OAuthConsentClient } from "@/components/oauth/OAuthConsentClient";
 import { buttonVariants } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import {
+  createOAuthConsentToken,
   isValidOAuthRedirectUri,
+  isValidVibeKitResourceForOrigin,
+  matchesRegisteredOAuthRedirectUri,
   normalizeOAuthResourceUri,
+  resolveCanonicalOrigin,
   resolveRequestedOAuthScopes,
 } from "@/core/oauth";
 import { resolveOAuthClient } from "@/db/repositories/oauth-repo";
 import { getOptionalSession } from "@/lib/auth";
+import { checkRateLimit, extractClientIp } from "@/lib/ratelimit";
 
 export const dynamic = "force-dynamic";
 
@@ -65,11 +72,6 @@ export default async function OAuthAuthorizePage({
   const state = pickParam(sp.state);
   const resource = pickParam(sp.resource);
 
-  if (responseType !== "code") {
-    return (
-      <InvalidAuthorizeCard message='Parameter response_type wajib bernilai "code".' />
-    );
-  }
   if (!clientId || !redirectUri) {
     return (
       <InvalidAuthorizeCard message="Parameter client_id dan redirect_uri wajib disertakan." />
@@ -80,12 +82,16 @@ export default async function OAuthAuthorizePage({
       <InvalidAuthorizeCard message="redirect_uri tidak memenuhi standar keamanan HTTPS / loopback OAuth 2.1." />
     );
   }
-  if (
-    codeChallengeMethod !== "S256" ||
-    !/^[A-Za-z0-9_-]{43,128}$/.test(codeChallenge)
-  ) {
+
+  const reqHeaders = await headers();
+  const clientIp = extractClientIp(reqHeaders);
+  const rate = await checkRateLimit(
+    `oauth-authorize:${clientIp}`,
+    { limit: 30, window: "1 m", prefix: "vibekit:oauth:authorize" },
+  );
+  if (!rate.allowed) {
     return (
-      <InvalidAuthorizeCard message='PKCE wajib menggunakan code_challenge_method "S256" dengan code_challenge yang valid.' />
+      <InvalidAuthorizeCard message="Terlalu banyak permintaan otorisasi. Tunggu sebentar lalu coba lagi." />
     );
   }
 
@@ -95,9 +101,64 @@ export default async function OAuthAuthorizePage({
       <InvalidAuthorizeCard message="Klien OAuth tidak ditemukan atau metadata CIMD tidak valid." />
     );
   }
-  if (!client.redirectUris.includes(redirectUri)) {
+  if (!matchesRegisteredOAuthRedirectUri(redirectUri, client.redirectUris)) {
     return (
       <InvalidAuthorizeCard message="redirect_uri tidak cocok dengan daftar callback yang didaftarkan oleh klien." />
+    );
+  }
+
+  const redirectWithError = (error: string, description: string): never => {
+    const target = new URL(redirectUri);
+    target.searchParams.set("error", error);
+    target.searchParams.set("error_description", description);
+    if (state !== undefined) {
+      target.searchParams.set("state", state);
+    }
+    redirect(target.toString());
+  };
+
+  if (responseType !== "code") {
+    redirectWithError(
+      "unsupported_response_type",
+      'Parameter response_type wajib bernilai "code".',
+    );
+  }
+  if (!client.grantTypes.includes("authorization_code")) {
+    redirectWithError(
+      "unauthorized_client",
+      "Klien OAuth tidak mengizinkan grant_type authorization_code.",
+    );
+  }
+  if (
+    codeChallengeMethod !== "S256" ||
+    !/^[A-Za-z0-9_-]{43,128}$/.test(codeChallenge)
+  ) {
+    redirectWithError(
+      "invalid_request",
+      'PKCE wajib menggunakan code_challenge_method "S256" dengan code_challenge yang valid.',
+    );
+  }
+
+  const reqHost = reqHeaders.get("host");
+  const reqProto =
+    reqHeaders.get("x-forwarded-proto")?.split(",")[0]?.trim() || "https";
+  const rawOriginBase =
+    process.env.NEXT_PUBLIC_APP_URL?.trim() ||
+    process.env.BETTER_AUTH_URL?.trim() ||
+    (reqHost ? `${reqProto}://${reqHost}` : "http://localhost:3000");
+
+  const origin = resolveCanonicalOrigin(
+    new Request(rawOriginBase, { headers: reqHeaders }),
+  );
+
+  if (
+    resource &&
+    resource.trim().length > 0 &&
+    !isValidVibeKitResourceForOrigin(resource, origin)
+  ) {
+    redirectWithError(
+      "invalid_target",
+      "Parameter resource tidak valid atau tidak cocok dengan endpoint VibeKit.",
     );
   }
 
@@ -105,9 +166,22 @@ export default async function OAuthAuthorizePage({
   const scopes = resolveRequestedOAuthScopes({
     rawScope: scope,
     resource: normalizedResource,
+    grantTypes: client.grantTypes,
   });
 
   const session = await getOptionalSession();
+  const consentToken = session?.user?.id
+    ? createOAuthConsentToken({
+        userId: session.user.id,
+        clientId: client.clientId,
+        redirectUri,
+        codeChallenge,
+        scopes,
+        resource: normalizedResource ?? null,
+        state: state ?? null,
+      })
+    : undefined;
+
   let redirectOrigin = redirectUri;
   try {
     redirectOrigin = new URL(redirectUri).origin;
@@ -125,6 +199,7 @@ export default async function OAuthAuthorizePage({
         redirectUri={redirectUri}
         redirectOrigin={redirectOrigin}
         codeChallenge={codeChallenge}
+        consentToken={consentToken}
         state={state}
         resource={normalizedResource ?? undefined}
         scopes={scopes}

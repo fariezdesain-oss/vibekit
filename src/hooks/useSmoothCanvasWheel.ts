@@ -5,6 +5,7 @@ import type { ReactZoomPanPinchContentRef } from "react-zoom-pan-pinch";
 import {
   CANVAS_MAX_SCALE,
   CANVAS_MIN_SCALE,
+  cancelLibraryAnimation,
   clampCanvasPanPosition,
   classifyWheelGesture,
   computeExponentialZoomScale,
@@ -61,12 +62,13 @@ export function useSmoothCanvasWheel(
   }, [onTransformChange]);
 
   const cancelSmoothWheel = useCallback(() => {
+    cancelLibraryAnimation(transformRef.current?.instance);
     targetRef.current = null;
     if (rafIdRef.current !== null) {
       cancelAnimationFrame(rafIdRef.current);
       rafIdRef.current = null;
     }
-  }, []);
+  }, [transformRef]);
 
   const handleIframeWheel = useCallback((input: SmoothWheelInput) => {
     processWheelRef.current?.(input);
@@ -167,13 +169,16 @@ export function useSmoothCanvasWheel(
       if (!measured) return;
 
       const { ctx, wrapper, dims } = measured;
+      cancelLibraryAnimation(ctx.instance);
       const curState = ctx.instance.state;
-      const existing = targetRef.current?.active ? targetRef.current : null;
+      const gesture = classifyWheelGesture(input);
+      const existing =
+        targetRef.current?.active && targetRef.current.mode === gesture
+          ? targetRef.current
+          : null;
       const baseScale = existing ? existing.scale : curState.scale;
       const baseX = existing ? existing.positionX : curState.positionX;
       const baseY = existing ? existing.positionY : curState.positionY;
-
-      const gesture = classifyWheelGesture(input);
       let nextTarget: WheelAnimationTarget;
 
       if (gesture === "zoom") {
@@ -254,6 +259,14 @@ export function useSmoothCanvasWheel(
     processWheelRef.current = processWheelInput;
 
     const handleNativeWheel = (event: WheelEvent) => {
+      const targetEl = event.target instanceof HTMLElement ? event.target : null;
+      if (
+        targetEl?.closest(
+          '[data-canvas-overlay], [role="toolbar"], textarea, input, select',
+        )
+      ) {
+        return;
+      }
       event.preventDefault();
       event.stopPropagation();
       processWheelInput({

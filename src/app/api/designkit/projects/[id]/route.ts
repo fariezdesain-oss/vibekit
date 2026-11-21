@@ -67,6 +67,7 @@ export async function POST(
     foundationSlug: parsed.data.foundation_slug,
     uiStyle: parsed.data.ui_style,
     tokensOverride: parsed.data.tokens_override ?? null,
+    userBrief: parsed.data.user_brief ?? null,
   });
 
   if (!created.ok) {
@@ -115,6 +116,7 @@ export async function PATCH(
     foundationSlug: parsed.data.foundation_slug,
     uiStyle: parsed.data.ui_style,
     tokensOverride: parsed.data.tokens_override,
+    userBrief: parsed.data.user_brief,
   });
 
   if (!updated.ok) {

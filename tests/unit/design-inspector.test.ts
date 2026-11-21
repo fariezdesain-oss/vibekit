@@ -154,6 +154,8 @@ describe("DesignKit Stitch area inspector & dummy action helpers", () => {
         type: "vk-pan-start",
         clientX: 120,
         clientY: 240,
+        screenX: 420,
+        screenY: 540,
       }).success,
     ).toBe(true);
     expect(
@@ -161,6 +163,8 @@ describe("DesignKit Stitch area inspector & dummy action helpers", () => {
         type: "vk-pan-move",
         clientX: 180,
         clientY: 240,
+        screenX: 480,
+        screenY: 540,
       }).success,
     ).toBe(true);
     expect(vkPanMessageSchema.safeParse({ type: "vk-pan-end" }).success).toBe(
@@ -177,6 +181,9 @@ describe("DesignKit Stitch area inspector & dummy action helpers", () => {
     expect(script).toContain("type: 'vk-pan-start'");
     expect(script).toContain("type: 'vk-pan-move'");
     expect(script).toContain("type: 'vk-pan-end'");
+    expect(script).toContain("type: 'vk-keydown'");
+    expect(script).toContain("if (ev.source !== window.parent) return;");
+    expect(script).toContain("screenX:");
     expect(script).toContain("isOversizedWrapper");
     expect(script).toContain("looksLikeTopHeaderBar");
     expect(script).toContain("type: 'vk-action'");
@@ -185,6 +192,8 @@ describe("DesignKit Stitch area inspector & dummy action helpers", () => {
     expect(script).toContain("type: 'vk-frame-click'");
     expect(script).toContain("Area Header");
     expect(script).toContain("data-vk-target");
+    expect(script).toContain("if (!form && actionKind !== 'submit') return [];");
+    expect(script).toContain("if (t === 'file')");
     // Ensures JS syntax is valid by compiling with Function constructor
     expect(() => new Function(script)).not.toThrow();
   });

@@ -159,10 +159,14 @@ export function lintDesignPage(params: {
       if (tag === "input" || tag === "textarea" || tag === "select") {
         const id = getAttr(node, "id");
         const aria = getAttr(node, "aria-label")?.trim();
+        const ariaLabelledBy = getAttr(node, "aria-labelledby")?.trim();
         const type = getAttr(node, "type")?.toLowerCase();
+        const isHidden = getAttr(node, "hidden") !== undefined;
         if (
           type !== "hidden" &&
+          !isHidden &&
           !aria &&
+          !ariaLabelledBy &&
           !insideLabel &&
           !(id && labelForSet.has(id))
         ) {
@@ -219,19 +223,21 @@ export function lintDesignPage(params: {
 
       const inlineStyle = getAttr(node, "style") ?? "";
       if (inlineStyle) {
-        const colorMatch = /(?:^|;)\s*color\s*:\s*(#[0-9a-fA-F]{6})\b/i.exec(
+        const colorMatch = /(?:^|;)\s*color\s*:\s*(#[0-9a-fA-F]{3,6})\b/i.exec(
           inlineStyle,
         );
         const bgMatch =
-          /(?:^|;)\s*background(?:-color)?\s*:\s*(#[0-9a-fA-F]{6})\b/i.exec(
+          /(?:^|;)\s*background(?:-color)?\s*:\s*(#[0-9a-fA-F]{3,6})\b/i.exec(
             inlineStyle,
           );
+        const fgHex = colorMatch ? expandHex6(colorMatch[1]!) : null;
+        const bgHex = bgMatch ? expandHex6(bgMatch[1]!) : null;
         if (
-          colorMatch &&
-          bgMatch &&
-          isValidHexColor(colorMatch[1]!) &&
-          isValidHexColor(bgMatch[1]!) &&
-          contrastRatio(colorMatch[1]!, bgMatch[1]!) < 4.5
+          fgHex &&
+          bgHex &&
+          isValidHexColor(fgHex) &&
+          isValidHexColor(bgHex) &&
+          contrastRatio(fgHex, bgHex) < 4.5
         ) {
           lowContrastPairs += 1;
         }
@@ -363,7 +369,7 @@ export function lintDesignPage(params: {
           prop === "background-image";
         const hexMatches = isShadowOrGradientProp
           ? null
-          : val.match(/#[0-9a-fA-F]{3,8}\b|rgba?\(/gi);
+          : val.match(/#[0-9a-fA-F]{3,8}\b|(?:rgba?|hsla?)\(/gi);
         if (hexMatches) {
           literalColors += hexMatches.length;
         }
@@ -386,7 +392,11 @@ export function lintDesignPage(params: {
 
         if (prop === "font-size") {
           const pxMatch = /(\d+(?:\.\d+)?)px/i.exec(val);
-          if (pxMatch && Number(pxMatch[1]) < 12) {
+          const remMatch = /(\d+(?:\.\d+)?)(rem|em)\b/i.exec(val);
+          if (
+            (pxMatch && Number(pxMatch[1]) < 12) ||
+            (remMatch && Number(remMatch[1]) * 16 < 12)
+          ) {
             tinyFonts += 1;
           }
         }

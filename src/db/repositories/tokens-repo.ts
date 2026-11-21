@@ -1,6 +1,6 @@
-import { and, desc, eq, isNull, sql } from "drizzle-orm";
+import { and, desc, eq, gt, isNotNull, isNull, or, sql } from "drizzle-orm";
 import { getDb } from "@/db/client";
-import { apiTokens } from "@/db/schema";
+import { apiTokens, oauthTokens } from "@/db/schema";
 import type { TokenScope } from "@/lib/schemas/token";
 import {
   decryptApiToken,
@@ -58,7 +58,7 @@ export function shouldUpdateLastUsedAt(
   lastUsedAt: Date | null,
   now: Date = new Date(),
 ): boolean {
-  if (!lastUsedAt) {
+  if (!lastUsedAt || Number.isNaN(lastUsedAt.getTime())) {
     return true;
   }
   return now.getTime() - lastUsedAt.getTime() >= LAST_USED_THROTTLE_MS;
@@ -365,7 +365,39 @@ export async function hasUserConnectedScope(
   scope: TokenScope,
 ): Promise<boolean> {
   const rows = await listUserTokens(userId);
-  return rows.some((row) => Boolean(row.lastUsedByScope?.[scope]));
+  const hasUsedStaticToken = rows.some((row) => {
+    if (row.lastUsedByScope?.[scope]) {
+      return true;
+    }
+    return (
+      scope === "vibekit" &&
+      row.scopes.includes("vibekit") &&
+      row.lastUsedAt !== null &&
+      Object.keys(row.lastUsedByScope ?? {}).length === 0
+    );
+  });
+  if (hasUsedStaticToken) {
+    return true;
+  }
+
+  const now = new Date();
+  const activeOAuthRows = await getDb()
+    .select({ scopes: oauthTokens.scopes })
+    .from(oauthTokens)
+    .where(
+      and(
+        eq(oauthTokens.userId, userId),
+        isNull(oauthTokens.revokedAt),
+        or(
+          gt(oauthTokens.accessExpiresAt, now),
+          and(
+            isNotNull(oauthTokens.refreshExpiresAt),
+            gt(oauthTokens.refreshExpiresAt, now),
+          ),
+        ),
+      ),
+    );
+  return activeOAuthRows.some((row) => row.scopes.includes(scope));
 }
 
 export async function revokeUserToken(userId: string, tokenId: string) {

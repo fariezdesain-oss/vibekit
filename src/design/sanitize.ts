@@ -168,6 +168,9 @@ const ALLOWED_TAG_ATTRS: Record<string, Set<string>> = {
   polyline: new Set(["points", "fill", "stroke", "stroke-width"]),
   polygon: new Set(["points", "fill", "stroke", "stroke-width"]),
   g: new Set(["fill", "stroke", "transform", "opacity"]),
+  defs: new Set(),
+  lineargradient: new Set(["id", "x1", "y1", "x2", "y2", "gradientunits"]),
+  stop: new Set(["offset", "stop-color", "stop-opacity"]),
   progress: new Set(["value", "max"]),
   meter: new Set(["value", "min", "max", "low", "high", "optimum"]),
 };
@@ -193,7 +196,7 @@ function extractSafeDesignTarget(rawValue: string): string | null {
 
 function isSafeDataUri(val: string): boolean {
   const normalized = val.trim().toLowerCase();
-  return /^data:image\/(png|jpeg|webp|gif|svg\+xml)[;,]/.test(normalized);
+  return /^data:image\/(png|jpeg|webp|gif)[;,]/.test(normalized);
 }
 
 const ALLOWED_CSS_ATRULES = new Set([
@@ -218,8 +221,12 @@ function decodeCssEscapes(input: string): string {
     .replace(/\\([^\da-fA-F\r\n])/g, "$1");
 }
 
-const IMAGE_SET_FUNCTIONS = new Set(["image-set", "-webkit-image-set"]);
-const DIRECT_URL_FUNCTIONS = new Set(["url", "src"]);
+const IMAGE_SET_FUNCTIONS = new Set([
+  "image-set",
+  "-webkit-image-set",
+  "-moz-image-set",
+]);
+const DIRECT_URL_FUNCTIONS = new Set(["url", "src", "image"]);
 
 function extractSingleSafeUrlTarget(fnNode: csstree.FunctionNode): string | null {
   let target: string | null = null;
@@ -303,6 +310,7 @@ function sanitizeOrRejectCssValue(
   root: csstree.CssNode,
   counts: Map<string, number>,
   prefix: string,
+  depth = 0,
 ): boolean {
   let unsafe = false;
   const checkWalk: csstree.WalkOptionsNoVisit = {
@@ -325,7 +333,7 @@ function sanitizeOrRejectCssValue(
         if (DIRECT_URL_FUNCTIONS.has(fnName)) {
           if (!extractSingleSafeUrlTarget(valNode)) {
             recordRemoval(counts, `${prefix}external-url`);
-            if (fnName === "url" && valList && valItem) {
+            if (depth === 0 && fnName === "url" && valList && valItem) {
               valList.replace(
                 valItem,
                 valList.createItem({ type: "Identifier", name: "none" }),
@@ -343,7 +351,7 @@ function sanitizeOrRejectCssValue(
         const decodedUrl = decodeCssEscapes(valNode.value).trim();
         if (!isSafeDataUri(decodedUrl)) {
           recordRemoval(counts, `${prefix}external-url`);
-          if (valList && valItem) {
+          if (depth === 0 && valList && valItem) {
             valList.replace(
               valItem,
               valList.createItem({ type: "Identifier", name: "none" }),
@@ -356,9 +364,31 @@ function sanitizeOrRejectCssValue(
       }
 
       if (valNode.type === "Raw") {
-        recordRemoval(counts, `${prefix}unsafe-raw-css`);
-        unsafe = true;
-        return csstree.walk.break;
+        const rawText = valNode.value.trim();
+        if (!rawText) {
+          return;
+        }
+        if (depth >= 5) {
+          recordRemoval(counts, `${prefix}unsafe-raw-css`);
+          unsafe = true;
+          return csstree.walk.break;
+        }
+        try {
+          const parsedRaw = csstree.parse(rawText, {
+            context: "value",
+            onParseError: (err) => {
+              throw err;
+            },
+          });
+          if (sanitizeOrRejectCssValue(parsedRaw, counts, prefix, depth + 1)) {
+            unsafe = true;
+            return csstree.walk.break;
+          }
+        } catch {
+          recordRemoval(counts, `${prefix}unsafe-raw-css`);
+          unsafe = true;
+          return csstree.walk.break;
+        }
       }
     },
   };
@@ -417,8 +447,8 @@ function sanitizeCssAst(
           if (list && item) {
             list.remove(item);
           }
-          return csstree.walk.skip;
         }
+        return csstree.walk.skip;
       }
     },
   };
@@ -479,8 +509,11 @@ function extractBodyAndHeadStyles(rawHtml: string): ParentNode {
       if (isElement(node)) {
         if (node.tagName === "body") {
           bodyNode = node;
-        } else if (node.tagName === "style") {
+          return;
+        }
+        if (node.tagName === "style") {
           styles.push(node);
+          return;
         }
       }
       if ("childNodes" in node && Array.isArray(node.childNodes)) {
@@ -494,9 +527,7 @@ function extractBodyAndHeadStyles(rawHtml: string): ParentNode {
     const fragment = parseFragment("");
     if (bodyNode) {
       const bodyChildren = (bodyNode as Element).childNodes ?? [];
-      const bodyStyleSet = new Set(bodyChildren);
-      const headStyles = styles.filter((s) => !bodyStyleSet.has(s));
-      fragment.childNodes = [...headStyles, ...bodyChildren];
+      fragment.childNodes = [...styles, ...bodyChildren];
       return fragment;
     }
   }
@@ -574,6 +605,15 @@ export function sanitizeDesignHtml(rawHtml: string): SanitizeHtmlResult {
         if (attrName === "action" || attrName === "formaction") {
           preservedTarget ??= extractSafeDesignTarget(attr.value);
           recordRemoval(counts, attrName);
+          continue;
+        }
+        if (attrName === "data-vk-target") {
+          const safeTarget = extractSafeDesignTarget(attr.value);
+          if (safeTarget) {
+            preservedTarget ??= safeTarget;
+          } else {
+            recordRemoval(counts, attrName);
+          }
           continue;
         }
         if (attrName === "data-link") {

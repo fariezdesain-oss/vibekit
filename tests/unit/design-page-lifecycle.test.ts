@@ -1,26 +1,38 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { designComments, designPages, designProjects, projects, tasks } from "@/db/schema";
+import {
+  designComments,
+  designPages,
+  designPageVersions,
+  designProjects,
+  projects,
+  tasks,
+} from "@/db/schema";
 
-const { mockSelect, mockExecute, mockInsert, mockUpdate } = vi.hoisted(() => ({
+const { mockSelect, mockExecute, mockInsert, mockUpdate, mockDelete } = vi.hoisted(() => ({
   mockSelect: vi.fn(),
   mockExecute: vi.fn(),
   mockInsert: vi.fn(),
   mockUpdate: vi.fn(),
+  mockDelete: vi.fn(),
 }));
 
 vi.mock("@/db/client", () => ({
-  getDb: vi.fn(),
+  getDb: () => ({
+    select: mockSelect,
+  }),
   withTransaction: async (fn: (tx: unknown) => Promise<unknown>) =>
     fn({
       select: mockSelect,
       execute: mockExecute,
       insert: mockInsert,
       update: mockUpdate,
-      delete: vi.fn(),
+      delete: mockDelete,
     }),
 }));
 
 import {
+  clearDesignPageVersionsTx,
+  getDesignPageWithVersions,
   saveDesignPageTx,
   setDesignPageApprovalTx,
 } from "@/db/repositories/design-pages-repo";
@@ -142,7 +154,7 @@ describe("Design page lifecycle guards, row locking, and task designStale reset"
           if (table === designProjects) {
             return {
               limit: async () => [
-                { id: "dp-1", projectId: "proj-1", platform: "web" },
+                { id: "dp-1", projectId: "proj-1", platform: "web", status: "building" },
               ],
             };
           }
@@ -205,6 +217,19 @@ describe("Design page lifecycle guards, row locking, and task designStale reset"
   it("resets designStale to false when completeTaskTx marks a task done", async () => {
     const setPayloads: Array<Record<string, unknown>> = [];
 
+    mockExecute.mockResolvedValue({
+      rows: [
+        {
+          id: "t-1",
+          key: "T-001",
+          status: "in_progress",
+          design_page_key: "kasir",
+          design_version: 2,
+          design_stale: true,
+        },
+      ],
+    });
+
     mockSelect.mockImplementation(() => ({
       from: (table: unknown) => ({
         where: () => {
@@ -213,6 +238,11 @@ describe("Design page lifecycle guards, row locking, and task designStale reset"
               limit: async () => [
                 { id: "proj-1", userId: "u-1", stage: "implementation" },
               ],
+            };
+          }
+          if (table === designPages) {
+            return {
+              limit: async () => [{ version: 2 }],
             };
           }
           if (table === tasks) {
@@ -255,5 +285,96 @@ describe("Design page lifecycle guards, row locking, and task designStale reset"
       status: "done",
       designStale: false,
     });
+  });
+
+  it("returns active page snapshot in getDesignPageWithVersions even after version history is cleared", async () => {
+    mockSelect.mockImplementation(() => ({
+      from: (table: unknown) => ({
+        where: () => {
+          if (table === projects) {
+            return { limit: async () => [{ id: "proj-1" }] };
+          }
+          if (table === designPages) {
+            return {
+              limit: async () => [
+                {
+                  id: "page-1",
+                  projectId: "proj-1",
+                  key: "kasir",
+                  version: 3,
+                  html: "<main><h1>Kasir Aktif v3</h1></main>",
+                  lint: { issues: [] },
+                },
+              ],
+            };
+          }
+          if (table === designPageVersions) {
+            return {
+              orderBy: async () => [],
+            };
+          }
+          return { limit: async () => [] };
+        },
+      }),
+    }));
+
+    const activeUnversioned = await getDesignPageWithVersions(
+      "u-1",
+      "proj-1",
+      "kasir",
+    );
+    expect(activeUnversioned).not.toBeNull();
+    expect(activeUnversioned?.version).toBe(3);
+    expect(activeUnversioned?.html).toContain("Kasir Aktif v3");
+    expect(activeUnversioned?.versions).toEqual([]);
+
+    const activeExplicit = await getDesignPageWithVersions(
+      "u-1",
+      "proj-1",
+      "kasir",
+      3,
+    );
+    expect(activeExplicit?.version).toBe(3);
+    expect(activeExplicit?.html).toContain("Kasir Aktif v3");
+
+    const missingOld = await getDesignPageWithVersions(
+      "u-1",
+      "proj-1",
+      "kasir",
+      2,
+    );
+    expect(missingOld).toBeNull();
+  });
+
+  it("locks design_pages row with FOR UPDATE in clearDesignPageVersionsTx", async () => {
+    const forCalls: string[] = [];
+    mockSelect.mockImplementation(() => ({
+      from: (table: unknown) => ({
+        where: () => ({
+          limit: () => ({
+            for: async (mode: string) => {
+              forCalls.push(`${table === projects ? "projects" : table === designPages ? "design_pages" : "other"}:${mode}`);
+              if (table === projects) return [{ id: "proj-1" }];
+              if (table === designPages) return [{ id: "page-1" }];
+              return [];
+            },
+          }),
+        }),
+      }),
+    }));
+    mockDelete.mockImplementation(() => ({
+      where: () => ({
+        returning: async () => [{ id: "ver-1" }],
+      }),
+    }));
+
+    const res = await clearDesignPageVersionsTx({
+      userId: "u-1",
+      projectId: "proj-1",
+      pageKey: "kasir",
+    });
+
+    expect(res).toEqual({ ok: true, deletedCount: 1 });
+    expect(forCalls).toEqual(["projects:update", "design_pages:update"]);
   });
 });

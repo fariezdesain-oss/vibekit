@@ -1,5 +1,5 @@
-import { asc, eq } from "drizzle-orm";
-import { getDb } from "@/db/client";
+import { asc } from "drizzle-orm";
+import { getDb, type AppDatabase, type DbTransaction } from "@/db/client";
 import { designFoundations } from "@/db/schema";
 import {
   DEFAULT_DESIGN_FOUNDATIONS,
@@ -10,20 +10,23 @@ const SEED_BY_SLUG = new Map<string, DesignFoundationSeed>(
   DEFAULT_DESIGN_FOUNDATIONS.map((f) => [f.slug, f]),
 );
 
-export async function listActiveDesignFoundations(): Promise<
-  DesignFoundationSeed[]
-> {
+export async function listActiveDesignFoundations(
+  db: AppDatabase | DbTransaction = getDb(),
+): Promise<DesignFoundationSeed[]> {
   try {
-    const dbRows = await getDb()
+    const dbRows = await db
       .select()
       .from(designFoundations)
-      .where(eq(designFoundations.active, true))
       .orderBy(asc(designFoundations.sortOrder));
 
     const bySlug = new Map<string, DesignFoundationSeed>(
       DEFAULT_DESIGN_FOUNDATIONS.map((f) => [f.slug, f]),
     );
     for (const row of dbRows) {
+      if (!row.active) {
+        bySlug.delete(row.slug);
+        continue;
+      }
       const seed = SEED_BY_SLUG.get(row.slug);
       bySlug.set(row.slug, {
         slug: row.slug,
@@ -52,16 +55,20 @@ export async function listActiveDesignFoundations(): Promise<
 
 export async function resolveDesignFoundationBySlug(
   slug: string,
+  db: AppDatabase | DbTransaction = getDb(),
 ): Promise<DesignFoundationSeed | null> {
-  const all = await listActiveDesignFoundations();
+  const all = await listActiveDesignFoundations(db);
   return all.find((f) => f.slug === slug) ?? null;
 }
 
-export async function ensureFoundationRowInDb(slug: string): Promise<boolean> {
+export async function ensureFoundationRowInDb(
+  slug: string,
+  db: AppDatabase | DbTransaction = getDb(),
+): Promise<boolean> {
   const seed = DEFAULT_DESIGN_FOUNDATIONS.find((f) => f.slug === slug);
   if (!seed) return false;
 
-  await getDb()
+  await db
     .insert(designFoundations)
     .values({
       slug: seed.slug,

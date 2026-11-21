@@ -136,5 +136,32 @@ describe("Task picker deterministic rules", () => {
       reason: "blocked",
     });
   });
+
+  it("distinguishes no_tasks from all_done and classifies stale in_progress design-gated tasks as waiting_design", () => {
+    expect(pickNextEligibleTask([], now)).toEqual({
+      task: null,
+      reason: "no_tasks",
+    });
+
+    const threeHoursAgo = new Date(now.getTime() - 3 * 60 * 60 * 1000);
+    expect(
+      pickNextEligibleTask(
+        [
+          candidate({
+            key: "T-010",
+            status: "in_progress",
+            claimedAt: threeHoursAgo,
+            designPageKey: "halaman-utama",
+            designPageStatus: "drafted",
+          }),
+        ],
+        now,
+      ),
+    ).toEqual({
+      task: null,
+      reason: "waiting_design",
+      waitingPages: ["halaman-utama"],
+    });
+  });
 });
 

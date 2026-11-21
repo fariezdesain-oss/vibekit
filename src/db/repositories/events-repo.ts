@@ -5,6 +5,16 @@ import { events, projects } from "@/db/schema";
 
 export const MAX_PROJECT_EVENTS = 30;
 
+const SYNC_EVENT_TYPES = [
+  "answers.submitted",
+  "structure.saved",
+  "prd.updated",
+  "tasks.created",
+  "tasks.bulk_updated",
+  "task.updated",
+  "task.deleted",
+] as const;
+
 async function deleteEventsWhereInTx(
   tx: DbTransaction,
   condition: SQL | undefined,
@@ -39,15 +49,20 @@ export async function recordEventInTx(
       createdAt: events.createdAt,
     });
 
+  const keepSyncTypes = sql.join(
+    SYNC_EVENT_TYPES.map((eventType) => sql`${eventType}`),
+    sql`, `,
+  );
+
   await deleteEventsWhereInTx(
     tx,
     and(
       eq(events.projectId, projectId),
       sql`${events.id} NOT IN (
         SELECT id FROM (
-          SELECT id FROM events WHERE project_id = ${projectId} ORDER BY id DESC LIMIT ${MAX_PROJECT_EVENTS}
+          (SELECT id FROM events WHERE project_id = ${projectId} ORDER BY id DESC LIMIT ${MAX_PROJECT_EVENTS})
           UNION
-          SELECT MAX(id) AS id FROM events WHERE project_id = ${projectId} AND type IN ('answers.submitted', 'structure.saved', 'prd.updated', 'tasks.created') GROUP BY type HAVING MAX(id) IS NOT NULL
+          (SELECT MAX(id) AS id FROM events WHERE project_id = ${projectId} AND type IN (${keepSyncTypes}) GROUP BY type HAVING MAX(id) IS NOT NULL)
         ) AS keep_events
       )`,
     ),
@@ -56,20 +71,30 @@ export async function recordEventInTx(
   return inserted;
 }
 
+const TASK_LIFECYCLE_EVENT_TYPES = [
+  "task.claimed",
+  "task.completed",
+  "task.failed",
+  "task.updated",
+  "task.design_changed",
+] as const;
+
 export async function deleteTaskEventsInTx(
   tx: DbTransaction,
   projectId: string,
   taskKeys: readonly string[],
 ): Promise<void> {
   if (taskKeys.length === 0) return;
+  const keyList = sql.join(
+    taskKeys.map((key) => sql`${key}`),
+    sql`, `,
+  );
   await deleteEventsWhereInTx(
     tx,
     and(
       eq(events.projectId, projectId),
-      sql`${events.payload}->>'key' IN (${sql.join(
-        taskKeys.map((key) => sql`${key}`),
-        sql`, `,
-      )})`,
+      inArray(events.type, [...TASK_LIFECYCLE_EVENT_TYPES]),
+      sql`(${events.payload}->>'key' IN (${keyList}) OR (${events.type} = 'task.design_changed' AND EXISTS (SELECT 1 FROM jsonb_array_elements_text(COALESCE(${events.payload}->'taskKeys', '[]'::jsonb)) AS tk(k) WHERE tk.k IN (${keyList}))))`,
     ),
   );
 }
@@ -155,13 +180,6 @@ export async function getLatestEventId(
   return Number(row?.latestId ?? 0);
 }
 
-const SYNC_EVENT_TYPES = [
-  "answers.submitted",
-  "structure.saved",
-  "prd.updated",
-  "tasks.created",
-] as const;
-
 export async function getLatestSyncEventIds(
   projectId: string,
 ): Promise<SyncEventWatermark> {
@@ -180,11 +198,17 @@ export async function getLatestSyncEventIds(
     .groupBy(events.type);
 
   const byType = new Map(rows.map((r) => [r.type, Number(r.latestId ?? 0)]));
+  const latestTasksMutationId = Math.max(
+    byType.get("tasks.created") ?? 0,
+    byType.get("tasks.bulk_updated") ?? 0,
+    byType.get("task.updated") ?? 0,
+    byType.get("task.deleted") ?? 0,
+  );
   return {
     answersSubmittedId: byType.get("answers.submitted") ?? 0,
     structureSavedId: byType.get("structure.saved") ?? 0,
     prdUpdatedId: byType.get("prd.updated") ?? 0,
-    tasksCreatedId: byType.get("tasks.created") ?? 0,
+    tasksCreatedId: latestTasksMutationId,
   };
 }
 

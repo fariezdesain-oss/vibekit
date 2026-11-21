@@ -6,7 +6,11 @@ import {
 } from "@/db/repositories/tokens-repo";
 import { apiError, parseJsonBody } from "@/lib/api-response";
 import { requireSession } from "@/lib/auth";
+import { verifySameOriginMutation } from "@/lib/csrf";
+import { buildRateLimitHeaders, checkRateLimit } from "@/lib/ratelimit";
 import { createTokenSchema } from "@/lib/schemas/token";
+
+const MAX_ACTIVE_TOKENS_PER_USER = 50;
 
 export async function GET() {
   const session = await requireSession();
@@ -19,9 +23,30 @@ export async function GET() {
 }
 
 export async function POST(request: Request) {
-  const session = await requireSession();
+  if (!verifySameOriginMutation(request.headers, request)) {
+    return apiError("FORBIDDEN", "Origin permintaan tidak diizinkan.", 403);
+  }
+
+  const session = await requireSession({ disableCookieCache: true });
   if (!session) {
     return apiError("UNAUTHORIZED", "Silakan masuk terlebih dahulu.", 401);
+  }
+
+  const rate = await checkRateLimit(`app-tokens-create:${session.user.id}`, {
+    limit: 30,
+    window: "1 m",
+    prefix: "vibekit:tokens:create",
+  });
+  if (!rate.allowed) {
+    return NextResponse.json(
+      {
+        error: {
+          code: "RATE_LIMITED",
+          message: "Terlalu banyak pembuatan token. Tunggu sebentar lalu coba lagi.",
+        },
+      },
+      { status: 429, headers: buildRateLimitHeaders(rate.resetAt) },
+    );
   }
 
   const bodyResult = await parseJsonBody(request);
@@ -35,6 +60,15 @@ export async function POST(request: Request) {
       "VALIDATION_FAILED",
       parsed.error.issues[0]?.message ?? "Data token tidak valid.",
       400,
+    );
+  }
+
+  const existingTokens = await listUserTokens(session.user.id);
+  if (existingTokens.length >= MAX_ACTIVE_TOKENS_PER_USER) {
+    return apiError(
+      "CONFLICT",
+      `Batas maksimal ${MAX_ACTIVE_TOKENS_PER_USER} token aktif per akun tercapai. Cabut token lama terlebih dahulu.`,
+      409,
     );
   }
 

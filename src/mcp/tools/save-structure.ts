@@ -1,4 +1,4 @@
-import { assertAllowedStageForTool } from "@/core/state-machine";
+import { assertAllowedStageForTool, stageAtLeast } from "@/core/state-machine";
 import { validateStructureInput } from "@/core/structure-validator";
 import { replaceProjectStructureTx } from "@/db/repositories/features-repo";
 import { getProjectForUser } from "@/db/repositories/projects-repo";
@@ -102,7 +102,11 @@ export const saveStructureTool: McpToolDefinition<typeof saveStructureSchema> =
           feature_count: saved.featureCount,
           map_url: mapUrl,
         },
-        nextSteps: getSaveStructureNextSteps(project.language, mapUrl),
+        nextSteps: getSaveStructureNextSteps(project.language, mapUrl, {
+          structureApproved:
+            Boolean(project.structureApprovedAt) ||
+            stageAtLeast(project.stage, "prd"),
+        }),
       });
     },
   };

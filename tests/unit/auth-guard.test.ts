@@ -20,6 +20,14 @@ describe("App route auth guard", () => {
   it("ignores non-/app paths", () => {
     expect(getAppRedirectPath(false, "/")).toBeNull();
     expect(getAppRedirectPath(false, "/login")).toBeNull();
+    expect(getAppRedirectPath(false, "/application")).toBeNull();
+    expect(getAppRedirectPath(false, "/designkit-docs")).toBeNull();
+  });
+
+  it("preserves query string on protected route redirects", () => {
+    expect(
+      getAppRedirectPath(false, "/designkit/connect?projectId=123"),
+    ).toBe("/login?next=%2Fdesignkit%2Fconnect%3FprojectId%3D123");
   });
 
   it("preserves valid /app and /designkit post-login redirects while blocking open redirects", () => {

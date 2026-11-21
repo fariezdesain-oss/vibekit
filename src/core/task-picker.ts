@@ -23,7 +23,12 @@ export type TaskPickResult =
   | { task: TaskCandidate }
   | {
       task: null;
-      reason: "all_done" | "blocked" | "waiting_in_progress" | "waiting_design";
+      reason:
+        | "all_done"
+        | "no_tasks"
+        | "blocked"
+        | "waiting_in_progress"
+        | "waiting_design";
       waitingPages?: string[];
     };
 
@@ -87,7 +92,11 @@ export function pickNextEligibleTask(
   tasks: TaskCandidate[],
   now: Date = new Date(),
 ): TaskPickResult {
-  if (tasks.length === 0 || tasks.every((t) => t.status === "done")) {
+  if (tasks.length === 0) {
+    return { task: null, reason: "no_tasks" };
+  }
+
+  if (tasks.every((t) => t.status === "done")) {
     return { task: null, reason: "all_done" };
   }
 
@@ -119,7 +128,8 @@ export function pickNextEligibleTask(
             (t.status === "todo" ||
               (t.status === "failed" &&
                 t.retryable &&
-                (t.attempts ?? 0) < MAX_RETRYABLE_ATTEMPTS)) &&
+                (t.attempts ?? 0) < MAX_RETRYABLE_ATTEMPTS) ||
+              (t.status === "in_progress" && isStaleClaim(t.claimedAt, now))) &&
             t.dependsOn.every((depKey) => statusByKey.get(depKey) === "done") &&
             isTaskGatedByDesign(t) &&
             Boolean(t.designPageKey),

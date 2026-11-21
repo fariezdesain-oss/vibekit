@@ -39,6 +39,13 @@ export async function PATCH(
     note: parsed.data.resolution_note,
   });
   if (!updated) return apiError("NOT_FOUND", "Komentar tidak ditemukan.", 404);
+  if ("error" in updated) {
+    return apiError(
+      "CONFLICT",
+      updated.message ?? "Konflik status komentar.",
+      409,
+    );
+  }
 
   return NextResponse.json(updated);
 }

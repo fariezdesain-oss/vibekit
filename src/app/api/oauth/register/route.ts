@@ -4,7 +4,11 @@ import {
   oauthJsonResponse,
   oauthOptionsResponse,
 } from "@/lib/oauth-metadata";
-import { checkMcpRateLimit } from "@/lib/ratelimit";
+import {
+  buildRateLimitHeaders,
+  checkRateLimit,
+  extractClientIp,
+} from "@/lib/ratelimit";
 import { dcrRegisterSchema } from "@/lib/schemas/oauth";
 
 export const runtime = "nodejs";
@@ -14,16 +18,25 @@ export async function OPTIONS() {
 }
 
 export async function POST(request: Request) {
-  const clientIp =
-    request.headers.get("x-forwarded-for")?.split(",")[0]?.trim() ||
-    "unknown";
-  const rate = await checkMcpRateLimit(`oauth-dcr:${clientIp}`);
+  const clientIp = extractClientIp(request);
+  const rate = await checkRateLimit(
+    `oauth-dcr:${clientIp}`,
+    { limit: 10, window: "1 h", prefix: "vibekit:oauth:dcr" },
+    { failClosed: true },
+  );
   if (!rate.allowed) {
-    return oauthErrorResponse({
-      error: "temporarily_unavailable",
-      description: "Terlalu banyak permintaan registrasi. Coba lagi sebentar.",
-      status: 429,
-    });
+    return oauthJsonResponse(
+      {
+        error: "temporarily_unavailable",
+        error_description: rate.unavailable
+          ? "Layanan pembatasan laju sedang tidak tersedia. Coba lagi sebentar."
+          : "Terlalu banyak permintaan registrasi. Coba lagi sebentar.",
+      },
+      {
+        status: rate.unavailable ? 503 : 429,
+        headers: buildRateLimitHeaders(rate.resetAt),
+      },
+    );
   }
 
   let rawBody: unknown;
@@ -43,6 +56,30 @@ export async function POST(request: Request) {
       error: "invalid_client_metadata",
       description:
         parsed.error.issues[0]?.message ?? "Metadata klien OAuth tidak valid.",
+      status: 400,
+    });
+  }
+
+  const responseTypes = parsed.data.response_types ?? ["code"];
+  const grantTypes = parsed.data.grant_types ?? [
+    "authorization_code",
+    "refresh_token",
+  ];
+  if (responseTypes.some((rt) => rt !== "code")) {
+    return oauthErrorResponse({
+      error: "invalid_client_metadata",
+      description: 'Hanya response_types ["code"] yang didukung.',
+      status: 400,
+    });
+  }
+  if (
+    responseTypes.includes("code") &&
+    !grantTypes.includes("authorization_code")
+  ) {
+    return oauthErrorResponse({
+      error: "invalid_client_metadata",
+      description:
+        'grant_types wajib menyertakan "authorization_code" saat menggunakan response_type "code".',
       status: 400,
     });
   }

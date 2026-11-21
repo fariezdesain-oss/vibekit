@@ -6,6 +6,7 @@ import {
   hasUserConnectedScope,
   listUserTokens,
 } from "@/db/repositories/tokens-repo";
+import { isValidUuid } from "@/lib/api-response";
 import { requireSession } from "@/lib/auth";
 import { normalizeAppOrigin } from "@/lib/mcp-harness-guides";
 
@@ -17,12 +18,15 @@ export default async function DesignKitConnectPage({
   const session = await requireSession();
   if (!session) redirect("/login");
 
-  const [{ projectId }, reqHeaders, tokens, hasConnected] = await Promise.all([
-    searchParams,
-    headers(),
-    listUserTokens(session.user.id),
-    hasUserConnectedScope(session.user.id, "designkit"),
-  ]);
+  const [{ projectId: rawProjectId }, reqHeaders, tokens, hasConnected] =
+    await Promise.all([
+      searchParams,
+      headers(),
+      listUserTokens(session.user.id),
+      hasUserConnectedScope(session.user.id, "designkit"),
+    ]);
+  const projectId =
+    rawProjectId && isValidUuid(rawProjectId) ? rawProjectId : undefined;
 
   const host = reqHeaders.get("host") ?? "localhost:3000";
   const proto = reqHeaders.get("x-forwarded-proto") ?? "http";

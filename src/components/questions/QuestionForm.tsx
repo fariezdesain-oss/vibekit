@@ -97,11 +97,16 @@ export function QuestionForm({
   const [submitting, setSubmitting] = useState(false);
   const [submitError, setSubmitError] = useState<string | null>(null);
   const timersRef = useRef<Map<string, ReturnType<typeof setTimeout>>>(new Map());
+  const answersRef = useRef(answersMap);
 
   if (questions !== prevQuestions) {
     setPrevQuestions(questions);
     setAnswersMap(reconcileQuestionAnswersOnRefresh(answersMap, questions));
   }
+
+  useEffect(() => {
+    answersRef.current = answersMap;
+  }, [answersMap]);
 
   const { isDisconnected } = useProjectEvents(projectId, {
     initialStage,
@@ -134,7 +139,11 @@ export function QuestionForm({
   }, []);
 
   const persistAnswer = useCallback(
-    async (key: string, value: string | string[] | null, skipped: boolean) => {
+    async (
+      key: string,
+      value: string | string[] | null,
+      skipped: boolean,
+    ): Promise<boolean> => {
       setSaveState("saving");
       try {
         const res = await fetch(`/api/app/projects/${projectId}/answers`, {
@@ -143,8 +152,10 @@ export function QuestionForm({
           body: JSON.stringify({ key, value, skipped }),
         });
         setSaveState(res.ok ? "saved" : "error");
+        return res.ok;
       } catch {
         setSaveState("error");
+        return false;
       }
     },
     [projectId],
@@ -158,6 +169,7 @@ export function QuestionForm({
       }
       setSaveState("saving");
       const timer = setTimeout(() => {
+        timersRef.current.delete(key);
         void persistAnswer(key, value, skipped);
       }, 600);
       timersRef.current.set(key, timer);
@@ -220,45 +232,60 @@ export function QuestionForm({
     patch: Partial<LocalQuestionAnswerState>,
     immediate = false,
   ) {
-    setAnswersMap((prev) => {
-      const current = prev[key] ?? {
-        value: null,
-        skipped: false,
-        otherOpen: false,
-        otherText: "",
-      };
-      const next = { ...current, ...patch };
-      if (immediate) {
-        const prevTimer = timersRef.current.get(key);
-        if (prevTimer) clearTimeout(prevTimer);
-        void persistAnswer(key, next.value, next.skipped);
-      } else {
-        scheduleAutosave(key, next.value, next.skipped);
+    const current = answersRef.current[key] ?? {
+      value: null,
+      skipped: false,
+      otherOpen: false,
+      otherText: "",
+    };
+    const next = { ...current, ...patch };
+    answersRef.current = { ...answersRef.current, [key]: next };
+    setAnswersMap((prev) => ({ ...prev, [key]: next }));
+
+    if (immediate) {
+      const prevTimer = timersRef.current.get(key);
+      if (prevTimer) {
+        clearTimeout(prevTimer);
+        timersRef.current.delete(key);
       }
-      return { ...prev, [key]: next };
-    });
+      void persistAnswer(key, next.value, next.skipped);
+    } else {
+      scheduleAutosave(key, next.value, next.skipped);
+    }
   }
 
   function toggleSingleOption(key: string, option: string) {
-    const current = answersMap[key];
+    const current = answersRef.current[key];
     const nextValue = current?.value === option ? null : option;
     updateAnswer(key, { value: nextValue, skipped: false }, true);
   }
 
-  function toggleMultiOption(key: string, option: string) {
-    const current = answersMap[key];
+  function toggleMultiOption(q: QuestionWithAnswerItem, option: string) {
+    const current = answersRef.current[q.key];
     const arr = Array.isArray(current?.value) ? [...current.value] : [];
     const exists = arr.includes(option);
+    if (!exists && q.maxSelect !== null && q.maxSelect > 0 && arr.length >= q.maxSelect) {
+      return;
+    }
     const nextArr = exists
       ? arr.filter((item) => item !== option)
       : [...arr, option];
-    updateAnswer(key, { value: nextArr, skipped: false }, true);
+    updateAnswer(q.key, { value: nextArr, skipped: false }, true);
   }
 
   function handleAddCustomOption(q: QuestionWithAnswerItem) {
-    const current = answersMap[q.key];
+    const current = answersRef.current[q.key];
     const raw = current?.otherText ?? "";
     if (!raw.trim()) return;
+    const existing = Array.isArray(current?.value) ? current.value : [];
+    if (
+      !existing.includes(raw.trim()) &&
+      q.maxSelect !== null &&
+      q.maxSelect > 0 &&
+      existing.length >= q.maxSelect
+    ) {
+      return;
+    }
     const nextArr = addCustomMultiSelectOption(current?.value, raw);
     updateAnswer(
       q.key,
@@ -272,7 +299,7 @@ export function QuestionForm({
   }
 
   function handleRemoveCustomOption(q: QuestionWithAnswerItem, target: string) {
-    const current = answersMap[q.key];
+    const current = answersRef.current[q.key];
     const nextArr = removeMultiSelectOption(current?.value, target);
     updateAnswer(q.key, { value: nextArr, skipped: false }, true);
   }
@@ -288,18 +315,18 @@ export function QuestionForm({
         skipped: false,
       });
     } else if (q.type === "multi_select") {
-      setAnswersMap((prev) => {
-        const current = prev[q.key] ?? {
-          value: [],
-          skipped: false,
-          otherOpen: true,
-          otherText: "",
-        };
-        return {
-          ...prev,
-          [q.key]: { ...current, otherText: text, skipped: false },
-        };
-      });
+      const current = answersRef.current[q.key] ?? {
+        value: [],
+        skipped: false,
+        otherOpen: true,
+        otherText: "",
+      };
+      const next = { ...current, otherText: text, skipped: false };
+      answersRef.current = { ...answersRef.current, [q.key]: next };
+      setAnswersMap((prev) => ({
+        ...prev,
+        [q.key]: next,
+      }));
     }
   }
 
@@ -307,7 +334,6 @@ export function QuestionForm({
     setSubmitting(true);
     setSubmitError(null);
     try {
-      // Include any pending multi_select custom input not yet added via button/Enter
       const pendingCustomSaves: Array<{
         key: string;
         value: string[];
@@ -315,8 +341,17 @@ export function QuestionForm({
       }> = [];
       for (const q of questions) {
         if (q.type !== "multi_select") continue;
-        const st = answersMap[q.key];
+        const st = answersRef.current[q.key];
         if (st && !st.skipped && st.otherText.trim()) {
+          const existing = Array.isArray(st.value) ? st.value : [];
+          if (
+            !existing.includes(st.otherText.trim()) &&
+            q.maxSelect !== null &&
+            q.maxSelect > 0 &&
+            existing.length >= q.maxSelect
+          ) {
+            continue;
+          }
           const nextArr = addCustomMultiSelectOption(st.value, st.otherText);
           pendingCustomSaves.push({
             key: q.key,
@@ -326,18 +361,27 @@ export function QuestionForm({
         }
       }
 
-      // Flush any pending debounced saves immediately
+      let allSaved = true;
       for (const [key, timer] of timersRef.current.entries()) {
         clearTimeout(timer);
-        const st = answersMap[key];
+        const st = answersRef.current[key];
         if (st) {
-          await persistAnswer(key, st.value, st.skipped);
+          const ok = await persistAnswer(key, st.value, st.skipped);
+          if (!ok) allSaved = false;
         }
       }
       timersRef.current.clear();
 
       for (const item of pendingCustomSaves) {
-        await persistAnswer(item.key, item.value, item.skipped);
+        const ok = await persistAnswer(item.key, item.value, item.skipped);
+        if (!ok) allSaved = false;
+      }
+
+      if (!allSaved) {
+        setSubmitError(
+          "Sebagian jawaban gagal disimpan. Periksa koneksi lalu coba kirim ulang.",
+        );
+        return;
       }
 
       if (pendingCustomSaves.length > 0) {
@@ -465,7 +509,9 @@ export function QuestionForm({
                   {index + 1}. {q.text}{" "}
                   {q.type === "multi_select" && (
                     <span className="text-[11px] sm:text-xs font-normal text-muted">
-                      (boleh pilih beberapa)
+                      {q.maxSelect
+                        ? `(pilih maks. ${q.maxSelect})`
+                        : "(boleh pilih beberapa)"}
                     </span>
                   )}
                 </h2>
@@ -477,6 +523,9 @@ export function QuestionForm({
                       {
                         skipped: !state.skipped,
                         value: !state.skipped ? null : state.value,
+                        ...(!state.skipped
+                          ? { otherText: "", otherOpen: false }
+                          : {}),
                       },
                       true,
                     )
@@ -518,25 +567,34 @@ export function QuestionForm({
                 <div className="space-y-2 sm:space-y-2.5">
                   <div className="flex flex-wrap gap-1.5 sm:gap-2">
                     {(q.options ?? []).map((option) => {
+                      const selectedCount = Array.isArray(state.value)
+                        ? state.value.length
+                        : 0;
                       const isSelected =
                         q.type === "single_select"
                           ? state.value === option
                           : Array.isArray(state.value) &&
                           state.value.includes(option);
+                      const atMaxLimit =
+                        q.type === "multi_select" &&
+                        q.maxSelect !== null &&
+                        q.maxSelect > 0 &&
+                        selectedCount >= q.maxSelect &&
+                        !isSelected;
 
                       return (
                         <button
                           key={option}
                           type="button"
-                          disabled={state.skipped}
+                          disabled={state.skipped || atMaxLimit}
                           aria-pressed={isSelected}
                           onClick={() =>
                             q.type === "single_select"
                               ? toggleSingleOption(q.key, option)
-                              : toggleMultiOption(q.key, option)
+                              : toggleMultiOption(q, option)
                           }
                           className={cn(
-                            "rounded-full border px-2.5 py-1 text-[11px] sm:px-3.5 sm:py-1.5 sm:text-sm transition-colors cursor-pointer disabled:opacity-40",
+                            "rounded-full border px-2.5 py-1 text-[11px] sm:px-3.5 sm:py-1.5 sm:text-sm transition-colors cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed",
                             isSelected
                               ? "border-accent bg-accent/15 text-foreground font-medium"
                               : "border-border bg-surface text-muted hover:text-foreground hover:border-accent/40",
@@ -575,11 +633,23 @@ export function QuestionForm({
                         disabled={state.skipped}
                         aria-pressed={state.otherOpen}
                         onClick={() =>
-                          updateAnswer(
-                            q.key,
-                            { otherOpen: !state.otherOpen },
-                            false,
-                          )
+                          setAnswersMap((prev) => {
+                            const current = prev[q.key] ?? {
+                              value: null,
+                              skipped: false,
+                              otherOpen: false,
+                              otherText: "",
+                            };
+                            const next = {
+                              ...current,
+                              otherOpen: !current.otherOpen,
+                            };
+                            answersRef.current = {
+                              ...answersRef.current,
+                              [q.key]: next,
+                            };
+                            return { ...prev, [q.key]: next };
+                          })
                         }
                         className={cn(
                           "inline-flex items-center gap-1 rounded-full border px-2.5 py-1 text-[11px] sm:px-3.5 sm:py-1.5 sm:text-sm transition-colors cursor-pointer disabled:opacity-40",

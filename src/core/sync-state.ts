@@ -52,36 +52,42 @@ export function computeProjectSyncState(input: {
   uncoveredFeatures: readonly string[];
   events: SyncEventWatermark;
 }): ProjectSyncState {
+  const answersSubmitted = input.events.answersSubmittedId;
+  const prdBehindAnswers =
+    input.prdDoneCount > 0 && answersSubmitted > input.events.prdUpdatedId;
+  const tasksBehindAnswers =
+    input.totalTasks > 0 && answersSubmitted > input.events.tasksCreatedId;
+  const downstreamCaughtUp =
+    (input.prdDoneCount > 0 || input.totalTasks > 0) &&
+    !prdBehindAnswers &&
+    !tasksBehindAnswers;
+
+  const structureNeedsUpdate =
+    stageAtLeast(input.stage, "structure") &&
+    answersSubmitted > input.events.structureSavedId &&
+    !downstreamCaughtUp;
+
   const answersUpdated =
     stageAtLeast(input.stage, "structure") &&
-    input.events.answersSubmittedId >
-      Math.max(
-        input.events.structureSavedId,
-        input.events.prdUpdatedId,
-        input.events.tasksCreatedId,
-      );
+    (prdBehindAnswers || tasksBehindAnswers || structureNeedsUpdate);
 
   const structureUpdated =
     input.prdDoneCount > 0 &&
     input.events.structureSavedId > input.events.prdUpdatedId;
-
-  const structureNeedsUpdate =
-    stageAtLeast(input.stage, "structure") &&
-    input.events.answersSubmittedId > input.events.structureSavedId;
 
   const uncovered =
     input.totalTasks > 0 ? [...input.uncoveredFeatures] : [];
 
   const prdNeedsUpdate =
     input.prdDoneCount > 0 &&
-    (answersUpdated || structureUpdated || uncovered.length > 0);
+    (prdBehindAnswers || structureUpdated || uncovered.length > 0);
+
+  const structureChangedSinceTasks =
+    input.events.structureSavedId > input.events.tasksCreatedId;
 
   const tasksNeedsUpdate =
     input.totalTasks > 0 &&
-    (answersUpdated ||
-      uncovered.length > 0 ||
-      (structureUpdated &&
-        input.events.structureSavedId > input.events.tasksCreatedId));
+    (tasksBehindAnswers || uncovered.length > 0 || structureChangedSinceTasks);
 
   const needsSync = answersUpdated || prdNeedsUpdate || tasksNeedsUpdate;
 

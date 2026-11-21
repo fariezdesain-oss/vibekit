@@ -1,5 +1,6 @@
 import {
   adaptColorForDarkSurface,
+  contrastRatio,
   pickReadableContrast,
 } from "@/design/contrast";
 import type {
@@ -79,6 +80,24 @@ export function resolveDesignTokens(
       minSurfaceRatio: 3.0,
       requireReadableText: false,
     });
+  } else if (mode === "dark") {
+    if (!override?.primary && contrastRatio(color.primary, color.surface) < 3.5) {
+      color.primary = adaptColorForDarkSurface({
+        hex: color.primary,
+        surfaceHex: color.surface,
+        fallbackAccentHex: color.accent,
+        minSurfaceRatio: 3.5,
+        requireReadableText: true,
+      });
+    }
+    if (contrastRatio(color.accent, color.surface) < 3.0) {
+      color.accent = adaptColorForDarkSurface({
+        hex: color.accent,
+        surfaceHex: color.surface,
+        minSurfaceRatio: 3.0,
+        requireReadableText: false,
+      });
+    }
   }
 
   if (override?.primary) {
@@ -142,8 +161,14 @@ export function resolveDesignTokens(
     mono: base.font.mono,
   };
 
+  // Avoid self-referential cycle: when a UI style uses var(--vk-shadow-1) as its cardShadow,
+  // keep --vk-shadow-1 anchored to the concrete foundation shadow token.
+  const concreteCardShadow =
+    mod.cardShadow && !mod.cardShadow.includes("var(--vk-shadow-")
+      ? mod.cardShadow
+      : undefined;
   const shadow = {
-    s1: mod.cardShadow || base.shadow.s1,
+    s1: concreteCardShadow || base.shadow.s1,
     s2: base.shadow.s2,
   };
 

@@ -46,6 +46,9 @@ export async function PATCH(
     if (updated.code === "VALIDATION_FAILED") {
       return apiError("VALIDATION_FAILED", updated.message, 400);
     }
+    if (updated.code === "CONFLICT") {
+      return apiError("CONFLICT", updated.message, 409);
+    }
     return apiError("NOT_FOUND", "Task tidak ditemukan.", 404);
   }
 

@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   assertAllowedDesignStage,
+  canCompleteDesignWorkspace,
   canModifyDesignSetup,
   DESIGN_PROJECT_STATUSES,
   findUnlinkedDesignPages,
@@ -53,6 +54,40 @@ describe("DesignKit state machine", () => {
     expect(
       findUnlinkedDesignPages(["beranda", "kasir"], ["beranda", "kasir"]),
     ).toEqual([]);
+  });
+
+  it("only allows completing workspace when every page is drafted/approved and openCommentCount is 0", () => {
+    expect(
+      canCompleteDesignWorkspace({
+        status: "building",
+        pages: [{ status: "revising" }, { status: "approved" }],
+        openCommentCount: 0,
+      }),
+    ).toBe(false);
+
+    expect(
+      canCompleteDesignWorkspace({
+        status: "building",
+        pages: [{ status: "planned" }, { status: "drafted" }],
+        openCommentCount: 0,
+      }),
+    ).toBe(false);
+
+    expect(
+      canCompleteDesignWorkspace({
+        status: "building",
+        pages: [{ status: "drafted" }, { status: "approved" }],
+        openCommentCount: 1,
+      }),
+    ).toBe(false);
+
+    expect(
+      canCompleteDesignWorkspace({
+        status: "building",
+        pages: [{ status: "drafted" }, { status: "approved" }],
+        openCommentCount: 0,
+      }),
+    ).toBe(true);
   });
 });
 

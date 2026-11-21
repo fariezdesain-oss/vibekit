@@ -1,4 +1,7 @@
 import type {
+  DesignReferenceKind,
+} from "@/core/design-references";
+import type {
   DesignFoundationSeed,
   DesignTokens,
 } from "@/design/foundations/catalog";
@@ -9,6 +12,13 @@ import {
 import { renderCssVariables } from "@/design/tokens";
 import type { DesignPlatform } from "@/lib/schemas/design";
 import { getPlatformRules } from "@/mcp/designkit/instructions";
+
+function escapeMdCell(value: string | null | undefined): string {
+  return String(value ?? "")
+    .replace(/\r?\n/g, " ")
+    .replaceAll("|", "\\|")
+    .trim();
+}
 
 export function generateDesignMd(params: {
   projectTitle: string;
@@ -23,6 +33,13 @@ export function generateDesignMd(params: {
     purpose: string;
     status: string;
     version: number;
+  }>;
+  userBrief?: string | null;
+  references?: ReadonlyArray<{
+    filename: string;
+    kind: DesignReferenceKind;
+    mimeType: string;
+    sizeBytes: number;
   }>;
   designNotes?: string | null;
 }): string {
@@ -39,13 +56,32 @@ export function generateDesignMd(params: {
       ? params.pages
           .map(
             (p) =>
-              `| \`${p.key}\` | ${p.title} | \`${p.route}\` | ${p.status} (v${p.version}) | ${p.purpose} |`,
+              `| \`${escapeMdCell(p.key)}\` | ${escapeMdCell(p.title)} | \`${escapeMdCell(p.route)}\` | ${escapeMdCell(p.status)} (v${p.version}) | ${escapeMdCell(p.purpose)} |`,
           )
           .join("\n")
       : "| _Belum ada halaman_ | - | - | - | - |";
 
+  const briefLines: string[] = [];
+  if (params.userBrief?.trim() || (params.references && params.references.length > 0)) {
+    briefLines.push("", "## 5. Arahan Desain & Referensi Pengguna", "");
+    if (params.userBrief?.trim()) {
+      briefLines.push("**Arahan Pengguna:**", "", params.userBrief.trim(), "");
+    }
+    if (params.references && params.references.length > 0) {
+      briefLines.push("**Lampiran Referensi:**", "");
+      for (const ref of params.references) {
+        briefLines.push(
+          `- \`${escapeMdCell(ref.filename)}\` (${ref.kind}, \`${escapeMdCell(ref.mimeType)}\`, ${ref.sizeBytes} bytes)`,
+        );
+      }
+      briefLines.push("");
+    }
+  }
+
+  const notesSectionNumber = briefLines.length > 0 ? 6 : 5;
+
   const sections = [
-    `# DESIGN.md - ${params.projectTitle}`,
+    `# DESIGN.md - ${escapeMdCell(params.projectTitle)}`,
     "",
     `- **Platform:** ${params.platform.toUpperCase()}`,
     `- **Fondasi:** ${params.foundation.name} (\`${params.foundation.slug}\`, font display \`${params.foundation.fontDisplayName}\`)`,
@@ -90,8 +126,9 @@ export function generateDesignMd(params: {
     "| Key | Judul | Rute | Status | Tujuan |",
     "|---|---|---|---|---|",
     pageRows,
+    ...briefLines,
     "",
-    "## 5. Catatan Agent",
+    `## ${notesSectionNumber}. Catatan Agent`,
     "",
     params.designNotes?.trim()
       ? params.designNotes.trim()

@@ -101,6 +101,21 @@ export function canModifyDesignSetup(draftedPageCount: number): boolean {
   return draftedPageCount === 0;
 }
 
+export function canCompleteDesignWorkspace(params: {
+  status: DesignStatusOrNotStarted;
+  pages: ReadonlyArray<{ status: string }>;
+  openCommentCount: number;
+}): boolean {
+  return (
+    params.status === "building" &&
+    params.pages.length > 0 &&
+    params.pages.every(
+      (p) => p.status === "drafted" || p.status === "approved",
+    ) &&
+    params.openCommentCount === 0
+  );
+}
+
 export function inferDefaultDesignPlatform(
   platforms: readonly TargetPlatform[] | null | undefined,
 ): DesignPlatform {

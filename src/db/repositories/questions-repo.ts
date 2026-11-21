@@ -1,5 +1,6 @@
 import { and, asc, count, eq } from "drizzle-orm";
 import { getDb, withTransaction } from "@/db/client";
+import { awaitForUpdate, isPgUniqueViolation } from "@/db/tx-helpers";
 import { recordEventInTx } from "@/db/repositories/events-repo";
 import { answers, projects, questions } from "@/db/schema";
 import type {
@@ -75,11 +76,13 @@ export async function saveQuestionsTx(
   items: QuestionItemInput[],
 ) {
   return withTransaction(async (tx) => {
-    const [project] = await tx
-      .select()
-      .from(projects)
-      .where(and(eq(projects.id, projectId), eq(projects.userId, userId)))
-      .limit(1);
+    const [project] = await awaitForUpdate(
+      tx
+        .select()
+        .from(projects)
+        .where(and(eq(projects.id, projectId), eq(projects.userId, userId)))
+        .limit(1),
+    );
 
     if (!project) {
       return { ok: false as const, code: "NOT_FOUND" as const };
@@ -104,21 +107,29 @@ export async function saveQuestionsTx(
 
     await tx.delete(questions).where(eq(questions.projectId, projectId));
 
-    const inserted = await tx
-      .insert(questions)
-      .values(
-        items.map((item, idx) => ({
-          projectId,
-          key: item.key,
-          position: idx,
-          text: item.text,
-          type: item.type,
-          options: item.options ?? null,
-          allowOther: item.allow_other ?? true,
-          maxSelect: item.max_select ?? null,
-        })),
-      )
-      .returning();
+    let inserted;
+    try {
+      inserted = await tx
+        .insert(questions)
+        .values(
+          items.map((item, idx) => ({
+            projectId,
+            key: item.key,
+            position: idx,
+            text: item.text,
+            type: item.type,
+            options: item.options ?? null,
+            allowOther: item.allow_other ?? true,
+            maxSelect: item.max_select ?? null,
+          })),
+        )
+        .returning();
+    } catch (err) {
+      if (isPgUniqueViolation(err)) {
+        return { ok: false as const, code: "CONFLICT" as const };
+      }
+      throw err;
+    }
 
     const nextStage = project.stage === "idea" ? "questions" : project.stage;
     await tx
@@ -137,29 +148,109 @@ export async function saveQuestionsTx(
   });
 }
 
+function validateAnswerAgainstQuestion(
+  question: {
+    type: string;
+    options: string[] | null;
+    allowOther: boolean;
+    maxSelect: number | null;
+  },
+  input: SaveAnswerItemInput,
+): { valid: true; normalizedValue: string | string[] | null } | { valid: false; message: string } {
+  if (input.skipped || input.value === null || input.value === undefined) {
+    return { valid: true, normalizedValue: null };
+  }
+
+  if (question.type === "multi_select") {
+    if (!Array.isArray(input.value)) {
+      return {
+        valid: false,
+        message: "Jawaban multi_select harus berupa daftar pilihan.",
+      };
+    }
+    const items = [
+      ...new Set(input.value.map((v) => v.trim()).filter(Boolean)),
+    ];
+    if (question.maxSelect && items.length > question.maxSelect) {
+      return {
+        valid: false,
+        message: `Maksimal ${question.maxSelect} pilihan yang diperbolehkan.`,
+      };
+    }
+    if (!question.allowOther && Array.isArray(question.options)) {
+      const allowed = new Set(question.options);
+      if (items.some((item) => !allowed.has(item))) {
+        return {
+          valid: false,
+          message: "Pilihan kustom tidak diizinkan untuk pertanyaan ini.",
+        };
+      }
+    }
+    return { valid: true, normalizedValue: items };
+  }
+
+  if (typeof input.value !== "string") {
+    return {
+      valid: false,
+      message: "Jawaban harus berupa teks.",
+    };
+  }
+
+  const trimmed = input.value.trim();
+  if (
+    question.type === "single_select" &&
+    trimmed.length > 0 &&
+    !question.allowOther &&
+    Array.isArray(question.options) &&
+    !question.options.includes(trimmed)
+  ) {
+    return {
+      valid: false,
+      message: "Pilihan kustom tidak diizinkan untuk pertanyaan ini.",
+    };
+  }
+
+  return { valid: true, normalizedValue: trimmed };
+}
+
 export async function upsertAnswerTx(
   userId: string,
   projectId: string,
   input: SaveAnswerItemInput,
 ) {
   return withTransaction(async (tx) => {
-    const [row] = await tx
-      .select({
-        questionId: questions.id,
-      })
-      .from(questions)
-      .innerJoin(projects, eq(questions.projectId, projects.id))
-      .where(
-        and(
-          eq(projects.id, projectId),
-          eq(projects.userId, userId),
-          eq(questions.key, input.key),
-        ),
-      )
-      .limit(1);
+    const [row] = await awaitForUpdate(
+      tx
+        .select({
+          questionId: questions.id,
+          type: questions.type,
+          options: questions.options,
+          allowOther: questions.allowOther,
+          maxSelect: questions.maxSelect,
+        })
+        .from(questions)
+        .innerJoin(projects, eq(questions.projectId, projects.id))
+        .where(
+          and(
+            eq(projects.id, projectId),
+            eq(projects.userId, userId),
+            eq(questions.key, input.key),
+          ),
+        )
+        .limit(1),
+    );
 
     if (!row) {
       return { ok: false as const, code: "NOT_FOUND" as const };
+    }
+
+    const validation = validateAnswerAgainstQuestion(row, input);
+    if (!validation.valid) {
+      return {
+        ok: false as const,
+        code: "VALIDATION_FAILED" as const,
+        message: validation.message,
+      };
     }
 
     const now = new Date();
@@ -167,14 +258,14 @@ export async function upsertAnswerTx(
       .insert(answers)
       .values({
         questionId: row.questionId,
-        value: input.skipped ? null : (input.value ?? null),
+        value: validation.normalizedValue,
         skipped: input.skipped,
         answeredAt: now,
       })
       .onConflictDoUpdate({
         target: answers.questionId,
         set: {
-          value: input.skipped ? null : (input.value ?? null),
+          value: validation.normalizedValue,
           skipped: input.skipped,
           answeredAt: now,
         },
@@ -197,11 +288,13 @@ export async function upsertAnswerTx(
 
 export async function submitAnswersTx(userId: string, projectId: string) {
   return withTransaction(async (tx) => {
-    const [project] = await tx
-      .select()
-      .from(projects)
-      .where(and(eq(projects.id, projectId), eq(projects.userId, userId)))
-      .limit(1);
+    const [project] = await awaitForUpdate(
+      tx
+        .select()
+        .from(projects)
+        .where(and(eq(projects.id, projectId), eq(projects.userId, userId)))
+        .limit(1),
+    );
 
     if (!project) {
       return { ok: false as const, code: "NOT_FOUND" as const };
@@ -226,7 +319,8 @@ export async function submitAnswersTx(userId: string, projectId: string) {
         q.value !== null &&
         q.value !== undefined &&
         (typeof q.value !== "string" || q.value.trim().length > 0) &&
-        (!Array.isArray(q.value) || q.value.length > 0)
+        (!Array.isArray(q.value) ||
+          q.value.some((v) => typeof v === "string" && v.trim().length > 0))
       ) {
         answeredCount += 1;
       }

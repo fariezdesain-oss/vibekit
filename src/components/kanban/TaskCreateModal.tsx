@@ -24,7 +24,7 @@ export function TaskCreateModal({
 }: TaskCreateModalProps) {
   const [title, setTitle] = useState("");
   const [description, setDescription] = useState("");
-  const [featureKey, setFeatureKey] = useState(features[0]?.key ?? "umum");
+  const [featureKey, setFeatureKey] = useState(features[0]?.key ?? "");
   const [phase, setPhase] = useState(1);
   const [priority, setPriority] = useState<FeaturePriority>("medium");
   const [criteria, setCriteria] = useState("Fitur berfungsi sesuai kebutuhan.");
@@ -112,7 +112,8 @@ export function TaskCreateModal({
               <select
                 value={featureKey}
                 onChange={(e) => setFeatureKey(e.target.value)}
-                className="h-10 w-full rounded-[12px] border border-border bg-background px-2 text-xs text-foreground"
+                disabled={features.length === 0}
+                className="h-10 w-full rounded-[12px] border border-border bg-background px-2 text-xs text-foreground disabled:opacity-50"
               >
                 {features.length > 0 ? (
                   features.map((f) => (
@@ -121,7 +122,7 @@ export function TaskCreateModal({
                     </option>
                   ))
                 ) : (
-                  <option value="umum">Umum</option>
+                  <option value="">Belum ada fitur</option>
                 )}
               </select>
             </div>
@@ -170,13 +171,21 @@ export function TaskCreateModal({
             />
           </div>
 
+          {features.length === 0 && (
+            <p role="alert" className="text-xs text-warning">
+              Tambahkan minimal satu fitur di Struktur sebelum membuat task manual.
+            </p>
+          )}
           {error && <p className="text-xs text-danger">{error}</p>}
 
           <div className="flex justify-end gap-2 pt-2">
             <Button variant="ghost" onClick={onClose}>
               Batal
             </Button>
-            <Button type="submit" disabled={submitting}>
+            <Button
+              type="submit"
+              disabled={submitting || features.length === 0 || !featureKey}
+            >
               {submitting ? "Menyimpan..." : "Tambah Task"}
             </Button>
           </div>

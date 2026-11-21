@@ -6,6 +6,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import {
+  generateUniqueKey,
   slugifyFeatureKey,
   validateFeatureForm,
 } from "@/core/structure-validator";
@@ -75,8 +76,15 @@ export function FeatureEditDrawer({
 
   function addSubFeature() {
     if (feature.sub_features.length >= 8) return;
-    const suffix = `${feature.sub_features.length + 1}-${Date.now().toString(36).slice(-3)}`;
-    const nextKey = `${feature.key}-sub-${suffix}`.slice(0, 60);
+    const usedKeys = new Set([
+      feature.key,
+      ...feature.sub_features.map((sub) => sub.key),
+    ]);
+    const nextKey = generateUniqueKey(
+      `${feature.key}-sub`,
+      usedKeys,
+      `${feature.key}-sub`,
+    );
     onChange({
       ...feature,
       sub_features: [

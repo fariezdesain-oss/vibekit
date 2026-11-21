@@ -20,6 +20,7 @@ interface OAuthConsentClientProps {
   redirectUri: string;
   redirectOrigin: string;
   codeChallenge: string;
+  consentToken?: string;
   state?: string;
   resource?: string;
   scopes: OAuthScope[];
@@ -48,6 +49,7 @@ export function OAuthConsentClient({
   redirectUri,
   redirectOrigin,
   codeChallenge,
+  consentToken,
   state,
   resource,
   scopes,
@@ -94,6 +96,7 @@ export function OAuthConsentClient({
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           decision,
+          consent_token: consentToken ?? "",
           client_id: clientId,
           redirect_uri: redirectUri,
           code_challenge: codeChallenge,

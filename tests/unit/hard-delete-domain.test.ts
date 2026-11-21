@@ -23,6 +23,9 @@ describe("Hard-delete pure diff & cleanup helpers", () => {
     expect(diffRemovedStructureKeys(oldRows, nextFeatures)).toEqual({
       removedFeatureKeys: ["laporan"],
       removedSubFeatureKeys: ["kasir-nota"],
+      removedSubFeatureLinks: [
+        { featureKey: "kasir", subFeatureKey: "kasir-nota" },
+      ],
     });
   });
 

@@ -6,7 +6,7 @@ export function proxy(request: NextRequest) {
   const sessionCookie = getSessionCookie(request);
   const redirectTarget = getAppRedirectPath(
     Boolean(sessionCookie),
-    request.nextUrl.pathname,
+    `${request.nextUrl.pathname}${request.nextUrl.search}`,
   );
 
   if (redirectTarget) {

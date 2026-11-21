@@ -195,5 +195,35 @@ describe("DesignKit lint rules (L01-L21)", () => {
     });
     expect(compliantRes.warnings.some((w) => w.rule === "L20")).toBe(false);
   });
+
+  it("detects L19 3-digit hex low contrast, L14 rem fonts < 12px, and L16 aria-labelledby/hidden inputs", () => {
+    const clean = sanitizeDesignHtml(`
+      <style>
+        .tiny { font-size: 0.625rem; }
+        .btn:hover { opacity: 0.9; }
+      </style>
+      <main>
+        <h1>Form Uji</h1>
+        <p class="tiny">Teks pengujian minimal lima puluh karakter agar lolos aturan L01.</p>
+        <div style="color:#ccc;background:#fff">Teks pudar</div>
+        <span id="lbl-nama">Nama</span>
+        <input type="text" aria-labelledby="lbl-nama" />
+        <input type="text" hidden />
+        <button type="button" class="btn">Simpan</button>
+      </main>
+    `);
+    const res = lintDesignPage({
+      html: clean.html,
+      cssText: clean.cssText,
+      visibleText: clean.visibleText,
+      plannedStates: [],
+      platform: "web",
+      sanitized: clean.sanitized,
+    });
+    const warnRules = new Set(res.warnings.map((w) => w.rule));
+    expect(warnRules.has("L14")).toBe(true);
+    expect(warnRules.has("L19")).toBe(true);
+    expect(warnRules.has("L16")).toBe(false);
+  });
 });
 

@@ -34,6 +34,9 @@ export async function PUT(
 
   const saved = await upsertAnswerTx(session.user.id, id, parsed.data);
   if (!saved.ok) {
+    if (saved.code === "VALIDATION_FAILED") {
+      return apiError("VALIDATION_FAILED", saved.message, 400);
+    }
     return apiError(
       "NOT_FOUND",
       "Project atau pertanyaan tidak ditemukan.",

@@ -142,3 +142,32 @@ export function clampCanvasPanPosition(
     y: clampNumber(positionY, minY, maxY),
   };
 }
+
+export interface LibraryAnimationInstance {
+  animation?: unknown | null;
+  animationFrame?: number | null;
+  animationResolve?: (() => void) | null;
+}
+
+/**
+ * Cancels an in-flight react-zoom-pan-pinch transition (e.g. zoomToElement)
+ * so user wheel scrolling never fights a lingering library animation.
+ */
+export function cancelLibraryAnimation(
+  instance: LibraryAnimationInstance | null | undefined,
+): void {
+  if (!instance) return;
+  if (
+    typeof instance.animationFrame === "number" &&
+    typeof cancelAnimationFrame === "function"
+  ) {
+    cancelAnimationFrame(instance.animationFrame);
+  }
+  instance.animationFrame = null;
+  instance.animation = null;
+  const resolve = instance.animationResolve;
+  instance.animationResolve = null;
+  if (typeof resolve === "function") {
+    resolve();
+  }
+}

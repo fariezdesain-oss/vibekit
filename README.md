@@ -50,6 +50,8 @@ Platform web + server MCP remote untuk membantu pemula vibecoding: dari **ide �
    pnpm dev
    ```
 
+> **Catatan Pemindahan / Copy Proyek di Windows:** Jika proyek disalin atau diekstrak dari `.rar`/`.zip` bersama `node_modules`, menjalankan `pnpm dev` akan otomatis mendeteksi dan memperbaiki `node_modules` & `.next` melalui hook `predev --auto-repair`. Untuk salinan yang lebih kecil dan cepat tanpa `node_modules`, Anda tetap bisa memakai `git clone` atau `.\scripts\copy-project.ps1 -Destination "D:\Target\VibeKit"`.
+
 ## Perintah Verifikasi
 - `pnpm typecheck` — `next typegen && tsc --noEmit`
 - `pnpm lint` — ESLint

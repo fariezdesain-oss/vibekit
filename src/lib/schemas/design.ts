@@ -1,4 +1,8 @@
 import { z } from "zod";
+import {
+  DESIGN_BRIEF_MAX_LENGTH,
+  MAX_DESIGN_REFERENCE_BYTES,
+} from "@/core/design-references";
 import { DESIGN_UI_STYLE_SLUGS } from "@/design/styles/catalog";
 
 export const designPlatformSchema = z.enum(["web", "mobile"]);
@@ -35,11 +39,31 @@ export const designTokensOverrideSchema = z
   })
   .strict();
 
+export const designBriefSchema = z
+  .string()
+  .trim()
+  .max(
+    DESIGN_BRIEF_MAX_LENGTH,
+    `Arahan desain maksimal ${DESIGN_BRIEF_MAX_LENGTH} karakter.`,
+  );
+
+export const designReferenceKindSchema = z.enum(["image", "text", "binary"]);
+
+export const designReferenceMetaSchema = z.object({
+  id: z.string().uuid(),
+  filename: z.string().trim().min(1).max(120),
+  mimeType: z.string().trim().min(1).max(100),
+  kind: designReferenceKindSchema,
+  sizeBytes: z.number().int().positive().max(MAX_DESIGN_REFERENCE_BYTES),
+  createdAt: z.string(),
+});
+
 export const startDesignProjectSchema = z.object({
   platform: designPlatformSchema,
   foundation_slug: z.string().trim().min(1).max(80),
   ui_style: designUiStyleSchema.default("minimalism"),
   tokens_override: designTokensOverrideSchema.nullable().optional(),
+  user_brief: designBriefSchema.nullable().optional(),
 });
 
 export const updateDesignSetupSchema = z
@@ -48,17 +72,19 @@ export const updateDesignSetupSchema = z
     foundation_slug: z.string().trim().min(1).max(80).optional(),
     ui_style: designUiStyleSchema.optional(),
     tokens_override: designTokensOverrideSchema.nullable().optional(),
+    user_brief: designBriefSchema.nullable().optional(),
   })
   .refine(
     (v) =>
       v.platform !== undefined ||
       v.foundation_slug !== undefined ||
       v.ui_style !== undefined ||
-      v.tokens_override !== undefined,
+      v.tokens_override !== undefined ||
+      v.user_brief !== undefined,
     { message: "Minimal satu field perubahan setup desain wajib diisi." },
   );
 
-const kebabKeySchema = z
+export const kebabKeySchema = z
   .string()
   .trim()
   .min(2)
@@ -126,7 +152,12 @@ export const saveDesignNotesSchema = z.object({
 });
 
 export const createDesignCommentSchema = z.object({
-  vk_id: z.string().trim().min(1).max(60),
+  vk_id: z
+    .string()
+    .trim()
+    .min(1)
+    .max(60)
+    .regex(/^(frame|v\d+)$/, "vk_id elemen tidak valid."),
   tag: z.string().trim().min(1).max(40),
   text_snippet: z.string().trim().max(80).default(""),
   rect: z

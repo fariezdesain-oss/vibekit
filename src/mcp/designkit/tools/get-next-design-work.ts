@@ -1,7 +1,9 @@
+import { buildMcpReferencePayload } from "@/core/design-references";
 import { assertAllowedDesignStage } from "@/core/design-state";
 import { resolveDesignFoundationBySlug } from "@/db/repositories/design-foundations-repo";
 import { claimNextDesignWorkTx } from "@/db/repositories/design-pages-repo";
 import { getDesignProjectSummaryForUser } from "@/db/repositories/design-projects-repo";
+import { listDesignReferencesForProject } from "@/db/repositories/design-references-repo";
 import { resolveDesignUiStyleBySlug } from "@/design/styles/catalog";
 import { resolveDesignTokens } from "@/design/tokens";
 import { projectIdInputSchema } from "@/lib/schemas/project";
@@ -46,12 +48,14 @@ export const getNextDesignWorkTool: McpToolDefinition<
       });
     }
 
-    const [foundation, claimed] = await Promise.all([
+    const [foundation, claimed, references] = await Promise.all([
       summary.design
         ? resolveDesignFoundationBySlug(summary.design.foundationSlug)
         : Promise.resolve(null),
       claimNextDesignWorkTx(ctx.auth.userId, summary.project.id),
+      listDesignReferencesForProject(ctx.auth.userId, summary.project.id),
     ]);
+    const referencePayload = buildMcpReferencePayload(references);
     const uiStyleDef = resolveDesignUiStyleBySlug(summary.design?.uiStyle);
     const resolvedTokens = foundation
       ? resolveDesignTokens(
@@ -62,6 +66,15 @@ export const getNextDesignWorkTool: McpToolDefinition<
       : null;
     const designBrief = {
       platform: summary.design?.platform ?? "web",
+      user_brief: summary.design?.userBrief ?? null,
+      references: referencePayload.items.map((item) => ({
+        id: item.id,
+        filename: item.filename,
+        mime_type: item.mime_type,
+        kind: item.kind,
+        size_bytes: item.size_bytes,
+        has_image_block: item.has_image_block,
+      })),
       foundation: {
         slug: summary.design?.foundationSlug ?? "ramp",
         name: foundation?.name ?? summary.design?.foundationSlug ?? "Ramp",
@@ -100,6 +113,21 @@ export const getNextDesignWorkTool: McpToolDefinition<
     };
 
     if (!claimed.ok) {
+      if (claimed.code === "FORBIDDEN_STAGE" || claimed.code === "DESIGN_NOT_READY") {
+        const check = assertAllowedDesignStage(
+          claimed.code === "DESIGN_NOT_READY"
+            ? "not_started"
+            : claimed.currentStatus,
+          "get_next_design_work",
+        );
+        if (!check.allowed) {
+          return formatMcpError({
+            code: check.code,
+            problem: check.problem,
+            fix: check.fix,
+          });
+        }
+      }
       return formatMcpError({
         code: "NOT_FOUND",
         problem: `Project "${input.project_id}" tidak ditemukan.`,

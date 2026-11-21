@@ -10,9 +10,14 @@ const globalForAuth = globalThis as unknown as {
 };
 
 function createAuth() {
+  const configuredBaseUrl =
+    process.env.BETTER_AUTH_URL?.trim() ||
+    process.env.NEXT_PUBLIC_APP_URL?.trim() ||
+    (process.env.NODE_ENV !== "production" ? "http://localhost:3000" : undefined);
+
   return betterAuth({
-    secret: process.env.BETTER_AUTH_SECRET,
-    baseURL: process.env.BETTER_AUTH_URL ?? process.env.NEXT_PUBLIC_APP_URL ?? "http://localhost:3000",
+    secret: process.env.BETTER_AUTH_SECRET?.trim() || undefined,
+    baseURL: configuredBaseUrl,
     database: drizzleAdapter(getDb(), {
       provider: "pg",
       usePlural: true,
@@ -46,15 +51,22 @@ export function getAuth() {
   return globalForAuth.__vibekitAuth;
 }
 
-export async function getOptionalSession() {
+export async function getOptionalSession(options?: {
+  disableCookieCache?: boolean;
+}) {
   const reqHeaders = await headers();
   return getAuth().api.getSession({
     headers: reqHeaders,
+    ...(options?.disableCookieCache
+      ? { query: { disableCookieCache: true } }
+      : {}),
   });
 }
 
-export async function requireSession() {
-  const session = await getOptionalSession();
+export async function requireSession(options?: {
+  disableCookieCache?: boolean;
+}) {
+  const session = await getOptionalSession(options);
   if (!session?.user) {
     return null;
   }

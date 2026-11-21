@@ -5,9 +5,10 @@ import {
 } from "@/db/repositories/prd-repo";
 import { listTasksForProject } from "@/db/repositories/tasks-repo";
 import type { AuthenticatedTokenContext } from "@/db/repositories/tokens-repo";
+import { isValidUuid } from "@/lib/api-response";
 
 const RESOURCE_URI_REGEX =
-  /^vibekit:\/\/project\/([0-9a-f-]{36})\/(prd|structure|tasks)$/i;
+  /^vibekit:\/\/project\/([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})\/(prd|structure|tasks)$/i;
 
 export function listVibeKitResourceTemplates() {
   return [
@@ -41,10 +42,17 @@ export async function readVibeKitResource(
     throw new Error(`Resource URI tidak dikenali: ${uri}`);
   }
 
-  const projectId = match[1]!;
+  const projectId = match[1]!.toLowerCase();
   const kind = match[2]!.toLowerCase() as "prd" | "structure" | "tasks";
 
-  if (auth.scopedProjectId && auth.scopedProjectId !== projectId) {
+  if (!isValidUuid(projectId)) {
+    throw new Error(`Resource URI tidak valid: ${uri}`);
+  }
+
+  if (
+    auth.scopedProjectId &&
+    auth.scopedProjectId.toLowerCase() !== projectId
+  ) {
     throw new Error("Token tidak memiliki akses ke project tersebut.");
   }
 

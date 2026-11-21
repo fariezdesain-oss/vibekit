@@ -66,7 +66,8 @@ export function ProjectStepper({
       {steps.map((step, index) => {
         const isCurrent = step.id === activeStep;
         const isReached = STEP_INDEX[step.id] <= unlockedRank;
-        const canNavigate = Boolean(step.href) && (isReached || step.id === "idea");
+        const canNavigate =
+          Boolean(step.href) && (isReached || isCurrent || step.id === "idea");
 
         return (
           <div key={step.id} className="flex items-center gap-1 sm:gap-2 shrink-0">

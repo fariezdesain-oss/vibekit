@@ -1,13 +1,16 @@
 import { resolveDesignFoundationBySlug } from "@/db/repositories/design-foundations-repo";
 import { getDesignPageWithVersions } from "@/db/repositories/design-pages-repo";
 import { getDesignProjectSummaryForUser } from "@/db/repositories/design-projects-repo";
+import { listDesignReferencesForProject } from "@/db/repositories/design-references-repo";
 import type { AuthenticatedTokenContext } from "@/db/repositories/tokens-repo";
 import { generateDesignMd } from "@/design/design-md";
 import { resolveDesignTokens } from "@/design/tokens";
+import { isValidUuid } from "@/lib/api-response";
 
-const DESIGN_MD_RE = /^vibekit:\/\/project\/([0-9a-f-]{36})\/design-md$/i;
+const DESIGN_MD_RE =
+  /^vibekit:\/\/project\/([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})\/design-md$/i;
 const DESIGN_PAGE_RE =
-  /^vibekit:\/\/project\/([0-9a-f-]{36})\/design\/pages\/([a-z0-9-]+)$/i;
+  /^vibekit:\/\/project\/([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})\/design\/pages\/([a-z0-9]+(?:-[a-z0-9]+)*)$/i;
 
 export function listDesignKitResourceTemplates() {
   return [
@@ -33,17 +36,24 @@ export async function readDesignKitResource(
   const trimmed = uri.trim();
   const mdMatch = DESIGN_MD_RE.exec(trimmed);
   if (mdMatch) {
-    const projectId = mdMatch[1]!;
-    if (auth.scopedProjectId && auth.scopedProjectId !== projectId) {
+    const projectId = mdMatch[1]!.toLowerCase();
+    if (!isValidUuid(projectId)) {
+      throw new Error(`Resource DesignKit tidak valid: ${uri}`);
+    }
+    if (
+      auth.scopedProjectId &&
+      auth.scopedProjectId.toLowerCase() !== projectId
+    ) {
       throw new Error("Token tidak memiliki akses ke project tersebut.");
     }
     const summary = await getDesignProjectSummaryForUser(auth.userId, projectId);
     if (!summary || !summary.design) {
       throw new Error("Desain untuk project ini belum tersedia.");
     }
-    const foundation = await resolveDesignFoundationBySlug(
-      summary.design.foundationSlug,
-    );
+    const [foundation, references] = await Promise.all([
+      resolveDesignFoundationBySlug(summary.design.foundationSlug),
+      listDesignReferencesForProject(auth.userId, projectId),
+    ]);
     if (!foundation) throw new Error("Fondasi desain tidak ditemukan.");
     const tokens = resolveDesignTokens(
       foundation,
@@ -57,6 +67,8 @@ export async function readDesignKitResource(
       uiStyle: summary.design.uiStyle,
       tokens,
       pages: summary.pages,
+      userBrief: summary.design.userBrief,
+      references,
       designNotes: summary.design.designNotes,
     });
     return {
@@ -66,9 +78,15 @@ export async function readDesignKitResource(
 
   const pageMatch = DESIGN_PAGE_RE.exec(trimmed);
   if (pageMatch) {
-    const projectId = pageMatch[1]!;
-    const pageKey = pageMatch[2]!;
-    if (auth.scopedProjectId && auth.scopedProjectId !== projectId) {
+    const projectId = pageMatch[1]!.toLowerCase();
+    const pageKey = pageMatch[2]!.toLowerCase();
+    if (!isValidUuid(projectId)) {
+      throw new Error(`Resource DesignKit tidak valid: ${uri}`);
+    }
+    if (
+      auth.scopedProjectId &&
+      auth.scopedProjectId.toLowerCase() !== projectId
+    ) {
       throw new Error("Token tidak memiliki akses ke project tersebut.");
     }
     const pageData = await getDesignPageWithVersions(

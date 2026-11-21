@@ -210,10 +210,17 @@ export function diffRemovedStructureKeys(
     key: string;
     sub_features: ReadonlyArray<{ key: string }>;
   }>,
-): { removedFeatureKeys: string[]; removedSubFeatureKeys: string[] } {
+): {
+  removedFeatureKeys: string[];
+  removedSubFeatureKeys: string[];
+  removedSubFeatureLinks: Array<{ featureKey: string; subFeatureKey: string }>;
+} {
   const nextParentKeys = new Set(nextFeatures.map((f) => f.key));
   const nextSubKeys = new Set(
     nextFeatures.flatMap((f) => f.sub_features.map((s) => s.key)),
+  );
+  const nextSubKeysByParent = new Map<string, Set<string>>(
+    nextFeatures.map((f) => [f.key, new Set(f.sub_features.map((s) => s.key))]),
   );
   const parentKeyById = new Map<string, string>();
   const removedFeatureKeys: string[] = [];
@@ -230,17 +237,34 @@ export function diffRemovedStructureKeys(
   }
 
   const removedSubFeatureKeys: string[] = [];
+  const removedSubFeatureLinks: Array<{
+    featureKey: string;
+    subFeatureKey: string;
+  }> = [];
   for (const row of oldRows) {
     if (row.parentId === null) continue;
     const parentKey = parentKeyById.get(row.parentId);
     if (parentKey && !nextParentKeys.has(parentKey)) {
       continue;
     }
+    if (parentKey) {
+      const parentSubs = nextSubKeysByParent.get(parentKey);
+      if (!parentSubs || !parentSubs.has(row.key)) {
+        removedSubFeatureLinks.push({
+          featureKey: parentKey,
+          subFeatureKey: row.key,
+        });
+      }
+    }
     if (!nextSubKeys.has(row.key)) {
       removedSubFeatureKeys.push(row.key);
     }
   }
 
-  return { removedFeatureKeys, removedSubFeatureKeys };
+  return {
+    removedFeatureKeys,
+    removedSubFeatureKeys,
+    removedSubFeatureLinks,
+  };
 }
 

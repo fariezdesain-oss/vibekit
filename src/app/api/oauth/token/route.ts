@@ -1,13 +1,23 @@
-import { parseHttpBasicCredentials } from "@/core/oauth";
+import {
+  hasHttpBasicAuthorization,
+  parseHttpBasicCredentials,
+  resolveCanonicalOrigin,
+} from "@/core/oauth";
 import {
   exchangeAuthorizationCodeTx,
   refreshOAuthTokenTx,
+  type ClientAuthMethodUsed,
 } from "@/db/repositories/oauth-repo";
 import {
   oauthErrorResponse,
   oauthJsonResponse,
   oauthOptionsResponse,
 } from "@/lib/oauth-metadata";
+import {
+  buildRateLimitHeaders,
+  checkRateLimit,
+  extractClientIp,
+} from "@/lib/ratelimit";
 
 export const runtime = "nodejs";
 
@@ -42,6 +52,20 @@ async function parseTokenBody(
 }
 
 export async function POST(request: Request) {
+  const rate = await checkRateLimit(
+    `oauth-token:${extractClientIp(request)}`,
+    { limit: 30, window: "1 m", prefix: "vibekit:oauth:token" },
+  );
+  if (!rate.allowed) {
+    return oauthJsonResponse(
+      {
+        error: "temporarily_unavailable",
+        error_description: "Terlalu banyak permintaan token. Coba lagi sebentar.",
+      },
+      { status: 429, headers: buildRateLimitHeaders(rate.resetAt) },
+    );
+  }
+
   const params = await parseTokenBody(request);
   if (!params) {
     return oauthErrorResponse({
@@ -51,20 +75,50 @@ export async function POST(request: Request) {
     });
   }
 
-  const basic = parseHttpBasicCredentials(request.headers.get("authorization"));
+  const authHeader = request.headers.get("authorization");
+  const basic = parseHttpBasicCredentials(authHeader);
   const bodyClientId = params.client_id?.trim() || null;
   const bodyClientSecret = params.client_secret || null;
+  const invalidClientHeaders = {
+    "WWW-Authenticate": 'Basic realm="vibekit-oauth"',
+  };
+
+  if (hasHttpBasicAuthorization(authHeader) && !basic) {
+    return oauthErrorResponse({
+      error: "invalid_client",
+      description: "Format header Authorization Basic tidak valid.",
+      status: 401,
+      headers: invalidClientHeaders,
+    });
+  }
+
+  if (basic && bodyClientSecret) {
+    return oauthErrorResponse({
+      error: "invalid_client",
+      description:
+        "Autentikasi ganda tidak diizinkan (gunakan Basic header atau form body, bukan keduanya).",
+      status: 401,
+      headers: invalidClientHeaders,
+    });
+  }
 
   if (basic && bodyClientId && basic.clientId !== bodyClientId) {
     return oauthErrorResponse({
       error: "invalid_client",
       description: "client_id pada header Basic dan body tidak cocok.",
       status: 401,
+      headers: invalidClientHeaders,
     });
   }
 
   const clientId = basic?.clientId ?? bodyClientId;
   const clientSecret = basic?.clientSecret ?? bodyClientSecret;
+  const authMethodUsed: ClientAuthMethodUsed = basic
+    ? "basic"
+    : bodyClientSecret
+      ? "post"
+      : "none";
+  const expectedOrigin = resolveCanonicalOrigin(request);
   const grantType = params.grant_type?.trim();
 
   if (grantType === "authorization_code") {
@@ -86,9 +140,11 @@ export async function POST(request: Request) {
       code,
       clientId,
       clientSecret,
+      authMethodUsed,
       redirectUri,
       codeVerifier,
       resource,
+      expectedOrigin,
     });
 
     if (!exchanged.ok) {
@@ -96,6 +152,9 @@ export async function POST(request: Request) {
         error: exchanged.error,
         description: exchanged.description,
         status: exchanged.error === "invalid_client" ? 401 : 400,
+        ...(exchanged.error === "invalid_client"
+          ? { headers: invalidClientHeaders }
+          : {}),
       });
     }
 
@@ -103,7 +162,7 @@ export async function POST(request: Request) {
       access_token: exchanged.accessToken,
       token_type: "Bearer",
       expires_in: exchanged.expiresIn,
-      refresh_token: exchanged.refreshToken,
+      ...(exchanged.refreshToken ? { refresh_token: exchanged.refreshToken } : {}),
       scope: exchanged.scopes.join(" "),
     });
   }
@@ -111,11 +170,12 @@ export async function POST(request: Request) {
   if (grantType === "refresh_token") {
     const refreshToken = params.refresh_token?.trim();
     const resource = params.resource?.trim();
+    const scope = params.scope?.trim() || null;
 
-    if (!refreshToken) {
+    if (!refreshToken || !clientId) {
       return oauthErrorResponse({
         error: "invalid_request",
-        description: "Parameter refresh_token wajib diisi.",
+        description: "Parameter client_id dan refresh_token wajib diisi.",
         status: 400,
       });
     }
@@ -124,7 +184,10 @@ export async function POST(request: Request) {
       refreshToken,
       clientId,
       clientSecret,
+      authMethodUsed,
       resource,
+      scope,
+      expectedOrigin,
     });
 
     if (!refreshed.ok) {
@@ -132,6 +195,9 @@ export async function POST(request: Request) {
         error: refreshed.error,
         description: refreshed.description,
         status: refreshed.error === "invalid_client" ? 401 : 400,
+        ...(refreshed.error === "invalid_client"
+          ? { headers: invalidClientHeaders }
+          : {}),
       });
     }
 
@@ -139,7 +205,7 @@ export async function POST(request: Request) {
       access_token: refreshed.accessToken,
       token_type: "Bearer",
       expires_in: refreshed.expiresIn,
-      refresh_token: refreshed.refreshToken,
+      ...(refreshed.refreshToken ? { refresh_token: refreshed.refreshToken } : {}),
       scope: refreshed.scopes.join(" "),
     });
   }

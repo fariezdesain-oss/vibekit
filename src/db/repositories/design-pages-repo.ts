@@ -9,6 +9,7 @@ import {
   STALE_DESIGN_CLAIM_MS,
 } from "@/core/design-work-picker";
 import { getDb, withTransaction } from "@/db/client";
+import { awaitForUpdate, isPgUniqueViolation } from "@/db/tx-helpers";
 import {
   deleteDesignEventsInTx,
   recordEventInTx,
@@ -35,22 +36,26 @@ export async function saveDesignPlanTx(params: {
   source: "mcp" | "user";
 }) {
   return withTransaction(async (tx) => {
-    const [project] = await tx
-      .select({ id: projects.id })
-      .from(projects)
-      .where(
-        and(eq(projects.id, params.projectId), eq(projects.userId, params.userId)),
-      )
-      .limit(1);
+    const [project] = await awaitForUpdate(
+      tx
+        .select({ id: projects.id })
+        .from(projects)
+        .where(
+          and(eq(projects.id, params.projectId), eq(projects.userId, params.userId)),
+        )
+        .limit(1),
+    );
     if (!project) {
       return { ok: false as const, code: "NOT_FOUND" as const, errors: ["Project tidak ditemukan."] };
     }
 
-    const [design] = await tx
-      .select()
-      .from(designProjects)
-      .where(eq(designProjects.projectId, params.projectId))
-      .limit(1);
+    const [design] = await awaitForUpdate(
+      tx
+        .select()
+        .from(designProjects)
+        .where(eq(designProjects.projectId, params.projectId))
+        .limit(1),
+    );
     if (!design) {
       return { ok: false as const, code: "DESIGN_NOT_READY" as const, errors: ["Desain belum dimulai."] };
     }
@@ -127,24 +132,36 @@ export async function saveDesignPlanTx(params: {
       await deleteDesignEventsInTx(tx, params.projectId, removedPageKeys);
     }
 
-    const inserted = await tx
-      .insert(designPages)
-      .values(
-        params.pages.map((p, idx) => ({
-          projectId: params.projectId,
-          key: p.key,
-          title: p.title,
-          purpose: p.purpose,
-          route: p.route,
-          featureKeys: p.feature_keys,
-          sections: p.sections,
-          states: p.states ?? [],
-          notes: p.notes ?? null,
-          position: idx,
-          status: "planned" as const,
-        })),
-      )
-      .returning();
+    let inserted;
+    try {
+      inserted = await tx
+        .insert(designPages)
+        .values(
+          params.pages.map((p, idx) => ({
+            projectId: params.projectId,
+            key: p.key,
+            title: p.title,
+            purpose: p.purpose,
+            route: p.route,
+            featureKeys: p.feature_keys,
+            sections: p.sections,
+            states: p.states ?? [],
+            notes: p.notes ?? null,
+            position: idx,
+            status: "planned" as const,
+          })),
+        )
+        .returning();
+    } catch (err) {
+      if (isPgUniqueViolation(err)) {
+        return {
+          ok: false as const,
+          code: "CONFLICT" as const,
+          errors: ["Terjadi konflik penyimpanan rencana desain. Coba lagi."],
+        };
+      }
+      throw err;
+    }
 
     const now = new Date();
     const nextStatus =
@@ -173,13 +190,15 @@ export async function addDesignPageTx(params: {
   source: "mcp" | "user";
 }) {
   return withTransaction(async (tx) => {
-    const [project] = await tx
-      .select({ id: projects.id })
-      .from(projects)
-      .where(
-        and(eq(projects.id, params.projectId), eq(projects.userId, params.userId)),
-      )
-      .limit(1);
+    const [project] = await awaitForUpdate(
+      tx
+        .select({ id: projects.id })
+        .from(projects)
+        .where(
+          and(eq(projects.id, params.projectId), eq(projects.userId, params.userId)),
+        )
+        .limit(1),
+    );
     if (!project) {
       return {
         ok: false as const,
@@ -188,11 +207,13 @@ export async function addDesignPageTx(params: {
       };
     }
 
-    const [design] = await tx
-      .select()
-      .from(designProjects)
-      .where(eq(designProjects.projectId, params.projectId))
-      .limit(1);
+    const [design] = await awaitForUpdate(
+      tx
+        .select()
+        .from(designProjects)
+        .where(eq(designProjects.projectId, params.projectId))
+        .limit(1),
+    );
     if (!design) {
       return {
         ok: false as const,
@@ -240,22 +261,35 @@ export async function addDesignPageTx(params: {
     const nextPosition =
       existingPages.reduce((max, p) => Math.max(max, p.position), -1) + 1;
 
-    const [inserted] = await tx
-      .insert(designPages)
-      .values({
-        projectId: params.projectId,
-        key: params.page.key,
-        title: params.page.title,
-        purpose: params.page.purpose,
-        route: params.page.route,
-        featureKeys: params.page.feature_keys,
-        sections: params.page.sections,
-        states: params.page.states ?? [],
-        notes: params.page.notes ?? null,
-        position: nextPosition,
-        status: "planned",
-      })
-      .returning();
+    let inserted;
+    try {
+      const [row] = await tx
+        .insert(designPages)
+        .values({
+          projectId: params.projectId,
+          key: params.page.key,
+          title: params.page.title,
+          purpose: params.page.purpose,
+          route: params.page.route,
+          featureKeys: params.page.feature_keys,
+          sections: params.page.sections,
+          states: params.page.states ?? [],
+          notes: params.page.notes ?? null,
+          position: nextPosition,
+          status: "planned",
+        })
+        .returning();
+      inserted = row;
+    } catch (err) {
+      if (isPgUniqueViolation(err)) {
+        return {
+          ok: false as const,
+          code: "CONFLICT" as const,
+          errors: [`Key halaman "${params.page.key}" sudah digunakan.`],
+        };
+      }
+      throw err;
+    }
 
     await recordEventInTx(tx, params.projectId, "design.page_added", {
       pageKey: inserted.key,
@@ -274,21 +308,59 @@ export async function approveOrRejectPlanTx(params: {
   action: "approve" | "reject";
 }) {
   return withTransaction(async (tx) => {
-    const [project] = await tx
-      .select({ id: projects.id })
-      .from(projects)
-      .where(
-        and(eq(projects.id, params.projectId), eq(projects.userId, params.userId)),
-      )
-      .limit(1);
-    if (!project) return null;
+    const [project] = await awaitForUpdate(
+      tx
+        .select({ id: projects.id })
+        .from(projects)
+        .where(
+          and(eq(projects.id, params.projectId), eq(projects.userId, params.userId)),
+        )
+        .limit(1),
+    );
+    if (!project) {
+      return {
+        ok: false as const,
+        code: "NOT_FOUND" as const,
+        message: "Project tidak ditemukan.",
+      };
+    }
 
-    const [design] = await tx
-      .select()
-      .from(designProjects)
-      .where(eq(designProjects.projectId, params.projectId))
-      .limit(1);
-    if (!design) return null;
+    const [design] = await awaitForUpdate(
+      tx
+        .select()
+        .from(designProjects)
+        .where(eq(designProjects.projectId, params.projectId))
+        .limit(1),
+    );
+    if (!design) {
+      return {
+        ok: false as const,
+        code: "NOT_FOUND" as const,
+        message: "Desain tidak ditemukan.",
+      };
+    }
+
+    if (design.status !== "plan_ready") {
+      return {
+        ok: false as const,
+        code: "CONFLICT" as const,
+        message: `Rencana desain hanya bisa disetujui atau ditolak saat status "plan_ready" (saat ini: "${design.status}").`,
+      };
+    }
+
+    if (params.action === "approve") {
+      const pages = await tx
+        .select({ id: designPages.id })
+        .from(designPages)
+        .where(eq(designPages.projectId, params.projectId));
+      if (pages.length === 0) {
+        return {
+          ok: false as const,
+          code: "CONFLICT" as const,
+          message: "Rencana desain belum memiliki halaman untuk disetujui.",
+        };
+      }
+    }
 
     const now = new Date();
     const nextStatus = params.action === "approve" ? "building" : "planning";
@@ -309,7 +381,7 @@ export async function approveOrRejectPlanTx(params: {
       { status: nextStatus },
     );
 
-    return updated;
+    return { ok: true as const, design: updated };
   });
 }
 
@@ -321,31 +393,43 @@ export async function saveDesignPageTx(params: {
   summary: string;
 }) {
   return withTransaction(async (tx) => {
-    const [project] = await tx
-      .select({ id: projects.id, title: projects.title })
-      .from(projects)
-      .where(
-        and(eq(projects.id, params.projectId), eq(projects.userId, params.userId)),
-      )
-      .limit(1);
+    const [project] = await awaitForUpdate(
+      tx
+        .select({ id: projects.id, title: projects.title })
+        .from(projects)
+        .where(
+          and(eq(projects.id, params.projectId), eq(projects.userId, params.userId)),
+        )
+        .limit(1),
+    );
     if (!project) return { ok: false as const, code: "NOT_FOUND" as const };
 
-    const [design] = await tx
-      .select()
-      .from(designProjects)
-      .where(eq(designProjects.projectId, params.projectId))
-      .limit(1);
+    const [design] = await awaitForUpdate(
+      tx
+        .select()
+        .from(designProjects)
+        .where(eq(designProjects.projectId, params.projectId))
+        .limit(1),
+    );
     if (!design) {
       return { ok: false as const, code: "DESIGN_NOT_READY" as const };
+    }
+    if (design.status !== "building") {
+      return {
+        ok: false as const,
+        code: "FORBIDDEN_STAGE" as const,
+        message: `Halaman hanya dapat disimpan saat status desain "building" (saat ini: "${design.status}").`,
+      };
     }
 
     const lockedPage = await tx.execute<{
       id: string;
       key: string;
+      status: string;
       version: number;
       states: DesignPageState[];
     }>(sql`
-      SELECT id, key, version, states
+      SELECT id, key, status, version, states
       FROM design_pages
       WHERE project_id = ${params.projectId} AND key = ${params.pageKey}
       LIMIT 1
@@ -353,6 +437,14 @@ export async function saveDesignPageTx(params: {
     `);
     const page = lockedPage.rows[0];
     if (!page) return { ok: false as const, code: "NOT_FOUND" as const };
+    if (page.status === "approved") {
+      return {
+        ok: false as const,
+        code: "CONFLICT" as const,
+        message:
+          'Halaman desain sudah berstatus "approved" sehingga tidak dapat ditimpa langsung. Minta revisi terlebih dahulu jika perlu memperbarui halaman.',
+      };
+    }
 
     const clean = sanitizeDesignHtml(params.rawHtml);
     const lint = lintDesignPage({
@@ -498,6 +590,25 @@ export async function getDesignPageWithVersions(
       ? versions.find((v) => v.version === version)
       : versions[0];
 
+  const isActivePageSnapshot =
+    page.version > 0 &&
+    page.html !== null &&
+    (version === undefined || version === page.version);
+
+  if (isActivePageSnapshot && (!targetVersion || targetVersion.version <= page.version)) {
+    return {
+      page,
+      html: targetVersion?.version === page.version ? targetVersion.html : page.html ?? "",
+      version: page.version,
+      lint: targetVersion?.version === page.version ? targetVersion.lint : page.lint,
+      versions,
+    };
+  }
+
+  if (version !== undefined && !targetVersion) {
+    return null;
+  }
+
   return {
     page,
     html: targetVersion?.html ?? page.html ?? "",
@@ -509,12 +620,32 @@ export async function getDesignPageWithVersions(
 
 export async function claimNextDesignWorkTx(userId: string, projectId: string) {
   return withTransaction(async (tx) => {
-    const [project] = await tx
-      .select()
-      .from(projects)
-      .where(and(eq(projects.id, projectId), eq(projects.userId, userId)))
-      .limit(1);
+    const [project] = await awaitForUpdate(
+      tx
+        .select()
+        .from(projects)
+        .where(and(eq(projects.id, projectId), eq(projects.userId, userId)))
+        .limit(1),
+    );
     if (!project) return { ok: false as const, code: "NOT_FOUND" as const };
+
+    const [design] = await awaitForUpdate(
+      tx
+        .select({ id: designProjects.id, status: designProjects.status })
+        .from(designProjects)
+        .where(eq(designProjects.projectId, projectId))
+        .limit(1),
+    );
+    if (!design) {
+      return { ok: false as const, code: "DESIGN_NOT_READY" as const };
+    }
+    if (design.status !== "building") {
+      return {
+        ok: false as const,
+        code: "FORBIDDEN_STAGE" as const,
+        currentStatus: design.status,
+      };
+    }
 
     const now = new Date();
     const staleCutoff = new Date(now.getTime() - STALE_DESIGN_CLAIM_MS);
@@ -646,13 +777,15 @@ export async function setDesignPageApprovalTx(params: {
   action: "approve" | "request_revision";
 }) {
   return withTransaction(async (tx) => {
-    const [project] = await tx
-      .select({ id: projects.id })
-      .from(projects)
-      .where(
-        and(eq(projects.id, params.projectId), eq(projects.userId, params.userId)),
-      )
-      .limit(1);
+    const [project] = await awaitForUpdate(
+      tx
+        .select({ id: projects.id })
+        .from(projects)
+        .where(
+          and(eq(projects.id, params.projectId), eq(projects.userId, params.userId)),
+        )
+        .limit(1),
+    );
     if (!project) {
       return {
         ok: false as const,
@@ -661,22 +794,53 @@ export async function setDesignPageApprovalTx(params: {
       };
     }
 
-    const [page] = await tx
-      .select()
-      .from(designPages)
-      .where(
-        and(
-          eq(designPages.projectId, params.projectId),
-          eq(designPages.key, params.pageKey),
-        ),
-      )
-      .limit(1);
+    const [design] = await awaitForUpdate(
+      tx
+        .select({ id: designProjects.id, status: designProjects.status })
+        .from(designProjects)
+        .where(eq(designProjects.projectId, params.projectId))
+        .limit(1),
+    );
+
+    const [page] = await awaitForUpdate(
+      tx
+        .select()
+        .from(designPages)
+        .where(
+          and(
+            eq(designPages.projectId, params.projectId),
+            eq(designPages.key, params.pageKey),
+          ),
+        )
+        .limit(1),
+    );
     if (!page) {
       return {
         ok: false as const,
         code: "NOT_FOUND" as const,
         message: "Halaman desain tidak ditemukan.",
       };
+    }
+
+    if (design) {
+      if (params.action === "approve" && design.status !== "building") {
+        return {
+          ok: false as const,
+          code: "CONFLICT" as const,
+          message: `Halaman hanya bisa disetujui saat desain berstatus "building" (saat ini: "${design.status}").`,
+        };
+      }
+      if (
+        params.action === "request_revision" &&
+        design.status !== "building" &&
+        design.status !== "done"
+      ) {
+        return {
+          ok: false as const,
+          code: "CONFLICT" as const,
+          message: `Permintaan revisi hanya tersedia saat desain berstatus "building" atau "done" (saat ini: "${design.status}").`,
+        };
+      }
     }
 
     if (params.action === "approve") {
@@ -715,13 +879,25 @@ export async function setDesignPageApprovalTx(params: {
       };
     }
 
+    const now = new Date();
+    if (params.action === "request_revision" && design?.status === "done") {
+      await tx
+        .update(designProjects)
+        .set({ status: "building", updatedAt: now })
+        .where(eq(designProjects.id, design.id));
+      await recordEventInTx(tx, params.projectId, "design.status_changed", {
+        status: "building",
+        source: "revision_request",
+      });
+    }
+
     const nextStatus = params.action === "approve" ? "approved" : "revising";
     const [updated] = await tx
       .update(designPages)
       .set({
         status: nextStatus,
-        ...(params.action === "request_revision" ? { claimedAt: null } : {}),
-        updatedAt: new Date(),
+        claimedAt: null,
+        updatedAt: now,
       })
       .where(eq(designPages.id, page.id))
       .returning();
@@ -749,33 +925,45 @@ export async function completeOrReopenDesignTx(params: {
   action: "complete" | "reopen";
 }) {
   return withTransaction(async (tx) => {
-    const [project] = await tx
-      .select({ id: projects.id })
-      .from(projects)
-      .where(
-        and(eq(projects.id, params.projectId), eq(projects.userId, params.userId)),
-      )
-      .limit(1);
+    const [project] = await awaitForUpdate(
+      tx
+        .select({ id: projects.id })
+        .from(projects)
+        .where(
+          and(eq(projects.id, params.projectId), eq(projects.userId, params.userId)),
+        )
+        .limit(1),
+    );
     if (!project) return { ok: false as const, code: "NOT_FOUND" as const, message: "Project tidak ditemukan." };
 
-    const [design] = await tx
-      .select()
-      .from(designProjects)
-      .where(eq(designProjects.projectId, params.projectId))
-      .limit(1);
+    const [design] = await awaitForUpdate(
+      tx
+        .select()
+        .from(designProjects)
+        .where(eq(designProjects.projectId, params.projectId))
+        .limit(1),
+    );
     if (!design) return { ok: false as const, code: "NOT_FOUND" as const, message: "Desain tidak ditemukan." };
 
     if (params.action === "complete") {
+      if (design.status !== "building") {
+        return {
+          ok: false as const,
+          code: "CONFLICT" as const,
+          message: `Desain hanya bisa diselesaikan saat status "building" (saat ini: "${design.status}").`,
+        };
+      }
+
       const pages = await tx
         .select({ id: designPages.id, status: designPages.status })
         .from(designPages)
         .where(eq(designPages.projectId, params.projectId));
 
-      if (pages.length === 0 || pages.some((p) => p.status === "planned")) {
+      if (pages.length === 0 || pages.some((p) => p.status === "planned" || p.status === "revising")) {
         return {
           ok: false as const,
           code: "CONFLICT" as const,
-          message: "Semua halaman harus minimal berstatus drafted sebelum menyelesaikan desain.",
+          message: "Semua halaman harus berstatus drafted atau approved (tidak boleh planned atau revising) sebelum menyelesaikan desain.",
         };
       }
 
@@ -798,6 +986,12 @@ export async function completeOrReopenDesignTx(params: {
           message: "Masih ada komentar terbuka. Selesaikan seluruh komentar sebelum menyelesaikan desain.",
         };
       }
+    } else if (design.status !== "done") {
+      return {
+        ok: false as const,
+        code: "CONFLICT" as const,
+        message: `Desain hanya bisa dibuka ulang untuk revisi dari status "done" (saat ini: "${design.status}").`,
+      };
     }
 
     const nextStatus = params.action === "complete" ? "done" : "building";
@@ -821,13 +1015,15 @@ export async function saveDesignNotesTx(params: {
   notesMarkdown: string;
 }) {
   return withTransaction(async (tx) => {
-    const [project] = await tx
-      .select({ id: projects.id })
-      .from(projects)
-      .where(
-        and(eq(projects.id, params.projectId), eq(projects.userId, params.userId)),
-      )
-      .limit(1);
+    const [project] = await awaitForUpdate(
+      tx
+        .select({ id: projects.id })
+        .from(projects)
+        .where(
+          and(eq(projects.id, params.projectId), eq(projects.userId, params.userId)),
+        )
+        .limit(1),
+    );
     if (!project) return null;
 
     const [updated] = await tx
@@ -850,27 +1046,31 @@ export async function clearDesignPageVersionsTx(params: {
   versionId?: string;
 }) {
   return withTransaction(async (tx) => {
-    const [project] = await tx
-      .select({ id: projects.id })
-      .from(projects)
-      .where(
-        and(eq(projects.id, params.projectId), eq(projects.userId, params.userId)),
-      )
-      .limit(1);
+    const [project] = await awaitForUpdate(
+      tx
+        .select({ id: projects.id })
+        .from(projects)
+        .where(
+          and(eq(projects.id, params.projectId), eq(projects.userId, params.userId)),
+        )
+        .limit(1),
+    );
     if (!project) {
       return { ok: false as const, code: "NOT_FOUND" as const };
     }
 
-    const [page] = await tx
-      .select({ id: designPages.id })
-      .from(designPages)
-      .where(
-        and(
-          eq(designPages.projectId, params.projectId),
-          eq(designPages.key, params.pageKey),
-        ),
-      )
-      .limit(1);
+    const [page] = await awaitForUpdate(
+      tx
+        .select({ id: designPages.id })
+        .from(designPages)
+        .where(
+          and(
+            eq(designPages.projectId, params.projectId),
+            eq(designPages.key, params.pageKey),
+          ),
+        )
+        .limit(1),
+    );
     if (!page) {
       return { ok: false as const, code: "NOT_FOUND" as const };
     }
