@@ -73,15 +73,15 @@ export function TaskCard({
       ref={setNodeRef}
       style={style}
       className={cn(
-        "group rounded-[12px] border bg-background p-3 transition-colors",
+        "group rounded-[10px] sm:rounded-[12px] border bg-background p-2.5 sm:p-3 transition-colors",
         selected
           ? "border-accent bg-accent/5"
           : "border-border hover:border-accent/50",
         isDragging && "opacity-60 shadow-xl ring-2 ring-accent/40",
       )}
     >
-      <div className="mb-2 flex items-center justify-between gap-2 text-[11px]">
-        <div className="flex items-center gap-1.5 min-w-0">
+      <div className="mb-1.5 sm:mb-2 flex items-center justify-between gap-1.5 sm:gap-2 text-[10px] sm:text-[11px]">
+        <div className="flex items-center gap-1 sm:gap-1.5 min-w-0">
           <button
             type="button"
             aria-label={`Seret ${task.key}`}
@@ -91,7 +91,7 @@ export function TaskCard({
           >
             <GripVertical className="h-3.5 w-3.5" />
           </button>
-          <span className="truncate rounded bg-surface-elevated px-1.5 py-0.5 text-muted max-w-[100px]">
+          <span className="truncate rounded bg-surface-elevated px-1.5 py-0.5 text-muted max-w-[90px] sm:max-w-[100px]">
             {featureTitle}
           </span>
           <span className="shrink-0 text-muted">Fase {task.phase}</span>
@@ -114,16 +114,16 @@ export function TaskCard({
         onClick={() => onOpenDetail(task)}
         className="w-full text-left cursor-pointer focus-visible:outline-2 focus-visible:outline-accent rounded"
       >
-        <div className="flex items-center gap-1.5 mb-1">
-          <span className="font-mono text-[11px] font-semibold text-accent">
+        <div className="flex items-center gap-1.5 mb-0.5 sm:mb-1">
+          <span className="font-mono text-[10.5px] sm:text-[11px] font-semibold text-accent">
             {task.key}
           </span>
         </div>
-        <p className="text-sm font-medium text-foreground leading-snug line-clamp-2">
+        <p className="text-xs sm:text-sm font-medium text-foreground leading-snug line-clamp-2">
           {task.title}
         </p>
         {(task.designPageKey || task.designStale) && (
-          <div className="mt-2 flex flex-wrap items-center gap-1.5 text-[11px]">
+          <div className="mt-1.5 sm:mt-2 flex flex-wrap items-center gap-1 sm:gap-1.5 text-[10px] sm:text-[11px]">
             {task.designPageKey && (
               <span className="inline-flex items-center gap-1 rounded-[6px] border border-accent/45 bg-accent/10 px-1.5 py-0.5 font-mono text-foreground">
                 <Palette className="h-3 w-3 shrink-0 text-accent" aria-hidden="true" />

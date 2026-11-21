@@ -54,7 +54,7 @@ export function CanvasToolbar({
     <div
       role="toolbar"
       aria-label="Alat Canvas DesignKit"
-      className="absolute left-3 top-3 z-20 flex max-w-[calc(100%-1.5rem)] flex-wrap items-center gap-1 rounded-[12px] border border-border bg-surface/95 p-1 shadow-md"
+      className="absolute left-2 top-2 sm:left-3 sm:top-3 z-20 flex max-w-[calc(100%-1rem)] sm:max-w-[calc(100%-1.5rem)] flex-nowrap overflow-x-auto no-scrollbar sm:flex-wrap items-center gap-0.5 rounded-[8px] border border-border bg-surface/95 p-0.5 shadow-md"
     >
       {TOOLS.map((tool) => {
         const Icon = tool.icon;
@@ -67,17 +67,17 @@ export function CanvasToolbar({
             onClick={() => onSelectTool(tool.id)}
             title={tool.title}
             className={cn(
-              "inline-flex min-h-[44px] sm:min-h-8 items-center gap-1.5 rounded-[8px] px-2.5 py-1 text-xs font-medium transition-colors focus-visible:outline-2 focus-visible:outline-accent cursor-pointer",
+              "inline-flex shrink-0 h-7 sm:h-[26px] items-center gap-1 rounded-[6px] px-2 py-0.5 text-[11px] font-medium leading-none transition-colors focus-visible:outline-2 focus-visible:outline-accent cursor-pointer",
               active
                 ? "bg-accent text-accent-foreground font-semibold"
                 : "text-foreground hover:bg-surface-elevated",
             )}
           >
-            <Icon className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+            <Icon className="h-3 w-3 shrink-0" aria-hidden="true" />
             <span>{tool.label}</span>
             <kbd
               className={cn(
-                "hidden sm:inline-block rounded px-1 font-mono text-[10px]",
+                "hidden sm:inline-block rounded-[4px] px-1 py-px font-mono text-[9px] leading-none",
                 active
                   ? "bg-accent-foreground/15 text-accent-foreground"
                   : "bg-surface-elevated text-muted",
@@ -91,16 +91,16 @@ export function CanvasToolbar({
 
       <span
         aria-hidden="true"
-        className="mx-0.5 hidden h-5 w-px bg-border sm:inline-block"
+        className="mx-0.5 inline-block h-4 w-px shrink-0 bg-border"
       />
 
       <button
         type="button"
         onClick={onFitAll}
         title="Tampilkan seluruh layar di viewport (Shift+1)"
-        className="inline-flex min-h-[44px] sm:min-h-8 items-center gap-1.5 rounded-[8px] px-2.5 py-1 text-xs font-medium text-foreground hover:bg-surface-elevated transition-colors focus-visible:outline-2 focus-visible:outline-accent cursor-pointer"
+        className="inline-flex shrink-0 h-7 sm:h-[26px] items-center gap-1 rounded-[6px] px-2 py-0.5 text-[11px] font-medium leading-none text-foreground hover:bg-surface-elevated transition-colors focus-visible:outline-2 focus-visible:outline-accent cursor-pointer"
       >
-        <Maximize className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+        <Maximize className="h-3 w-3 shrink-0" aria-hidden="true" />
         <span>Fit</span>
       </button>
     </div>

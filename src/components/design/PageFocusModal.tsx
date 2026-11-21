@@ -249,16 +249,16 @@ export function PageFocusModal({
         aria-labelledby="focus-modal-title"
         className="flex max-h-[92vh] w-full max-w-6xl flex-col overflow-hidden rounded-[14px] border border-border bg-surface shadow-2xl"
       >
-        <header className="flex shrink-0 flex-wrap items-center justify-between gap-3 border-b border-border px-4 py-3 sm:px-5">
+        <header className="flex shrink-0 flex-wrap items-center justify-between gap-2 sm:gap-3 border-b border-border px-3 py-2 sm:px-5 sm:py-3">
           <div className="min-w-0">
-            <div className="flex flex-wrap items-center gap-2">
+            <div className="flex flex-wrap items-center gap-1.5 sm:gap-2">
               <h2
                 id="focus-modal-title"
-                className="text-base font-bold text-foreground truncate"
+                className="text-sm sm:text-base font-bold text-foreground truncate"
               >
                 {page.title}
               </h2>
-              <code className="rounded bg-surface-elevated px-1.5 py-0.5 font-mono text-xs text-foreground">
+              <code className="rounded bg-surface-elevated px-1.5 py-0.5 font-mono text-[10.5px] sm:text-xs text-foreground">
                 {page.route}
               </code>
               <Badge
@@ -277,39 +277,37 @@ export function PageFocusModal({
                 v{activeVersion}
               </Badge>
             </div>
-            <p className="mt-0.5 text-xs text-muted">{page.purpose}</p>
+            <p className="mt-0.5 text-[11px] sm:text-xs text-muted line-clamp-1 sm:line-clamp-none">{page.purpose}</p>
           </div>
 
-          <div className="flex flex-wrap items-center gap-2">
+          <div className="flex flex-wrap items-center gap-1.5 sm:gap-2">
             <a
               href={`/api/designkit/projects/${projectId}/export/${page.key}.html`}
-              className="inline-flex min-h-[44px] sm:min-h-[36px] items-center gap-1.5 rounded-[10px] border border-border bg-surface-elevated px-3 text-xs font-medium text-foreground hover:border-accent/50"
+              className="inline-flex h-8 sm:h-7 items-center gap-1 rounded-[7px] border border-border bg-surface-elevated px-2 text-[11px] font-medium text-foreground hover:border-accent/50"
             >
-              <Download className="h-3.5 w-3.5" aria-hidden="true" />
+              <Download className="h-3 w-3" aria-hidden="true" />
               Unduh HTML
             </a>
 
             {page.status !== "planned" && page.status !== "approved" && (
               <Button
                 variant="primary"
-                size="sm"
-                className="min-h-[44px] sm:min-h-8"
+                size="compact"
                 disabled={actionBusy}
                 onClick={() => void runAction("approve")}
               >
-                <CheckCircle2 className="h-3.5 w-3.5" aria-hidden="true" />
+                <CheckCircle2 className="h-3 w-3" aria-hidden="true" />
                 Setujui
               </Button>
             )}
             {page.status === "approved" && (
               <Button
                 variant="secondary"
-                size="sm"
-                className="min-h-[44px] sm:min-h-8"
+                size="compact"
                 disabled={actionBusy}
                 onClick={() => void runAction("request-revision")}
               >
-                <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
+                <RotateCcw className="h-3 w-3" aria-hidden="true" />
                 Minta revisi
               </Button>
             )}
@@ -319,7 +317,7 @@ export function PageFocusModal({
               type="button"
               onClick={() => onCloseRef.current()}
               aria-label="Tutup mode fokus"
-              className="inline-flex h-11 w-11 sm:h-10 sm:w-10 items-center justify-center rounded-[10px] text-foreground hover:bg-surface-elevated focus-visible:outline-2 focus-visible:outline-accent cursor-pointer"
+              className="inline-flex h-8 w-8 sm:h-9 sm:w-9 items-center justify-center rounded-[8px] sm:rounded-[10px] text-foreground hover:bg-surface-elevated focus-visible:outline-2 focus-visible:outline-accent cursor-pointer"
             >
               <X className="h-4 w-4" aria-hidden="true" />
             </button>
@@ -329,14 +327,14 @@ export function PageFocusModal({
         {actionError && (
           <div
             role="alert"
-            className="shrink-0 border-b border-danger/40 bg-danger/10 px-5 py-2 text-xs font-medium text-foreground"
+            className="shrink-0 border-b border-danger/40 bg-danger/10 px-3 sm:px-5 py-1.5 sm:py-2 text-[11px] sm:text-xs font-medium text-foreground"
           >
             {actionError}
           </div>
         )}
 
         <div className="flex flex-1 flex-col overflow-y-auto lg:flex-row lg:overflow-hidden">
-          <div className="min-h-[300px] flex-1 overflow-auto bg-background p-4 sm:p-6">
+          <div className="min-h-[260px] sm:min-h-[300px] flex-1 overflow-auto bg-background p-3 sm:p-6">
             {!activeRenderedHtml ? (
               <div className="flex h-72 items-center justify-center rounded-[12px] border border-dashed border-border p-6 text-center text-sm text-muted">
                 {versionQuery.isLoading ? (

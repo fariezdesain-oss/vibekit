@@ -145,25 +145,24 @@ export function PlanEditor({
   }
 
   return (
-    <div className="space-y-4">
-      <div className="flex flex-wrap items-center justify-between gap-3">
+    <div className="space-y-3 sm:space-y-4">
+      <div className="flex flex-wrap items-center justify-between gap-2 sm:gap-3">
         <div>
-          <h2 className="text-lg font-semibold text-foreground">
+          <h2 className="text-base sm:text-lg font-semibold text-foreground">
             Rencana Halaman ({pages.length})
           </h2>
-          <p className="text-xs text-muted">
+          <p className="text-[11px] sm:text-xs text-muted">
             {canEdit
               ? "Tinjau urutan dan cakupan fitur tiap halaman sebelum agent mulai merancang HTML."
               : "Rencana terkunci karena pembuatan halaman sudah berjalan atau ada halaman yang telah dibuat."}
           </p>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2">
+        <div className="flex flex-wrap items-center gap-1.5 sm:gap-2">
           {canEdit && (
             <Button
               variant="secondary"
-              size="sm"
-              className="min-h-[44px] sm:min-h-8"
+              size="compact"
               disabled={busy}
               onClick={() => void persistPlan(pages)}
             >
@@ -174,22 +173,20 @@ export function PlanEditor({
             <>
               <Button
                 variant="ghost"
-                size="sm"
-                className="min-h-[44px] sm:min-h-8"
+                size="compact"
                 disabled={busy}
                 onClick={() => handleAction("reject")}
               >
-                <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
+                <RotateCcw className="h-3 w-3" aria-hidden="true" />
                 Minta rencana ulang
               </Button>
               <Button
                 variant="primary"
-                size="sm"
-                className="min-h-[44px] sm:min-h-8"
+                size="compact"
                 disabled={busy}
                 onClick={() => handleAction("approve")}
               >
-                <CheckCircle2 className="h-3.5 w-3.5" aria-hidden="true" />
+                <CheckCircle2 className="h-3 w-3" aria-hidden="true" />
                 Setujui rencana
               </Button>
             </>
@@ -199,29 +196,28 @@ export function PlanEditor({
 
       {error && <p className="text-xs text-danger">{error}</p>}
 
-      <div className="space-y-2.5">
+      <div className="space-y-2 sm:space-y-2.5">
         {pages.map((page, idx) => (
-          <Card key={page.key} className="p-4 space-y-2">
+          <Card key={page.key} className="p-3 sm:p-4 space-y-1.5 sm:space-y-2">
             <div className="flex flex-wrap items-start justify-between gap-2">
-              <div>
-                <div className="flex items-center gap-2">
-                  <span className="font-mono text-xs text-muted">#{idx + 1}</span>
-                  <h3 className="text-sm font-semibold text-foreground">
+              <div className="min-w-0">
+                <div className="flex flex-wrap items-center gap-1.5 sm:gap-2">
+                  <span className="font-mono text-[11px] sm:text-xs text-muted">#{idx + 1}</span>
+                  <h3 className="text-xs sm:text-sm font-semibold text-foreground">
                     {page.title}
                   </h3>
-                  <code className="rounded bg-surface-elevated px-1.5 py-0.5 font-mono text-[11px] text-accent">
+                  <code className="rounded bg-surface-elevated px-1.5 py-0.5 font-mono text-[10px] sm:text-[11px] text-accent">
                     {page.route}
                   </code>
                 </div>
-                <p className="mt-1 text-xs text-muted">{page.purpose}</p>
+                <p className="mt-1 text-[11px] sm:text-xs text-muted">{page.purpose}</p>
               </div>
 
               {canEdit && (
                 <div className="flex items-center gap-1">
                   <Button
                     variant="ghost"
-                    size="icon"
-                    className="min-h-[44px] min-w-[44px] sm:min-h-9 sm:min-w-9"
+                    size="icon-xs"
                     disabled={busy || idx === 0}
                     onClick={() => movePage(idx, -1)}
                     aria-label="Naikkan urutan"
@@ -230,8 +226,7 @@ export function PlanEditor({
                   </Button>
                   <Button
                     variant="ghost"
-                    size="icon"
-                    className="min-h-[44px] min-w-[44px] sm:min-h-9 sm:min-w-9"
+                    size="icon-xs"
                     disabled={busy || idx === pages.length - 1}
                     onClick={() => movePage(idx, 1)}
                     aria-label="Turunkan urutan"
@@ -240,11 +235,11 @@ export function PlanEditor({
                   </Button>
                   <Button
                     variant="ghost"
-                    size="icon"
+                    size="icon-xs"
                     disabled={busy}
                     onClick={() => removePage(idx)}
                     aria-label="Hapus halaman"
-                    className="min-h-[44px] min-w-[44px] sm:min-h-9 sm:min-w-9 text-danger"
+                    className="text-danger"
                   >
                     <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
                   </Button>

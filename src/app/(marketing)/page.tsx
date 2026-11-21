@@ -31,9 +31,9 @@ export default function MarketingLandingPage() {
   return (
     <div className="min-h-screen flex flex-col bg-background text-foreground">
       <header className="border-b border-border bg-background/80 backdrop-blur">
-        <div className="mx-auto flex h-16 max-w-6xl items-center justify-between px-4 sm:px-6">
+        <div className="mx-auto flex h-12 sm:h-16 max-w-6xl items-center justify-between px-3 sm:px-6">
           <BrandLogo href="/" />
-          <nav className="flex items-center gap-3">
+          <nav className="flex items-center gap-1.5 sm:gap-3">
             <ThemeToggle />
             <Link
               href="/login"
@@ -52,20 +52,20 @@ export default function MarketingLandingPage() {
       </header>
 
       <main className="flex-1">
-        <section className="mx-auto max-w-5xl px-4 py-16 sm:px-6 sm:py-24 text-center">
-          <Badge variant="accent" className="mb-5">
+        <section className="mx-auto max-w-5xl px-3 py-8 sm:px-6 sm:py-24 text-center">
+          <Badge variant="accent" className="mb-3 sm:mb-5">
             Terhubung via MCP · Tanpa Biaya LLM di Server
           </Badge>
-          <h1 className="mx-auto max-w-3xl text-3xl font-bold tracking-tight sm:text-5xl leading-tight">
+          <h1 className="mx-auto max-w-3xl text-2xl font-bold tracking-tight sm:text-5xl leading-tight">
             Dari ide mentah menjadi rencana aplikasi siap eksekusi AI agent
           </h1>
-          <p className="mx-auto mt-5 max-w-2xl text-base sm:text-lg text-muted">
+          <p className="mx-auto mt-3 sm:mt-5 max-w-2xl text-xs sm:text-lg text-muted leading-relaxed">
             VibeKit memandu pemula vibecoding menyusun pertanyaan klarifikasi,
             peta fitur, PRD lengkap, hingga papan task yang langsung dikerjakan
             oleh Claude Code, Codex, atau Antigravity.
           </p>
 
-          <div className="mt-8 flex flex-wrap items-center justify-center gap-3">
+          <div className="mt-5 sm:mt-8 flex flex-wrap items-center justify-center gap-2 sm:gap-3">
             <Link
               href="/register"
               className={buttonVariants({ variant: "primary", size: "lg" })}
@@ -81,33 +81,33 @@ export default function MarketingLandingPage() {
             </Link>
           </div>
 
-          <div className="mt-10 flex flex-wrap items-center justify-center gap-x-6 gap-y-2 text-xs sm:text-sm text-muted">
-            <span className="inline-flex items-center gap-1.5">
-              <CheckCircle2 className="h-4 w-4 text-accent" />
+          <div className="mt-6 sm:mt-10 flex flex-wrap items-center justify-center gap-x-4 sm:gap-x-6 gap-y-1.5 sm:gap-y-2 text-[11px] sm:text-sm text-muted">
+            <span className="inline-flex items-center gap-1 sm:gap-1.5">
+              <CheckCircle2 className="h-3.5 w-3.5 sm:h-4 sm:w-4 text-accent" />
               Alur terstruktur 5 langkah
             </span>
-            <span className="inline-flex items-center gap-1.5">
-              <CheckCircle2 className="h-4 w-4 text-accent" />
+            <span className="inline-flex items-center gap-1 sm:gap-1.5">
+              <CheckCircle2 className="h-3.5 w-3.5 sm:h-4 sm:w-4 text-accent" />
               Kode tetap di laptop kamu
             </span>
-            <span className="inline-flex items-center gap-1.5">
-              <CheckCircle2 className="h-4 w-4 text-accent" />
+            <span className="inline-flex items-center gap-1 sm:gap-1.5">
+              <CheckCircle2 className="h-3.5 w-3.5 sm:h-4 sm:w-4 text-accent" />
               Live update di Kanban
             </span>
           </div>
         </section>
 
-        <section className="mx-auto max-w-6xl px-4 pb-20 sm:px-6">
-          <div className="grid gap-4 md:grid-cols-3">
+        <section className="mx-auto max-w-6xl px-3 pb-10 sm:px-6 sm:pb-20">
+          <div className="grid gap-3 sm:gap-4 md:grid-cols-3">
             {STEPS.map((step) => {
               const Icon = step.icon;
               return (
-                <Card key={step.title} className="flex flex-col gap-3">
-                  <div className="flex h-10 w-10 items-center justify-center rounded-[10px] bg-accent/15 text-accent">
-                    <Icon className="h-5 w-5" />
+                <Card key={step.title} className="flex flex-col gap-2 sm:gap-3">
+                  <div className="flex h-8 w-8 sm:h-10 sm:w-10 items-center justify-center rounded-[8px] sm:rounded-[10px] bg-accent/15 text-accent">
+                    <Icon className="h-4 w-4 sm:h-5 sm:w-5" />
                   </div>
-                  <h2 className="text-base font-semibold">{step.title}</h2>
-                  <p className="text-sm text-muted leading-relaxed">
+                  <h2 className="text-sm sm:text-base font-semibold">{step.title}</h2>
+                  <p className="text-xs sm:text-sm text-muted leading-relaxed">
                     {step.description}
                   </p>
                 </Card>

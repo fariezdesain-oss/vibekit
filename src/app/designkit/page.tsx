@@ -25,20 +25,20 @@ export default async function DesignKitHomePage() {
   return (
     <div className="min-h-screen flex flex-col bg-background">
       <DesignHeader />
-      <main className="mx-auto flex w-full max-w-5xl flex-1 flex-col gap-6 px-4 py-6">
+      <main className="mx-auto flex w-full max-w-5xl flex-1 flex-col gap-3.5 sm:gap-6 px-3 py-4 sm:px-4 sm:py-6">
         <div>
-          <h1 className="text-2xl font-bold text-foreground flex items-center gap-2">
-            <Palette className="h-6 w-6 text-accent" />
+          <h1 className="text-lg sm:text-2xl font-bold text-foreground flex items-center gap-2">
+            <Palette className="h-5 w-5 sm:h-6 sm:w-6 text-accent" />
             Proyek DesignKit
           </h1>
-          <p className="mt-1 text-sm text-muted">
+          <p className="mt-1 text-xs sm:text-sm text-muted">
             Pilih proyek VibeKit yang PRD-nya sudah lengkap untuk merancang
             halaman UI bersama AI agent.
           </p>
         </div>
 
         {items.length === 0 ? (
-          <Card className="p-8 text-center text-sm text-muted">
+          <Card className="p-5 sm:p-8 text-center text-xs sm:text-sm text-muted">
             Belum ada proyek di VibeKit. Buat ide proyek terlebih dahulu di{" "}
             <Link href="/app" className="text-accent underline">
               VibeKit
@@ -46,17 +46,17 @@ export default async function DesignKitHomePage() {
             .
           </Card>
         ) : (
-          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+          <div className="grid grid-cols-1 gap-2.5 sm:gap-3 sm:grid-cols-2">
             {items.map((item) => {
               const statusKey: string = item.design?.status ?? "not_started";
               return (
                 <Card
                   key={item.project.id}
-                  className="flex flex-col justify-between gap-4 p-4"
+                  className="flex flex-col justify-between gap-2.5 sm:gap-4 p-3 sm:p-4"
                 >
-                  <div className="space-y-1.5">
+                  <div className="space-y-1 sm:space-y-1.5">
                     <div className="flex items-center justify-between gap-2">
-                      <h2 className="font-semibold text-foreground truncate">
+                      <h2 className="text-xs sm:text-sm font-semibold text-foreground truncate">
                         {item.project.title}
                       </h2>
                       <Badge
@@ -71,7 +71,7 @@ export default async function DesignKitHomePage() {
                         {STATUS_LABELS[statusKey] ?? statusKey}
                       </Badge>
                     </div>
-                    <p className="text-xs text-muted">
+                    <p className="text-[11px] sm:text-xs text-muted">
                       PRD: {item.prdCompleteness.done.length}/7 bagian
                       {item.design
                         ? ` · ${item.design.platform.toUpperCase()} · ${item.counts.approved}/${item.pages.length} halaman disetujui`
@@ -85,18 +85,18 @@ export default async function DesignKitHomePage() {
                         href={`/designkit/p/${item.project.id}`}
                         className={buttonVariants({
                           variant: item.design ? "primary" : "secondary",
-                          size: "sm",
+                          size: "compact",
                         })}
                       >
                         {item.design ? "Buka DesignKit" : "Mulai Desain"}
-                        <ArrowRight className="h-3.5 w-3.5" />
+                        <ArrowRight className="h-3 w-3" />
                       </Link>
                     ) : (
                       <Link
                         href={`/app/p/${item.project.id}/prd`}
                         className={buttonVariants({
                           variant: "ghost",
-                          size: "sm",
+                          size: "compact",
                         })}
                       >
                         Lengkapi PRD di VibeKit

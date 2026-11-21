@@ -65,9 +65,9 @@ export function TaskDetailDrawer({
       aria-label={`Detail task ${task.key}`}
       className="fixed inset-y-0 right-0 z-40 w-full max-w-lg border-l border-border bg-surface shadow-2xl flex flex-col"
     >
-      <div className="flex items-center justify-between border-b border-border px-5 py-4">
-        <div className="flex items-center gap-2">
-          <span className="font-mono text-sm font-bold text-accent">
+      <div className="flex items-center justify-between border-b border-border px-3.5 py-2.5 sm:px-5 sm:py-4">
+        <div className="flex flex-wrap items-center gap-1.5 sm:gap-2 min-w-0">
+          <span className="font-mono text-xs sm:text-sm font-bold text-accent">
             {task.key}
           </span>
           <Badge variant="neutral">{featureTitle}</Badge>
@@ -77,36 +77,36 @@ export function TaskDetailDrawer({
           type="button"
           onClick={onClose}
           aria-label="Tutup detail task"
-          className="inline-flex min-h-[44px] min-w-[44px] sm:min-h-8 sm:min-w-8 items-center justify-center rounded-lg p-1.5 text-muted hover:text-foreground hover:bg-surface-elevated cursor-pointer"
+          className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg p-1.5 text-muted hover:text-foreground hover:bg-surface-elevated cursor-pointer"
         >
           <X className="h-4 w-4" aria-hidden="true" />
         </button>
       </div>
 
-      <div className="flex-1 overflow-y-auto p-5 space-y-5">
+      <div className="flex-1 overflow-y-auto p-3.5 sm:p-5 space-y-3.5 sm:space-y-5">
         {actionError && (
           <div
             role="alert"
-            className="rounded-[10px] border border-danger/40 bg-danger/10 px-3 py-2 text-xs text-danger"
+            className="rounded-[8px] sm:rounded-[10px] border border-danger/40 bg-danger/10 px-2.5 py-1.5 sm:px-3 sm:py-2 text-[11px] sm:text-xs text-danger"
           >
             {actionError}
           </div>
         )}
         <div>
-          <label className="mb-1.5 block text-xs font-medium text-muted">
+          <label className="mb-1 sm:mb-1.5 block text-[11px] sm:text-xs font-medium text-muted">
             Judul Task
           </label>
           <Input value={title} onChange={(e) => setTitle(e.target.value)} />
         </div>
 
         <div>
-          <label className="mb-1.5 block text-xs font-medium text-muted">
+          <label className="mb-1 sm:mb-1.5 block text-[11px] sm:text-xs font-medium text-muted">
             Status
           </label>
           <select
             value={status}
             onChange={(e) => setStatus(e.target.value as TaskStatus)}
-            className="h-10 w-full rounded-[12px] border border-border bg-background px-3 text-sm text-foreground"
+            className="h-9 sm:h-10 w-full rounded-[10px] sm:rounded-[12px] border border-border bg-background px-2.5 sm:px-3 text-[13px] sm:text-sm text-foreground"
           >
             <option value="todo">Belum mulai</option>
             <option value="in_progress">Dikerjakan</option>
@@ -165,18 +165,18 @@ export function TaskDetailDrawer({
                 href={`/designkit/p/${projectId}`}
                 className={buttonVariants({
                   variant: "secondary",
-                  size: "sm",
-                  className: "flex-1 min-h-[44px] sm:min-h-8",
+                  size: "compact",
+                  className: "flex-1 sm:h-8 sm:text-xs",
                 })}
               >
-                <Palette className="h-3.5 w-3.5" aria-hidden="true" />
+                <Palette className="h-3 w-3 sm:h-3.5 sm:w-3.5" aria-hidden="true" />
                 Buka di DesignKit
               </Link>
               {task.designStale && (
                 <Button
                   variant="ghost"
-                  size="sm"
-                  className="min-h-[44px] sm:min-h-8"
+                  size="compact"
+                  className="sm:h-8 sm:text-xs"
                   disabled={saving}
                   onClick={async () => {
                     setSaving(true);
@@ -261,24 +261,24 @@ export function TaskDetailDrawer({
         </div>
       </div>
 
-      <div className="flex items-center justify-between border-t border-border px-5 py-3">
+      <div className="flex items-center justify-between border-t border-border px-3.5 py-2.5 sm:px-5 sm:py-3">
         <Button
           variant="danger"
-          size="sm"
-          className="min-h-[44px] sm:min-h-8"
+          size="compact"
+          className="sm:h-8 sm:px-3 sm:text-xs"
           onClick={() => onDelete(task.key)}
         >
-          <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
+          <Trash2 className="h-3 w-3 sm:h-3.5 sm:w-3.5" aria-hidden="true" />
           Hapus Task
         </Button>
 
         <Button
-          size="sm"
-          className="min-h-[44px] sm:min-h-8"
+          size="compact"
+          className="sm:h-8 sm:px-3 sm:text-xs"
           disabled={saving}
           onClick={handleSave}
         >
-          <Save className="h-3.5 w-3.5" aria-hidden="true" />
+          <Save className="h-3 w-3 sm:h-3.5 sm:w-3.5" aria-hidden="true" />
           {saving ? "Menyimpan..." : "Simpan"}
         </Button>
       </div>

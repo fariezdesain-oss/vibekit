@@ -42,22 +42,22 @@ export function DeviceToggle({ platform, value, onChange }: DeviceToggleProps) {
         ];
 
   return (
-    <div className="inline-flex items-center rounded-[10px] border border-border bg-surface p-0.5">
+    <div className="inline-flex shrink-0 items-center rounded-[8px] border border-border bg-surface p-0.5">
       {options.map((opt) => (
         <button
           key={opt.key}
           type="button"
           onClick={() => onChange(opt.key)}
           className={cn(
-            "inline-flex min-h-[44px] sm:min-h-0 items-center gap-1.5 rounded-[8px] px-2.5 py-1 text-xs font-medium transition-colors",
+            "inline-flex h-7 sm:h-6 items-center gap-1 rounded-[6px] px-2 py-0.5 text-[11px] font-medium leading-none transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-accent",
             value === opt.key
               ? "bg-accent/15 text-accent"
               : "text-muted hover:text-foreground",
           )}
         >
-          {opt.icon === "desktop" && <Monitor className="h-3.5 w-3.5" />}
-          {opt.icon === "tablet" && <Tablet className="h-3.5 w-3.5" />}
-          {opt.icon === "mobile" && <Smartphone className="h-3.5 w-3.5" />}
+          {opt.icon === "desktop" && <Monitor className="h-3 w-3" aria-hidden="true" />}
+          {opt.icon === "tablet" && <Tablet className="h-3 w-3" aria-hidden="true" />}
+          {opt.icon === "mobile" && <Smartphone className="h-3 w-3" aria-hidden="true" />}
           <span>{opt.label}</span>
         </button>
       ))}

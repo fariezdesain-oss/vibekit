@@ -35,9 +35,9 @@ export function TaskPreviewDrawer({
       aria-label={`Preview task ${task.key}`}
       className="fixed inset-y-0 right-0 z-40 flex w-full max-w-md flex-col border-l border-border bg-surface shadow-2xl"
     >
-      <div className="flex items-center justify-between border-b border-border px-5 py-4">
-        <div className="flex flex-wrap items-center gap-2">
-          <span className="font-mono text-sm font-bold text-accent">
+      <div className="flex items-center justify-between border-b border-border px-3.5 py-2.5 sm:px-5 sm:py-4">
+        <div className="flex flex-wrap items-center gap-1.5 sm:gap-2">
+          <span className="font-mono text-xs sm:text-sm font-bold text-accent">
             {task.key}
           </span>
           <Badge variant={statusInfo.variant}>{statusInfo.label}</Badge>
@@ -53,28 +53,28 @@ export function TaskPreviewDrawer({
         </button>
       </div>
 
-      <div className="flex-1 overflow-y-auto p-5 space-y-5">
-        <div className="space-y-1.5">
-          <p className="text-xs font-medium text-muted">
+      <div className="flex-1 overflow-y-auto p-3.5 sm:p-5 space-y-3.5 sm:space-y-5">
+        <div className="space-y-1 sm:space-y-1.5">
+          <p className="text-[11px] sm:text-xs font-medium text-muted">
             Fitur: <span className="text-foreground">{featureTitle}</span>
             {task.subFeatureKey ? ` (${task.subFeatureKey})` : ""}
           </p>
-          <h2 className="text-base font-semibold text-foreground">
+          <h2 className="text-sm sm:text-base font-semibold text-foreground">
             {task.title}
           </h2>
           {task.description && (
-            <p className="text-xs leading-relaxed text-muted whitespace-pre-wrap">
+            <p className="text-[11px] sm:text-xs leading-relaxed text-muted whitespace-pre-wrap">
               {task.description}
             </p>
           )}
         </div>
 
         {task.acceptanceCriteria.length > 0 && (
-          <div className="space-y-2 border-t border-border pt-4">
-            <span className="block text-xs font-medium text-muted">
+          <div className="space-y-1.5 sm:space-y-2 border-t border-border pt-3 sm:pt-4">
+            <span className="block text-[11px] sm:text-xs font-medium text-muted">
               Kriteria Penerimaan
             </span>
-            <ul className="space-y-1.5 text-xs text-foreground">
+            <ul className="space-y-1 sm:space-y-1.5 text-[11px] sm:text-xs text-foreground">
               {task.acceptanceCriteria.map((ac, i) => (
                 <li key={i} className="flex items-start gap-2">
                   <CheckCircle2 className="mt-0.5 h-3.5 w-3.5 shrink-0 text-accent" />
@@ -86,7 +86,7 @@ export function TaskPreviewDrawer({
         )}
 
         {task.resultSummary && (
-          <div className="rounded-[10px] border border-success/40 bg-success/10 p-3 text-xs space-y-1">
+          <div className="rounded-[8px] sm:rounded-[10px] border border-success/40 bg-success/10 p-2.5 sm:p-3 text-[11px] sm:text-xs space-y-1">
             <span className="block font-medium text-success">
               Ringkasan Hasil
             </span>
@@ -95,14 +95,14 @@ export function TaskPreviewDrawer({
         )}
 
         {task.failReason && (
-          <div className="rounded-[10px] border border-danger/40 bg-danger/10 p-3 text-xs space-y-1">
+          <div className="rounded-[8px] sm:rounded-[10px] border border-danger/40 bg-danger/10 p-2.5 sm:p-3 text-[11px] sm:text-xs space-y-1">
             <span className="block font-medium text-danger">Alasan Gagal</span>
             <p className="text-foreground/90">{task.failReason}</p>
           </div>
         )}
       </div>
 
-      <div className="flex items-center justify-between border-t border-border px-5 py-3.5">
+      <div className="flex items-center justify-between border-t border-border px-3.5 py-2.5 sm:px-5 sm:py-3.5">
         <button
           type="button"
           onClick={onClose}

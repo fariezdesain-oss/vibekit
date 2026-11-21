@@ -59,34 +59,34 @@ export function SettingsPanel({ name, email }: SettingsPanelProps) {
   }
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-4 sm:space-y-6">
       <Card>
-        <h2 className="text-base font-semibold">Profil Akun</h2>
-        <div className="mt-4 grid gap-3 sm:grid-cols-2 text-sm">
+        <h2 className="text-sm sm:text-base font-semibold">Profil Akun</h2>
+        <div className="mt-3 sm:mt-4 grid gap-2.5 sm:gap-3 sm:grid-cols-2 text-xs sm:text-sm">
           <div>
             <p className="text-muted">Nama</p>
             <p className="mt-0.5 font-medium">{name}</p>
           </div>
           <div>
             <p className="text-muted">Email</p>
-            <p className="mt-0.5 font-medium">{email}</p>
+            <p className="mt-0.5 font-medium break-all">{email}</p>
           </div>
         </div>
-        <div className="mt-5">
+        <div className="mt-4 sm:mt-5">
           <Button variant="secondary" onClick={handleSignOut}>
-            <LogOut className="h-4 w-4" />
+            <LogOut className="h-3.5 w-3.5 sm:h-4 sm:w-4" />
             Keluar dari Akun
           </Button>
         </div>
       </Card>
 
       <Card className="border-danger/30">
-        <h2 className="text-base font-semibold text-danger">Hapus Akun</h2>
-        <p className="mt-1 text-sm text-muted">
+        <h2 className="text-sm sm:text-base font-semibold text-danger">Hapus Akun</h2>
+        <p className="mt-1 text-xs sm:text-sm text-muted">
           Menghapus akun akan menghapus seluruh project, pertanyaan, PRD, task,
           dan token API secara permanen. Tindakan ini tidak dapat dibatalkan.
         </p>
-        <div className="mt-4 flex flex-col gap-3 sm:flex-row sm:items-center">
+        <div className="mt-3 sm:mt-4 flex flex-col gap-2.5 sm:gap-3 sm:flex-row sm:items-center">
           <Input
             aria-label="Konfirmasi hapus akun"
             placeholder='Ketik "HAPUS" untuk konfirmasi'
@@ -99,12 +99,12 @@ export function SettingsPanel({ name, email }: SettingsPanelProps) {
             onClick={handleDeleteAccount}
             disabled={deleting || confirmText !== "HAPUS"}
           >
-            <Trash2 className="h-4 w-4" />
+            <Trash2 className="h-3.5 w-3.5 sm:h-4 sm:w-4" />
             {deleting ? "Menghapus..." : "Hapus Akun Permanen"}
           </Button>
         </div>
         {error && (
-          <p role="alert" className="mt-3 text-sm text-danger">
+          <p role="alert" className="mt-2.5 sm:mt-3 text-xs sm:text-sm text-danger">
             {error}
           </p>
         )}

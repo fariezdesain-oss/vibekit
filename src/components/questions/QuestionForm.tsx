@@ -201,7 +201,7 @@ export function QuestionForm({
 
   if (questions.length === 0) {
     return (
-      <div className="mx-auto w-full max-w-3xl px-4 py-10 space-y-6">
+      <div className="mx-auto w-full max-w-3xl px-3 py-5 sm:px-4 sm:py-10 space-y-4 sm:space-y-6">
         {preferenceChips}
         <WaitingAgentBanner
           projectId={projectId}
@@ -385,7 +385,7 @@ export function QuestionForm({
   }
 
   return (
-    <div className="mx-auto w-full max-w-3xl px-4 py-8 space-y-6">
+    <div className="mx-auto w-full max-w-3xl px-3 py-4 sm:px-4 sm:py-8 space-y-4 sm:space-y-6">
       <WaitingAgentBanner
         projectId={projectId}
         status={bannerState.status}
@@ -408,7 +408,11 @@ export function QuestionForm({
           isStructureReady ? (
             <Link
               href={`/app/p/${projectId}/map`}
-              className={buttonVariants({ variant: "primary", size: "sm" })}
+              className={buttonVariants({
+                variant: "primary",
+                size: "compact",
+                className: "h-6 sm:h-6 rounded-[6px] px-2 text-[10.5px]",
+              })}
             >
               Lihat Peta Fitur
             </Link>
@@ -417,18 +421,18 @@ export function QuestionForm({
         isDisconnected={isDisconnected}
       />
 
-      <div className="flex flex-wrap items-end justify-between gap-3">
+      <div className="flex flex-wrap items-end justify-between gap-2 sm:gap-3">
         <div>
-          <h1 className="text-2xl font-bold tracking-tight">
+          <h1 className="text-lg sm:text-2xl font-bold tracking-tight">
             Beberapa pertanyaan
           </h1>
-          <p className="mt-1 text-sm text-muted">
+          <p className="mt-0.5 sm:mt-1 text-xs sm:text-sm text-muted">
             Biar PRD-nya lebih akurat. Jawab pertanyaan di bawah atau klik
             Lewati.
           </p>
         </div>
 
-        <div className="text-right text-xs font-medium">
+        <div className="text-right text-[11px] sm:text-xs font-medium">
           <span className="text-accent">
             {saveState === "saving"
               ? "Menyimpan..."
@@ -442,7 +446,7 @@ export function QuestionForm({
 
       {preferenceChips}
 
-      <div className="space-y-7">
+      <div className="space-y-4 sm:space-y-7">
         {questions.map((q, index) => {
           const state = answersMap[q.key] ?? {
             value: null,
@@ -454,13 +458,13 @@ export function QuestionForm({
           return (
             <section
               key={q.id}
-              className="space-y-3 border-b border-border/50 pb-6 last:border-b-0"
+              className="space-y-2 sm:space-y-3 border-b border-border/50 pb-4 sm:pb-6 last:border-b-0"
             >
-              <div className="flex items-start justify-between gap-4">
-                <h2 className="text-sm sm:text-base font-medium leading-snug">
+              <div className="flex items-start justify-between gap-3 sm:gap-4">
+                <h2 className="text-[13px] sm:text-base font-medium leading-snug">
                   {index + 1}. {q.text}{" "}
                   {q.type === "multi_select" && (
-                    <span className="text-xs font-normal text-muted">
+                    <span className="text-[11px] sm:text-xs font-normal text-muted">
                       (boleh pilih beberapa)
                     </span>
                   )}
@@ -478,7 +482,7 @@ export function QuestionForm({
                     )
                   }
                   className={cn(
-                    "shrink-0 text-xs font-medium transition-colors cursor-pointer",
+                    "shrink-0 text-[11px] sm:text-xs font-medium transition-colors cursor-pointer",
                     state.skipped
                       ? "text-accent underline"
                       : "text-muted hover:text-foreground",
@@ -494,7 +498,7 @@ export function QuestionForm({
                     aria-label={q.text}
                     placeholder="Tulis selengkapnya alur, aturan, atau ide yang kamu inginkan..."
                     disabled={state.skipped}
-                    rows={4}
+                    rows={3}
                     maxLength={QUESTION_TEXT_ANSWER_MAX_LENGTH}
                     value={typeof state.value === "string" ? state.value : ""}
                     onChange={(e) =>
@@ -503,16 +507,16 @@ export function QuestionForm({
                         skipped: false,
                       })
                     }
-                    className="min-h-[110px] max-h-[260px] overflow-y-auto leading-relaxed"
+                    className="min-h-[84px] sm:min-h-[110px] max-h-[260px] overflow-y-auto leading-relaxed"
                   />
-                  <div className="text-right text-[11px] text-muted">
+                  <div className="text-right text-[10.5px] sm:text-[11px] text-muted">
                     {typeof state.value === "string" ? state.value.length : 0}/
                     {QUESTION_TEXT_ANSWER_MAX_LENGTH}
                   </div>
                 </div>
               ) : (
-                <div className="space-y-2.5">
-                  <div className="flex flex-wrap gap-2">
+                <div className="space-y-2 sm:space-y-2.5">
+                  <div className="flex flex-wrap gap-1.5 sm:gap-2">
                     {(q.options ?? []).map((option) => {
                       const isSelected =
                         q.type === "single_select"
@@ -532,7 +536,7 @@ export function QuestionForm({
                               : toggleMultiOption(q.key, option)
                           }
                           className={cn(
-                            "rounded-full border px-3.5 py-1.5 text-xs sm:text-sm transition-colors cursor-pointer disabled:opacity-40",
+                            "rounded-full border px-2.5 py-1 text-[11px] sm:px-3.5 sm:py-1.5 sm:text-sm transition-colors cursor-pointer disabled:opacity-40",
                             isSelected
                               ? "border-accent bg-accent/15 text-foreground font-medium"
                               : "border-border bg-surface text-muted hover:text-foreground hover:border-accent/40",
@@ -550,7 +554,7 @@ export function QuestionForm({
                         .map((customItem) => (
                           <span
                             key={customItem}
-                            className="inline-flex items-center gap-1.5 rounded-full border border-accent bg-accent/15 px-3 py-1.5 text-xs sm:text-sm font-medium text-foreground"
+                            className="inline-flex items-center gap-1 sm:gap-1.5 rounded-full border border-accent bg-accent/15 px-2.5 py-1 text-[11px] sm:px-3 sm:py-1.5 sm:text-sm font-medium text-foreground"
                           >
                             <span>{customItem}</span>
                             <button
@@ -578,13 +582,13 @@ export function QuestionForm({
                           )
                         }
                         className={cn(
-                          "inline-flex items-center gap-1 rounded-full border px-3.5 py-1.5 text-xs sm:text-sm transition-colors cursor-pointer disabled:opacity-40",
+                          "inline-flex items-center gap-1 rounded-full border px-2.5 py-1 text-[11px] sm:px-3.5 sm:py-1.5 sm:text-sm transition-colors cursor-pointer disabled:opacity-40",
                           state.otherOpen
                             ? "border-accent bg-accent/15 text-accent"
                             : "border-border bg-surface text-muted hover:text-foreground",
                         )}
                       >
-                        <Plus className="h-3.5 w-3.5" />
+                        <Plus className="h-3 w-3 sm:h-3.5 sm:w-3.5" />
                         Lainnya
                       </button>
                     )}
@@ -635,7 +639,7 @@ export function QuestionForm({
         </p>
       )}
 
-      <div className="flex items-center justify-between pt-4 border-t border-border">
+      <div className="flex items-center justify-between pt-3 sm:pt-4 border-t border-border">
         <Link
           href="/app"
           className={buttonVariants({ variant: "ghost", size: "sm" })}

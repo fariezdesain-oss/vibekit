@@ -2,8 +2,8 @@ import { cva, type VariantProps } from "class-variance-authority";
 import type { ButtonHTMLAttributes } from "react";
 import { cn } from "@/lib/utils";
 
-const buttonVariants = cva(
-  "inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-[12px] text-sm font-medium transition-colors disabled:pointer-events-none disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent cursor-pointer",
+const buttonCva = cva(
+  "inline-flex items-center justify-center whitespace-nowrap font-medium transition-colors disabled:pointer-events-none disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent cursor-pointer",
   {
     variants: {
       variant: {
@@ -18,11 +18,14 @@ const buttonVariants = cva(
           "border border-border bg-transparent text-foreground hover:bg-surface-elevated",
       },
       size: {
-        xs: "h-7 rounded-[8px] px-2.5 text-[11px] gap-1.5",
-        sm: "h-8 px-3 text-xs",
-        md: "h-10 px-4",
-        lg: "h-11 px-6 text-base",
-        icon: "h-9 w-9",
+        xs: "h-7 rounded-[7px] px-2 text-[11px] gap-1",
+        compact:
+          "h-8 sm:h-7 rounded-[7px] px-2 text-[11px] gap-1 leading-none",
+        sm: "h-8 rounded-[8px] sm:rounded-[12px] px-2.5 sm:px-3 text-[11px] sm:text-xs gap-1.5 sm:gap-2",
+        md: "h-9 sm:h-10 rounded-[10px] sm:rounded-[12px] px-3.5 sm:px-4 text-xs sm:text-sm gap-1.5 sm:gap-2",
+        lg: "h-10 sm:h-11 rounded-[10px] sm:rounded-[12px] px-4 sm:px-6 text-sm sm:text-base gap-1.5 sm:gap-2",
+        icon: "h-8 w-8 sm:h-9 sm:w-9 rounded-[10px] sm:rounded-[12px] text-xs sm:text-sm gap-0",
+        "icon-xs": "h-8 w-8 sm:h-7 sm:w-7 rounded-[7px] gap-0",
       },
     },
     defaultVariants: {
@@ -32,9 +35,13 @@ const buttonVariants = cva(
   },
 );
 
+export function buttonVariants(options?: Parameters<typeof buttonCva>[0]) {
+  return cn(buttonCva(options));
+}
+
 export interface ButtonProps
   extends ButtonHTMLAttributes<HTMLButtonElement>,
-    VariantProps<typeof buttonVariants> {}
+    VariantProps<typeof buttonCva> {}
 
 export function Button({
   className,
@@ -46,11 +53,9 @@ export function Button({
   return (
     <button
       type={type}
-      className={cn(buttonVariants({ variant, size }), className)}
+      className={cn(buttonCva({ variant, size }), className)}
       {...props}
     />
   );
 }
-
-export { buttonVariants };
 

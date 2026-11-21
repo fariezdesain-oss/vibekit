@@ -45,12 +45,12 @@ export function DesignConnectClient({
   }
 
   return (
-    <div className="mx-auto flex w-full max-w-4xl flex-1 flex-col gap-6 px-4 py-6">
+    <div className="mx-auto flex w-full max-w-4xl flex-1 flex-col gap-4 sm:gap-6 px-3 py-4 sm:px-4 sm:py-6">
       <div>
-        <h1 className="text-2xl font-bold text-foreground">
+        <h1 className="text-lg sm:text-2xl font-bold text-foreground">
           Koneksi MCP DesignKit
         </h1>
-        <p className="mt-1 text-sm text-muted">
+        <p className="mt-1 text-xs sm:text-sm text-muted">
           Daftarkan server MCP <code className="font-mono">designkit</code> di
           agent Anda. Satu token bisa memakai scope{" "}
           <code className="font-mono">vibekit</code> +{" "}
@@ -59,9 +59,9 @@ export function DesignConnectClient({
       </div>
 
       {!hasDesignKitConnected && (
-        <Card className="flex items-start gap-3 border-warning/40 bg-warning/10 p-4">
-          <Plug className="mt-0.5 h-4 w-4 text-warning shrink-0" aria-hidden="true" />
-          <div className="text-xs text-foreground">
+        <Card className="flex items-start gap-2.5 sm:gap-3 border-warning/40 bg-warning/10 p-3 sm:p-4">
+          <Plug className="mt-0.5 h-3.5 w-3.5 sm:h-4 sm:w-4 text-warning shrink-0" aria-hidden="true" />
+          <div className="text-[11px] sm:text-xs text-foreground">
             <p className="font-semibold">Belum ada agent terhubung ke DesignKit</p>
             <p className="mt-0.5 text-muted">
               Aktifkan scope <code className="font-mono">designkit</code> pada
@@ -90,24 +90,23 @@ export function DesignConnectClient({
 
       <CloudConnectorCard mode="designkit" fallbackOrigin={normalizedOrigin} />
 
-      <Card className="space-y-3 p-5">
-        <h2 className="flex items-center gap-2 text-base font-semibold text-foreground">
-          <Sparkles className="h-4 w-4 text-accent" aria-hidden="true" />
+      <Card className="space-y-2.5 sm:space-y-3 p-3.5 sm:p-5">
+        <h2 className="flex items-center gap-1.5 sm:gap-2 text-sm sm:text-base font-semibold text-foreground">
+          <Sparkles className="h-3.5 w-3.5 sm:h-4 sm:w-4 text-accent" aria-hidden="true" />
           Langkah 3 · Prompt Awal Agent DesignKit
         </h2>
-        <pre className="overflow-x-auto whitespace-pre-wrap rounded-[10px] border border-border bg-background p-3 font-mono text-xs text-foreground">
+        <pre className="overflow-x-auto whitespace-pre-wrap rounded-[8px] sm:rounded-[10px] border border-border bg-background p-2.5 sm:p-3 font-mono text-[11px] sm:text-xs text-foreground">
           {starterPrompt}
         </pre>
         <Button
           variant="primary"
-          size="sm"
-          className="min-h-[44px] sm:min-h-8"
+          size="compact"
           onClick={copyStarterPrompt}
         >
           {copiedPrompt ? (
-            <Check className="h-3.5 w-3.5" aria-hidden="true" />
+            <Check className="h-3 w-3" aria-hidden="true" />
           ) : (
-            <Copy className="h-3.5 w-3.5" aria-hidden="true" />
+            <Copy className="h-3 w-3" aria-hidden="true" />
           )}
           {copiedPrompt ? "Prompt tersalin" : "Salin prompt DesignKit"}
         </Button>

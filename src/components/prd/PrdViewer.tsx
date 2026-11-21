@@ -284,7 +284,7 @@ export function PrdViewer({
   }
 
   return (
-    <div className="mx-auto flex w-full max-w-6xl flex-1 flex-col px-4 py-6 gap-6">
+    <div className="mx-auto flex w-full max-w-6xl flex-1 flex-col px-3 py-3 gap-3 sm:px-4 sm:py-6 sm:gap-6">
       <WaitingAgentBanner
         projectId={projectId}
         status={bannerState.status}
@@ -307,25 +307,25 @@ export function PrdViewer({
         isDisconnected={isDisconnected}
       />
 
-      <div className="flex flex-col gap-6 md:grid md:grid-cols-[260px_1fr]">
-        <aside className="rounded-[12px] border border-border bg-surface p-3 h-fit md:sticky md:top-20 space-y-4">
+      <div className="flex flex-col gap-3 sm:gap-6 md:grid md:grid-cols-[260px_1fr]">
+        <aside className="rounded-[10px] sm:rounded-[12px] border border-border bg-surface p-2.5 sm:p-3 h-fit md:sticky md:top-20 space-y-2.5 sm:space-y-4">
           <PrdToc
             activeSection={activeSection}
             doneSections={doneSet}
             onSelect={handleSelectSection}
           />
 
-          <div className="border-t border-border pt-3 space-y-2">
+          <div className="grid grid-cols-2 gap-1.5 border-t border-border pt-2.5 md:flex md:flex-col md:space-y-2 md:pt-3">
             <a
               href={`/api/app/projects/${projectId}/prd.md`}
               className={buttonVariants({
                 variant: "secondary",
                 size: "sm",
-                className: "w-full",
+                className: "w-full h-8 text-[11px] sm:text-xs px-2",
               })}
             >
-              <Download className="h-3.5 w-3.5" />
-              Unduh prd.md
+              <Download className="h-3 w-3 sm:h-3.5 sm:w-3.5 shrink-0" />
+              <span className="truncate">Unduh prd.md</span>
             </a>
 
             {allDone ? (
@@ -334,22 +334,26 @@ export function PrdViewer({
                 className={buttonVariants({
                   variant: "secondary",
                   size: "sm",
-                  className: "w-full border-accent/40 text-accent hover:bg-accent/10",
+                  className: "w-full h-8 text-[11px] sm:text-xs px-2 border-accent/40 text-accent hover:bg-accent/10",
                 })}
               >
-                <Palette className="h-3.5 w-3.5" />
-                Rancang desain di DesignKit
+                <Palette className="h-3 w-3 sm:h-3.5 sm:w-3.5 shrink-0" />
+                <span className="truncate">
+                  <span className="hidden md:inline">Rancang desain di </span>DesignKit
+                </span>
               </Link>
             ) : (
               <Button
                 variant="secondary"
                 size="sm"
-                className="w-full"
+                className="w-full h-8 text-[11px] sm:text-xs px-2"
                 disabled
                 title="Selesaikan seluruh 7 bagian PRD terlebih dahulu"
               >
-                <Palette className="h-3.5 w-3.5" />
-                DesignKit (PRD belum lengkap)
+                <Palette className="h-3 w-3 sm:h-3.5 sm:w-3.5 shrink-0" />
+                <span className="truncate">
+                  DesignKit<span className="hidden md:inline"> (PRD belum lengkap)</span>
+                </span>
               </Button>
             )}
 
@@ -357,7 +361,7 @@ export function PrdViewer({
               <Button
                 variant="primary"
                 size="sm"
-                className="w-full"
+                className="col-span-2 w-full h-8 text-[11px] sm:text-xs"
                 disabled={approvingTasks}
                 onClick={handleGoToTasks}
               >
@@ -368,14 +372,14 @@ export function PrdViewer({
           </div>
         </aside>
 
-        <Card className="min-h-[480px] p-6">
-          <div className="mb-5 flex flex-wrap items-center justify-between gap-3 border-b border-border pb-4">
+        <Card className="min-h-[320px] sm:min-h-[480px] p-3.5 sm:p-6">
+          <div className="mb-3.5 sm:mb-5 flex flex-wrap items-center justify-between gap-2.5 sm:gap-3 border-b border-border pb-3 sm:pb-4">
             <div>
-              <h1 className="text-xl font-bold">
+              <h1 className="text-base sm:text-xl font-bold">
                 {PRD_SECTION_LABELS[activeSection]}
               </h1>
               {currentRecord && (
-                <div className="mt-1 flex items-center gap-2 text-xs text-muted">
+                <div className="mt-1 flex flex-wrap items-center gap-1.5 sm:gap-2 text-[11px] sm:text-xs text-muted">
                   <span className="font-mono">v{currentRecord.version}</span>
                   <Badge
                     variant={
@@ -389,13 +393,13 @@ export function PrdViewer({
               )}
             </div>
 
-            <div className="flex items-center gap-2">
+            <div className="flex items-center gap-1.5 sm:gap-2">
               <Button
                 variant="secondary"
                 size="sm"
                 onClick={() => setShowHistory(true)}
               >
-                <History className="h-3.5 w-3.5" />
+                <History className="h-3 w-3 sm:h-3.5 sm:w-3.5" />
                 Riwayat ({activeRevisions.length})
               </Button>
               {!isEditing ? (
@@ -404,7 +408,7 @@ export function PrdViewer({
                   size="sm"
                   onClick={() => startEditing()}
                 >
-                  <Edit3 className="h-3.5 w-3.5" />
+                  <Edit3 className="h-3 w-3 sm:h-3.5 sm:w-3.5" />
                   Edit
                 </Button>
               ) : (
@@ -413,7 +417,7 @@ export function PrdViewer({
                   size="sm"
                   onClick={() => setIsEditing(false)}
                 >
-                  <X className="h-3.5 w-3.5" />
+                  <X className="h-3 w-3 sm:h-3.5 sm:w-3.5" />
                   Batal
                 </Button>
               )}
@@ -427,9 +431,9 @@ export function PrdViewer({
                 value={draftContent}
                 onChange={(e) => setDraftContent(e.target.value)}
                 rows={16}
-                className="font-mono text-sm min-h-[340px]"
+                className="font-mono text-xs sm:text-sm min-h-[260px] sm:min-h-[340px]"
               />
-              {error && <p className="text-sm text-danger">{error}</p>}
+              {error && <p className="text-xs sm:text-sm text-danger">{error}</p>}
               <div className="flex justify-end">
                 <Button onClick={saveEdit} disabled={saving}>
                   <Save className="h-4 w-4" />
@@ -438,13 +442,13 @@ export function PrdViewer({
               </div>
             </div>
           ) : currentRecord ? (
-            <article className="space-y-4 text-sm leading-relaxed text-foreground [&_h1]:text-xl [&_h1]:font-bold [&_h2]:text-lg [&_h2]:font-semibold [&_h2]:mt-5 [&_h3]:text-base [&_h3]:font-semibold [&_ul]:list-disc [&_ul]:pl-5 [&_ol]:list-decimal [&_ol]:pl-5 [&_li]:my-1 [&_code]:rounded [&_code]:bg-surface-elevated [&_code]:px-1.5 [&_code]:py-0.5 [&_code]:font-mono [&_code]:text-xs [&_pre]:overflow-x-auto [&_pre]:rounded-[10px] [&_pre]:bg-background [&_pre]:p-3 [&_table]:w-full [&_table]:border-collapse [&_th]:border [&_th]:border-border [&_th]:bg-surface-elevated [&_th]:px-3 [&_th]:py-1.5 [&_th]:text-left [&_td]:border [&_td]:border-border [&_td]:px-3 [&_td]:py-1.5">
+            <article className="space-y-3 sm:space-y-4 text-[13px] sm:text-sm leading-relaxed text-foreground [&_h1]:text-base sm:[&_h1]:text-xl [&_h1]:font-bold [&_h2]:text-sm sm:[&_h2]:text-lg [&_h2]:font-semibold [&_h2]:mt-4 sm:[&_h2]:mt-5 [&_h3]:text-[13px] sm:[&_h3]:text-base [&_h3]:font-semibold [&_ul]:list-disc [&_ul]:pl-4 sm:[&_ul]:pl-5 [&_ol]:list-decimal [&_ol]:pl-4 sm:[&_ol]:pl-5 [&_li]:my-0.5 sm:[&_li]:my-1 [&_code]:rounded [&_code]:bg-surface-elevated [&_code]:px-1 sm:[&_code]:px-1.5 [&_code]:py-0.5 [&_code]:font-mono [&_code]:text-[11px] sm:[&_code]:text-xs [&_pre]:overflow-x-auto [&_pre]:rounded-[8px] sm:[&_pre]:rounded-[10px] [&_pre]:bg-background [&_pre]:p-2.5 sm:[&_pre]:p-3 [&_table]:block [&_table]:overflow-x-auto sm:[&_table]:table [&_table]:w-full [&_table]:border-collapse [&_th]:border [&_th]:border-border [&_th]:bg-surface-elevated [&_th]:px-2 sm:[&_th]:px-3 [&_th]:py-1 sm:[&_th]:py-1.5 [&_th]:text-left [&_td]:border [&_td]:border-border [&_td]:px-2 sm:[&_td]:px-3 [&_td]:py-1 sm:[&_td]:py-1.5">
               <ReactMarkdown remarkPlugins={[remarkGfm]}>
                 {currentRecord.content}
               </ReactMarkdown>
             </article>
           ) : (
-            <div className="py-16 text-center text-sm text-muted">
+            <div className="py-10 sm:py-16 text-center text-xs sm:text-sm text-muted">
               Bagian ini belum ditulis oleh agent. Kamu bisa menunggu agent atau
               klik <strong>Edit</strong> untuk menulisnya secara manual.
             </div>

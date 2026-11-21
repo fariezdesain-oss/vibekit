@@ -79,13 +79,13 @@ export function WaitingAgentBanner({
   }
 
   return (
-    <div className="space-y-3">
+    <div className="space-y-1.5">
       {isDisconnected && (
         <div
           role="status"
-          className="flex items-center gap-2 rounded-[10px] border border-warning/40 bg-warning/10 px-3.5 py-2 text-xs text-warning"
+          className="flex items-center gap-1.5 rounded-[8px] border border-warning/40 bg-warning/10 px-2.5 py-1 text-[10.5px] text-warning"
         >
-          <WifiOff className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+          <WifiOff className="h-3 w-3 shrink-0" aria-hidden="true" />
           Koneksi terputus, mencoba lagi...
         </div>
       )}
@@ -94,42 +94,47 @@ export function WaitingAgentBanner({
         role="status"
         aria-live="polite"
         className={cn(
-          minimized ? "px-3.5 py-2" : compact ? "px-4 py-3" : "",
+          "rounded-[8px] sm:rounded-[8px]",
+          minimized || compact
+            ? "px-2.5 py-1.5 sm:px-3 sm:py-1.5"
+            : "px-2.5 py-1.5 sm:px-3 sm:py-2",
           status === "completed" && "border-success/45 bg-success/10",
           status === "blocked" && "border-warning/45 bg-warning/10",
           status === "loading" && "border-accent/35 bg-surface/90",
         )}
       >
-        <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-          <div className="space-y-1 min-w-0">
-            <div className="flex items-center gap-2 text-sm font-semibold text-foreground">
+        <div className="flex flex-col gap-1.5 sm:gap-2 sm:flex-row sm:items-center sm:justify-between">
+          <div className="space-y-0.5 min-w-0">
+            <div className="flex items-start sm:items-center gap-1.5 text-[11px] font-semibold leading-tight text-foreground">
               {status === "completed" ? (
                 <CheckCircle2
-                  className="h-4 w-4 shrink-0 text-success"
+                  className="mt-0.5 sm:mt-0 h-3 w-3 shrink-0 text-success"
                   aria-hidden="true"
                 />
               ) : status === "blocked" ? (
                 <AlertTriangle
-                  className="h-4 w-4 shrink-0 text-warning"
+                  className="mt-0.5 sm:mt-0 h-3 w-3 shrink-0 text-warning"
                   aria-hidden="true"
                 />
               ) : (
                 <Loader2
-                  className="h-4 w-4 shrink-0 animate-spin text-accent"
+                  className="mt-0.5 sm:mt-0 h-3 w-3 shrink-0 animate-spin text-accent"
                   aria-hidden="true"
                 />
               )}
-              <span className="truncate">{title}</span>
+              <span className="line-clamp-2 sm:truncate">{title}</span>
             </div>
             {!minimized && (
-              <p className="text-xs sm:text-sm text-muted">{description}</p>
+              <p className="text-[10.5px] leading-snug text-muted">
+                {description}
+              </p>
             )}
           </div>
 
-          <div className="flex flex-wrap items-center gap-2 shrink-0">
+          <div className="flex flex-wrap items-center gap-1.5 shrink-0">
             <span
               className={cn(
-                "inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs font-medium",
+                "inline-flex h-6 items-center gap-1 rounded-full border px-2 text-[10px] font-medium leading-none",
                 status === "completed" &&
                   "border-success/40 bg-surface text-success",
                 status === "blocked" &&
@@ -139,12 +144,12 @@ export function WaitingAgentBanner({
               )}
             >
               {status === "completed" ? (
-                <Check className="h-3 w-3" aria-hidden="true" />
+                <Check className="h-2.5 w-2.5" aria-hidden="true" />
               ) : status === "blocked" ? (
-                <span className="h-2 w-2 rounded-full bg-warning" aria-hidden="true" />
+                <span className="h-1.5 w-1.5 rounded-full bg-warning" aria-hidden="true" />
               ) : (
                 <span
-                  className="h-2 w-2 rounded-full bg-accent animate-pulse"
+                  className="h-1.5 w-1.5 rounded-full bg-accent animate-pulse"
                   aria-hidden="true"
                 />
               )}
@@ -155,7 +160,8 @@ export function WaitingAgentBanner({
               <Button
                 type="button"
                 variant="secondary"
-                size="xs"
+                size="compact"
+                className="h-6 sm:h-6 rounded-[6px] px-2 text-[10.5px]"
                 aria-expanded={!minimized}
                 aria-label={minimized ? "Tampilkan banner prompt" : "Minimize banner prompt"}
                 onClick={() => setMinimized((prev) => !prev)}
@@ -177,34 +183,34 @@ export function WaitingAgentBanner({
         </div>
 
         {!minimized && shouldShowPrompt && (
-          <div className="mt-4 rounded-[10px] border border-border bg-background p-3">
-            <div className="flex items-center justify-between gap-2 mb-1.5">
-              <span className="text-xs font-medium text-muted">
+          <div className="mt-1.5 rounded-[6px] border border-border bg-background px-2.5 py-1.5">
+            <div className="flex items-center justify-between gap-2 mb-1">
+              <span className="text-[10.5px] font-medium text-muted">
                 Prompt untuk ditempel ke AI agent kamu:
               </span>
               <Button
                 variant="secondary"
-                size="sm"
+                size="compact"
                 onClick={handleCopy}
-                className="h-8 sm:h-7 px-2.5 text-xs"
+                className="h-6 sm:h-6 rounded-[6px] px-2 text-[10.5px]"
               >
                 {copied ? (
                   <>
                     <Check
-                      className="h-3.5 w-3.5 text-success"
+                      className="h-3 w-3 text-success"
                       aria-hidden="true"
                     />
                     Tersalin
                   </>
                 ) : (
                   <>
-                    <Copy className="h-3.5 w-3.5" aria-hidden="true" />
+                    <Copy className="h-3 w-3" aria-hidden="true" />
                     Salin Prompt
                   </>
                 )}
               </Button>
             </div>
-            <code className="block font-mono text-xs text-foreground break-words select-all">
+            <code className="block font-mono text-[10.5px] leading-relaxed text-foreground break-words select-all">
               {defaultPrompt}
             </code>
           </div>

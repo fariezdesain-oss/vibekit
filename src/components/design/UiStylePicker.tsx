@@ -38,11 +38,11 @@ export function UiStylePicker({ value, onChange }: UiStylePickerProps) {
   }, [query, categoryFilter]);
 
   return (
-    <div className="space-y-3">
-      <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+    <div className="space-y-2.5 sm:space-y-3">
+      <div className="flex flex-col gap-1.5 sm:gap-2 sm:flex-row sm:items-center sm:justify-between">
         <div className="relative flex-1">
           <Search
-            className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted"
+            className="pointer-events-none absolute left-2.5 sm:left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted"
             aria-hidden="true"
           />
           <input
@@ -51,20 +51,20 @@ export function UiStylePicker({ value, onChange }: UiStylePickerProps) {
             onChange={(e) => setQuery(e.target.value)}
             placeholder="Cari dari 34 gaya UI/UX (mis. Glassmorphism, Neubrutalism, Bento)..."
             aria-label="Cari gaya UI/UX"
-            className="min-h-[40px] w-full rounded-[10px] border border-border bg-surface pl-8 pr-3 py-1.5 text-xs text-foreground placeholder:text-muted focus-visible:outline-2 focus-visible:outline-accent"
+            className="h-8 sm:min-h-[40px] w-full rounded-[8px] sm:rounded-[10px] border border-border bg-surface pl-8 pr-3 py-1 text-[11px] sm:text-xs text-foreground placeholder:text-muted focus-visible:outline-2 focus-visible:outline-accent"
           />
         </div>
-        <span className="text-xs text-muted shrink-0">
+        <span className="text-[11px] sm:text-xs text-muted shrink-0">
           Menampilkan {filteredStyles.length} dari {DESIGN_UI_STYLES.length} gaya
         </span>
       </div>
 
-      <div className="flex flex-wrap gap-1.5" role="group" aria-label="Filter kategori gaya UI/UX">
+      <div className="flex flex-nowrap overflow-x-auto no-scrollbar pb-0.5 sm:flex-wrap gap-1.5" role="group" aria-label="Filter kategori gaya UI/UX">
         <button
           type="button"
           onClick={() => setCategoryFilter("all")}
           className={cn(
-            "min-h-[32px] rounded-full border px-2.5 py-0.5 text-[11px] font-medium transition-colors cursor-pointer",
+            "shrink-0 h-7 sm:min-h-[32px] rounded-full border px-2.5 py-0.5 text-[10.5px] sm:text-[11px] font-medium transition-colors cursor-pointer",
             categoryFilter === "all"
               ? "border-accent bg-accent text-accent-foreground"
               : "border-border bg-surface text-muted hover:text-foreground",
@@ -78,7 +78,7 @@ export function UiStylePicker({ value, onChange }: UiStylePickerProps) {
             type="button"
             onClick={() => setCategoryFilter(cat)}
             className={cn(
-              "min-h-[32px] rounded-full border px-2.5 py-0.5 text-[11px] font-medium transition-colors cursor-pointer",
+              "shrink-0 h-7 sm:min-h-[32px] rounded-full border px-2.5 py-0.5 text-[10.5px] sm:text-[11px] font-medium transition-colors cursor-pointer",
               categoryFilter === cat
                 ? "border-accent bg-accent text-accent-foreground"
                 : "border-border bg-surface text-muted hover:text-foreground",
@@ -89,13 +89,13 @@ export function UiStylePicker({ value, onChange }: UiStylePickerProps) {
         ))}
       </div>
 
-      <div className="max-h-[320px] overflow-y-auto rounded-[12px] border border-border bg-surface p-2">
+      <div className="max-h-[260px] sm:max-h-[320px] overflow-y-auto rounded-[10px] sm:rounded-[12px] border border-border bg-surface p-1.5 sm:p-2">
         {filteredStyles.length === 0 ? (
-          <p className="py-8 text-center text-xs text-muted">
+          <p className="py-6 sm:py-8 text-center text-xs text-muted">
             Tidak ada gaya UI/UX yang cocok dengan kata kunci &ldquo;{query}&rdquo;.
           </p>
         ) : (
-          <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-3">
+          <div className="grid grid-cols-1 gap-1.5 sm:gap-2 sm:grid-cols-2 lg:grid-cols-3">
             {filteredStyles.map((style) => {
               const selected = style.slug === value;
               return (
@@ -105,7 +105,7 @@ export function UiStylePicker({ value, onChange }: UiStylePickerProps) {
                   onClick={() => onChange(style.slug)}
                   aria-pressed={selected}
                   className={cn(
-                    "flex flex-col justify-between gap-2 rounded-[10px] border p-3 text-left transition-all cursor-pointer focus-visible:outline-2 focus-visible:outline-accent",
+                    "flex flex-col justify-between gap-1.5 sm:gap-2 rounded-[8px] sm:rounded-[10px] border p-2.5 sm:p-3 text-left transition-all cursor-pointer focus-visible:outline-2 focus-visible:outline-accent",
                     selected
                       ? "border-accent bg-accent/12 ring-1 ring-accent"
                       : "border-border bg-background hover:border-accent/50 hover:bg-surface-elevated",
@@ -117,11 +117,11 @@ export function UiStylePicker({ value, onChange }: UiStylePickerProps) {
                         <span className="inline-flex h-5 min-w-[20px] items-center justify-center rounded bg-surface-elevated px-1 font-mono text-[10px] font-semibold text-muted">
                           {style.number}
                         </span>
-                        <span className="truncate text-xs font-semibold text-foreground">
+                        <span className="truncate text-[11px] sm:text-xs font-semibold text-foreground">
                           {style.name}
                         </span>
                       </div>
-                      <span className="mt-1 inline-block text-[10px] text-muted">
+                      <span className="mt-0.5 sm:mt-1 inline-block text-[10px] text-muted">
                         {style.category}
                       </span>
                     </div>
@@ -133,7 +133,7 @@ export function UiStylePicker({ value, onChange }: UiStylePickerProps) {
                     )}
                   </div>
 
-                  <p className="line-clamp-2 text-[11px] text-muted leading-relaxed">
+                  <p className="line-clamp-2 text-[10.5px] sm:text-[11px] text-muted leading-relaxed">
                     {style.summary}
                   </p>
                 </button>

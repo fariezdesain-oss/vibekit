@@ -97,21 +97,21 @@ export function CloudConnectorCard({
   }
 
   return (
-    <Card className="space-y-4">
+    <Card className="space-y-3 sm:space-y-4">
       <div className="space-y-1">
-        <h2 className="flex items-center gap-2 text-base font-semibold text-foreground">
-          <Cloud className="h-4 w-4 text-accent" aria-hidden="true" />
+        <h2 className="flex items-center gap-1.5 sm:gap-2 text-sm sm:text-base font-semibold text-foreground">
+          <Cloud className="h-3.5 w-3.5 sm:h-4 sm:w-4 text-accent shrink-0" aria-hidden="true" />
           Khusus Claude (Web &amp; App) dan ChatGPT (Web &amp; App) via OAuth 2.1
         </h2>
-        <p className="text-xs text-muted">
+        <p className="text-[11px] sm:text-xs text-muted">
           Hubungkan lewat konektor OAuth resmi tanpa menyalin token manual. Jalur Static Bearer
           Token di atas tetap berjalan terpisah seperti biasa.
         </p>
       </div>
 
       {isLocalOrigin && (
-        <div className="flex items-start gap-2.5 rounded-[10px] border border-warning/40 bg-warning/10 p-3 text-xs text-foreground">
-          <Globe className="mt-0.5 h-4 w-4 shrink-0 text-warning" aria-hidden="true" />
+        <div className="flex items-start gap-2 sm:gap-2.5 rounded-[8px] sm:rounded-[10px] border border-warning/40 bg-warning/10 p-2.5 sm:p-3 text-[11px] sm:text-xs text-foreground">
+          <Globe className="mt-0.5 h-3.5 w-3.5 sm:h-4 sm:w-4 shrink-0 text-warning" aria-hidden="true" />
           <div className="space-y-1">
             <p className="font-semibold">
               Terdeteksi masih berjalan di {origin}
@@ -129,82 +129,82 @@ export function CloudConnectorCard({
         </div>
       )}
 
-      <div className="space-y-2.5">
-        <div className="rounded-[10px] border border-accent/40 bg-accent/5 p-3 space-y-1.5">
+      <div className="space-y-2 sm:space-y-2.5">
+        <div className="rounded-[8px] sm:rounded-[10px] border border-accent/40 bg-accent/5 p-2.5 sm:p-3 space-y-1.5">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div>
-              <p className="text-xs font-semibold text-foreground">
+              <p className="text-[11px] sm:text-xs font-semibold text-foreground">
                 URL Gabungan VibeKit + DesignKit (Cocok untuk Claude Free - 1 Konektor)
               </p>
-              <p className="text-[11px] text-muted">
+              <p className="text-[10.5px] sm:text-[11px] text-muted">
                 Berisi seluruh 27 tool VibeKit &amp; DesignKit sekaligus dalam 1 koneksi OAuth.
               </p>
             </div>
             <Button
               type="button"
-              size="sm"
+              size="compact"
               variant="secondary"
               onClick={() => void copyUrl("all", combinedUrl)}
-              className="min-h-[44px] sm:min-h-8 shrink-0 text-xs"
+              className="h-7 sm:h-8 shrink-0 text-[11px] sm:text-xs"
             >
               {copiedKey === "all" ? (
                 <>
-                  <Check className="h-3.5 w-3.5 text-success" aria-hidden="true" />
+                  <Check className="h-3 w-3 sm:h-3.5 sm:w-3.5 text-success" aria-hidden="true" />
                   Tersalin
                 </>
               ) : (
                 <>
-                  <Copy className="h-3.5 w-3.5" aria-hidden="true" />
+                  <Copy className="h-3 w-3 sm:h-3.5 sm:w-3.5" aria-hidden="true" />
                   Salin URL
                 </>
               )}
             </Button>
           </div>
-          <code className="block overflow-x-auto font-mono text-xs text-foreground select-all">
+          <code className="block overflow-x-auto font-mono text-[11px] sm:text-xs text-foreground select-all">
             {combinedUrl}
           </code>
         </div>
 
-        <div className="rounded-[10px] border border-border bg-background p-3 space-y-1.5">
+        <div className="rounded-[8px] sm:rounded-[10px] border border-border bg-background p-2.5 sm:p-3 space-y-1.5">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div>
-              <p className="text-xs font-semibold text-foreground">
+              <p className="text-[11px] sm:text-xs font-semibold text-foreground">
                 URL Khusus {mode === "designkit" ? "DesignKit Saja" : "VibeKit Saja"} (Untuk Akun
                 Pro/Plus Multi-Konektor)
               </p>
-              <p className="text-[11px] text-muted">
+              <p className="text-[10.5px] sm:text-[11px] text-muted">
                 Isolasi scope khusus {mode === "designkit" ? "designkit" : "vibekit"} bila ingin
                 memisahkan konektor.
               </p>
             </div>
             <Button
               type="button"
-              size="sm"
+              size="compact"
               variant="secondary"
               onClick={() => void copyUrl("single", dedicatedUrl)}
-              className="min-h-[44px] sm:min-h-8 shrink-0 text-xs"
+              className="h-7 sm:h-8 shrink-0 text-[11px] sm:text-xs"
             >
               {copiedKey === "single" ? (
                 <>
-                  <Check className="h-3.5 w-3.5 text-success" aria-hidden="true" />
+                  <Check className="h-3 w-3 sm:h-3.5 sm:w-3.5 text-success" aria-hidden="true" />
                   Tersalin
                 </>
               ) : (
                 <>
-                  <Copy className="h-3.5 w-3.5" aria-hidden="true" />
+                  <Copy className="h-3 w-3 sm:h-3.5 sm:w-3.5" aria-hidden="true" />
                   Salin URL
                 </>
               )}
             </Button>
           </div>
-          <code className="block overflow-x-auto font-mono text-xs text-foreground select-all">
+          <code className="block overflow-x-auto font-mono text-[11px] sm:text-xs text-foreground select-all">
             {dedicatedUrl}
           </code>
         </div>
       </div>
 
-      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-        <div className="rounded-[10px] border border-border bg-background p-3 space-y-1.5 text-xs">
+      <div className="grid grid-cols-1 gap-2 sm:gap-3 sm:grid-cols-2">
+        <div className="rounded-[8px] sm:rounded-[10px] border border-border bg-background p-2.5 sm:p-3 space-y-1.5 text-[11px] sm:text-xs">
           <p className="font-semibold text-foreground">
             Claude (Web &amp; Desktop App)
           </p>
@@ -222,7 +222,7 @@ export function CloudConnectorCard({
           </ol>
         </div>
 
-        <div className="rounded-[10px] border border-border bg-background p-3 space-y-1.5 text-xs">
+        <div className="rounded-[8px] sm:rounded-[10px] border border-border bg-background p-2.5 sm:p-3 space-y-1.5 text-[11px] sm:text-xs">
           <p className="font-semibold text-foreground">
             ChatGPT (Web &amp; Desktop App - Plus/Pro)
           </p>
@@ -259,7 +259,7 @@ export function CloudConnectorCard({
             {connections.map((conn) => (
               <div
                 key={conn.id}
-                className="flex flex-wrap items-center justify-between gap-2 rounded-[8px] border border-border bg-background px-3 py-2 text-xs"
+                className="flex flex-wrap items-center justify-between gap-2 rounded-[8px] border border-border bg-background px-2.5 py-2 sm:px-3 text-[11px] sm:text-xs"
               >
                 <div className="min-w-0">
                   <p className="font-medium text-foreground truncate">
@@ -268,7 +268,7 @@ export function CloudConnectorCard({
                       ({conn.scopes.filter((s) => s !== "offline_access").join(" + ")})
                     </span>
                   </p>
-                  <p className="text-[11px] text-muted truncate">
+                  <p className="text-[10.5px] sm:text-[11px] text-muted truncate">
                     {conn.lastUsedAt
                       ? `Terakhir aktif: ${new Date(conn.lastUsedAt).toLocaleString("id-ID")}`
                       : `Terhubung: ${new Date(conn.createdAt).toLocaleString("id-ID")}`}
@@ -280,7 +280,7 @@ export function CloudConnectorCard({
                   variant="danger"
                   disabled={revokingId === conn.id}
                   onClick={() => void handleRevoke(conn.id)}
-                  className="min-h-[36px] sm:min-h-7 shrink-0"
+                  className="shrink-0"
                 >
                   <Trash2 className="h-3 w-3" aria-hidden="true" />
                   {revokingId === conn.id ? "Mencabut..." : "Cabut Akses"}

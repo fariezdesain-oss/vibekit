@@ -78,17 +78,17 @@ export function AreaCommentComposer({
   return (
     <div
       className={cn(
-        "rounded-[10px] border border-accent/50 bg-accent/10 p-3 space-y-2.5",
+        "rounded-[9px] sm:rounded-[10px] border border-accent/50 bg-accent/10 p-2.5 sm:p-3 space-y-2 sm:space-y-2.5",
         className,
       )}
     >
-      <div className="flex items-start justify-between gap-2 text-xs">
+      <div className="flex items-start justify-between gap-2 text-[11px] sm:text-xs">
         <div className="min-w-0 space-y-0.5">
           <p className="font-semibold text-foreground truncate">
             {titlePrefix ? `${titlePrefix}: ` : ""}
             {areaTitle}
           </p>
-          <p className="font-mono text-[11px] text-accent truncate">
+          <p className="font-mono text-[10px] sm:text-[11px] text-accent truncate">
             {pendingTarget.pageKey} · &lt;{pendingTarget.element.tag}&gt; (
             {pendingTarget.element.vk_id})
           </p>
@@ -97,7 +97,7 @@ export function AreaCommentComposer({
           type="button"
           onClick={onClearTarget}
           aria-label="Batal pilih area"
-          className="inline-flex min-h-[44px] min-w-[44px] sm:min-h-7 sm:min-w-7 shrink-0 items-center justify-center rounded text-muted hover:text-foreground cursor-pointer"
+          className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded text-muted hover:text-foreground cursor-pointer"
         >
           <X className="h-3.5 w-3.5" aria-hidden="true" />
         </button>
@@ -127,7 +127,7 @@ export function AreaCommentComposer({
                         rect: anc.rect,
                       })
                     }
-                    className={`min-h-[32px] sm:min-h-0 rounded-full border px-2 py-0.5 text-[10px] transition-colors cursor-pointer ${
+                    className={`min-h-[26px] sm:min-h-0 rounded-full border px-2 py-0.5 text-[10px] transition-colors cursor-pointer ${
                       active
                         ? "border-accent bg-accent text-accent-foreground font-semibold"
                         : "border-border bg-surface text-foreground hover:border-accent/60"

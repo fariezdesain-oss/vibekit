@@ -358,21 +358,21 @@ export function KanbanBoard({
 
   const designBannerNode = designBanner ? (
     <div
-      className={`flex flex-wrap items-center justify-between gap-3 rounded-[12px] border px-4 py-3 text-xs ${
+      className={`flex flex-wrap items-center justify-between gap-2 sm:gap-3 rounded-[10px] sm:rounded-[12px] border px-2.5 py-2 sm:px-4 sm:py-3 text-[11px] sm:text-xs ${
         designBanner.kind === "stale"
           ? "border-warning/40 bg-warning/10"
           : "border-border bg-surface"
       }`}
     >
-      <div className="flex items-start gap-2.5">
+      <div className="flex items-start gap-2 sm:gap-2.5">
         {designBanner.kind === "stale" ? (
           <AlertTriangle
-            className="mt-0.5 h-4 w-4 shrink-0 text-warning"
+            className="mt-0.5 h-3.5 w-3.5 sm:h-4 sm:w-4 shrink-0 text-warning"
             aria-hidden="true"
           />
         ) : (
           <Palette
-            className="mt-0.5 h-4 w-4 shrink-0 text-accent"
+            className="mt-0.5 h-3.5 w-3.5 sm:h-4 sm:w-4 shrink-0 text-accent"
             aria-hidden="true"
           />
         )}
@@ -385,11 +385,11 @@ export function KanbanBoard({
         href={`/designkit/p/${projectId}`}
         className={buttonVariants({
           variant: "secondary",
-          size: "sm",
-          className: "min-h-[44px] sm:min-h-8",
+          size: "compact",
+          className: "sm:h-8 sm:px-3 sm:text-xs",
         })}
       >
-        <Palette className="h-3.5 w-3.5" aria-hidden="true" />
+        <Palette className="h-3 w-3 sm:h-3.5 sm:w-3.5" aria-hidden="true" />
         Buka DesignKit
       </Link>
     </div>
@@ -397,7 +397,7 @@ export function KanbanBoard({
 
   if (tasks.length === 0) {
     return (
-      <div className="mx-auto w-full max-w-4xl px-4 py-10 space-y-4">
+      <div className="mx-auto w-full max-w-4xl px-3 py-5 sm:px-4 sm:py-10 space-y-3 sm:space-y-4">
         <WaitingAgentBanner
           projectId={projectId}
           status={bannerState.status}
@@ -426,7 +426,7 @@ export function KanbanBoard({
   }
 
   return (
-    <div className="mx-auto flex w-full max-w-7xl flex-1 flex-col px-4 py-6 gap-4">
+    <div className="mx-auto flex w-full max-w-7xl flex-1 flex-col px-3 py-3 gap-3 sm:px-4 sm:py-6 sm:gap-4">
       <WaitingAgentBanner
         projectId={projectId}
         status={bannerState.status}
@@ -458,11 +458,12 @@ export function KanbanBoard({
           bannerState.status !== "blocked" ? (
             <Button
               variant="primary"
-              size="sm"
+              size="compact"
+              className="h-6 sm:h-6 rounded-[6px] px-2 text-[10.5px]"
               disabled={approvingExecution}
               onClick={handleApproveExecution}
             >
-              <Play className="h-3.5 w-3.5" aria-hidden="true" />
+              <Play className="h-3 w-3" aria-hidden="true" />
               {approvingExecution ? "Memproses..." : "Kerjakan Agent"}
             </Button>
           ) : undefined
@@ -472,8 +473,8 @@ export function KanbanBoard({
 
       {designBannerNode}
 
-      <div className="flex flex-col gap-3">
-        <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-muted">
+      <div className="flex flex-col gap-2 sm:gap-3">
+        <div className="flex flex-wrap items-center justify-between gap-1.5 sm:gap-2 text-[11px] sm:text-xs text-muted">
           <span>
             Seret kartu antar kolom atau klik task untuk melihat detail.
             Perubahan dari agent tampil otomatis.
@@ -491,13 +492,13 @@ export function KanbanBoard({
         </div>
       </div>
 
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="flex flex-wrap items-center gap-2">
+      <div className="flex flex-wrap items-center justify-between gap-2 sm:gap-3">
+        <div className="flex flex-wrap items-center gap-1.5 sm:gap-2">
           <select
             aria-label="Filter berdasarkan fitur"
             value={featureFilter}
             onChange={(e) => setFeatureFilter(e.target.value)}
-            className="h-9 rounded-[10px] border border-border bg-surface px-3 text-xs text-foreground"
+            className="h-8 sm:h-9 rounded-[8px] sm:rounded-[10px] border border-border bg-surface px-2.5 sm:px-3 text-[11px] sm:text-xs text-foreground"
           >
             <option value="all">Semua fitur</option>
             {features.map((f) => (
@@ -508,7 +509,7 @@ export function KanbanBoard({
           </select>
 
           <Button variant="secondary" size="sm" onClick={toggleSelectAll}>
-            <CheckSquare className="h-3.5 w-3.5" />
+            <CheckSquare className="h-3 w-3 sm:h-3.5 sm:w-3.5" />
             {selectedKeys.size === filteredTasks.length &&
               filteredTasks.length > 0
               ? "Batal pilih"
@@ -516,8 +517,8 @@ export function KanbanBoard({
           </Button>
 
           {selectedKeys.size > 0 && (
-            <div className="flex flex-wrap items-center gap-1.5 rounded-[10px] border border-accent/40 bg-accent/10 px-2.5 py-1">
-              <span className="text-xs font-medium text-accent">
+            <div className="flex flex-wrap items-center gap-1 sm:gap-1.5 rounded-[8px] sm:rounded-[10px] border border-accent/40 bg-accent/10 px-2 py-1">
+              <span className="text-[11px] sm:text-xs font-medium text-accent">
                 {selectedKeys.size} dipilih:
               </span>
               {COLUMNS.map((col) => (
@@ -525,7 +526,7 @@ export function KanbanBoard({
                   key={col.status}
                   type="button"
                   onClick={() => handleBulkStatus(col.status)}
-                  className="inline-flex min-h-[44px] sm:min-h-0 items-center rounded px-2 py-0.5 text-xs bg-surface hover:bg-surface-elevated text-foreground cursor-pointer"
+                  className="inline-flex h-7 sm:h-auto items-center rounded px-2 py-0.5 text-[11px] sm:text-xs bg-surface hover:bg-surface-elevated text-foreground cursor-pointer"
                 >
                   {col.label}
                 </button>
@@ -533,7 +534,6 @@ export function KanbanBoard({
               <Button
                 variant="danger"
                 size="xs"
-                className="min-h-[44px] sm:min-h-7"
                 onClick={() => void handleBulkDelete()}
               >
                 <Trash2 className="h-3 w-3" aria-hidden="true" />
@@ -548,7 +548,7 @@ export function KanbanBoard({
           size="sm"
           onClick={() => setShowCreateModal(true)}
         >
-          <Plus className="h-3.5 w-3.5" />
+          <Plus className="h-3 w-3 sm:h-3.5 sm:w-3.5" />
           Tambah Task
         </Button>
       </div>
@@ -556,14 +556,14 @@ export function KanbanBoard({
       {actionError && (
         <div
           role="alert"
-          className="rounded-[10px] border border-danger/40 bg-danger/10 px-3.5 py-2 text-xs text-danger"
+          className="rounded-[8px] sm:rounded-[10px] border border-danger/40 bg-danger/10 px-3 py-1.5 sm:px-3.5 sm:py-2 text-[11px] sm:text-xs text-danger"
         >
           {actionError}
         </div>
       )}
 
       <DndContext sensors={sensors} onDragEnd={handleDragEnd}>
-        <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-4">
+        <div className="grid gap-2.5 sm:gap-4 md:grid-cols-2 xl:grid-cols-4">
           {COLUMNS.map((col) => (
             <KanbanColumn
               key={col.status}

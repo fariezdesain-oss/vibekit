@@ -57,12 +57,12 @@ export function ConnectPageClient({
   }
 
   return (
-    <div className="mx-auto w-full max-w-4xl px-4 py-8 space-y-6">
+    <div className="mx-auto w-full max-w-4xl px-3 py-4 sm:px-4 sm:py-8 space-y-3.5 sm:space-y-6">
       <div>
-        <h1 className="text-2xl font-bold tracking-tight">
+        <h1 className="text-lg sm:text-2xl font-bold tracking-tight">
           Hubungkan Agent AI ke VibeKit
         </h1>
-        <p className="mt-1 text-sm text-muted">
+        <p className="mt-1 text-xs sm:text-sm text-muted">
           Setup cukup sekali per perangkat agar AI agent kamu dapat membaca dan
           mengupdate project secara otomatis.
         </p>
@@ -81,37 +81,37 @@ export function ConnectPageClient({
         fallbackOrigin={mcpUrl.replace(/\/api\/mcp\/?$/, "")}
       />
 
-      <Card className="space-y-4">
+      <Card className="space-y-3 sm:space-y-4">
         <div className="flex flex-wrap items-start justify-between gap-2">
           <div>
-            <h2 className="flex items-center gap-2 text-base font-semibold">
-              <Sparkles className="h-4 w-4 text-accent" />
+            <h2 className="flex items-center gap-1.5 sm:gap-2 text-sm sm:text-base font-semibold">
+              <Sparkles className="h-3.5 w-3.5 sm:h-4 sm:w-4 text-accent" />
               Langkah 3 · Prompt Awal & File Aturan Agent
             </h2>
-            <p className="mt-1 text-xs text-muted">
+            <p className="mt-1 text-[11px] sm:text-xs text-muted">
               Pilih mulai proyek baru terpisah atau lanjutkan riwayat proyek
               yang sudah ada, lalu unduh file aturan ke root repo proyekmu.
             </p>
           </div>
-          <span className="font-mono text-[11px] text-muted">
+          <span className="font-mono text-[10.5px] sm:text-[11px] text-muted">
             Riwayat: {projects.length}/10 proyek
           </span>
         </div>
 
-        <div className="space-y-3">
-          <div className="flex flex-wrap items-center gap-2">
+        <div className="space-y-2.5 sm:space-y-3">
+          <div className="flex flex-wrap items-center gap-1.5 sm:gap-2">
             <button
               type="button"
               aria-pressed={isNewProjectMode}
               onClick={() => setSelectedProjectId("")}
               className={cn(
-                "inline-flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-xs transition-colors cursor-pointer",
+                "inline-flex items-center gap-1 sm:gap-1.5 rounded-full border px-2.5 py-1 text-[11px] sm:px-3 sm:py-1.5 sm:text-xs transition-colors cursor-pointer",
                 isNewProjectMode
                   ? "border-accent bg-accent/15 text-foreground font-medium"
                   : "border-border bg-surface-elevated text-muted hover:text-foreground hover:border-accent/40",
               )}
             >
-              <Plus className="h-3.5 w-3.5" aria-hidden="true" />
+              <Plus className="h-3 w-3 sm:h-3.5 sm:w-3.5" aria-hidden="true" />
               Proyek Baru
             </button>
 
@@ -125,13 +125,13 @@ export function ConnectPageClient({
                   }
                 }}
                 className={cn(
-                  "inline-flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-xs transition-colors cursor-pointer",
+                  "inline-flex items-center gap-1 sm:gap-1.5 rounded-full border px-2.5 py-1 text-[11px] sm:px-3 sm:py-1.5 sm:text-xs transition-colors cursor-pointer",
                   !isNewProjectMode
                     ? "border-accent bg-accent/15 text-foreground font-medium"
                     : "border-border bg-surface-elevated text-muted hover:text-foreground hover:border-accent/40",
                 )}
               >
-                <FolderGit2 className="h-3.5 w-3.5" aria-hidden="true" />
+                <FolderGit2 className="h-3 w-3 sm:h-3.5 sm:w-3.5" aria-hidden="true" />
                 Lanjutkan Proyek ({projects.length})
               </button>
             )}
@@ -141,7 +141,7 @@ export function ConnectPageClient({
             <div>
               <label
                 htmlFor="connect-project-select"
-                className="mb-1.5 block text-xs font-medium text-muted"
+                className="mb-1 sm:mb-1.5 block text-[11px] sm:text-xs font-medium text-muted"
               >
                 Pilih Target Project
               </label>
@@ -149,7 +149,7 @@ export function ConnectPageClient({
                 id="connect-project-select"
                 value={selectedProjectId}
                 onChange={(e) => setSelectedProjectId(e.target.value)}
-                className="h-10 w-full max-w-md rounded-[12px] border border-border bg-background px-3 text-sm text-foreground"
+                className="h-9 sm:h-10 w-full max-w-md rounded-[10px] sm:rounded-[12px] border border-border bg-background px-2.5 sm:px-3 text-xs sm:text-sm text-foreground"
               >
                 <option value="">+ Proyek Baru (Mulai dari Ide)</option>
                 <optgroup label="Lanjutkan Riwayat Proyek">
@@ -164,14 +164,14 @@ export function ConnectPageClient({
           )}
 
           {isNewProjectMode && (
-            <div className="space-y-1.5">
+            <div className="space-y-1 sm:space-y-1.5">
               <label
                 htmlFor="connect-new-idea"
-                className="block text-xs font-medium text-muted"
+                className="block text-[11px] sm:text-xs font-medium text-muted"
               >
                 Ide proyek baru (opsional, agar langsung masuk ke prompt)
               </label>
-              <div className="flex flex-wrap items-center gap-3">
+              <div className="flex flex-wrap items-center gap-2 sm:gap-3">
                 <Input
                   id="connect-new-idea"
                   placeholder="Contoh: Aplikasi absensi dan penggajian karyawan toko..."
@@ -181,7 +181,7 @@ export function ConnectPageClient({
                 />
                 <Link
                   href="/app"
-                  className="text-xs font-medium text-accent hover:underline"
+                  className="text-[11px] sm:text-xs font-medium text-accent hover:underline"
                 >
                   Atau buat dari Beranda Ide →
                 </Link>
@@ -190,36 +190,36 @@ export function ConnectPageClient({
           )}
         </div>
 
-        <div className="rounded-[10px] border border-border bg-background p-3.5 space-y-2">
+        <div className="rounded-[8px] sm:rounded-[10px] border border-border bg-background p-2.5 sm:p-3.5 space-y-1.5 sm:space-y-2">
           <div className="flex items-center justify-between gap-2">
-            <span className="text-xs font-medium text-muted">
+            <span className="text-[11px] sm:text-xs font-medium text-muted">
               Prompt awal siap tempel ke chat agent:
             </span>
             <Button
-              size="sm"
+              size="compact"
               variant="secondary"
               onClick={copyStarterPrompt}
-              className="h-7 px-2.5 text-xs"
+              className="h-7 px-2 text-[11px] sm:text-xs"
             >
               {copiedPrompt ? (
                 <>
-                  <Check className="h-3.5 w-3.5 text-success" />
+                  <Check className="h-3 w-3 text-success" />
                   Tersalin
                 </>
               ) : (
                 <>
-                  <Copy className="h-3.5 w-3.5" />
+                  <Copy className="h-3 w-3" />
                   Salin Prompt
                 </>
               )}
             </Button>
           </div>
-          <code className="block font-mono text-xs text-foreground break-words select-all">
+          <code className="block font-mono text-[11px] sm:text-xs text-foreground break-words select-all">
             {starterPrompt}
           </code>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2 pt-1">
+        <div className="flex flex-wrap items-center gap-1.5 sm:gap-2 pt-0.5 sm:pt-1">
           {(
             [
               { format: "agents", label: "Unduh AGENTS.md" },
@@ -236,7 +236,7 @@ export function ConnectPageClient({
               }
               className={buttonVariants({ variant: "secondary", size: "sm" })}
             >
-              <Download className="h-3.5 w-3.5" />
+              <Download className="h-3 w-3 sm:h-3.5 sm:w-3.5" />
               {btn.label}
             </a>
           ))}

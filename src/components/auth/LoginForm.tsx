@@ -50,17 +50,17 @@ export function LoginForm({ nextUrl }: { nextUrl: string }) {
   }
 
   return (
-    <Card className="w-full max-w-md p-6">
-      <div className="mb-6">
-        <h1 className="text-xl font-semibold">Masuk ke VibeKit</h1>
-        <p className="mt-1 text-sm text-muted">
+    <Card className="w-full max-w-md p-4 sm:p-6">
+      <div className="mb-4 sm:mb-6">
+        <h1 className="text-lg sm:text-xl font-semibold">Masuk ke VibeKit</h1>
+        <p className="mt-0.5 sm:mt-1 text-xs sm:text-sm text-muted">
           Lanjutkan proyek vibecoding dan pantau progres agent kamu.
         </p>
       </div>
 
-      <form onSubmit={handleSubmit} className="space-y-4">
+      <form onSubmit={handleSubmit} className="space-y-3 sm:space-y-4">
         <div>
-          <label htmlFor="email" className="mb-1.5 block text-sm font-medium">
+          <label htmlFor="email" className="mb-1 sm:mb-1.5 block text-xs sm:text-sm font-medium">
             Email
           </label>
           <Input
@@ -75,7 +75,7 @@ export function LoginForm({ nextUrl }: { nextUrl: string }) {
         </div>
 
         <div>
-          <label htmlFor="password" className="mb-1.5 block text-sm font-medium">
+          <label htmlFor="password" className="mb-1 sm:mb-1.5 block text-xs sm:text-sm font-medium">
             Kata sandi
           </label>
           <Input
@@ -92,7 +92,7 @@ export function LoginForm({ nextUrl }: { nextUrl: string }) {
         {error && (
           <div
             role="alert"
-            className="rounded-[10px] border border-danger/40 bg-danger/10 px-3.5 py-2.5 text-sm text-danger"
+            className="rounded-[8px] sm:rounded-[10px] border border-danger/40 bg-danger/10 px-3 py-2 sm:px-3.5 sm:py-2.5 text-xs sm:text-sm text-danger"
           >
             {error}
           </div>
@@ -103,7 +103,7 @@ export function LoginForm({ nextUrl }: { nextUrl: string }) {
         </Button>
       </form>
 
-      <p className="mt-5 text-center text-sm text-muted">
+      <p className="mt-4 sm:mt-5 text-center text-xs sm:text-sm text-muted">
         Belum punya akun?{" "}
         <Link href="/register" className="text-accent hover:underline">
           Daftar sekarang

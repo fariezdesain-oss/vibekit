@@ -35,21 +35,21 @@ export function KanbanColumn({
       ref={setNodeRef}
       aria-label={`Kolom ${label}`}
       className={cn(
-        "flex min-h-[420px] flex-col rounded-[12px] border bg-surface/80 p-3 transition-colors",
+        "flex min-h-[120px] md:min-h-[420px] flex-col rounded-[10px] sm:rounded-[12px] border bg-surface/80 p-2.5 sm:p-3 transition-colors",
         isOver ? "border-accent bg-accent/5" : "border-border",
       )}
     >
-      <div className="mb-3 flex items-center justify-between px-1">
-        <div className="flex items-center gap-2">
+      <div className="mb-2 sm:mb-3 flex items-center justify-between px-0.5 sm:px-1">
+        <div className="flex items-center gap-1.5 sm:gap-2">
           <span className={cn("h-2 w-2 rounded-full", dotColorClass)} />
-          <h2 className="text-sm font-semibold">{label}</h2>
+          <h2 className="text-xs sm:text-sm font-semibold">{label}</h2>
         </div>
-        <span className="font-mono text-xs text-muted">{tasks.length}</span>
+        <span className="font-mono text-[11px] sm:text-xs text-muted">{tasks.length}</span>
       </div>
 
-      <div className="flex flex-1 flex-col gap-2.5">
+      <div className="flex flex-1 flex-col gap-2 sm:gap-2.5">
         {tasks.length === 0 ? (
-          <div className="flex flex-1 items-center justify-center rounded-[10px] border border-dashed border-border/60 py-10 text-xs text-muted">
+          <div className="flex flex-1 items-center justify-center rounded-[8px] sm:rounded-[10px] border border-dashed border-border/60 py-6 sm:py-10 text-[11px] sm:text-xs text-muted">
             Kosong
           </div>
         ) : (

@@ -614,7 +614,7 @@ export function DesignWorkspace({
   });
 
   return (
-    <main className="mx-auto flex w-full max-w-7xl flex-1 flex-col gap-5 px-4 py-5">
+    <main className="mx-auto flex w-full max-w-7xl flex-1 flex-col gap-3 sm:gap-5 px-2.5 py-2.5 sm:px-4 sm:py-5">
       <WaitingAgentBanner
         projectId={projectId}
         status={turnState.bannerStatus}
@@ -626,8 +626,9 @@ export function DesignWorkspace({
         isDisconnected={isDisconnected}
       />
 
-      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border pb-3">
-        <div className="flex items-center gap-1.5">
+      <div className="flex flex-col gap-2.5 sm:gap-4">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+        <div className="flex items-center gap-1 overflow-x-auto no-scrollbar">
           {(
             [
               ["canvas", "Canvas"],
@@ -639,7 +640,7 @@ export function DesignWorkspace({
               key={id}
               type="button"
               onClick={() => setTab(id)}
-              className={`inline-flex min-h-[44px] sm:min-h-0 items-center rounded-full px-3 py-1 text-xs font-medium transition-colors cursor-pointer ${
+              className={`inline-flex shrink-0 h-7 items-center rounded-full px-2.5 py-0.5 text-[11px] font-medium transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent ${
                 tab === id
                   ? "bg-accent/15 text-accent border border-accent/40"
                   : "text-muted hover:text-foreground"
@@ -650,7 +651,7 @@ export function DesignWorkspace({
           ))}
         </div>
 
-        <div className="flex flex-wrap items-center gap-2">
+        <div className="flex w-full sm:w-auto flex-nowrap overflow-x-auto no-scrollbar sm:flex-wrap items-center gap-1.5 pb-0.5 sm:pb-0">
           {tab === "canvas" && (
             <DeviceToggle
               platform={platform}
@@ -661,17 +662,21 @@ export function DesignWorkspace({
 
           <a
             href={`/api/designkit/projects/${projectId}/export.zip`}
-            className={buttonVariants({ variant: "secondary", size: "sm" })}
+            className={buttonVariants({
+              variant: "secondary",
+              size: "compact",
+              className: "shrink-0",
+            })}
           >
-            <FileArchive className="h-3.5 w-3.5" aria-hidden="true" />
+            <FileArchive className="h-3 w-3" aria-hidden="true" />
             Export ZIP
           </a>
 
           {status === "building" && (
             <Button
               variant="primary"
-              size="sm"
-              className="min-h-[44px] sm:min-h-8"
+              size="compact"
+              className="shrink-0"
               disabled={!canComplete || busy}
               onClick={() => handleDesignStatusAction("complete")}
               title={
@@ -680,7 +685,7 @@ export function DesignWorkspace({
                   : "Semua halaman harus minimal berstatus draft dan 0 komentar terbuka"
               }
             >
-              <CheckCircle2 className="h-3.5 w-3.5" aria-hidden="true" />
+              <CheckCircle2 className="h-3 w-3" aria-hidden="true" />
               Selesaikan desain
             </Button>
           )}
@@ -688,12 +693,12 @@ export function DesignWorkspace({
           {status === "done" && (
             <Button
               variant="secondary"
-              size="sm"
-              className="min-h-[44px] sm:min-h-8"
+              size="compact"
+              className="shrink-0"
               disabled={busy}
               onClick={() => handleDesignStatusAction("reopen")}
             >
-              <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
+              <RotateCcw className="h-3 w-3" aria-hidden="true" />
               Lanjutkan revisi
             </Button>
           )}
@@ -701,8 +706,8 @@ export function DesignWorkspace({
           {canEditSetup && (
             <Button
               variant="secondary"
-              size="sm"
-              className="min-h-[44px] sm:min-h-8"
+              size="compact"
+              className="shrink-0"
               disabled={busy}
               onClick={() => {
                 setDraftFoundationSlug(foundationSlug);
@@ -710,19 +715,19 @@ export function DesignWorkspace({
                 setSetupEditorOpen((prev) => !prev);
               }}
             >
-              <Palette className="h-3.5 w-3.5" aria-hidden="true" />
+              <Palette className="h-3 w-3" aria-hidden="true" />
               {setupEditorOpen ? "Tutup Pengaturan" : "Ubah Foundation & Gaya"}
             </Button>
           )}
 
           <Button
             variant="danger"
-            size="sm"
-            className="min-h-[44px] sm:min-h-8"
+            size="compact"
+            className="shrink-0"
             disabled={busy}
             onClick={() => void handleDeleteDesign()}
           >
-            <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
+            <Trash2 className="h-3 w-3" aria-hidden="true" />
             Hapus Desain
           </Button>
         </div>
@@ -799,26 +804,30 @@ export function DesignWorkspace({
       )}
 
       {tab === "plan" && (
-        <PlanEditor
-          projectId={projectId}
-          pages={pages}
-          canApprove={status === "plan_ready"}
-          canEdit={
-            (status === "planning" || status === "plan_ready") &&
-            pages.every((p) => p.status === "planned")
-          }
-        />
+        <div className="pt-1">
+          <PlanEditor
+            projectId={projectId}
+            pages={pages}
+            canApprove={status === "plan_ready"}
+            canEdit={
+              (status === "planning" || status === "plan_ready") &&
+              pages.every((p) => p.status === "planned")
+            }
+          />
+        </div>
       )}
 
       {tab === "designmd" && (
-        <DesignMdView projectId={projectId} markdown={designMd} />
+        <div className="pt-1">
+          <DesignMdView projectId={projectId} markdown={designMd} />
+        </div>
       )}
 
       {tab === "canvas" && (
-        <div className="flex flex-col gap-4 lg:flex-row">
+        <div className="flex flex-col gap-3 sm:gap-4 lg:flex-row">
           <div
             ref={canvasViewportRef}
-            className="relative flex-1 overflow-hidden rounded-[12px] border border-border bg-surface-elevated/40 min-h-[600px]"
+            className="relative flex-1 overflow-hidden rounded-[10px] sm:rounded-[12px] border border-border bg-surface-elevated/40 min-h-[460px] h-[66dvh] sm:h-auto sm:min-h-[600px]"
           >
             {pages.length === 0 ? (
               <div className="flex h-[600px] items-center justify-center p-6 text-center text-sm text-muted">
@@ -856,28 +865,28 @@ export function DesignWorkspace({
                       onFitAll={handleFitAll}
                     />
 
-                    <div className="absolute right-3 top-3 z-20 flex items-center gap-2">
+                    <div className="absolute right-2 top-11 sm:right-3 sm:top-3 z-20 flex items-center gap-1.5">
                       {commentsMinimized && (
                         <button
                           type="button"
                           onClick={() => setCommentsMinimized(false)}
                           aria-label={`Tampilkan panel komentar (${openCommentCount} terbuka)`}
                           title="Tampilkan panel komentar"
-                          className="inline-flex min-h-[44px] sm:min-h-10 items-center gap-1.5 rounded-[10px] border border-border bg-surface/95 px-2.5 py-1 text-xs font-medium text-foreground shadow-md hover:bg-surface-elevated transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-accent"
+                          className="inline-flex h-7 items-center gap-1 rounded-[7px] border border-border bg-surface/95 px-2 py-0.5 text-[11px] font-medium leading-none text-foreground shadow-md hover:bg-surface-elevated transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-accent"
                         >
                           <MessageSquare
-                            className="h-3.5 w-3.5 text-accent"
+                            className="h-3 w-3 text-accent"
                             aria-hidden="true"
                           />
                           <span>Komentar ({openCommentCount})</span>
                         </button>
                       )}
 
-                      <div className="flex items-center gap-1 rounded-[10px] border border-border bg-surface/95 p-1 shadow-md">
+                      <div className="flex items-center gap-0.5 rounded-[8px] border border-border bg-surface/95 p-0.5 shadow-md">
                         <Button
-                          size="icon"
+                          size="icon-xs"
                           variant="ghost"
-                          className="min-h-[44px] min-w-[44px] sm:min-h-8 sm:min-w-8 sm:h-8 sm:w-8"
+                          className="h-7 w-7 sm:h-[26px] sm:w-[26px] rounded-[6px]"
                           onClick={() => {
                             cancelSmoothWheel();
                             zoomOut(0.25, 200, "easeOut");
@@ -885,12 +894,12 @@ export function DesignWorkspace({
                           aria-label="Perkecil canvas"
                           title="Perkecil canvas (Shift + Scroll bawah)"
                         >
-                          <ZoomOut className="h-3.5 w-3.5" aria-hidden="true" />
+                          <ZoomOut className="h-3 w-3" aria-hidden="true" />
                         </Button>
                         <Button
-                          size="icon"
+                          size="icon-xs"
                           variant="ghost"
-                          className="min-h-[44px] min-w-[44px] sm:min-h-8 sm:min-w-8 sm:h-8 sm:w-8"
+                          className="h-7 w-7 sm:h-[26px] sm:w-[26px] rounded-[6px]"
                           onClick={() => {
                             cancelSmoothWheel();
                             zoomIn(0.25, 200, "easeOut");
@@ -898,12 +907,12 @@ export function DesignWorkspace({
                           aria-label="Perbesar canvas"
                           title="Perbesar canvas (Shift + Scroll atas)"
                         >
-                          <ZoomIn className="h-3.5 w-3.5" aria-hidden="true" />
+                          <ZoomIn className="h-3 w-3" aria-hidden="true" />
                         </Button>
                         <Button
-                          size="icon"
+                          size="icon-xs"
                           variant="ghost"
-                          className="min-h-[44px] min-w-[44px] sm:min-h-8 sm:min-w-8 sm:h-8 sm:w-8"
+                          className="h-7 w-7 sm:h-[26px] sm:w-[26px] rounded-[6px]"
                           onClick={() => {
                             cancelSmoothWheel();
                             resetTransform(220, "easeOut");
@@ -911,7 +920,7 @@ export function DesignWorkspace({
                           aria-label="Reset zoom"
                           title="Reset zoom ke 100%"
                         >
-                          <Maximize2 className="h-3.5 w-3.5" aria-hidden="true" />
+                          <Maximize2 className="h-3 w-3" aria-hidden="true" />
                         </Button>
                       </div>
                     </div>
@@ -1294,6 +1303,7 @@ export function DesignWorkspace({
           )}
         </div>
       )}
+      </div>
 
       {focusedPage && (
         <PageFocusModal

@@ -23,13 +23,13 @@ export function FoundationCard({
       onClick={onSelect}
       aria-pressed={selected}
       className={cn(
-        "flex w-full min-h-[44px] items-center justify-between gap-3 rounded-[10px] px-3.5 py-2.5 text-left transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-accent",
+        "flex w-full min-h-[36px] sm:min-h-[44px] items-center justify-between gap-2 sm:gap-3 rounded-[8px] sm:rounded-[10px] px-2.5 py-1.5 sm:px-3.5 sm:py-2.5 text-left transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-accent",
         selected
           ? "bg-accent/15 ring-1 ring-accent text-foreground"
           : "hover:bg-surface-elevated text-foreground",
       )}
     >
-      <div className="flex min-w-0 items-center gap-2.5">
+      <div className="flex min-w-0 items-center gap-2 sm:gap-2.5">
         {selected ? (
           <span className="inline-flex h-4 w-4 shrink-0 items-center justify-center rounded-full bg-accent text-accent-foreground">
             <Check className="h-2.5 w-2.5" aria-hidden="true" />
@@ -41,12 +41,12 @@ export function FoundationCard({
           />
         )}
         <div className="min-w-0">
-          <span className="block truncate text-sm font-medium">
+          <span className="block truncate text-xs sm:text-sm font-medium">
             {foundation.name}
           </span>
           <span
             className={cn(
-              "block truncate text-[11px] text-muted sm:hidden",
+              "block truncate text-[10.5px] text-muted sm:hidden",
               isBoldDisplay && "font-bold",
             )}
             style={{ fontFamily: foundation.tokens.font.display }}

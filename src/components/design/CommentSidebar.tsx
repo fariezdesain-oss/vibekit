@@ -116,17 +116,17 @@ export function CommentSidebar({
   }
 
   return (
-    <aside className="flex w-full flex-col gap-3 rounded-[12px] border border-border bg-surface p-4 lg:w-80 lg:shrink-0 max-h-[75vh] overflow-y-auto">
+    <aside className="flex w-full flex-col gap-2.5 sm:gap-3 rounded-[10px] sm:rounded-[12px] border border-border bg-surface p-3 sm:p-4 lg:w-80 lg:shrink-0 max-h-[55vh] lg:max-h-[75vh] overflow-y-auto">
       <div className="flex items-center justify-between gap-2">
-        <h2 className="flex items-center gap-1.5 text-sm font-semibold text-foreground">
-          <MessageSquare className="h-4 w-4 text-accent" />
+        <h2 className="flex items-center gap-1.5 text-xs sm:text-sm font-semibold text-foreground">
+          <MessageSquare className="h-3.5 w-3.5 sm:h-4 sm:w-4 text-accent" />
           Komentar ({comments.filter((c) => c.status === "open").length})
         </h2>
         <div className="flex items-center gap-1">
           <button
             type="button"
             onClick={() => setFilter("open")}
-            className={`inline-flex min-h-[44px] sm:min-h-0 items-center justify-center rounded px-2.5 py-0.5 text-xs ${
+            className={`inline-flex h-7 sm:h-auto items-center justify-center rounded px-2 sm:px-2.5 py-0.5 text-[11px] sm:text-xs cursor-pointer ${
               filter === "open"
                 ? "bg-accent/15 text-foreground font-medium"
                 : "text-muted hover:text-foreground"
@@ -137,7 +137,7 @@ export function CommentSidebar({
           <button
             type="button"
             onClick={() => setFilter("resolved")}
-            className={`inline-flex min-h-[44px] sm:min-h-0 items-center justify-center rounded px-2.5 py-0.5 text-xs ${
+            className={`inline-flex h-7 sm:h-auto items-center justify-center rounded px-2 sm:px-2.5 py-0.5 text-[11px] sm:text-xs cursor-pointer ${
               filter === "resolved"
                 ? "bg-accent/15 text-foreground font-medium"
                 : "text-muted hover:text-foreground"
@@ -148,10 +148,10 @@ export function CommentSidebar({
           {onMinimize && (
             <Button
               type="button"
-              size="icon"
+              size="icon-xs"
               variant="ghost"
               onClick={onMinimize}
-              className="min-h-[44px] min-w-[44px] sm:min-h-7 sm:min-w-7 sm:h-7 sm:w-7 text-muted hover:text-foreground"
+              className="h-7 w-7 text-muted hover:text-foreground"
               aria-label="Sembunyikan panel komentar"
               title="Sembunyikan panel komentar agar canvas lebih lega"
             >
@@ -180,19 +180,19 @@ export function CommentSidebar({
       )}
 
       {visible.length === 0 ? (
-        <p className="py-6 text-center text-xs text-muted">
+        <p className="py-4 sm:py-6 text-center text-[11px] sm:text-xs text-muted">
           Belum ada komentar {filter === "open" ? "terbuka" : "selesai"}.
           Pilih alat <strong>Area &amp; Komen (C)</strong> di toolbar kanvas lalu
           klik bagian UI pada layar.
         </p>
       ) : (
-        <div className="space-y-2">
+        <div className="space-y-1.5 sm:space-y-2">
           {visible.map((c) => {
             const isSelected = activeCommentId === c.id;
             return (
               <div
                 key={c.id}
-                className={`rounded-[10px] border p-3 space-y-1.5 text-xs transition-colors ${
+                className={`rounded-[9px] sm:rounded-[10px] border p-2.5 sm:p-3 space-y-1 sm:space-y-1.5 text-[11px] sm:text-xs transition-colors ${
                   isSelected
                     ? "border-accent bg-accent/10"
                     : "border-border bg-background"
@@ -202,7 +202,7 @@ export function CommentSidebar({
                   <button
                     type="button"
                     onClick={() => onSelectComment?.(c.id)}
-                    className="inline-flex min-h-[44px] min-w-[44px] sm:min-h-0 sm:min-w-0 items-center font-mono text-[10px] text-foreground underline decoration-accent/60 hover:text-accent text-left cursor-pointer focus-visible:outline-2 focus-visible:outline-accent rounded"
+                    className="inline-flex h-6 items-center font-mono text-[10px] text-foreground underline decoration-accent/60 hover:text-accent text-left cursor-pointer focus-visible:outline-2 focus-visible:outline-accent rounded"
                   >
                     {c.pageKey} · {c.vkId}
                   </button>
@@ -219,21 +219,21 @@ export function CommentSidebar({
                   </div>
                 </div>
                 {c.textSnippet && (
-                  <p className="truncate text-[11px] text-muted">
+                  <p className="truncate text-[10.5px] sm:text-[11px] text-muted">
                     &ldquo;{c.textSnippet}&rdquo;
                   </p>
                 )}
                 <p className="text-foreground leading-relaxed">{c.text}</p>
                 {c.resolutionNote && (
-                  <p className="rounded bg-surface p-1.5 text-[11px] text-success">
+                  <p className="rounded bg-surface p-1.5 text-[10.5px] sm:text-[11px] text-success">
                     Catatan agent: {c.resolutionNote}
                   </p>
                 )}
-                <div className="flex items-center justify-end gap-1 pt-1">
+                <div className="flex items-center justify-end gap-1 pt-0.5 sm:pt-1">
                   <Button
-                    size="sm"
+                    size="compact"
                     variant="ghost"
-                    className="min-h-[44px] sm:min-h-8"
+                    className="h-7 text-[11px]"
                     onClick={() => toggleStatus(c)}
                   >
                     {c.status === "open" ? (
@@ -249,10 +249,10 @@ export function CommentSidebar({
                     )}
                   </Button>
                   <Button
-                    size="icon"
+                    size="icon-xs"
                     variant="ghost"
                     onClick={() => removeComment(c.id)}
-                    className="min-h-[44px] min-w-[44px] sm:min-h-9 sm:min-w-9 text-danger"
+                    className="h-7 w-7 text-danger"
                     aria-label="Hapus komentar"
                   >
                     <Trash2 className="h-3 w-3" aria-hidden="true" />

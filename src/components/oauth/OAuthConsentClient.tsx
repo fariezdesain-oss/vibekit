@@ -124,24 +124,24 @@ export function OAuthConsentClient({
 
   if (!isAuthenticated) {
     return (
-      <Card className="w-full max-w-md space-y-5 p-6">
+      <Card className="w-full max-w-md space-y-4 sm:space-y-5 p-4 sm:p-6">
         <div className="space-y-1.5">
-          <div className="inline-flex items-center gap-2 rounded-full border border-accent/40 bg-accent/10 px-3 py-1 text-xs font-medium text-accent">
-            <KeyRound className="h-3.5 w-3.5" aria-hidden="true" />
+          <div className="inline-flex items-center gap-1.5 sm:gap-2 rounded-full border border-accent/40 bg-accent/10 px-2.5 py-0.5 sm:px-3 sm:py-1 text-[11px] sm:text-xs font-medium text-accent">
+            <KeyRound className="h-3 w-3 sm:h-3.5 sm:w-3.5" aria-hidden="true" />
             Otorisasi MCP OAuth 2.1
           </div>
-          <h1 className="text-xl font-bold text-foreground">
+          <h1 className="text-lg sm:text-xl font-bold text-foreground">
             Masuk untuk menghubungkan {clientName}
           </h1>
-          <p className="text-xs text-muted">
+          <p className="text-[11px] sm:text-xs text-muted">
             Masuk ke akun VibeKit Anda agar bisa meninjau dan menyetujui akses untuk{" "}
             <strong className="text-foreground">{clientName}</strong> ({redirectOrigin}).
           </p>
         </div>
 
-        <form onSubmit={handleInlineLogin} className="space-y-4">
+        <form onSubmit={handleInlineLogin} className="space-y-3 sm:space-y-4">
           <div>
-            <label htmlFor="oauth-email" className="mb-1.5 block text-sm font-medium">
+            <label htmlFor="oauth-email" className="mb-1 sm:mb-1.5 block text-xs sm:text-sm font-medium">
               Email
             </label>
             <Input
@@ -156,7 +156,7 @@ export function OAuthConsentClient({
           </div>
 
           <div>
-            <label htmlFor="oauth-password" className="mb-1.5 block text-sm font-medium">
+            <label htmlFor="oauth-password" className="mb-1 sm:mb-1.5 block text-xs sm:text-sm font-medium">
               Kata sandi
             </label>
             <Input
@@ -173,7 +173,7 @@ export function OAuthConsentClient({
           {error && (
             <div
               role="alert"
-              className="rounded-[10px] border border-danger/40 bg-danger/10 px-3.5 py-2.5 text-sm text-danger"
+              className="rounded-[8px] sm:rounded-[10px] border border-danger/40 bg-danger/10 px-3 py-2 sm:px-3.5 sm:py-2.5 text-xs sm:text-sm text-danger"
             >
               {error}
             </div>
@@ -184,7 +184,7 @@ export function OAuthConsentClient({
           </Button>
         </form>
 
-        <p className="text-center text-xs text-muted">
+        <p className="text-center text-[11px] sm:text-xs text-muted">
           Belum punya akun?{" "}
           <Link href="/register" className="text-accent hover:underline">
             Daftar akun VibeKit
@@ -195,33 +195,33 @@ export function OAuthConsentClient({
   }
 
   return (
-    <Card className="w-full max-w-lg space-y-5 p-6">
+    <Card className="w-full max-w-lg space-y-4 sm:space-y-5 p-4 sm:p-6">
       <div className="space-y-1.5">
-        <div className="inline-flex items-center gap-2 rounded-full border border-accent/40 bg-accent/10 px-3 py-1 text-xs font-medium text-accent">
-          <ShieldCheck className="h-3.5 w-3.5" aria-hidden="true" />
+        <div className="inline-flex items-center gap-1.5 sm:gap-2 rounded-full border border-accent/40 bg-accent/10 px-2.5 py-0.5 sm:px-3 sm:py-1 text-[11px] sm:text-xs font-medium text-accent">
+          <ShieldCheck className="h-3 w-3 sm:h-3.5 sm:w-3.5" aria-hidden="true" />
           Persetujuan Koneksi MCP OAuth 2.1
         </div>
-        <h1 className="text-xl font-bold text-foreground">
+        <h1 className="text-lg sm:text-xl font-bold text-foreground">
           Izinkan {clientName} mengakses VibeKit?
         </h1>
-        <p className="text-xs text-muted">
+        <p className="text-[11px] sm:text-xs text-muted">
           Masuk sebagai <strong className="text-foreground">{userEmail}</strong>. Setelah
           disetujui, browser akan kembali ke{" "}
           <code className="font-mono text-foreground">{redirectOrigin}</code>.
         </p>
       </div>
 
-      <div className="rounded-[10px] border border-border bg-background p-3.5 space-y-2.5">
-        <p className="text-xs font-semibold text-foreground">
+      <div className="rounded-[8px] sm:rounded-[10px] border border-border bg-background p-3 sm:p-3.5 space-y-2 sm:space-y-2.5">
+        <p className="text-[11px] sm:text-xs font-semibold text-foreground">
           Izin yang diminta ({scopes.length}):
         </p>
-        <ul className="space-y-2">
+        <ul className="space-y-1.5 sm:space-y-2">
           {scopes.map((scope) => {
             const info = SCOPE_LABELS[scope];
             return (
-              <li key={scope} className="flex items-start gap-2.5 text-xs">
+              <li key={scope} className="flex items-start gap-2 sm:gap-2.5 text-[11px] sm:text-xs">
                 <CheckCircle2
-                  className="mt-0.5 h-4 w-4 shrink-0 text-success"
+                  className="mt-0.5 h-3.5 w-3.5 sm:h-4 sm:w-4 shrink-0 text-success"
                   aria-hidden="true"
                 />
                 <div>
@@ -240,7 +240,7 @@ export function OAuthConsentClient({
       </div>
 
       {resource && (
-        <p className="text-[11px] text-muted break-all">
+        <p className="text-[10.5px] sm:text-[11px] text-muted break-all">
           Target MCP endpoint: <code className="font-mono text-foreground">{resource}</code>
         </p>
       )}
@@ -248,20 +248,20 @@ export function OAuthConsentClient({
       {error && (
         <div
           role="alert"
-          className="rounded-[10px] border border-danger/40 bg-danger/10 px-3.5 py-2.5 text-sm text-danger"
+          className="rounded-[8px] sm:rounded-[10px] border border-danger/40 bg-danger/10 px-3 py-2 sm:px-3.5 sm:py-2.5 text-xs sm:text-sm text-danger"
         >
           {error}
         </div>
       )}
 
-      <div className="flex flex-wrap items-center justify-end gap-2.5 pt-1">
+      <div className="flex flex-wrap items-center justify-end gap-2 sm:gap-2.5 pt-1">
         <Button
           type="button"
           variant="secondary"
           disabled={loading}
           onClick={() => void handleDecision("deny")}
         >
-          <XCircle className="h-4 w-4" aria-hidden="true" />
+          <XCircle className="h-3.5 w-3.5 sm:h-4 sm:w-4" aria-hidden="true" />
           Tolak
         </Button>
         <Button
@@ -270,7 +270,7 @@ export function OAuthConsentClient({
           disabled={loading}
           onClick={() => void handleDecision("approve")}
         >
-          <ShieldCheck className="h-4 w-4" aria-hidden="true" />
+          <ShieldCheck className="h-3.5 w-3.5 sm:h-4 sm:w-4" aria-hidden="true" />
           {loading ? "Memproses..." : "Izinkan Akses"}
         </Button>
       </div>

@@ -185,18 +185,18 @@ export function DesignSetup({
   }
 
   return (
-    <div className="mx-auto flex w-full max-w-5xl flex-1 flex-col gap-6 px-4 py-6">
+    <div className="mx-auto flex w-full max-w-5xl flex-1 flex-col gap-4 sm:gap-6 px-3 py-4 sm:px-4 sm:py-6">
       <link rel="stylesheet" href={catalogFontsHref} />
       <style>{scopedPreviewCss}</style>
       {!hasDesignKitConnected && (
-        <Card className="flex flex-wrap items-center justify-between gap-3 border-warning/40 bg-warning/10 p-4">
-          <div className="flex items-start gap-3">
-            <Plug className="mt-0.5 h-4 w-4 text-warning shrink-0" />
-            <div className="text-sm">
+        <Card className="flex flex-wrap items-center justify-between gap-2.5 sm:gap-3 border-warning/40 bg-warning/10 p-3 sm:p-4">
+          <div className="flex items-start gap-2 sm:gap-3">
+            <Plug className="mt-0.5 h-3.5 w-3.5 sm:h-4 sm:w-4 text-warning shrink-0" />
+            <div className="text-xs sm:text-sm">
               <p className="font-semibold text-foreground">
                 Belum ada agent terhubung ke MCP DesignKit
               </p>
-              <p className="text-xs text-muted">
+              <p className="text-[11px] sm:text-xs text-muted">
                 Tambahkan scope <code className="font-mono">designkit</code> ke
                 token Anda lalu daftarkan server MCP{" "}
                 <code className="font-mono">designkit</code> di agent agar agent
@@ -206,7 +206,7 @@ export function DesignSetup({
           </div>
           <Link
             href={`/designkit/connect?projectId=${projectId}`}
-            className={buttonVariants({ variant: "secondary", size: "sm" })}
+            className={buttonVariants({ variant: "secondary", size: "compact" })}
           >
             Hubungkan DesignKit
           </Link>
@@ -214,34 +214,34 @@ export function DesignSetup({
       )}
 
       <div>
-        <h1 className="text-2xl font-bold text-foreground">
+        <h1 className="text-lg sm:text-2xl font-bold text-foreground">
           Mulai Desain di DesignKit
         </h1>
-        <p className="mt-1 text-sm text-muted">
+        <p className="mt-1 text-xs sm:text-sm text-muted">
           Tentukan platform, pilih Foundation terlebih dahulu, lalu padukan
           dengan salah satu dari 34 gaya UI/UX sebelum AI agent menyusun desain.
         </p>
       </div>
 
-      <section className="space-y-3">
-        <h2 className="text-sm font-semibold text-foreground">
+      <section className="space-y-2.5 sm:space-y-3">
+        <h2 className="text-xs sm:text-sm font-semibold text-foreground">
           1. Pilih Jenis Desain
         </h2>
-        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+        <div className="grid grid-cols-2 gap-2 sm:gap-3">
           <button
             type="button"
             onClick={() => setPlatform("web")}
             className={cn(
-              "flex items-center gap-4 rounded-[12px] border p-4 text-left transition-all cursor-pointer",
+              "flex flex-col sm:flex-row items-start sm:items-center gap-2 sm:gap-4 rounded-[10px] sm:rounded-[12px] border p-2.5 sm:p-4 text-left transition-all cursor-pointer",
               platform === "web"
                 ? "border-accent bg-accent/10 ring-1 ring-accent"
                 : "border-border bg-surface hover:border-accent/50",
             )}
           >
-            <Monitor className="h-8 w-8 text-accent shrink-0" />
+            <Monitor className="h-5 w-5 sm:h-8 sm:w-8 text-accent shrink-0" />
             <div>
-              <p className="font-semibold text-foreground">Web Responsif</p>
-              <p className="text-xs text-muted">
+              <p className="text-xs sm:text-sm font-semibold text-foreground">Web Responsif</p>
+              <p className="text-[10.5px] sm:text-xs text-muted leading-snug">
                 Desktop 1440px, Tablet 768px, dan Ponsel 390px dari satu HTML
                 responsif.
               </p>
@@ -252,16 +252,16 @@ export function DesignSetup({
             type="button"
             onClick={() => setPlatform("mobile")}
             className={cn(
-              "flex items-center gap-4 rounded-[12px] border p-4 text-left transition-all cursor-pointer",
+              "flex flex-col sm:flex-row items-start sm:items-center gap-2 sm:gap-4 rounded-[10px] sm:rounded-[12px] border p-2.5 sm:p-4 text-left transition-all cursor-pointer",
               platform === "mobile"
                 ? "border-accent bg-accent/10 ring-1 ring-accent"
                 : "border-border bg-surface hover:border-accent/50",
             )}
           >
-            <Smartphone className="h-8 w-8 text-accent shrink-0" />
+            <Smartphone className="h-5 w-5 sm:h-8 sm:w-8 text-accent shrink-0" />
             <div>
-              <p className="font-semibold text-foreground">Aplikasi Mobile</p>
-              <p className="text-xs text-muted">
+              <p className="text-xs sm:text-sm font-semibold text-foreground">Aplikasi Mobile</p>
+              <p className="text-[10.5px] sm:text-xs text-muted leading-snug">
                 Frame ponsel 390x844 / 360x800 dengan navigasi bawah & area aman
                 sentuh.
               </p>
@@ -270,23 +270,23 @@ export function DesignSetup({
         </div>
       </section>
 
-      <section className="space-y-3">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <h2 className="text-sm font-semibold text-foreground flex items-center gap-2">
-            <Palette className="h-4 w-4 text-accent" />
+      <section className="space-y-2.5 sm:space-y-3">
+        <div className="flex flex-wrap items-center justify-between gap-1.5 sm:gap-2">
+          <h2 className="text-xs sm:text-sm font-semibold text-foreground flex items-center gap-1.5 sm:gap-2">
+            <Palette className="h-3.5 w-3.5 sm:h-4 sm:w-4 text-accent" />
             2. Tentukan Foundation Terlebih Dahulu
           </h2>
-          <span className="text-xs text-muted">
+          <span className="text-[11px] sm:text-xs text-muted">
             Dipilih: <strong className="text-foreground">{activeFoundation.name}</strong> ({activeFoundation.fontDisplayName})
           </span>
         </div>
 
-        <div className="rounded-[12px] border border-border bg-surface p-3 space-y-3">
+        <div className="rounded-[10px] sm:rounded-[12px] border border-border bg-surface p-2.5 sm:p-3 space-y-2.5 sm:space-y-3">
           <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
             <div
               role="tablist"
               aria-label="Kategori Foundation"
-              className="inline-flex rounded-[10px] border border-border bg-background p-1"
+              className="inline-flex rounded-[8px] sm:rounded-[10px] border border-border bg-background p-0.5 sm:p-1 self-start"
             >
               <button
                 type="button"
@@ -294,7 +294,7 @@ export function DesignSetup({
                 aria-selected={foundationTab === "brand"}
                 onClick={() => setFoundationTab("brand")}
                 className={cn(
-                  "min-h-[36px] rounded-[8px] px-3 py-1 text-xs font-medium transition-colors cursor-pointer",
+                  "h-7 sm:min-h-[36px] rounded-[6px] sm:rounded-[8px] px-2.5 sm:px-3 py-0.5 sm:py-1 text-[11px] sm:text-xs font-medium transition-colors cursor-pointer",
                   foundationTab === "brand"
                     ? "bg-surface text-foreground shadow-sm border border-border"
                     : "text-muted hover:text-foreground",
@@ -308,7 +308,7 @@ export function DesignSetup({
                 aria-selected={foundationTab === "classic"}
                 onClick={() => setFoundationTab("classic")}
                 className={cn(
-                  "min-h-[36px] rounded-[8px] px-3 py-1 text-xs font-medium transition-colors cursor-pointer",
+                  "h-7 sm:min-h-[36px] rounded-[6px] sm:rounded-[8px] px-2.5 sm:px-3 py-0.5 sm:py-1 text-[11px] sm:text-xs font-medium transition-colors cursor-pointer",
                   foundationTab === "classic"
                     ? "bg-surface text-foreground shadow-sm border border-border"
                     : "text-muted hover:text-foreground",
@@ -320,7 +320,7 @@ export function DesignSetup({
 
             <div className="relative sm:w-64">
               <Search
-                className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted"
+                className="pointer-events-none absolute left-2.5 sm:left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted"
                 aria-hidden="true"
               />
               <input
@@ -329,12 +329,12 @@ export function DesignSetup({
                 onChange={(e) => setFoundationQuery(e.target.value)}
                 placeholder="Cari foundation atau font..."
                 aria-label="Cari foundation"
-                className="min-h-[38px] w-full rounded-[10px] border border-border bg-background pl-8 pr-3 py-1 text-xs text-foreground placeholder:text-muted focus-visible:outline-2 focus-visible:outline-accent"
+                className="h-8 sm:min-h-[38px] w-full rounded-[8px] sm:rounded-[10px] border border-border bg-background pl-8 pr-3 py-1 text-[11px] sm:text-xs text-foreground placeholder:text-muted focus-visible:outline-2 focus-visible:outline-accent"
               />
             </div>
           </div>
 
-          <div className="max-h-[280px] overflow-y-auto space-y-1 pr-1">
+          <div className="max-h-[240px] sm:max-h-[280px] overflow-y-auto space-y-1 pr-1">
             {visibleFoundations.map((f) => (
               <FoundationCard
                 key={f.slug}
@@ -347,13 +347,13 @@ export function DesignSetup({
         </div>
       </section>
 
-      <section className="space-y-3">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <h2 className="text-sm font-semibold text-foreground flex items-center gap-2">
-            <Layers className="h-4 w-4 text-accent" />
+      <section className="space-y-2.5 sm:space-y-3">
+        <div className="flex flex-wrap items-center justify-between gap-1.5 sm:gap-2">
+          <h2 className="text-xs sm:text-sm font-semibold text-foreground flex items-center gap-1.5 sm:gap-2">
+            <Layers className="h-3.5 w-3.5 sm:h-4 sm:w-4 text-accent" />
             3. Pilih Gaya UI/UX (34 Pilihan)
           </h2>
-          <span className="text-xs text-muted">
+          <span className="text-[11px] sm:text-xs text-muted">
             Dipilih:{" "}
             <strong className="text-foreground">
               {activeStyle.number}. {activeStyle.name}
@@ -364,18 +364,18 @@ export function DesignSetup({
         <UiStylePicker value={uiStyle} onChange={setUiStyle} />
       </section>
 
-      <section className="space-y-3">
-        <h2 className="text-sm font-semibold text-foreground">
+      <section className="space-y-2.5 sm:space-y-3">
+        <h2 className="text-xs sm:text-sm font-semibold text-foreground">
           4. Pratinjau Paduan (Foundation + Gaya UI/UX + Tombol Interaktif)
         </h2>
         <div
           className={cn(
-            "vk-setup-preview rounded-[12px] border border-border p-5 transition-all",
+            "vk-setup-preview rounded-[10px] sm:rounded-[12px] border border-border p-3 sm:p-5 transition-all",
             `vk-style-${activeStyle.slug}`,
           )}
         >
           <div
-            className="card p-4 space-y-3 transition-all"
+            className="card p-3 sm:p-4 space-y-2.5 sm:space-y-3 transition-all"
             style={{
               backgroundColor: isTranslucentStyle
                 ? "color-mix(in srgb, var(--vk-color-surface) 78%, transparent)"
@@ -445,15 +445,15 @@ export function DesignSetup({
         </div>
       </section>
 
-      <section className="space-y-3">
-        <h2 className="text-sm font-semibold text-foreground">
+      <section className="space-y-2.5 sm:space-y-3">
+        <h2 className="text-xs sm:text-sm font-semibold text-foreground">
           5. Penyesuaian Opsional
         </h2>
-        <Card className="grid grid-cols-1 gap-4 p-4 sm:grid-cols-2">
-          <div className="space-y-1.5">
+        <Card className="grid grid-cols-1 gap-3 sm:gap-4 p-3 sm:p-4 sm:grid-cols-2">
+          <div className="space-y-1 sm:space-y-1.5">
             <label
               htmlFor="primary-override"
-              className="text-xs font-medium text-foreground"
+              className="text-[11px] sm:text-xs font-medium text-foreground"
             >
               Warna Utama Kustom (Hex opsional)
             </label>
@@ -463,23 +463,23 @@ export function DesignSetup({
               value={primaryOverride}
               onChange={(e) => setPrimaryOverride(e.target.value)}
             />
-            <p className="text-[11px] text-muted">
+            <p className="text-[10.5px] sm:text-[11px] text-muted">
               Server otomatis memeriksa kontras teks &gt;= 4.5:1.
             </p>
           </div>
 
-          <div className="space-y-1.5">
-            <span className="text-xs font-medium text-foreground block">
+          <div className="space-y-1 sm:space-y-1.5">
+            <span className="text-[11px] sm:text-xs font-medium text-foreground block">
               Kebulatan Sudut
             </span>
-            <div className="flex items-center gap-2">
+            <div className="flex items-center gap-1.5 sm:gap-2">
               {RADIUS_OPTIONS.map((opt) => (
                 <button
                   key={opt.value}
                   type="button"
                   onClick={() => setRadiusPreset(opt.value)}
                   className={cn(
-                    "rounded-[10px] border px-3 py-1.5 text-xs font-medium transition-colors cursor-pointer",
+                    "rounded-[8px] sm:rounded-[10px] border px-2.5 py-1 sm:px-3 sm:py-1.5 text-[11px] sm:text-xs font-medium transition-colors cursor-pointer",
                     radiusPreset === opt.value
                       ? "border-accent bg-accent/15 text-accent"
                       : "border-border bg-surface text-muted hover:text-foreground",
@@ -493,11 +493,11 @@ export function DesignSetup({
         </Card>
       </section>
 
-      {error && <p className="text-sm text-danger">{error}</p>}
+      {error && <p className="text-xs sm:text-sm text-danger">{error}</p>}
 
       <div className="flex justify-end">
         <Button onClick={handleStart} disabled={submitting}>
-          <Sparkles className="h-4 w-4" />
+          <Sparkles className="h-3.5 w-3.5 sm:h-4 sm:w-4" />
           {submitting ? "Memulai desain..." : "Mulai desain"}
         </Button>
       </div>

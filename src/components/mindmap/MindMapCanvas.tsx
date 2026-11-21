@@ -417,7 +417,7 @@ export function MindMapCanvas({
 
   if (features.length === 0) {
     return (
-      <div className="mx-auto w-full max-w-3xl px-4 py-10">
+      <div className="mx-auto w-full max-w-3xl px-3 py-5 sm:px-4 sm:py-10">
         <WaitingAgentBanner
           projectId={projectId}
           status={bannerState.status}
@@ -432,7 +432,7 @@ export function MindMapCanvas({
 
   return (
     <div className="relative flex flex-1 flex-col">
-      <div className="border-b border-border bg-background/80 px-4 py-2.5">
+      <div className="border-b border-border bg-background/80 px-2.5 py-1.5 sm:px-4 sm:py-2.5">
         <WaitingAgentBanner
           projectId={projectId}
           status={bannerState.status}
@@ -462,14 +462,14 @@ export function MindMapCanvas({
           isDisconnected={isDisconnected}
         />
       </div>
-      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border bg-surface/70 px-4 py-1.5">
-        <div className="flex flex-wrap items-center gap-1.5">
+      <div className="flex flex-nowrap overflow-x-auto no-scrollbar sm:flex-wrap items-center justify-between gap-1.5 sm:gap-2 border-b border-border bg-surface/70 px-2.5 py-1.5 sm:px-4">
+        <div className="flex flex-nowrap sm:flex-wrap items-center gap-1.5 shrink-0">
           <Button
             variant="secondary"
             size="xs"
             aria-expanded={desktopListOpen}
             onClick={() => setDesktopListOpen((prev) => !prev)}
-            className="hidden md:inline-flex"
+            className="hidden md:inline-flex shrink-0"
           >
             <List className="h-3 w-3" aria-hidden="true" />
             Daftar Fitur ({features.length})
@@ -479,7 +479,7 @@ export function MindMapCanvas({
             size="xs"
             aria-expanded={mobileListOpen}
             onClick={() => setMobileListOpen((prev) => !prev)}
-            className="md:hidden"
+            className="md:hidden shrink-0"
           >
             <List className="h-3 w-3" aria-hidden="true" />
             Daftar Fitur ({features.length})
@@ -487,6 +487,7 @@ export function MindMapCanvas({
           <Button
             variant="secondary"
             size="xs"
+            className="shrink-0"
             disabled={saving}
             onClick={() => {
               setError(null);
@@ -501,6 +502,7 @@ export function MindMapCanvas({
             <Button
               variant="secondary"
               size="xs"
+              className="shrink-0"
               aria-pressed={showTasks}
               onClick={() => setShowTasks((prev) => !prev)}
             >
@@ -512,6 +514,7 @@ export function MindMapCanvas({
             <Button
               variant="primary"
               size="xs"
+              className="shrink-0"
               disabled={saving}
               onClick={saveChanges}
             >
@@ -520,17 +523,18 @@ export function MindMapCanvas({
             </Button>
           )}
           {saveMessage && (
-            <span className="text-xs text-success font-medium">
+            <span className="shrink-0 text-[11px] sm:text-xs text-success font-medium">
               {saveMessage}
             </span>
           )}
-          {error && <span className="text-xs text-danger">{error}</span>}
+          {error && <span className="shrink-0 text-[11px] sm:text-xs text-danger">{error}</span>}
         </div>
 
-        <div className="flex items-center gap-2">
+        <div className="flex items-center gap-2 shrink-0">
           <Button
             variant="primary"
             size="xs"
+            className="shrink-0"
             disabled={approvingPrd}
             onClick={handleGoToPrd}
           >
@@ -540,7 +544,7 @@ export function MindMapCanvas({
         </div>
       </div>
 
-      <div className="flex flex-1 min-h-[540px] w-full bg-background overflow-hidden">
+      <div className="flex flex-1 min-h-[420px] sm:min-h-[540px] w-full bg-background overflow-hidden">
         <FeatureListPanel
           features={features}
           selectedKey={selectedKey}
@@ -559,7 +563,7 @@ export function MindMapCanvas({
           onCloseMobile={() => setMobileListOpen(false)}
         />
 
-        <div className="relative flex-1 min-w-0 min-h-[540px]">
+        <div className="relative flex-1 min-w-0 min-h-[420px] sm:min-h-[540px]">
           <div className="absolute inset-0">
             <ReactFlow
               nodes={graph.nodes}

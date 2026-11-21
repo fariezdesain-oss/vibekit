@@ -50,12 +50,12 @@ export function ThemeToggle() {
       onClick={toggleTheme}
       aria-label={isDark ? "Ubah ke tema terang" : "Ubah ke tema gelap"}
       title={isDark ? "Tema terang" : "Tema gelap"}
-      className="inline-flex h-11 w-11 sm:h-9 sm:w-9 items-center justify-center rounded-[10px] border border-border bg-surface text-muted hover:text-foreground hover:border-accent/50 transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
+      className="inline-flex h-8 w-8 sm:h-7 sm:w-7 items-center justify-center rounded-[7px] border border-border bg-surface text-muted hover:text-foreground hover:border-accent/50 transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
     >
       {isDark ? (
-        <Sun className="h-4 w-4" aria-hidden="true" />
+        <Sun className="h-3.5 w-3.5" aria-hidden="true" />
       ) : (
-        <Moon className="h-4 w-4" aria-hidden="true" />
+        <Moon className="h-3.5 w-3.5" aria-hidden="true" />
       )}
     </button>
   );

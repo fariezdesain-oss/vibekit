@@ -235,36 +235,36 @@ export function IdeaHomeClient({
   }
 
   return (
-    <div className="mx-auto flex w-full max-w-4xl flex-1 flex-col items-center px-4 py-12 sm:py-16">
+    <div className="mx-auto flex w-full max-w-4xl flex-1 flex-col items-center px-3 py-5 sm:px-4 sm:py-16">
       <div className="w-full max-w-3xl text-center">
-        <div className="inline-flex items-center justify-center gap-3">
-          <h1 className="text-3xl sm:text-4xl font-bold tracking-tight">
+        <div className="inline-flex items-center justify-center gap-2 sm:gap-3">
+          <h1 className="text-xl sm:text-4xl font-bold tracking-tight">
             Mau bikin apa?
           </h1>
-          <span className="inline-flex h-9 w-9 items-center justify-center rounded-[10px] border border-accent/40 bg-accent/15 text-accent">
-            <Layers className="h-5 w-5" />
+          <span className="inline-flex h-7 w-7 sm:h-9 sm:w-9 items-center justify-center rounded-[8px] sm:rounded-[10px] border border-accent/40 bg-accent/15 text-accent">
+            <Layers className="h-4 w-4 sm:h-5 sm:w-5" />
           </span>
         </div>
-        <p className="mt-2.5 text-sm sm:text-base text-muted">
+        <p className="mt-1.5 sm:mt-2.5 text-xs sm:text-base text-muted">
           Ubah ide kamu menjadi rencana yang bisa langsung dipahami AI agent
           pilihanmu lewat MCP.
         </p>
 
-        <form onSubmit={handleCreate} className="mt-7 text-left">
-          <div className="rounded-[12px] border border-border bg-surface p-4 shadow-lg focus-within:border-accent/60 transition-colors">
+        <form onSubmit={handleCreate} className="mt-4 sm:mt-7 text-left">
+          <div className="rounded-[10px] sm:rounded-[12px] border border-border bg-surface p-3 sm:p-4 shadow-lg focus-within:border-accent/60 transition-colors">
             <Textarea
               aria-label="Ide aplikasi"
               placeholder="Contoh: Aku mau bikin program kasir sederhana untuk warung kelontong..."
               value={idea}
               onChange={(e) => setIdea(e.target.value)}
-              rows={5}
+              rows={4}
               maxLength={IDEA_MAX_LENGTH}
-              className="border-0 bg-transparent px-1 py-1 text-base leading-relaxed focus-visible:outline-none resize-none min-h-[140px] max-h-[320px] overflow-y-auto"
+              className="border-0 bg-transparent px-1 py-1 text-[13px] sm:text-base leading-relaxed focus-visible:outline-none resize-none min-h-[96px] sm:min-h-[140px] max-h-[320px] overflow-y-auto"
             />
 
-            <div className="mt-3 flex flex-wrap items-center justify-between gap-2.5 border-t border-border/60 pt-2.5">
+            <div className="mt-2.5 sm:mt-3 flex flex-wrap items-center justify-between gap-2 sm:gap-2.5 border-t border-border/60 pt-2 sm:pt-2.5">
               <div className="flex flex-wrap items-center gap-1.5">
-                <span className="mr-0.5 text-[11px] font-medium text-muted">
+                <span className="mr-0.5 text-[10.5px] sm:text-[11px] font-medium text-muted">
                   Database:
                 </span>
                 {STORAGE_OPTIONS.map((opt) => {
@@ -278,13 +278,13 @@ export function IdeaHomeClient({
                       title={opt.hint}
                       onClick={() => toggleStorage(opt.id)}
                       className={cn(
-                        "inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs transition-colors cursor-pointer",
+                        "inline-flex items-center gap-1 sm:gap-1.5 rounded-full border px-2 py-0.5 text-[11px] sm:px-2.5 sm:py-1 sm:text-xs transition-colors cursor-pointer",
                         active
                           ? "border-accent bg-accent/15 text-foreground font-medium"
                           : "border-border bg-surface-elevated text-muted hover:text-foreground hover:border-accent/40",
                       )}
                     >
-                      <Icon className="h-3.5 w-3.5" aria-hidden="true" />
+                      <Icon className="h-3 w-3 sm:h-3.5 sm:w-3.5" aria-hidden="true" />
                       {opt.label}
                     </button>
                   );
@@ -295,7 +295,7 @@ export function IdeaHomeClient({
                 className="flex flex-wrap items-center gap-1.5"
                 title="Bisa pilih satu atau mix beberapa platform"
               >
-                <span className="mr-0.5 text-[11px] font-medium text-muted">
+                <span className="mr-0.5 text-[10.5px] sm:text-[11px] font-medium text-muted">
                   Platform:
                 </span>
                 {PLATFORM_OPTIONS.map((opt) => {
@@ -308,13 +308,13 @@ export function IdeaHomeClient({
                       aria-pressed={active}
                       onClick={() => togglePlatform(opt.id)}
                       className={cn(
-                        "inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs transition-colors cursor-pointer",
+                        "inline-flex items-center gap-1 sm:gap-1.5 rounded-full border px-2 py-0.5 text-[11px] sm:px-2.5 sm:py-1 sm:text-xs transition-colors cursor-pointer",
                         active
                           ? "border-accent bg-accent/15 text-foreground font-medium"
                           : "border-border bg-surface-elevated text-muted hover:text-foreground hover:border-accent/40",
                       )}
                     >
-                      <Icon className="h-3.5 w-3.5" aria-hidden="true" />
+                      <Icon className="h-3 w-3 sm:h-3.5 sm:w-3.5" aria-hidden="true" />
                       {opt.label}
                     </button>
                   );
@@ -322,17 +322,17 @@ export function IdeaHomeClient({
               </div>
             </div>
 
-            <div className="mt-2.5 flex flex-wrap items-center justify-between gap-2 border-t border-border/60 pt-2.5">
-              <div className="flex flex-wrap items-center gap-2">
-                <label className="inline-flex items-center gap-1.5 rounded-[10px] border border-border bg-surface-elevated px-2.5 py-1.5 text-xs text-foreground">
-                  <Globe className="h-3.5 w-3.5 text-muted" />
+            <div className="mt-2 sm:mt-2.5 flex flex-wrap items-center justify-between gap-2 border-t border-border/60 pt-2 sm:pt-2.5">
+              <div className="flex flex-wrap items-center gap-1.5 sm:gap-2">
+                <label className="inline-flex h-8 items-center gap-1 sm:gap-1.5 rounded-[8px] sm:rounded-[10px] border border-border bg-surface-elevated px-2 sm:px-2.5 text-[11px] sm:text-xs text-foreground">
+                  <Globe className="h-3 w-3 sm:h-3.5 sm:w-3.5 text-muted" />
                   <select
                     aria-label="Bahasa project"
                     value={language}
                     onChange={(e) =>
                       setLanguage(e.target.value === "en" ? "en" : "id")
                     }
-                    className="bg-transparent text-xs focus:outline-none"
+                    className="bg-transparent text-[11px] sm:text-xs focus:outline-none"
                   >
                     <option value="id" className="bg-surface text-foreground">
                       Bahasa Indonesia
@@ -347,9 +347,9 @@ export function IdeaHomeClient({
                   variant="secondary"
                   size="sm"
                   onClick={() => setShowTemplateModal(true)}
-                  className="h-8 text-xs"
+                  className="h-8 text-[11px] sm:text-xs px-2 sm:px-3"
                 >
-                  <Box className="h-3.5 w-3.5 text-accent" />
+                  <Box className="h-3 w-3 sm:h-3.5 sm:w-3.5 text-accent" />
                   {selectedTemplate
                     ? selectedTemplate.name
                     : filteredTemplates.isFiltered
@@ -358,8 +358,8 @@ export function IdeaHomeClient({
                 </Button>
               </div>
 
-              <div className="flex items-center gap-2">
-                <span className="text-xs text-muted">
+              <div className="flex items-center gap-1.5 sm:gap-2">
+                <span className="text-[11px] sm:text-xs text-muted">
                   {idea.trim().length}/{IDEA_MAX_LENGTH}
                 </span>
                 <Button
@@ -385,22 +385,22 @@ export function IdeaHomeClient({
           )}
 
           {error && (
-            <p role="alert" className="mt-2.5 text-sm text-danger">
+            <p role="alert" className="mt-2 text-xs sm:text-sm text-danger">
               {error}
             </p>
           )}
         </form>
       </div>
 
-      <section className="mt-12 w-full max-w-3xl">
-        <div className="mb-4 flex items-center justify-between">
-          <h2 className="inline-flex items-center gap-2 text-sm font-medium text-muted">
-            <Clock className="h-4 w-4" />
+      <section className="mt-7 sm:mt-12 w-full max-w-3xl">
+        <div className="mb-3 sm:mb-4 flex items-center justify-between gap-2">
+          <h2 className="inline-flex items-center gap-1.5 sm:gap-2 text-xs sm:text-sm font-medium text-muted">
+            <Clock className="h-3.5 w-3.5 sm:h-4 sm:w-4" />
             Project Kamu ({projects.length})
           </h2>
           <Link
             href="/app/connect"
-            className="text-xs font-medium text-accent hover:underline"
+            className="text-[11px] sm:text-xs font-medium text-accent hover:underline"
           >
             Atur koneksi MCP agent →
           </Link>
@@ -413,20 +413,20 @@ export function IdeaHomeClient({
             description="Tulis idemu di atas atau mulai langsung dari AI agent via MCP."
           />
         ) : (
-          <div className="grid gap-3 sm:grid-cols-2">
+          <div className="grid gap-2.5 sm:gap-3 sm:grid-cols-2">
             {projects.map((proj) => (
               <Card
                 key={proj.id}
-                className="flex flex-col justify-between gap-3 hover:border-accent/40 transition-colors"
+                className="flex flex-col justify-between gap-2.5 sm:gap-3 hover:border-accent/40 transition-colors"
               >
-                <div className="space-y-2">
+                <div className="space-y-1.5 sm:space-y-2">
                   <div className="flex items-start justify-between gap-2">
                     {editingId === proj.id ? (
                       <div className="flex flex-1 items-center gap-1.5">
                         <Input
                           value={editingTitle}
                           onChange={(e) => setEditingTitle(e.target.value)}
-                          className="h-8 text-sm"
+                          className="h-8 text-xs sm:text-sm"
                           aria-label="Nama project baru"
                         />
                         <Button
@@ -439,7 +439,7 @@ export function IdeaHomeClient({
                     ) : (
                       <Link
                         href={`/app/p/${proj.id}`}
-                        className="font-semibold text-sm text-foreground hover:text-accent line-clamp-1"
+                        className="font-semibold text-xs sm:text-sm text-foreground hover:text-accent line-clamp-1"
                       >
                         {proj.title}
                       </Link>
@@ -450,28 +450,28 @@ export function IdeaHomeClient({
                     </Badge>
                   </div>
 
-                  <p className="text-xs text-muted line-clamp-2">{proj.idea}</p>
+                  <p className="text-[11px] sm:text-xs text-muted line-clamp-2">{proj.idea}</p>
 
                   {((proj.platforms && proj.platforms.length > 0) ||
                     proj.storageMode) && (
-                    <div className="flex flex-wrap items-center gap-1.5">
+                    <div className="flex flex-wrap items-center gap-1 sm:gap-1.5">
                       {proj.platforms?.map((plat) => (
                         <span
                           key={plat}
-                          className="rounded-md border border-border bg-surface-elevated px-2 py-0.5 text-[11px] text-foreground"
+                          className="rounded-md border border-border bg-surface-elevated px-1.5 py-0.5 text-[10px] sm:px-2 sm:text-[11px] text-foreground"
                         >
                           {getPlatformLabel(plat)}
                         </span>
                       ))}
                       {proj.storageMode && (
-                        <span className="rounded-md border border-border bg-surface-elevated px-2 py-0.5 text-[11px] text-muted">
+                        <span className="rounded-md border border-border bg-surface-elevated px-1.5 py-0.5 text-[10px] sm:px-2 sm:text-[11px] text-muted">
                           DB {getStorageLabel(proj.storageMode)}
                         </span>
                       )}
                     </div>
                   )}
 
-                  <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-muted">
+                  <div className="flex flex-wrap items-center gap-x-2.5 sm:gap-x-3 gap-y-1 text-[10.5px] sm:text-[11px] text-muted">
                     {proj.taskProgress && proj.taskProgress.total > 0 && (
                       <span className="font-mono text-foreground/90">
                         {proj.taskProgress.done}/{proj.taskProgress.total} task selesai
@@ -481,10 +481,10 @@ export function IdeaHomeClient({
                   </div>
                 </div>
 
-                <div className="flex items-center justify-between border-t border-border/60 pt-2.5">
+                <div className="flex items-center justify-between border-t border-border/60 pt-2 sm:pt-2.5">
                   <Link
                     href={`/app/p/${proj.id}`}
-                    className="text-xs font-medium text-accent hover:underline"
+                    className="text-[11px] sm:text-xs font-medium text-accent hover:underline"
                   >
                     Buka project →
                   </Link>

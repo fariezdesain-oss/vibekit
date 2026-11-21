@@ -16,23 +16,24 @@ export default async function SettingsPage() {
   return (
     <div className="min-h-screen flex flex-col bg-background">
       <header className="border-b border-border bg-background/80 backdrop-blur">
-        <div className="mx-auto flex h-14 max-w-4xl items-center justify-between px-4">
+        <div className="mx-auto flex h-12 sm:h-14 max-w-4xl items-center justify-between px-3 sm:px-4">
           <BrandLogo href="/app" />
-          <div className="flex items-center gap-2">
+          <div className="flex items-center gap-1.5 sm:gap-2">
             <ThemeToggle />
             <Link
               href="/app"
-              className={buttonVariants({ variant: "ghost", size: "sm" })}
+              className={buttonVariants({ variant: "ghost", size: "compact" })}
             >
-              <ArrowLeft className="h-4 w-4" />
-              Kembali ke Dashboard
+              <ArrowLeft className="h-3.5 w-3.5" />
+              <span className="hidden sm:inline">Kembali ke Dashboard</span>
+              <span className="sm:hidden">Dashboard</span>
             </Link>
           </div>
         </div>
       </header>
 
-      <main className="mx-auto w-full max-w-4xl px-4 py-8">
-        <h1 className="mb-6 text-2xl font-bold">Pengaturan Akun</h1>
+      <main className="mx-auto w-full max-w-4xl px-3 py-4 sm:px-4 sm:py-8">
+        <h1 className="mb-4 sm:mb-6 text-lg sm:text-2xl font-bold">Pengaturan Akun</h1>
         <SettingsPanel
           name={session.user.name}
           email={session.user.email}
