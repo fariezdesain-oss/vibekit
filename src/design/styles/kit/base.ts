@@ -147,7 +147,7 @@ export function renderBaseKitCss(platform: DesignPlatform): string {
   resize: vertical;
   line-height: 1.5;
 }`,
-    `:where(.vk-input::placeholder, .vk-textarea::placeholder) {
+    `:where(.vk-input, .vk-textarea)::placeholder {
   color: var(--vk-color-muted);
 }`,
     `:where(.vk-input:focus-visible, .vk-select:focus-visible, .vk-textarea:focus-visible) {
@@ -162,7 +162,7 @@ export function renderBaseKitCss(platform: DesignPlatform): string {
 }`,
     `:where(.vk-check, .vk-radio) {
   appearance: none;
-  -webkit-appearance: none;
+  -webkit-appearance: none;${isMobile ? "\n  position: relative;" : ""}
   display: inline-grid;
   place-content: center;
   flex-shrink: 0;
@@ -234,6 +234,19 @@ export function renderBaseKitCss(platform: DesignPlatform): string {
   accent-color: var(--vk-color-primary);
   cursor: pointer;
 }`,
+    ...(isMobile
+      ? [
+          `:where(.vk-check, .vk-radio, .vk-switch)::after {
+  content: "";
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  min-width: 44px;
+  min-height: 44px;
+}`,
+        ]
+      : []),
     `:where(.vk-check:focus-visible, .vk-radio:focus-visible, .vk-switch:focus-visible, .vk-range:focus-visible) {
   outline: 2px solid var(--vk-color-accent);
   outline-offset: 2px;
@@ -520,6 +533,8 @@ export function renderBaseKitCss(platform: DesignPlatform): string {
   color: var(--vk-color-muted);
 }`,
     `:where(.vk-breadcrumb a) {
+  display: inline-flex;
+  align-items: center;${isMobile ? "\n  min-height: 44px;" : ""}
   color: var(--vk-color-muted);
   text-decoration: none;
   cursor: pointer;
@@ -586,6 +601,7 @@ export function renderBaseKitCss(platform: DesignPlatform): string {
   display: flex;
   align-items: flex-end;
   gap: var(--vk-space-2, 8px);
+  height: 140px;
   min-height: 120px;
   padding: var(--vk-space-3, 12px);
   background-color: var(--vk-color-surface);

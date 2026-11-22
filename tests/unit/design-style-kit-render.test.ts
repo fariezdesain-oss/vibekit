@@ -5,6 +5,7 @@ import {
   renderFrameHtml,
   renderKitCss,
   renderScopedStylePreviewCss,
+  scopeCssToSelector,
 } from "@/design/render";
 import { DESIGN_UI_STYLES } from "@/design/styles/catalog";
 import { renderBaseKitCss } from "@/design/styles/kit/base";
@@ -17,6 +18,16 @@ function hasZeroNonElementSpecificity(selector: csstree.Selector): boolean {
   for (const child of selector.children) {
     if (child.type === "PseudoClassSelector" && child.name === "where") {
       hasWhere = true;
+      let hasInvalidPseudoElementInsideWhere = false;
+      csstree.walk(child, {
+        visit: "PseudoElementSelector",
+        enter() {
+          hasInvalidPseudoElementInsideWhere = true;
+        },
+      });
+      if (hasInvalidPseudoElementInsideWhere) {
+        return false;
+      }
       continue;
     }
     if (child.type === "PseudoElementSelector") {
@@ -262,5 +273,38 @@ describe("DesignKit Style Kit base/motion CSS and renderFrameHtml injection", ()
       expect(sel.startsWith(".vk-setup-preview")).toBe(true);
     }
     expect(scoped).toContain("@keyframes vk-enter-rise");
+  });
+
+  it("places ::placeholder outside :where(), gives .vk-chart definite height, and expands mobile tap targets", () => {
+    const webCss = renderBaseKitCss("web");
+    const mobileCss = renderBaseKitCss("mobile");
+
+    expect(webCss).toContain(":where(.vk-input, .vk-textarea)::placeholder");
+    expect(webCss).not.toContain(":where(.vk-input::placeholder");
+    expect(webCss).toMatch(/:where\(\.vk-chart\)\s*\{[^}]*\bheight:\s*\d+px;/);
+
+    expect(mobileCss).toContain(":where(.vk-check, .vk-radio, .vk-switch)::after");
+    expect(mobileCss).toMatch(
+      /:where\(\.vk-check, \.vk-radio, \.vk-switch\)::after\s*\{[^}]*min-height:\s*44px/,
+    );
+    expect(mobileCss).toMatch(
+      /:where\(\.vk-breadcrumb a\)\s*\{[^}]*display:\s*inline-flex;[^}]*min-height:\s*44px/,
+    );
+  });
+
+  it("scopeCssToSelector preserves .vk-body-text/.card-body while rewriting body and :root", () => {
+    const input = `
+      :where(.vk-body-text, .card-body) { color: var(--vk-color-text); }
+      body.vk-style-brutalism :where(.vk-card) { border-width: 2px; }
+      :where(body.vk-style-brutalism .vk-badge) { border-radius: 0; }
+      :root { --vk-test: 1; }
+    `;
+    const scoped = scopeCssToSelector(input, ".vk-setup-preview");
+
+    expect(scoped).toContain(".vk-setup-preview :where(.vk-body-text,.card-body)");
+    expect(scoped).not.toContain(".vk-.vk-setup-preview");
+    expect(scoped).toContain(".vk-setup-preview.vk-style-brutalism :where(.vk-card)");
+    expect(scoped).toContain(":where(.vk-setup-preview.vk-style-brutalism .vk-badge)");
+    expect(scoped).toContain(".vk-setup-preview{--vk-test: 1}");
   });
 });

@@ -32,9 +32,15 @@ export function renderKitCss(
   return parts.join("\n");
 }
 
-function scopeCssToSelector(cssText: string, scopeSelector: string): string {
+export function scopeCssToSelector(
+  cssText: string,
+  scopeSelector: string,
+): string {
   if (!cssText.trim()) return "";
   const ast = csstree.parse(cssText);
+  const scopeAst = csstree.parse(scopeSelector, {
+    context: "selector",
+  }) as csstree.Selector;
 
   const transformNode = (node: csstree.CssNode) => {
     if (node.type === "Atrule") {
@@ -57,20 +63,31 @@ function scopeCssToSelector(cssText: string, scopeSelector: string): string {
     }
 
     if (node.type === "Rule" && node.prelude.type === "SelectorList") {
-      const scopedSelectors: string[] = [];
       for (const sel of node.prelude.children) {
-        const raw = csstree.generate(sel);
-        if (/\bbody\b/.test(raw)) {
-          scopedSelectors.push(raw.replace(/\bbody\b/g, scopeSelector));
-        } else if (/:root\b/.test(raw)) {
-          scopedSelectors.push(raw.replace(/:root\b/g, scopeSelector));
-        } else {
-          scopedSelectors.push(`${scopeSelector} ${raw}`);
+        if (sel.type !== "Selector") continue;
+        let hasRootOrBody = false;
+
+        csstree.walk(sel, (inner, item, list) => {
+          if (!list || !item) return;
+          const isBodyType =
+            inner.type === "TypeSelector" &&
+            inner.name.toLowerCase() === "body";
+          const isRootPseudo =
+            inner.type === "PseudoClassSelector" &&
+            inner.name.toLowerCase() === "root";
+          if (isBodyType || isRootPseudo) {
+            hasRootOrBody = true;
+            const clonedScope = csstree.clone(scopeAst) as csstree.Selector;
+            list.replace(item, clonedScope.children);
+          }
+        });
+
+        if (!hasRootOrBody) {
+          const clonedScope = csstree.clone(scopeAst) as csstree.Selector;
+          sel.children.prependData({ type: "Combinator", name: " " });
+          sel.children.prependList(clonedScope.children);
         }
       }
-      node.prelude = csstree.parse(scopedSelectors.join(", "), {
-        context: "selectorList",
-      }) as csstree.SelectorList;
     }
   };
 
