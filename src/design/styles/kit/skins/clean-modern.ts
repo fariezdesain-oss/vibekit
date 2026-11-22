@@ -54,6 +54,11 @@ export const CLEAN_MODERN_SKINS: Partial<Record<DesignUiStyleSlug, string>> = {
   border: 1px solid var(--vk-color-border);
   font-weight: 500;
 }
+:where(.vk-chip[data-active="true"]) {
+  background-color: var(--vk-color-primary);
+  color: var(--vk-color-primary-contrast);
+  border-color: var(--vk-color-primary);
+}
 :where(.vk-table th) {
   background-color: transparent;
   border-bottom: 2px solid var(--vk-color-border);

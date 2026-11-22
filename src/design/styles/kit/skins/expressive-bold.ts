@@ -38,6 +38,11 @@ export const EXPRESSIVE_BOLD_SKINS: Partial<Record<DesignUiStyleSlug, string>> =
   box-shadow: 2px 2px 0 var(--vk-color-text);
   font-weight: 700;
 }
+:where(.vk-chip[data-active="true"]) {
+  background-color: var(--vk-color-primary);
+  color: var(--vk-color-primary-contrast);
+  border-color: var(--vk-color-text);
+}
 :where(.vk-tab-label) {
   border: 2px solid var(--vk-color-text);
   background-color: var(--vk-color-surface-alt);

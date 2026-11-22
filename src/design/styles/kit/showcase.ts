@@ -1,7 +1,10 @@
 import { contrastRatio, isValidHexColor } from "@/design/contrast";
 import type { DesignTokens } from "@/design/foundations/catalog";
 import { renderFrameHtml } from "@/design/render";
-import { resolveDesignUiStyleBySlug } from "@/design/styles/catalog";
+import {
+  resolveDesignUiStyleBySlug,
+  type DesignUiStyleSlug,
+} from "@/design/styles/catalog";
 import { buildChartSnippets } from "@/design/styles/kit/charts";
 import { ICON_NAMES, renderIcon } from "@/design/styles/kit/icons";
 import { resolveStyleKit } from "@/design/styles/kit/registry";
@@ -20,6 +23,38 @@ export interface ShowcaseDocumentParams extends ShowcaseRenderParams {
 }
 
 const SHOWCASE_BRIDGE_SCRIPT = `(function(){
+  function sanitizeVkTokensCss(rawCss) {
+    if (typeof rawCss !== 'string' || rawCss.length === 0 || rawCss.length > 24000) {
+      return null;
+    }
+    if (/[<>@\\\\]|\\/\\*|\\*\\//i.test(rawCss)) {
+      return null;
+    }
+    if (/(?:^|[^a-z-])(?:url|src|image|image-set|-webkit-image-set|-moz-image-set|expression|javascript|vbscript|behavior|-moz-binding)\\s*\\(|(?:javascript|data|vbscript):/i.test(rawCss)) {
+      return null;
+    }
+    var rootMatch = /^\\s*:root\\s*\\{([^{}]*)\\}\\s*$/.exec(rawCss);
+    if (!rootMatch) {
+      return null;
+    }
+    var decls = rootMatch[1].split(';');
+    var safeLines = [];
+    for (var i = 0; i < decls.length; i += 1) {
+      var line = decls[i].trim();
+      if (!line) continue;
+      var m = /^(--vk-[a-z0-9-]+)\\s*:\\s*([^;{}<>@\\\\]+)$/i.exec(line);
+      if (!m) continue;
+      var prop = m[1].toLowerCase();
+      var val = m[2].trim();
+      if (!val) continue;
+      safeLines.push('  ' + prop + ': ' + val + ';');
+    }
+    if (safeLines.length === 0) {
+      return null;
+    }
+    return ':root {\\n' + safeLines.join('\\n') + '\\n}';
+  }
+
   window.addEventListener('message', function(ev) {
     if (ev.source !== window.parent) return;
     var data = ev.data;
@@ -32,10 +67,12 @@ const SHOWCASE_BRIDGE_SCRIPT = `(function(){
         var reduce = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
         target.scrollIntoView({ behavior: reduce ? 'auto' : 'smooth', block: 'start' });
       }
-    } else if (data.type === 'vk-set-vars' && typeof data.css === 'string' && data.css.length <= 24000) {
+    } else if (data.type === 'vk-set-vars' && typeof data.css === 'string') {
+      var safeCss = sanitizeVkTokensCss(data.css);
+      if (!safeCss) return;
       var styleEl = document.getElementById('vk-tokens');
       if (styleEl) {
-        styleEl.textContent = data.css;
+        styleEl.textContent = safeCss;
       }
     }
   });
@@ -209,23 +246,21 @@ function formatContrastReadout(fg: string, bg: string): string {
   return `${ratio.toFixed(2)}:1 (${grade})`;
 }
 
-function renderSignatureBlock(kit: StyleKitSpec): string {
-  const blockAttr = escapeHtml(kit.signatureBlocks.join(" "));
-  const baseAttrs = `class="vk-showcase-sig" data-vk-showcase-signature="${escapeHtml(kit.slug)}" data-signature-blocks="${blockAttr}"`;
+type SignatureBlockRenderer = (kit: StyleKitSpec, baseAttrs: string) => string;
 
-  switch (kit.slug) {
-    case "minimalism":
-      return `<div ${baseAttrs}>
+const SIGNATURE_BLOCK_RENDERERS: Partial<
+  Record<DesignUiStyleSlug, SignatureBlockRenderer>
+> = {
+  minimalism: (_kit, baseAttrs) => `<div ${baseAttrs}>
   <div class="vk-sig-minimal-canvas">
     <p class="vk-showcase-muted">Blok khas: skala ruang kosong dan satu CTA primer</p>
     <h3 class="vk-showcase-h3" style="margin-top:var(--vk-space-2, 8px);">Fokus tunggal tanpa ornamen pesaing</h3>
     <p style="margin:0 0 var(--vk-space-4, 16px) 0;max-width:48ch;">Ruang kosong minimal enam puluh persen menjaga mata langsung tertuju pada ringkasan singkat dan satu tindakan utama.</p>
     <button type="button" class="vk-btn vk-btn--primary">Terbitkan draf</button>
   </div>
-</div>`;
+</div>`,
 
-    case "neubrutalism":
-      return `<div ${baseAttrs}>
+  neubrutalism: (_kit, baseAttrs) => `<div ${baseAttrs}>
   <div class="vk-card" style="background-color:var(--vk-color-surface-alt);">
     <div class="vk-showcase-row" style="justify-content:space-between;">
       <div>
@@ -237,10 +272,9 @@ function renderSignatureBlock(kit: StyleKitSpec): string {
     <p style="margin:var(--vk-space-3, 12px) 0;">Kartu memakai bayangan keras 4px tanpa blur dan tombol menutup offset saat ditekan.</p>
     <button type="button" class="vk-btn vk-btn--primary">Uji tekan blok</button>
   </div>
-</div>`;
+</div>`,
 
-    case "glassmorphism":
-      return `<div ${baseAttrs}>
+  glassmorphism: (_kit, baseAttrs) => `<div ${baseAttrs}>
   <div class="vk-sig-glass-stage">
     <div class="vk-sig-glass-pane">
       <p class="vk-showcase-muted">Blok khas: kartu kaca berlapis (maksimal 2 permukaan blur)</p>
@@ -249,10 +283,9 @@ function renderSignatureBlock(kit: StyleKitSpec): string {
       <button type="button" class="vk-btn vk-btn--primary">Tinjau lapisan</button>
     </div>
   </div>
-</div>`;
+</div>`,
 
-    case "pixel-art-8bit":
-      return `<div ${baseAttrs}>
+  "pixel-art-8bit": (_kit, baseAttrs) => `<div ${baseAttrs}>
   <div class="vk-card">
     <div class="vk-showcase-row" style="justify-content:space-between;">
       <div>
@@ -276,16 +309,23 @@ function renderSignatureBlock(kit: StyleKitSpec): string {
       </div>
     </div>
   </div>
-</div>`;
+</div>`,
+};
 
-    default:
-      return `<div ${baseAttrs}>
+function renderDefaultSignatureBlock(kit: StyleKitSpec, baseAttrs: string): string {
+  return `<div ${baseAttrs}>
   <div class="vk-card vk-card--flat">
     <p class="vk-showcase-muted">Blok khas gaya: ${escapeHtml(kit.signatureBlocks.join(", "))}</p>
-    <p style="margin:var(--vk-space-2, 8px) 0 0 0;">Komponen sampel mengikuti profil dial dan dialek ikon gaya ${escapeHtml(kit.slug)}.</p>
+    <p style="margin:var(--vk-space-2, 8px) 0 0 0;">${escapeHtml(kit.rationale.depth)}</p>
   </div>
 </div>`;
-  }
+}
+
+function renderSignatureBlock(kit: StyleKitSpec): string {
+  const blockAttr = escapeHtml(kit.signatureBlocks.join(" "));
+  const baseAttrs = `class="vk-showcase-sig" data-vk-showcase-signature="${escapeHtml(kit.slug)}" data-signature-blocks="${blockAttr}"`;
+  const renderer = SIGNATURE_BLOCK_RENDERERS[kit.slug];
+  return renderer ? renderer(kit, baseAttrs) : renderDefaultSignatureBlock(kit, baseAttrs);
 }
 
 export function renderStyleShowcaseBody(p: ShowcaseRenderParams): string {

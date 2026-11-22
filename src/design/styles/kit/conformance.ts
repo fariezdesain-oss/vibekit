@@ -173,13 +173,15 @@ function escapeRegExp(text: string): string {
 
 function inspectCssConformance(
   cssText: string,
-  slug: string | undefined,
+  _slug: string | undefined,
   violations: string[],
 ): void {
   if (!cssText.trim()) return;
   try {
     const ast = csstree.parse(cssText);
     let hasReducedMotion = false;
+    let reducedMotionDisablesAnimation = false;
+    let hasInfiniteLoadingAnimation = false;
     let backdropCount = 0;
 
     csstree.walk(ast, {
@@ -191,6 +193,10 @@ function inspectCssConformance(
           csstree.generate(node.prelude).includes("prefers-reduced-motion:reduce")
         ) {
           hasReducedMotion = true;
+          const blockText = node.block ? csstree.generate(node.block) : "";
+          if (blockText.includes("animation:none") && blockText.includes("transition:none")) {
+            reducedMotionDisablesAnimation = true;
+          }
         }
       },
     });
@@ -215,12 +221,15 @@ function inspectCssConformance(
 
             if (
               (prop === "animation" || prop === "animation-iteration-count") &&
-              /\binfinite\b/i.test(val) &&
-              !/\.vk-spinner|\.vk-btn--loading/.test(selectorText)
+              /\binfinite\b/i.test(val)
             ) {
-              violations.push(
-                `Animasi infinite hanya diizinkan pada indikator loading, bukan "${selectorText}".`,
-              );
+              if (/\.vk-spinner|\.vk-btn--loading/.test(selectorText)) {
+                hasInfiniteLoadingAnimation = true;
+              } else {
+                violations.push(
+                  `Animasi infinite hanya diizinkan pada indikator loading, bukan "${selectorText}".`,
+                );
+              }
             }
 
             if (
@@ -234,12 +243,14 @@ function inspectCssConformance(
       },
     });
 
-    if (!hasReducedMotion) {
-      violations.push("CSS tidak menyertakan blok @media (prefers-reduced-motion: reduce).");
-    }
-    if (slug === "glassmorphism" && backdropCount > 2) {
+    if (!hasReducedMotion || (hasInfiniteLoadingAnimation && !reducedMotionDisablesAnimation)) {
       violations.push(
-        `Glassmorphism memakai ${backdropCount} deklarasi backdrop-filter (maksimal 2 permukaan).`,
+        "CSS tidak menyertakan blok @media (prefers-reduced-motion: reduce) yang menonaktifkan animasi.",
+      );
+    }
+    if (backdropCount > 2) {
+      violations.push(
+        `Dokumen gaya memakai ${backdropCount} deklarasi backdrop-filter (maksimal 2 permukaan).`,
       );
     }
   } catch {
