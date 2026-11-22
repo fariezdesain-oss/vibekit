@@ -20,6 +20,7 @@ export interface ShowcaseRenderParams {
 
 export interface ShowcaseDocumentParams extends ShowcaseRenderParams {
   interactive?: boolean;
+  nonce?: string;
 }
 
 const SHOWCASE_BRIDGE_SCRIPT = `(function(){
@@ -219,6 +220,7 @@ const SHOWCASE_LAYOUT_CSS = `
 }
 :where(.vk-showcase-sig) {
   border-radius: var(--vk-radius-md);
+  scroll-margin-top: var(--vk-space-4, 16px);
 }
 @media (prefers-reduced-motion: reduce) {
   :where(.vk-showcase .vk-btn, .vk-showcase .vk-enter) {
@@ -323,7 +325,7 @@ function renderDefaultSignatureBlock(kit: StyleKitSpec, baseAttrs: string): stri
 
 function renderSignatureBlock(kit: StyleKitSpec): string {
   const blockAttr = escapeHtml(kit.signatureBlocks.join(" "));
-  const baseAttrs = `class="vk-showcase-sig" data-vk-showcase-signature="${escapeHtml(kit.slug)}" data-signature-blocks="${blockAttr}"`;
+  const baseAttrs = `id="vk-sec-khas" class="vk-showcase-sig" data-vk-showcase-signature="${escapeHtml(kit.slug)}" data-signature-blocks="${blockAttr}"`;
   const renderer = SIGNATURE_BLOCK_RENDERERS[kit.slug];
   return renderer ? renderer(kit, baseAttrs) : renderDefaultSignatureBlock(kit, baseAttrs);
 }
@@ -812,6 +814,7 @@ export function renderStyleShowcaseDocument(
     uiStyle: styleDef.slug,
     language: p.language,
     includeInspector: false,
+    nonce: p.nonce,
   });
 
   if (!p.interactive) {

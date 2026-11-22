@@ -1,4 +1,3 @@
-import { randomBytes } from "node:crypto";
 import * as csstree from "css-tree";
 import type { DesignTokens } from "@/design/foundations/catalog";
 import { getFrameInspectorScript } from "@/design/inspector-script";
@@ -13,7 +12,16 @@ import { buildGoogleFontsHref, renderCssVariables } from "@/design/tokens";
 import type { DesignPlatform } from "@/lib/schemas/design";
 
 export function generateFrameNonce(): string {
-  return randomBytes(16).toString("base64");
+  const bytes = new Uint8Array(16);
+  globalThis.crypto.getRandomValues(bytes);
+  if (typeof btoa === "function") {
+    let binary = "";
+    for (const byte of bytes) {
+      binary += String.fromCharCode(byte);
+    }
+    return btoa(binary);
+  }
+  return Buffer.from(bytes).toString("base64");
 }
 
 export function renderKitCss(

@@ -644,7 +644,7 @@ export function DesignSetup({
           activeFoundation={activeFoundation}
           activeStyle={activeStyle}
           previewTokens={previewTokens}
-          isTranslucentStyle={isTranslucentStyle}
+          platform={platform}
         />
       )}
     </div>
