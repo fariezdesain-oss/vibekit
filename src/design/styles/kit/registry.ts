@@ -1,3 +1,7 @@
+import { getCleanModernSkinCss } from "@/design/styles/kit/skins/clean-modern";
+import { getExpressiveBoldSkinCss } from "@/design/styles/kit/skins/expressive-bold";
+import { getRetroFuturisticSkinCss } from "@/design/styles/kit/skins/retro-futuristic";
+import { getTranslucentFluidSkinCss } from "@/design/styles/kit/skins/translucent-fluid";
 import type { StyleKitSpec } from "@/design/styles/kit/types";
 
 export const STYLE_KIT_VERSION = "1.0.0";
@@ -32,7 +36,7 @@ export const STYLE_KIT_SPECS: readonly StyleKitSpec[] = [
       motion:
         "Transisi pudar singkat antara 120ms dan 220ms menjaga fokus tanpa mengganggu pembacaan.",
     },
-    skinCss: "",
+    skinCss: getCleanModernSkinCss("minimalism"),
     signatureBlocks: ["skala-ruang-kosong", "satu-cta-primer"],
   },
   {
@@ -188,7 +192,7 @@ export const STYLE_KIT_SPECS: readonly StyleKitSpec[] = [
       motion:
         "Kenaikan lembut dan penguatan garis tepi cahaya memberi umpan balik saat panel disentuh.",
     },
-    skinCss: "",
+    skinCss: getTranslucentFluidSkinCss("glassmorphism"),
     signatureBlocks: ["kartu-kaca-berlapis"],
   },
   {
@@ -292,7 +296,7 @@ export const STYLE_KIT_SPECS: readonly StyleKitSpec[] = [
       motion:
         "Tombol bergeser menutup offset bayangan saat ditekan untuk umpan balik mekanis.",
     },
-    skinCss: "",
+    skinCss: getExpressiveBoldSkinCss("neubrutalism"),
     signatureBlocks: ["stiker-badge", "bayangan-keras-offset"],
   },
   {
@@ -422,7 +426,7 @@ export const STYLE_KIT_SPECS: readonly StyleKitSpec[] = [
       motion:
         "Fungsi timing steps() mematahkan gerak menjadi langkah diskret menyerupai frame gim klasik.",
     },
-    skinCss: "",
+    skinCss: getRetroFuturisticSkinCss("pixel-art-8bit"),
     signatureBlocks: ["bar-hp-xp-berpetak", "transisi-steps"],
   },
   {
