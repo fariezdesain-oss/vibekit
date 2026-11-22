@@ -66,6 +66,7 @@ describe("DesignKit icon engine (24 glyphs x 9 dialects)", () => {
         expect(svg).toContain("</svg>");
         expect(svg).toContain('aria-hidden="true"');
         expect(svg).not.toMatch(/#[0-9a-f]{3,8}\b/i);
+        expect(svg).not.toMatch(/\b(NaN|Infinity|undefined)\b/);
         expect(Buffer.byteLength(svg, "utf8")).toBeLessThan(700);
 
         const sanitized = sanitizeDesignHtml(svg);
@@ -124,15 +125,51 @@ describe("DesignKit icon engine (24 glyphs x 9 dialects)", () => {
     }
   });
 
-  it("hand dialect differs from line-fine and preserves multi-segment paths", () => {
+  it("hand dialect differs from line-fine and preserves multi-segment paths and valid arc flags", () => {
     for (const name of ICON_NAMES) {
       const fine = renderIcon(name, "line-fine");
       const hand = renderIcon(name, "hand");
       expect(hand).not.toBe(fine);
+      expect(hand).not.toMatch(/\b(NaN|Infinity|undefined)\b/);
     }
+
+    const arcIcons: Array<[IconName, number]> = [
+      ["rumah", 2],
+      ["cari", 2],
+      ["lonceng", 2],
+      ["pengguna", 3],
+      ["pengaturan", 2],
+      ["kunci", 1],
+      ["peta", 3],
+      ["jam", 2],
+      ["tautan", 2],
+      ["mata", 2],
+      ["info", 2],
+    ];
+    const arcRe =
+      /A(-?(?:\d+\.?\d*|\.\d+))\s+(-?(?:\d+\.?\d*|\.\d+))\s+(-?(?:\d+\.?\d*|\.\d+))\s+([01])\s+([01])\s+(-?(?:\d+\.?\d*|\.\d+))\s+(-?(?:\d+\.?\d*|\.\d+))/g;
+
+    for (const [name, expectedArcs] of arcIcons) {
+      const hand = renderIcon(name, "hand");
+      const dMatch = hand.match(/d="([^"]+)"/);
+      expect(dMatch).not.toBeNull();
+      const d = dMatch![1]!;
+      const arcs = [...d.matchAll(arcRe)];
+      expect(arcs).toHaveLength(expectedArcs);
+      for (const arc of arcs) {
+        const rx = Number(arc[1]);
+        const ry = Number(arc[2]);
+        const x = Number(arc[6]);
+        const y = Number(arc[7]);
+        expect(rx).toBeGreaterThan(0);
+        expect(ry).toBeGreaterThan(0);
+        expect(Number.isFinite(x)).toBe(true);
+        expect(Number.isFinite(y)).toBe(true);
+      }
+    }
+
     const mataHand = renderIcon("mata", "hand");
     expect((mataHand.match(/S/g) ?? []).length).toBeGreaterThanOrEqual(4);
-    expect((mataHand.match(/A/g) ?? []).length).toBeGreaterThanOrEqual(2);
   });
 
   it("all 9 dialects produce distinct SVG outputs for the same glyph", () => {

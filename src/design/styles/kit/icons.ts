@@ -366,18 +366,16 @@ function hashSeed(name: string): number {
   return h >>> 0;
 }
 
-const NUM_TOKEN_RE = /^-?(?:\d+\.?\d*|\.\d+)$/;
+const SVG_NUM_AT_START_RE = /^[+-]?(?:\d+\.?\d*|\.\d+)(?:[eE][+-]?\d+)?/;
 
 /**
  * Deterministically converts straight SVG segments into lightly curved quadratic
- * sketch strokes so `hand` dialect reads organically while preserving glyph form.
+ * sketch strokes using a command-aware character scanner so compact arc flags
+ * (e.g. `01-1`) and all curve commands parse without token desynchronization.
  */
 function sketchifyPath(d: string, name: IconName): string {
-  const tokens = d.match(/[a-zA-Z]|-?(?:\d+\.?\d*|\.\d+)/g);
-  if (!tokens) return d;
-
   const seed = hashSeed(name);
-  let idx = 0;
+  let pos = 0;
   let step = 0;
   let cx = 0;
   let cy = 0;
@@ -386,7 +384,28 @@ function sketchifyPath(d: string, name: IconName): string {
   let activeCmd = "";
   const out: string[] = [];
 
-  const nextNum = (): number => Number(tokens[idx++] ?? 0);
+  const skipSep = () => {
+    while (pos < d.length && /[\s,]/.test(d[pos]!)) {
+      pos += 1;
+    }
+  };
+
+  const nextNum = (): number | null => {
+    skipSep();
+    const m = SVG_NUM_AT_START_RE.exec(d.slice(pos));
+    if (!m) return null;
+    pos += m[0].length;
+    return Number(m[0]);
+  };
+
+  const nextFlag = (): number | null => {
+    skipSep();
+    const ch = d[pos];
+    if (ch !== "0" && ch !== "1") return null;
+    pos += 1;
+    return Number(ch);
+  };
+
   const wobble = (span: number): number => {
     step += 1;
     const h = (seed ^ (step * 2654435761)) >>> 0;
@@ -394,50 +413,47 @@ function sketchifyPath(d: string, name: IconName): string {
     return norm * span;
   };
 
-  while (idx < tokens.length) {
-    const token = tokens[idx]!;
-    if (NUM_TOKEN_RE.test(token)) {
-      if (!activeCmd) {
-        idx += 1;
-        continue;
-      }
-    } else {
-      activeCmd = token;
-      idx += 1;
+  while (pos < d.length) {
+    skipSep();
+    if (pos >= d.length) break;
+
+    const ch = d[pos]!;
+    if (/[a-zA-Z]/.test(ch)) {
+      activeCmd = ch;
+      pos += 1;
+    } else if (!activeCmd) {
+      pos += 1;
+      continue;
     }
 
     switch (activeCmd) {
-      case "M": {
-        cx = nextNum();
-        cy = nextNum();
-        sx = cx;
-        sy = cy;
-        out.push(`M${fmt(cx)} ${fmt(cy)}`);
-        activeCmd = "L";
-        break;
-      }
+      case "M":
       case "m": {
-        cx += nextNum();
-        cy += nextNum();
+        const x = nextNum();
+        const y = nextNum();
+        if (x === null || y === null) {
+          activeCmd = "";
+          break;
+        }
+        const isRel = activeCmd === "m";
+        cx = isRel ? cx + x : x;
+        cy = isRel ? cy + y : y;
         sx = cx;
         sy = cy;
         out.push(`M${fmt(cx)} ${fmt(cy)}`);
-        activeCmd = "l";
+        activeCmd = isRel ? "l" : "L";
         break;
       }
-      case "L": {
-        const nx = nextNum();
-        const ny = nextNum();
-        const mx = (cx + nx) / 2 + wobble(0.45);
-        const my = (cy + ny) / 2 + wobble(0.45);
-        out.push(`Q${fmt(mx)} ${fmt(my)} ${fmt(nx)} ${fmt(ny)}`);
-        cx = nx;
-        cy = ny;
-        break;
-      }
+      case "L":
       case "l": {
-        const nx = cx + nextNum();
-        const ny = cy + nextNum();
+        const x = nextNum();
+        const y = nextNum();
+        if (x === null || y === null) {
+          activeCmd = "";
+          break;
+        }
+        const nx = activeCmd === "l" ? cx + x : x;
+        const ny = activeCmd === "l" ? cy + y : y;
         const mx = (cx + nx) / 2 + wobble(0.45);
         const my = (cy + ny) / 2 + wobble(0.45);
         out.push(`Q${fmt(mx)} ${fmt(my)} ${fmt(nx)} ${fmt(ny)}`);
@@ -445,75 +461,92 @@ function sketchifyPath(d: string, name: IconName): string {
         cy = ny;
         break;
       }
-      case "H": {
-        const nx = nextNum();
-        const mx = (cx + nx) / 2;
-        const my = cy + wobble(0.45);
-        out.push(`Q${fmt(mx)} ${fmt(my)} ${fmt(nx)} ${fmt(cy)}`);
-        cx = nx;
-        break;
-      }
+      case "H":
       case "h": {
-        const nx = cx + nextNum();
+        const x = nextNum();
+        if (x === null) {
+          activeCmd = "";
+          break;
+        }
+        const nx = activeCmd === "h" ? cx + x : x;
         const mx = (cx + nx) / 2;
         const my = cy + wobble(0.45);
         out.push(`Q${fmt(mx)} ${fmt(my)} ${fmt(nx)} ${fmt(cy)}`);
         cx = nx;
         break;
       }
-      case "V": {
-        const ny = nextNum();
-        const mx = cx + wobble(0.45);
-        const my = (cy + ny) / 2;
-        out.push(`Q${fmt(mx)} ${fmt(my)} ${fmt(cx)} ${fmt(ny)}`);
-        cy = ny;
-        break;
-      }
+      case "V":
       case "v": {
-        const ny = cy + nextNum();
+        const y = nextNum();
+        if (y === null) {
+          activeCmd = "";
+          break;
+        }
+        const ny = activeCmd === "v" ? cy + y : y;
         const mx = cx + wobble(0.45);
         const my = (cy + ny) / 2;
         out.push(`Q${fmt(mx)} ${fmt(my)} ${fmt(cx)} ${fmt(ny)}`);
         cy = ny;
         break;
       }
-      case "A": {
-        const rx = nextNum();
-        const ry = nextNum();
-        const rot = nextNum();
-        const large = nextNum();
-        const sweep = nextNum();
-        const nx = nextNum();
-        const ny = nextNum();
-        out.push(
-          `A${fmt(rx + wobble(0.25))} ${fmt(ry + wobble(0.25))} ${rot} ${large} ${sweep} ${fmt(nx)} ${fmt(ny)}`,
-        );
-        cx = nx;
-        cy = ny;
-        break;
-      }
+      case "A":
       case "a": {
         const rx = nextNum();
         const ry = nextNum();
         const rot = nextNum();
-        const large = nextNum();
-        const sweep = nextNum();
-        const nx = cx + nextNum();
-        const ny = cy + nextNum();
+        const large = nextFlag();
+        const sweep = nextFlag();
+        const x = nextNum();
+        const y = nextNum();
+        if (
+          rx === null ||
+          ry === null ||
+          rot === null ||
+          large === null ||
+          sweep === null ||
+          x === null ||
+          y === null
+        ) {
+          activeCmd = "";
+          break;
+        }
+        const nx = activeCmd === "a" ? cx + x : x;
+        const ny = activeCmd === "a" ? cy + y : y;
+        const wrx = Math.max(0.5, rx + wobble(0.25));
+        const wry = Math.max(0.5, ry + wobble(0.25));
         out.push(
-          `A${fmt(rx + wobble(0.25))} ${fmt(ry + wobble(0.25))} ${rot} ${large} ${sweep} ${fmt(nx)} ${fmt(ny)}`,
+          `A${fmt(wrx)} ${fmt(wry)} ${fmt(rot)} ${large} ${sweep} ${fmt(nx)} ${fmt(ny)}`,
         );
         cx = nx;
         cy = ny;
         break;
       }
+      case "C":
       case "c": {
-        const x1 = cx + nextNum();
-        const y1 = cy + nextNum();
-        const x2 = cx + nextNum();
-        const y2 = cy + nextNum();
-        const nx = cx + nextNum();
-        const ny = cy + nextNum();
+        const ax1 = nextNum();
+        const ay1 = nextNum();
+        const ax2 = nextNum();
+        const ay2 = nextNum();
+        const ax = nextNum();
+        const ay = nextNum();
+        if (
+          ax1 === null ||
+          ay1 === null ||
+          ax2 === null ||
+          ay2 === null ||
+          ax === null ||
+          ay === null
+        ) {
+          activeCmd = "";
+          break;
+        }
+        const isRel = activeCmd === "c";
+        const x1 = isRel ? cx + ax1 : ax1;
+        const y1 = isRel ? cy + ay1 : ay1;
+        const x2 = isRel ? cx + ax2 : ax2;
+        const y2 = isRel ? cy + ay2 : ay2;
+        const nx = isRel ? cx + ax : ax;
+        const ny = isRel ? cy + ay : ay;
         out.push(
           `C${fmt(x1)} ${fmt(y1)} ${fmt(x2)} ${fmt(y2)} ${fmt(nx)} ${fmt(ny)}`,
         );
@@ -521,12 +554,40 @@ function sketchifyPath(d: string, name: IconName): string {
         cy = ny;
         break;
       }
-      case "s": {
-        const x2 = cx + nextNum();
-        const y2 = cy + nextNum();
-        const nx = cx + nextNum();
-        const ny = cy + nextNum();
-        out.push(`S${fmt(x2)} ${fmt(y2)} ${fmt(nx)} ${fmt(ny)}`);
+      case "S":
+      case "s":
+      case "Q":
+      case "q": {
+        const ax1 = nextNum();
+        const ay1 = nextNum();
+        const ax = nextNum();
+        const ay = nextNum();
+        if (ax1 === null || ay1 === null || ax === null || ay === null) {
+          activeCmd = "";
+          break;
+        }
+        const upper = activeCmd.toUpperCase();
+        const isRel = activeCmd !== upper;
+        const x1 = isRel ? cx + ax1 : ax1;
+        const y1 = isRel ? cy + ay1 : ay1;
+        const nx = isRel ? cx + ax : ax;
+        const ny = isRel ? cy + ay : ay;
+        out.push(`${upper}${fmt(x1)} ${fmt(y1)} ${fmt(nx)} ${fmt(ny)}`);
+        cx = nx;
+        cy = ny;
+        break;
+      }
+      case "T":
+      case "t": {
+        const ax = nextNum();
+        const ay = nextNum();
+        if (ax === null || ay === null) {
+          activeCmd = "";
+          break;
+        }
+        const nx = activeCmd === "t" ? cx + ax : ax;
+        const ny = activeCmd === "t" ? cy + ay : ay;
+        out.push(`T${fmt(nx)} ${fmt(ny)}`);
         cx = nx;
         cy = ny;
         break;
@@ -635,7 +696,7 @@ export function renderIcon(
         size,
         "0 0 24 24",
         `fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"`,
-        `<g transform="translate(12,13.6) scale(0.84,0.6) rotate(-26) translate(-12,-12)" opacity="0.32"><path d="${glyph.tone}" fill="var(--vk-color-accent,currentColor)"/><path d="${glyph.line}"/></g><g transform="translate(12,10.8) scale(0.84,0.6) rotate(-26) translate(-12,-12)"><path d="${glyph.line}"/></g>`,
+        `<g transform="translate(12,13.6) scale(0.84,0.6) rotate(-26) translate(-12,-12)" opacity="0.32"><path d="${glyph.tone}" fill="var(--vk-color-accent,currentColor)" stroke="none"/><path d="${glyph.line}"/></g><g transform="translate(12,10.8) scale(0.84,0.6) rotate(-26) translate(-12,-12)"><path d="${glyph.line}"/></g>`,
       );
 
     case "hud":
