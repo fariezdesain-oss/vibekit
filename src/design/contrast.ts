@@ -79,7 +79,7 @@ function rgbToHex(r: number, g: number, b: number): string {
     .toUpperCase()}`;
 }
 
-function mixHex(hexA: string, hexB: string, ratioB: number): string {
+export function mixHex(hexA: string, hexB: string, ratioB: number): string {
   const [r1, g1, b1] = hexToRgb(hexA);
   const [r2, g2, b2] = hexToRgb(hexB);
   const t = Math.max(0, Math.min(1, ratioB));

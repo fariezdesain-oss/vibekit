@@ -1,7 +1,10 @@
 import {
   adaptColorForDarkSurface,
   contrastRatio,
+  isValidHexColor,
+  mixHex,
   pickReadableContrast,
+  relativeLuminance,
 } from "@/design/contrast";
 import type {
   DesignFoundationSeed,
@@ -11,6 +14,8 @@ import {
   resolveDesignUiStyleBySlug,
   type DesignUiStyleSlug,
 } from "@/design/styles/catalog";
+import { resolveStyleKit } from "@/design/styles/kit/registry";
+import type { IconDialect } from "@/design/styles/kit/types";
 import type {
   DesignPlatform,
   DesignRadiusPreset,
@@ -182,6 +187,131 @@ export function resolveDesignTokens(
   };
 }
 
+const ICON_DIALECT_STROKE: Record<IconDialect, string> = {
+  "line-fine": "1.5px",
+  "line-bold": "2.25px",
+  solid: "1.5px",
+  duotone: "1.75px",
+  emboss: "1.75px",
+  pixel: "1px",
+  hand: "1.85px",
+  iso: "1.5px",
+  hud: "1.5px",
+};
+
+export interface ChartPalette {
+  chart1: string;
+  chart2: string;
+  chart3: string;
+  chart4: string;
+}
+
+function findMatchingMix(
+  seedHex: string,
+  targets: readonly string[],
+  predicate: (candidate: string) => boolean,
+): string | null {
+  if (predicate(seedHex)) return seedHex;
+
+  for (let step = 2; step <= 100; step += 2) {
+    const t = step / 100;
+    for (const target of targets) {
+      const candidate = mixHex(seedHex, target, t);
+      if (predicate(candidate)) {
+        return candidate;
+      }
+    }
+  }
+  return null;
+}
+
+/**
+ * Derives 4 chart series colors from foundation/style tokens so every series
+ * maintains >= 3.0 contrast against surface and adjacent series.
+ */
+export function resolveChartPalette(tokens: DesignTokens): ChartPalette {
+  const surface = isValidHexColor(tokens.color.surface)
+    ? tokens.color.surface.trim().toUpperCase()
+    : tokens.mode === "dark"
+      ? "#141B2D"
+      : "#FFFFFF";
+  const isDarkSurface = relativeLuminance(surface) < 0.18;
+  const fallbackExtreme = isDarkSurface ? "#FFFFFF" : "#0B0F19";
+  const textHex = isValidHexColor(tokens.color.text)
+    ? tokens.color.text.trim().toUpperCase()
+    : fallbackExtreme;
+  const extremeAnchor =
+    contrastRatio(textHex, surface) >= 10 ? textHex : fallbackExtreme;
+
+  const primary = isValidHexColor(tokens.color.primary)
+    ? tokens.color.primary.trim().toUpperCase()
+    : isDarkSurface
+      ? "#60A5FA"
+      : "#2563EB";
+  const accentRaw = isValidHexColor(tokens.color.accent)
+    ? tokens.color.accent.trim().toUpperCase()
+    : primary;
+  const accent =
+    accentRaw === primary
+      ? mixHex(primary, extremeAnchor, 0.25)
+      : accentRaw;
+  const muted = isValidHexColor(tokens.color.muted)
+    ? tokens.color.muted.trim().toUpperCase()
+    : mixHex(textHex, surface, 0.45);
+
+  const MIN_CONTRAST = 3.05;
+  const pickMid = (seed: string, against?: string): string => {
+    const ok = (c: string, minExtreme: number) =>
+      contrastRatio(c, surface) >= MIN_CONTRAST &&
+      contrastRatio(c, extremeAnchor) >= minExtreme &&
+      (!against || contrastRatio(c, against) >= MIN_CONTRAST);
+
+    return (
+      findMatchingMix(seed, [extremeAnchor, surface], (c) => ok(c, 3.85)) ??
+      findMatchingMix(seed, [extremeAnchor, surface], (c) => ok(c, 3.2)) ??
+      findMatchingMix(muted, [extremeAnchor, surface], (c) => ok(c, 3.2)) ??
+      mixHex(surface, extremeAnchor, 0.45)
+    );
+  };
+
+  const pickExtreme = (seed: string, against: string): string => {
+    const ok = (c: string) =>
+      contrastRatio(c, surface) >= MIN_CONTRAST &&
+      contrastRatio(c, against) >= MIN_CONTRAST &&
+      contrastRatio(c, extremeAnchor) <= 1.25;
+
+    return (
+      findMatchingMix(seed, [extremeAnchor], ok) ??
+      findMatchingMix(
+        seed,
+        [extremeAnchor],
+        (c) =>
+          contrastRatio(c, surface) >= MIN_CONTRAST &&
+          contrastRatio(c, against) >= MIN_CONTRAST,
+      ) ??
+      extremeAnchor
+    );
+  };
+
+  const primaryIsExtreme =
+    contrastRatio(primary, surface) >= 8.0 &&
+    contrastRatio(primary, extremeAnchor) <= 1.35;
+
+  if (primaryIsExtreme) {
+    const chart1 = primary;
+    const chart2 = pickMid(accent, chart1);
+    const chart3 = pickExtreme(mixHex(primary, muted, 0.3), chart2);
+    const chart4 = pickMid(muted, chart3);
+    return { chart1, chart2, chart3, chart4 };
+  }
+
+  const chart1 = pickMid(primary);
+  const chart2 = pickExtreme(accent, chart1);
+  const chart3 = pickMid(accent, chart2);
+  const chart4 = pickExtreme(mixHex(primary, textHex, 0.7), chart3);
+  return { chart1, chart2, chart3, chart4 };
+}
+
 export function renderCssVariables(
   tokens: DesignTokens,
   platform: DesignPlatform,
@@ -189,6 +319,16 @@ export function renderCssVariables(
 ): string {
   const styleDef = resolveDesignUiStyleBySlug(uiStyleSlug);
   const mod = styleDef.modifiers;
+  const kit = resolveStyleKit(styleDef.slug);
+  const chartPalette = resolveChartPalette(tokens);
+  const fxHighlight =
+    tokens.mode === "dark"
+      ? "color-mix(in srgb, var(--vk-color-text) 14%, transparent)"
+      : "color-mix(in srgb, #FFFFFF 76%, var(--vk-color-surface))";
+  const fxShadow =
+    tokens.mode === "dark"
+      ? "color-mix(in srgb, #000000 48%, transparent)"
+      : "color-mix(in srgb, var(--vk-color-text) 14%, transparent)";
 
   const lines = [
     `  --vk-color-bg: ${tokens.color.bg};`,
@@ -227,6 +367,17 @@ export function renderCssVariables(
     `  --vk-btn-active-transform: ${mod.btnActiveTransform};`,
     `  --vk-card-border: ${mod.cardBorder};`,
     `  --vk-card-shadow: ${mod.cardShadow};`,
+    `  --vk-dur-fast: ${kit.motion.fastMs}ms;`,
+    `  --vk-dur-base: ${kit.motion.baseMs}ms;`,
+    `  --vk-dur-slow: ${kit.motion.slowMs}ms;`,
+    `  --vk-ease: ${kit.motion.ease};`,
+    `  --vk-fx-highlight: ${fxHighlight};`,
+    `  --vk-fx-shadow: ${fxShadow};`,
+    `  --vk-chart-1: ${chartPalette.chart1};`,
+    `  --vk-chart-2: ${chartPalette.chart2};`,
+    `  --vk-chart-3: ${chartPalette.chart3};`,
+    `  --vk-chart-4: ${chartPalette.chart4};`,
+    `  --vk-icon-stroke: ${ICON_DIALECT_STROKE[kit.iconDialect]};`,
   ];
 
   if (platform === "mobile") {
