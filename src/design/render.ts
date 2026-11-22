@@ -1,15 +1,81 @@
 import { randomBytes } from "node:crypto";
+import * as csstree from "css-tree";
 import type { DesignTokens } from "@/design/foundations/catalog";
 import { getFrameInspectorScript } from "@/design/inspector-script";
 import {
   resolveDesignUiStyleBySlug,
   type DesignUiStyleSlug,
 } from "@/design/styles/catalog";
+import { renderBaseKitCss } from "@/design/styles/kit/base";
+import { renderMotionKitCss } from "@/design/styles/kit/motion";
+import { resolveStyleKit } from "@/design/styles/kit/registry";
 import { buildGoogleFontsHref, renderCssVariables } from "@/design/tokens";
 import type { DesignPlatform } from "@/lib/schemas/design";
 
 export function generateFrameNonce(): string {
   return randomBytes(16).toString("base64");
+}
+
+export function renderKitCss(
+  slug: string | null | undefined,
+  platform: DesignPlatform,
+): string {
+  const styleDef = resolveDesignUiStyleBySlug(slug);
+  const kit = resolveStyleKit(styleDef.slug);
+  const parts = [
+    renderBaseKitCss(platform),
+    renderMotionKitCss(kit.motion, kit.dials.motion),
+  ];
+  if (kit.skinCss.trim().length > 0) {
+    parts.push(kit.skinCss);
+  }
+  return parts.join("\n");
+}
+
+function scopeCssToSelector(cssText: string, scopeSelector: string): string {
+  if (!cssText.trim()) return "";
+  const ast = csstree.parse(cssText);
+
+  const transformNode = (node: csstree.CssNode) => {
+    if (node.type === "Atrule") {
+      if (node.name.toLowerCase().endsWith("keyframes")) {
+        return;
+      }
+      if (node.block) {
+        for (const child of node.block.children) {
+          transformNode(child);
+        }
+      }
+      return;
+    }
+
+    if (node.type === "StyleSheet") {
+      for (const child of node.children) {
+        transformNode(child);
+      }
+      return;
+    }
+
+    if (node.type === "Rule" && node.prelude.type === "SelectorList") {
+      const scopedSelectors: string[] = [];
+      for (const sel of node.prelude.children) {
+        const raw = csstree.generate(sel);
+        if (/\bbody\b/.test(raw)) {
+          scopedSelectors.push(raw.replace(/\bbody\b/g, scopeSelector));
+        } else if (/:root\b/.test(raw)) {
+          scopedSelectors.push(raw.replace(/:root\b/g, scopeSelector));
+        } else {
+          scopedSelectors.push(`${scopeSelector} ${raw}`);
+        }
+      }
+      node.prelude = csstree.parse(scopedSelectors.join(", "), {
+        context: "selectorList",
+      }) as csstree.SelectorList;
+    }
+  };
+
+  transformNode(ast);
+  return csstree.generate(ast);
 }
 
 export function buildInteractiveStyleCss(
@@ -73,8 +139,12 @@ ${scopeSelector} {
   font-size: var(--vk-text-sm);
   line-height: 1.5;
 }`.trim();
+  const scopedKit = scopeCssToSelector(
+    renderKitCss(params.uiStyle, params.platform),
+    scopeSelector,
+  );
   const scopedStyle = buildInteractiveStyleCss(params.uiStyle, scopeSelector);
-  return `${scopedVars}\n${scopedBase}\n${scopedStyle}`;
+  return `${scopedVars}\n${scopedBase}\n${scopedKit}\n${scopedStyle}`;
 }
 
 export function renderFrameHtml(params: {
@@ -94,6 +164,7 @@ export function renderFrameHtml(params: {
     params.platform,
     styleDef.slug,
   );
+  const kitCss = renderKitCss(styleDef.slug, params.platform);
   const styleCss = buildInteractiveStyleCss(styleDef.slug);
   const lang = params.language === "en" ? "en" : "id";
   const includeInspector = params.includeInspector ?? true;
@@ -137,6 +208,7 @@ html, body {
   <link href="${fontsHref}" rel="stylesheet">
   <style id="vk-tokens">${cssVars}</style>
   <style id="vk-base">${baseCss}</style>
+  <style id="vk-kit">${kitCss}</style>
   <style id="vk-style">${styleCss}</style>
 </head>
 <body class="${bodyClass}">

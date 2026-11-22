@@ -1,0 +1,266 @@
+import * as csstree from "css-tree";
+import { describe, expect, it } from "vitest";
+import { DEFAULT_DESIGN_FOUNDATIONS } from "@/design/foundations/catalog";
+import {
+  renderFrameHtml,
+  renderKitCss,
+  renderScopedStylePreviewCss,
+} from "@/design/render";
+import { DESIGN_UI_STYLES } from "@/design/styles/catalog";
+import { renderBaseKitCss } from "@/design/styles/kit/base";
+import { renderMotionKitCss } from "@/design/styles/kit/motion";
+import { resolveStyleKit } from "@/design/styles/kit/registry";
+import { resolveDesignTokens } from "@/design/tokens";
+
+function hasZeroNonElementSpecificity(selector: csstree.Selector): boolean {
+  let hasWhere = false;
+  for (const child of selector.children) {
+    if (child.type === "PseudoClassSelector" && child.name === "where") {
+      hasWhere = true;
+      continue;
+    }
+    if (child.type === "PseudoElementSelector") {
+      continue;
+    }
+    return false;
+  }
+  return hasWhere;
+}
+
+function collectRuleSelectorNodes(cssText: string): csstree.Selector[] {
+  const selectors: csstree.Selector[] = [];
+  const ast = csstree.parse(cssText);
+
+  const visitBlock = (node: csstree.CssNode) => {
+    if (node.type === "Atrule") {
+      if (node.name.toLowerCase().endsWith("keyframes")) {
+        return;
+      }
+      if (node.block) {
+        for (const child of node.block.children) {
+          visitBlock(child);
+        }
+      }
+      return;
+    }
+
+    if (node.type === "StyleSheet") {
+      for (const child of node.children) {
+        visitBlock(child);
+      }
+      return;
+    }
+
+    if (node.type === "Rule" && node.prelude.type === "SelectorList") {
+      for (const sel of node.prelude.children) {
+        if (sel.type === "Selector") {
+          selectors.push(sel);
+        }
+      }
+    }
+  };
+
+  visitBlock(ast);
+  return selectors;
+}
+
+function collectRuleSelectors(cssText: string): string[] {
+  return collectRuleSelectorNodes(cssText).map((sel) => csstree.generate(sel));
+}
+
+describe("DesignKit Style Kit base/motion CSS and renderFrameHtml injection", () => {
+  const ramp = DEFAULT_DESIGN_FOUNDATIONS.find((f) => f.slug === "ramp")!;
+
+  it("renderFrameHtml injects <style id=\"vk-kit\"> after #vk-base and before #vk-style", () => {
+    const tokens = resolveDesignTokens(ramp, null, "minimalism");
+    const rendered = renderFrameHtml({
+      sanitizedHtml:
+        '<main data-vk-id="v1"><h1>Kasir</h1><button class="vk-btn vk-btn--primary" type="button">Simpan</button></main>',
+      tokens,
+      platform: "web",
+      uiStyle: "minimalism",
+    });
+
+    const tokensIdx = rendered.html.indexOf('id="vk-tokens"');
+    const baseIdx = rendered.html.indexOf('id="vk-base"');
+    const kitIdx = rendered.html.indexOf('id="vk-kit"');
+    const styleIdx = rendered.html.indexOf('id="vk-style"');
+
+    expect(tokensIdx).toBeGreaterThan(-1);
+    expect(baseIdx).toBeGreaterThan(tokensIdx);
+    expect(kitIdx).toBeGreaterThan(baseIdx);
+    expect(styleIdx).toBeGreaterThan(kitIdx);
+  });
+
+  it("kit CSS never uses transition: all across all 34 styles and both platforms", () => {
+    for (const style of DESIGN_UI_STYLES) {
+      for (const platform of ["web", "mobile"] as const) {
+        const css = renderKitCss(style.slug, platform);
+        expect(css).not.toMatch(/transition\s*:\s*all\b/i);
+        expect(css).not.toMatch(/transition-property\s*:\s*all\b/i);
+      }
+    }
+  });
+
+  it("kit CSS includes @media (prefers-reduced-motion: reduce) disabling animations and transitions", () => {
+    const css = renderKitCss("claymorphism", "web");
+    expect(css).toContain("@media (prefers-reduced-motion: reduce)");
+
+    const ast = csstree.parse(css);
+    let foundReducedMotionRule = false;
+    csstree.walk(ast, {
+      visit: "Atrule",
+      enter(node) {
+        if (
+          node.name === "media" &&
+          node.prelude &&
+          csstree.generate(node.prelude).includes("prefers-reduced-motion:reduce")
+        ) {
+          const blockCss = node.block ? csstree.generate(node.block) : "";
+          if (
+            blockCss.includes("animation:none") &&
+            blockCss.includes("transition:none")
+          ) {
+            foundReducedMotionRule = true;
+          }
+        }
+      },
+    });
+    expect(foundReducedMotionRule).toBe(true);
+  });
+
+  it("all selectors in #vk-kit use :where(...) so class/state specificity stays 0", () => {
+    for (const style of DESIGN_UI_STYLES) {
+      for (const platform of ["web", "mobile"] as const) {
+        const css = renderKitCss(style.slug, platform);
+        const selectorNodes = collectRuleSelectorNodes(css);
+        expect(selectorNodes.length).toBeGreaterThan(20);
+        for (const selNode of selectorNodes) {
+          expect(hasZeroNonElementSpecificity(selNode)).toBe(true);
+        }
+      }
+    }
+  });
+
+  it("emits no infinite animation when motion.enter === \"none\" or dials.motion === 1", () => {
+    for (const style of DESIGN_UI_STYLES) {
+      const kit = resolveStyleKit(style.slug);
+      const css = renderKitCss(style.slug, "web");
+      if (kit.motion.enter === "none" || kit.dials.motion === 1) {
+        expect(css).not.toMatch(/\binfinite\b/i);
+      }
+    }
+
+    const activeKit = resolveStyleKit("claymorphism");
+    const activeMotionCss = renderMotionKitCss(
+      activeKit.motion,
+      activeKit.dials.motion,
+    );
+    expect(activeMotionCss).toContain("infinite");
+    expect(activeMotionCss).toContain(".vk-spinner");
+  });
+
+  it("enforces R-39 / R-32 / R-03 cursor, focus-visible outline, and mobile 44px tap targets", () => {
+    const webCss = renderBaseKitCss("web");
+    const mobileCss = renderBaseKitCss("mobile");
+
+    expect(webCss).toContain("cursor: pointer");
+    expect(webCss).toContain("cursor: not-allowed");
+    expect(webCss).toContain("outline: 2px solid var(--vk-color-accent)");
+    expect(mobileCss).toContain("min-height: 44px");
+  });
+
+  it("includes all required base kit component classes and enter stagger rules", () => {
+    const css = renderKitCss("bento-grid", "web");
+    const requiredClasses = [
+      ".vk-btn",
+      ".vk-btn--primary",
+      ".vk-btn--secondary",
+      ".vk-btn--ghost",
+      ".vk-btn--danger",
+      ".vk-btn--icon",
+      ".vk-btn--sm",
+      ".vk-btn--md",
+      ".vk-btn--lg",
+      ".vk-btn--loading",
+      ".vk-card",
+      ".vk-card--flat",
+      ".vk-card--raised",
+      ".vk-field",
+      ".vk-input",
+      ".vk-select",
+      ".vk-textarea",
+      ".vk-check",
+      ".vk-radio",
+      ".vk-switch",
+      ".vk-range",
+      ".vk-field-help",
+      ".vk-field-error",
+      ".vk-tabs",
+      ".vk-tab-input",
+      ".vk-tab-label",
+      ".vk-tab-panel",
+      ".vk-accordion",
+      ".vk-tooltip",
+      ".vk-badge",
+      ".vk-chip",
+      ".vk-alert",
+      ".vk-alert--info",
+      ".vk-alert--success",
+      ".vk-alert--warning",
+      ".vk-alert--danger",
+      ".vk-toast",
+      ".vk-dialog-preview",
+      ".vk-nav",
+      ".vk-sidebar",
+      ".vk-breadcrumb",
+      ".vk-pagination",
+      ".vk-table",
+      ".vk-chart",
+      ".vk-bar",
+      ".vk-progress",
+      ".vk-state",
+      ".vk-spinner",
+      ".vk-enter",
+    ];
+
+    for (const cls of requiredClasses) {
+      expect(css).toContain(cls);
+    }
+    expect(css).toContain("var(--i");
+    expect(css).toContain("var(--v");
+  });
+
+  it("legacy frame without .vk-* kit classes preserves #vk-style and agent CSS overrides", () => {
+    const tokens = resolveDesignTokens(ramp, null, "neubrutalism");
+    const rendered = renderFrameHtml({
+      sanitizedHtml:
+        '<style>.card { border-radius: 2px; }</style><main data-vk-id="v1"><h1>Warung</h1><div class="card"><button type="button">Bayar</button></div></main>',
+      tokens,
+      platform: "web",
+      uiStyle: "neubrutalism",
+    });
+
+    expect(rendered.html).toContain('id="vk-kit"');
+    expect(rendered.html).toContain('id="vk-style"');
+    expect(rendered.html).toContain(".vk-btn-pressed");
+    expect(rendered.html).toContain(".card { border-radius: 2px; }");
+  });
+
+  it("renderScopedStylePreviewCss scopes kit selectors under scopeClass while preserving keyframes", () => {
+    const tokens = resolveDesignTokens(ramp, null, "glassmorphism");
+    const scoped = renderScopedStylePreviewCss({
+      tokens,
+      platform: "web",
+      uiStyle: "glassmorphism",
+      scopeClass: "vk-setup-preview",
+    });
+
+    expect(scoped).toContain(".vk-setup-preview :where(.vk-btn)");
+    const selectors = collectRuleSelectors(scoped);
+    for (const sel of selectors) {
+      expect(sel.startsWith(".vk-setup-preview")).toBe(true);
+    }
+    expect(scoped).toContain("@keyframes vk-enter-rise");
+  });
+});
