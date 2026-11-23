@@ -9,8 +9,9 @@ import {
   resolveDesignUiStyleBySlug,
   type DesignUiStyleSlug,
 } from "@/design/styles/catalog";
+import { buildStyleKitMarkdownSection } from "@/design/styles/kit/contract";
 import { renderCssVariables } from "@/design/tokens";
-import type { DesignPlatform } from "@/lib/schemas/design";
+import type { DesignEffectLevel, DesignPlatform } from "@/lib/schemas/design";
 import { getPlatformRules } from "@/mcp/designkit/instructions";
 
 function escapeMdCell(value: string | null | undefined): string {
@@ -25,6 +26,7 @@ export function generateDesignMd(params: {
   platform: DesignPlatform;
   foundation: DesignFoundationSeed;
   uiStyle?: DesignUiStyleSlug | string | null;
+  effectLevel?: DesignEffectLevel | null;
   tokens: DesignTokens;
   pages: ReadonlyArray<{
     key: string;
@@ -44,10 +46,12 @@ export function generateDesignMd(params: {
   designNotes?: string | null;
 }): string {
   const styleDef = resolveDesignUiStyleBySlug(params.uiStyle);
+  const effectLevel = params.effectLevel ?? "balanced";
   const cssVars = renderCssVariables(
     params.tokens,
     params.platform,
     styleDef.slug,
+    effectLevel,
   );
   const platformRules = getPlatformRules(params.platform);
 
@@ -116,6 +120,8 @@ export function generateDesignMd(params: {
     "",
     "**Hindari (Anti-Patterns):**",
     ...styleDef.antiPatterns.map((a) => `- ${a}`),
+    "",
+    buildStyleKitMarkdownSection(styleDef.slug, effectLevel),
     "",
     "## 3. Aturan Platform",
     "",

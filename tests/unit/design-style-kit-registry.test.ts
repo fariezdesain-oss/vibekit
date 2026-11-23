@@ -134,7 +134,7 @@ describe("DesignKit Style Kit registry & motion/chart tokens", () => {
     );
   });
 
-  it("chart colors --vk-chart-1..4 maintain >= 3.0 contrast against surface and adjacent series across all 25 foundations x 34 styles", () => {
+  it("chart colors --vk-chart-1..4 maintain >= 3.0 contrast against surface and adjacent series across all 25 foundations x 37 styles", () => {
     for (const foundation of DEFAULT_DESIGN_FOUNDATIONS) {
       for (const style of DESIGN_UI_STYLES) {
         const tokens = resolveDesignTokens(foundation, null, style.slug);

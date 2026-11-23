@@ -59,11 +59,17 @@ describe("DesignKit tokens, renderer, and ZIP export", () => {
       "DESIGN.md",
       "manifest.json",
       "pages/layar-kasir.html",
+      "style-reference.html",
     ]);
 
     const designMd = strFromU8(files["DESIGN.md"]!);
     expect(designMd).toContain(renderCssVariables(tokens, "web"));
+    expect(designMd).toContain("## Style Kit");
     expect(designMd).toContain("Gunakan tabel ringkas");
+
+    const refHtml = strFromU8(files["style-reference.html"]!);
+    expect(refHtml).toContain('id="vk-kit"');
+    expect(refHtml).not.toContain("<script");
 
     const pageHtml = strFromU8(files["pages/layar-kasir.html"]!);
     expect(pageHtml).not.toContain("<script");

@@ -12,6 +12,14 @@ import {
   resolveDesignUiStyleBySlug,
   type DesignUiStyleSlug,
 } from "@/design/styles/catalog";
+import {
+  BANNED_BUZZWORDS,
+  BANNED_CTAS,
+  BANNED_EM_DASH,
+  BANNED_EMOJI_RE,
+  BANNED_TRUST_CLAIMS_RE,
+} from "@/design/styles/kit/conformance";
+import { resolveStyleKit } from "@/design/styles/kit/registry";
 import type { DesignPageState, DesignPlatform } from "@/lib/schemas/design";
 
 type Node = DefaultTreeAdapterTypes.Node;
@@ -131,6 +139,22 @@ export function lintDesignPage(params: {
     activeStyleDef?.slug === "pixel-art-8bit";
   const isFlatNoShadowStyle = activeStyleDef?.slug === "flat-design";
   const isForcedDarkStyle = activeStyleDef?.modifiers.forceMode === "dark";
+  const activeStyleKit = activeStyleDef
+    ? resolveStyleKit(activeStyleDef.slug)
+    : null;
+
+  let kitControlViolations = 0;
+  let svgDialectViolations = 0;
+  const seenIconModes = new Set<string>();
+  let inlineBackdropFilterCount = 0;
+  let inlineAccentGlowCount = 0;
+
+  const hasAnyClassPrefix = (cls: string, re: RegExp) => re.test(cls);
+  const KIT_BTN_CLASS_RE = /\bvk-(?:btn|chip|dropdown-option)\b/;
+  const KIT_FIELD_CTRL_CLASS_RE =
+    /\bvk-(?:input|select|textarea|check|radio|switch|range|tab-input)\b/;
+  const KIT_CARD_SAFE_CLASS_RE =
+    /\bvk-(?:card|showcase|chart|state|alert|toast|dialog-preview|accordion|tab-panel|sidebar|table-wrap|sig-)/;
 
   const collectLabels = (node: Node) => {
     if (isElement(node) && node.tagName.toLowerCase() === "label") {
@@ -179,6 +203,99 @@ export function lintDesignPage(params: {
         const aria = getAttr(node, "aria-label")?.trim();
         if (!text && !aria) {
           buttonWithoutText += 1;
+        }
+        const cls = getAttr(node, "class") ?? "";
+        if (!hasAnyClassPrefix(cls, KIT_BTN_CLASS_RE)) {
+          kitControlViolations += 1;
+        }
+      }
+      if (tag === "input" || tag === "textarea" || tag === "select") {
+        const id = getAttr(node, "id");
+        const aria = getAttr(node, "aria-label")?.trim();
+        const ariaLabelledBy = getAttr(node, "aria-labelledby")?.trim();
+        const type = getAttr(node, "type")?.toLowerCase();
+        const isHidden = getAttr(node, "hidden") !== undefined;
+        const cls = getAttr(node, "class") ?? "";
+        if (
+          type !== "hidden" &&
+          !isHidden &&
+          !aria &&
+          !ariaLabelledBy &&
+          !insideLabel &&
+          !(id && labelForSet.has(id))
+        ) {
+          inputWithoutLabel += 1;
+        }
+        if (tag === "input" && (type === "submit" || type === "button")) {
+          if (!hasAnyClassPrefix(cls, KIT_BTN_CLASS_RE)) {
+            kitControlViolations += 1;
+          }
+        } else if (type !== "hidden" && !isHidden) {
+          if (!hasAnyClassPrefix(cls, KIT_FIELD_CTRL_CLASS_RE)) {
+            kitControlViolations += 1;
+          }
+        }
+      }
+      if (tag === "div" || tag === "article" || tag === "section") {
+        const cls = getAttr(node, "class") ?? "";
+        const inlineBg =
+          /(?:^|;)\s*background(?:-color)?\s*:/i.test(getAttr(node, "style") ?? "");
+        if (
+          (/\bcard\b/i.test(cls) ||
+            (tag === "article" && inlineBg)) &&
+          !hasAnyClassPrefix(cls, KIT_CARD_SAFE_CLASS_RE)
+        ) {
+          kitControlViolations += 1;
+        }
+      }
+      if (tag === "svg" && activeStyleKit) {
+        const cls = getAttr(node, "class") ?? "";
+        const viewBox = getAttr(node, "viewBox") ?? "";
+        const widthNum = Number(getAttr(node, "width") ?? "24");
+        const heightNum = Number(getAttr(node, "height") ?? "24");
+        const isIconSized =
+          !cls.includes("vk-chart") &&
+          Math.max(widthNum || 24, heightNum || 24) <= 48 &&
+          (viewBox === "0 0 24 24" || viewBox === "0 0 12 12" || viewBox === "");
+        if (isIconSized) {
+          const fillAttr = getAttr(node, "fill")?.toLowerCase() ?? "";
+          const strokeWidthAttr = getAttr(node, "stroke-width");
+          const strokeWidth = strokeWidthAttr ? Number(strokeWidthAttr) : NaN;
+          let hasRectOnly = true;
+          let hasAnyShape = false;
+          for (const child of node.childNodes) {
+            if (isElement(child)) {
+              hasAnyShape = true;
+              if (child.tagName.toLowerCase() !== "rect") {
+                hasRectOnly = false;
+              }
+            }
+          }
+          if (viewBox === "0 0 12 12" && hasAnyShape && hasRectOnly) {
+            seenIconModes.add("pixel");
+          } else if (fillAttr === "currentcolor") {
+            seenIconModes.add("solid");
+          } else if (fillAttr === "none" && !Number.isNaN(strokeWidth)) {
+            seenIconModes.add(strokeWidth >= 2.0 ? "bold" : "fine");
+          }
+
+          if (activeStyleKit.iconDialect === "pixel") {
+            if (viewBox !== "0 0 12 12" || (hasAnyShape && !hasRectOnly)) {
+              svgDialectViolations += 1;
+            }
+          } else if (activeStyleKit.iconDialect === "solid") {
+            if (fillAttr === "none" && !Number.isNaN(strokeWidth)) {
+              svgDialectViolations += 1;
+            }
+          } else if (activeStyleKit.iconDialect === "line-fine") {
+            if (!Number.isNaN(strokeWidth) && strokeWidth >= 2.1) {
+              svgDialectViolations += 1;
+            }
+          } else if (activeStyleKit.iconDialect === "line-bold") {
+            if (fillAttr === "none" && !Number.isNaN(strokeWidth) && strokeWidth < 2.0) {
+              svgDialectViolations += 1;
+            }
+          }
         }
       }
       if (tag === "input") {
@@ -269,6 +386,30 @@ export function lintDesignPage(params: {
             inlineStyleViolations += 1;
           }
         }
+        const inlineBackdropMatch =
+          /(?:^|;)\s*(?:-webkit-)?backdrop-filter\s*:\s*([^;]+)/i.exec(inlineStyle);
+        if (
+          inlineBackdropMatch &&
+          inlineBackdropMatch[1]!.trim().toLowerCase() !== "none"
+        ) {
+          inlineBackdropFilterCount += 1;
+        }
+        const inlineShadowMatch =
+          /(?:^|;)\s*box-shadow\s*:\s*([^;]+)/i.exec(inlineStyle);
+        if (inlineShadowMatch) {
+          const sVal = inlineShadowMatch[1]!;
+          const blurMatch = /\b(\d+(?:\.\d+)?)px\s+[^;]*(?:--vk-color-(?:accent|primary)|rgba?\(|#[0-9a-f]{3,8})/i.exec(
+            sVal,
+          );
+          if (
+            blurMatch &&
+            !/\binset\b/i.test(sVal) &&
+            Number(blurMatch[1]) >= 24 &&
+            /(?:--vk-color-(?:accent|primary))/i.test(sVal)
+          ) {
+            inlineAccentGlowCount += 1;
+          }
+        }
       }
 
       const nextInsideLabel = insideLabel || tag === "label";
@@ -320,9 +461,91 @@ export function lintDesignPage(params: {
   let tinyFonts = 0;
   let hasInteractiveButtonPseudo = false;
   let cssStyleViolations = 0;
+  let motionViolations = 0;
+  let cssKeyframesCount = 0;
+  let hasReducedMotionQuery = false;
+  let cssBackdropFilterCount = 0;
+  let cssAccentGlowCount = 0;
+  let modalCrudViolations = 0;
+  let readabilityViolations = 0;
+  let effectBudgetViolations = 0;
+
+  // L27: inspect .vk-modal / role="dialog" nodes in DOM
+  const readNodeText = (n: Node): string => {
+    if (n.nodeName === "#text") {
+      return (n as DefaultTreeAdapterTypes.TextNode).value;
+    }
+    if ("childNodes" in n && Array.isArray(n.childNodes)) {
+      return n.childNodes.map(readNodeText).join(" ");
+    }
+    return "";
+  };
+  const inspectModals = (node: Node) => {
+    if (isElement(node)) {
+      const cls = getAttr(node, "class") ?? "";
+      const classTokens = cls.split(/\s+/).filter(Boolean);
+      const role = getAttr(node, "role")?.toLowerCase() ?? "";
+      if (classTokens.includes("vk-modal") || role === "dialog") {
+        const hasLabel = Boolean(
+          getAttr(node, "aria-labelledby")?.trim() ||
+            getAttr(node, "aria-label")?.trim(),
+        );
+        if (!hasLabel) {
+          modalCrudViolations += 1;
+        }
+        const modalText = readNodeText(node);
+        let hasCloseControl = false;
+        const scanModalChildren = (child: Node) => {
+          if (isElement(child)) {
+            const cTag = child.tagName.toLowerCase();
+            if (cTag === "a" || cTag === "button") {
+              const href = getAttr(child, "href") ?? "";
+              const aria = getAttr(child, "aria-label") ?? "";
+              const txt = readNodeText(child);
+              if (
+                href === "#" ||
+                href === "#vk-close" ||
+                /\b(tutup|batal|close|cancel)\b/i.test(`${aria} ${txt}`)
+              ) {
+                hasCloseControl = true;
+              }
+            }
+            child.childNodes.forEach(scanModalChildren);
+          }
+        };
+        node.childNodes.forEach(scanModalChildren);
+        if (!hasCloseControl) {
+          modalCrudViolations += 1;
+        }
+        if (classTokens.includes("vk-confirm") && !/\b(batal|cancel)\b/i.test(modalText)) {
+          modalCrudViolations += 1;
+        }
+      }
+      node.childNodes.forEach(inspectModals);
+    } else if ("childNodes" in node && Array.isArray(node.childNodes)) {
+      node.childNodes.forEach(inspectModals);
+    }
+  };
+  inspectModals(fragment);
 
   try {
     const ast = csstree.parse(params.cssText);
+    csstree.walk(ast, {
+      visit: "Atrule",
+      enter(node) {
+        const name = node.name.toLowerCase();
+        if (name.endsWith("keyframes")) {
+          cssKeyframesCount += 1;
+        } else if (
+          name === "media" &&
+          node.prelude &&
+          csstree.generate(node.prelude).includes("prefers-reduced-motion:reduce")
+        ) {
+          hasReducedMotionQuery = true;
+        }
+      },
+    });
+
     csstree.walk(ast, {
       visit: "Rule",
       enter(rule) {
@@ -338,6 +561,67 @@ export function lintDesignPage(params: {
             hasInteractiveButtonPseudo = true;
           }
         }
+
+        const joinedSelectors = selectors.join(",");
+        const isLoadingSelector = /\.vk-spinner|\.vk-btn--loading/.test(joinedSelectors);
+
+        csstree.walk(rule.block, {
+          visit: "Declaration",
+          enter(decl) {
+            const prop = decl.property.toLowerCase();
+            const val = csstree.generate(decl.value).trim();
+
+            if (
+              (prop === "transition" || prop === "transition-property") &&
+              /\ball\b/i.test(val)
+            ) {
+              motionViolations += 1;
+            }
+
+            if (
+              !isLoadingSelector &&
+              (prop === "transition" ||
+                prop === "transition-duration" ||
+                prop === "animation" ||
+                prop === "animation-duration")
+            ) {
+              for (const m of val.matchAll(/(\d+(?:\.\d+)?)(ms|s)\b/gi)) {
+                const ms = m[2]!.toLowerCase() === "s" ? Number(m[1]) * 1000 : Number(m[1]);
+                if (ms > 400) {
+                  motionViolations += 1;
+                }
+              }
+            }
+
+            if (
+              (prop === "animation" || prop === "animation-iteration-count") &&
+              /\binfinite\b/i.test(val)
+            ) {
+              if (!isLoadingSelector || activeStyleKit?.dials.motion === 1) {
+                motionViolations += 1;
+              }
+            }
+
+            if (
+              (prop === "backdrop-filter" || prop === "-webkit-backdrop-filter") &&
+              val.toLowerCase() !== "none"
+            ) {
+              cssBackdropFilterCount += 1;
+            }
+
+            if (prop === "box-shadow" && !/\binset\b/i.test(val)) {
+              const hasAccentRef = /--vk-color-(?:accent|primary)/i.test(val);
+              const pxVals = [...val.matchAll(/(-?\d+(?:\.\d+)?)px/gi)].map((m) =>
+                Number(m[1]),
+              );
+              // Blur radius is the 3rd length in box-shadow (x y blur ...)
+              const blurPx = pxVals.length >= 3 ? pxVals[2]! : 0;
+              if (hasAccentRef && blurPx >= 24) {
+                cssAccentGlowCount += 1;
+              }
+            }
+          },
+        });
 
         if (isForcedDarkStyle && selectors.some((s) => DARK_SURFACE_SELECTOR_RE.test(s))) {
           csstree.walk(rule.block, {
@@ -355,6 +639,86 @@ export function lintDesignPage(params: {
         }
       },
     });
+
+    const walkCssRule = (node: csstree.CssNode, inHoverMedia: boolean) => {
+      if (node.type === "StyleSheet") {
+        for (const child of node.children) {
+          walkCssRule(child, inHoverMedia);
+        }
+        return;
+      }
+      if (node.type === "Atrule") {
+        const name = node.name.toLowerCase();
+        const nextHoverMedia =
+          inHoverMedia ||
+          (name === "media" &&
+            Boolean(node.prelude) &&
+            /hover\s*:\s*hover/i.test(csstree.generate(node.prelude!)));
+        if (node.block) {
+          for (const child of node.block.children) {
+            walkCssRule(child, nextHoverMedia);
+          }
+        }
+        return;
+      }
+      if (node.type === "Rule" && node.prelude.type === "SelectorList") {
+        const selText = csstree.generate(node.prelude);
+        const isHoverSel = /:hover\b/i.test(selText);
+        const isBodyOrParaSel = /\b(body|p|article)\b/i.test(selText);
+        csstree.walk(node.block, {
+          visit: "Declaration",
+          enter(decl) {
+            const prop = decl.property.toLowerCase();
+            const val = csstree.generate(decl.value).trim();
+
+            if (prop === "max-width") {
+              const chMatch = /(\d+(?:\.\d+)?)ch\b/i.exec(val);
+              if (chMatch && Number(chMatch[1]) > 75) {
+                readabilityViolations += 1;
+              }
+            }
+            if (prop === "line-height" && isBodyOrParaSel) {
+              const lhMatch = /^(\d+(?:\.\d+)?)$/.exec(val);
+              if (lhMatch && Number(lhMatch[1]) < 1.4) {
+                readabilityViolations += 1;
+              }
+            }
+            if (prop === "transition" || prop === "transition-property") {
+              if (
+                /\b(width|height|letter-spacing|margin|margin-top|margin-left|top|left)\b/i.test(
+                  val,
+                )
+              ) {
+                effectBudgetViolations += 1;
+              }
+            }
+            if (
+              prop === "transition" ||
+              prop === "transition-timing-function" ||
+              prop === "animation" ||
+              prop === "animation-timing-function"
+            ) {
+              for (const bm of val.matchAll(
+                /cubic-bezier\(\s*[^,]+,\s*(-?\d+(?:\.\d+)?)\s*,\s*[^,]+,\s*(-?\d+(?:\.\d+)?)\s*\)/gi,
+              )) {
+                if (Number(bm[1]) > 1.15 || Number(bm[2]) > 1.15) {
+                  effectBudgetViolations += 1;
+                }
+              }
+            }
+            if (
+              isHoverSel &&
+              !inHoverMedia &&
+              prop === "transform" &&
+              val.toLowerCase() !== "none"
+            ) {
+              effectBudgetViolations += 1;
+            }
+          },
+        });
+      }
+    };
+    walkCssRule(ast, false);
 
     csstree.walk(ast, {
       visit: "Declaration",
@@ -546,6 +910,113 @@ export function lintDesignPage(params: {
       message: `${totalRemoved} elemen/atribut/sumber eksternal dibersihkan oleh sanitizer.`,
       count: totalRemoved,
       hint: "Hindari skrip, atribut on*, dan URL eksternal sesuai kontrak HTML.",
+    });
+  }
+
+  // L22: Style Kit semantic class conformance
+  if (kitControlViolations > 0) {
+    warnings.push({
+      rule: "L22",
+      message: `${kitControlViolations} tombol, kontrol form, atau kartu belum memakai kelas Style Kit (.vk-btn, .vk-input/.vk-field, .vk-card).`,
+      count: kitControlViolations,
+      hint: "Gunakan kelas kit (.vk-btn*, .vk-input/.vk-select/.vk-textarea, .vk-card) agar hasil identik dengan sampel gaya.",
+    });
+  }
+
+  // L23: Motion discipline & reduced-motion
+  const keyframesMissingReduced = cssKeyframesCount > 0 && !hasReducedMotionQuery ? 1 : 0;
+  const totalMotionIssues = motionViolations + keyframesMissingReduced;
+  if (totalMotionIssues > 0) {
+    warnings.push({
+      rule: "L23",
+      message: `${totalMotionIssues} pelanggaran gerak (transition: all, durasi > 400ms, infinite di luar loading/dial 1, atau @keyframes tanpa prefers-reduced-motion).`,
+      count: totalMotionIssues,
+      hint: "Gunakan durasi 120-360ms pada properti spesifik dan sertakan @media (prefers-reduced-motion: reduce).",
+    });
+  }
+
+  // L24: SVG icon dialect conformance
+  const mixedIconDialects = seenIconModes.size > 1 ? 1 : 0;
+  const totalIconIssues = svgDialectViolations + mixedIconDialects;
+  if (totalIconIssues > 0) {
+    warnings.push({
+      rule: "L24",
+      message: `${totalIconIssues} ikon SVG tidak selaras dengan dialek "${activeStyleKit?.iconDialect ?? "aktif"}" atau mencampur beberapa dialek ikon.`,
+      count: totalIconIssues,
+      hint: "Ambil ikon langsung dari ui_style.kit.icon_library pada get_design_context.",
+    });
+  }
+
+  // L25: Anti-slop copy & fabricated trust claims
+  let antiSlopHits = 0;
+  if (params.html.includes(BANNED_EM_DASH) || params.visibleText.includes(BANNED_EM_DASH)) {
+    antiSlopHits += 1;
+  }
+  if (BANNED_EMOJI_RE.test(params.html) || BANNED_EMOJI_RE.test(params.visibleText)) {
+    antiSlopHits += 1;
+  }
+  if (BANNED_TRUST_CLAIMS_RE.test(params.visibleText)) {
+    antiSlopHits += 1;
+  }
+  for (const cta of BANNED_CTAS) {
+    if (new RegExp(`\\b${cta.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}\\b`, "i").test(params.visibleText)) {
+      antiSlopHits += 1;
+    }
+  }
+  for (const word of BANNED_BUZZWORDS) {
+    if (new RegExp(`\\b${word.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}\\b`, "i").test(params.visibleText)) {
+      antiSlopHits += 1;
+    }
+  }
+  if (antiSlopHits > 0) {
+    warnings.push({
+      rule: "L25",
+      message: `${antiSlopHits} pelanggaran anti-slop pada teks (em dash, emoji, CTA generik, buzzword, atau klaim statistik/kepercayaan karangan).`,
+      count: antiSlopHits,
+      hint: "Gunakan teks Bahasa Indonesia spesifik dari PRD tanpa em dash, emoji, atau klaim karangan.",
+    });
+  }
+
+  // L26: Effect dose caps (backdrop-filter <= 2, accent glow <= 2)
+  const totalBackdropCount = cssBackdropFilterCount + inlineBackdropFilterCount;
+  const totalGlowCount = cssAccentGlowCount + inlineAccentGlowCount;
+  if (totalBackdropCount > 2 || totalGlowCount > 2) {
+    const excessCount = Math.max(0, totalBackdropCount - 2) + Math.max(0, totalGlowCount - 2);
+    warnings.push({
+      rule: "L26",
+      message: `Batas dosis efek terlampaui (${totalBackdropCount} backdrop-filter, ${totalGlowCount} glow aksen >= 24px; maksimal masing-masing 2).`,
+      count: excessCount,
+      hint: "Batasi backdrop-filter dan glow aksen maksimal pada 2 permukaan utama.",
+    });
+  }
+
+  // L27: Modal / CRUD accessibility & confirm cancel
+  if (modalCrudViolations > 0) {
+    warnings.push({
+      rule: "L27",
+      message: `${modalCrudViolations} pelanggaran aksesibilitas modal/CRUD (tanpa judul berlabel aria-labelledby, tanpa kontrol tutup, atau konfirmasi hapus tanpa tombol Batal).`,
+      count: modalCrudViolations,
+      hint: "Lengkapi .vk-modal dengan aria-labelledby, tombol Tutup (#vk-close), dan tombol Batal pada .vk-confirm.",
+    });
+  }
+
+  // L28: Readability & typographic hierarchy
+  if (readabilityViolations > 0) {
+    warnings.push({
+      rule: "L28",
+      message: `${readabilityViolations} pelanggaran keterbacaan (lebar baca > 75ch atau line-height paragraf < 1.4).`,
+      count: readabilityViolations,
+      hint: "Jaga lebar kolom baca <= 68ch dan line-height teks isi >= 1.5.",
+    });
+  }
+
+  // L29: Calm Pro effect budget & composited animation whitelist
+  if (effectBudgetViolations > 0) {
+    warnings.push({
+      rule: "L29",
+      message: `${effectBudgetViolations} pelanggaran anggaran efek (properti animasi pemicu reflow width/height/letter-spacing, overshoot > 1.15, atau hover transform tanpa @media (hover: hover)).`,
+      count: effectBudgetViolations,
+      hint: "Animasikan hanya transform/opacity/warna, gunakan overshoot <= 1.15, dan bungkus hover transform dalam @media (hover: hover) and (pointer: fine).",
     });
   }
 

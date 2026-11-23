@@ -43,6 +43,7 @@ export function UiStylePicker({
         />
         <StyleShowcaseStage
           slug={value}
+          onChangeStyle={onChange}
           foundation={activeFoundation}
           tokens={resolvedTokens}
           platform={platform}

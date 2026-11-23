@@ -57,7 +57,7 @@ const LITERAL_COLOR_RE = /#[0-9a-f]{3,8}\b|\b(?:rgb|rgba|hsl|hsla)\s*\(/i;
 const EMOJI_RE = /\p{Extended_Pictographic}/u;
 
 describe("DesignKit skin-aware chart engine", () => {
-  it("all kinds survive sanitizeDesignHtml with no removals across all 34 styles", () => {
+  it("all kinds survive sanitizeDesignHtml with no removals across all 37 styles", () => {
     for (const style of DESIGN_UI_STYLES) {
       const snippets = buildChartSnippets(style.slug);
       for (const kind of ALL_KINDS) {

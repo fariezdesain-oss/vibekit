@@ -18,6 +18,7 @@ import {
   type DesignUiStyleSlug,
 } from "@/design/styles/catalog";
 import type {
+  DesignEffectLevel,
   DesignPlatform,
   DesignRadiusPreset,
 } from "@/lib/schemas/design";
@@ -38,6 +39,8 @@ interface DesignPickerModalProps {
   onChangePrimaryOverride: (hex: string) => void;
   radiusPreset: DesignRadiusPreset;
   onChangeRadiusPreset: (preset: DesignRadiusPreset) => void;
+  effectLevel?: DesignEffectLevel;
+  onChangeEffectLevel?: (level: DesignEffectLevel) => void;
   activeFoundation: DesignFoundationSeed;
   activeStyle: DesignUiStyleDefinition;
   previewTokens: DesignTokens;
@@ -48,6 +51,16 @@ const RADIUS_OPTIONS: Array<{ value: DesignRadiusPreset; label: string }> = [
   { value: "sharp", label: "Tajam" },
   { value: "medium", label: "Sedang" },
   { value: "round", label: "Bulat" },
+];
+
+const EFFECT_LEVEL_OPTIONS: Array<{
+  value: DesignEffectLevel;
+  label: string;
+  hint: string;
+}> = [
+  { value: "calm", label: "Tenang", hint: "Cocok untuk halaman tabel & CRUD padat" },
+  { value: "balanced", label: "Seimbang", hint: "Standar profesional sesuai gaya" },
+  { value: "expressive", label: "Ekspresif", hint: "Lebih hidup untuk landing & onboarding" },
 ];
 
 const MODAL_TABS: Array<{
@@ -73,6 +86,8 @@ export function DesignPickerModal({
   onChangePrimaryOverride,
   radiusPreset,
   onChangeRadiusPreset,
+  effectLevel = "balanced",
+  onChangeEffectLevel,
   activeFoundation,
   activeStyle,
   previewTokens,
@@ -358,10 +373,43 @@ export function DesignPickerModal({
                     })}
                   </div>
                 </div>
+
+                {onChangeEffectLevel && (
+                  <div className="space-y-1.5 sm:col-span-2">
+                    <span className="block text-xs font-medium text-foreground">
+                      Intensitas Efek &amp; Gerak
+                    </span>
+                    <div className="flex flex-wrap items-center gap-2">
+                      {EFFECT_LEVEL_OPTIONS.map((opt) => {
+                        const active = effectLevel === opt.value;
+                        return (
+                          <button
+                            key={opt.value}
+                            type="button"
+                            aria-pressed={active}
+                            onClick={() => onChangeEffectLevel(opt.value)}
+                            className={cn(
+                              "min-h-[44px] sm:min-h-[38px] rounded-[10px] border px-3.5 py-1.5 text-xs font-medium transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-accent",
+                              active
+                                ? "border-accent bg-accent/15 text-foreground font-semibold"
+                                : "border-border bg-surface text-muted hover:text-foreground",
+                            )}
+                          >
+                            {opt.label}
+                          </button>
+                        );
+                      })}
+                    </div>
+                    <p className="text-[11px] text-muted">
+                      {EFFECT_LEVEL_OPTIONS.find((o) => o.value === effectLevel)?.hint}
+                    </p>
+                  </div>
+                )}
               </div>
 
               <StyleShowcaseStage
                 slug={uiStyle}
+                onChangeStyle={onSelectStyle}
                 foundation={activeFoundation}
                 tokens={previewTokens}
                 platform={platform}

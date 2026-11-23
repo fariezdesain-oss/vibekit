@@ -161,12 +161,21 @@ const ALLOWED_TAG_ATTRS: Record<string, Set<string>> = {
     "stroke-linejoin",
     "xmlns",
   ]),
-  path: new Set(["d", "fill", "stroke", "stroke-width", "stroke-linecap", "stroke-linejoin", "opacity"]),
-  circle: new Set(["cx", "cy", "r", "fill", "stroke", "stroke-width"]),
-  rect: new Set(["x", "y", "width", "height", "rx", "ry", "fill", "stroke", "stroke-width"]),
-  line: new Set(["x1", "y1", "x2", "y2", "stroke", "stroke-width"]),
-  polyline: new Set(["points", "fill", "stroke", "stroke-width"]),
-  polygon: new Set(["points", "fill", "stroke", "stroke-width"]),
+  path: new Set([
+    "d",
+    "fill",
+    "stroke",
+    "stroke-width",
+    "stroke-linecap",
+    "stroke-linejoin",
+    "stroke-dasharray",
+    "opacity",
+  ]),
+  circle: new Set(["cx", "cy", "r", "fill", "stroke", "stroke-width", "stroke-dasharray", "opacity"]),
+  rect: new Set(["x", "y", "width", "height", "rx", "ry", "fill", "stroke", "stroke-width", "stroke-dasharray", "opacity"]),
+  line: new Set(["x1", "y1", "x2", "y2", "stroke", "stroke-width", "stroke-linecap", "stroke-dasharray", "opacity"]),
+  polyline: new Set(["points", "fill", "stroke", "stroke-width", "stroke-linecap", "stroke-linejoin", "stroke-dasharray", "opacity"]),
+  polygon: new Set(["points", "fill", "stroke", "stroke-width", "stroke-linejoin", "stroke-dasharray", "opacity"]),
   g: new Set(["fill", "stroke", "transform", "opacity"]),
   defs: new Set(),
   lineargradient: new Set(["id", "x1", "y1", "x2", "y2", "gradientunits"]),
@@ -667,6 +676,16 @@ export function sanitizeDesignHtml(rawHtml: string): SanitizeHtmlResult {
           if (safeStyle) {
             cleanedAttrs.push({ name: "style", value: safeStyle });
           }
+          continue;
+        }
+
+        if (attrName === "stroke-dasharray") {
+          const dashVal = attr.value.trim();
+          if (!/^(none|[0-9]+(?:\.[0-9]+)?%?(?:[\s,]+[0-9]+(?:\.[0-9]+)?%?)*)$/i.test(dashVal)) {
+            recordRemoval(counts, "stroke-dasharray");
+            continue;
+          }
+          cleanedAttrs.push({ name: attrName, value: dashVal });
           continue;
         }
 

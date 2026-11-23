@@ -503,7 +503,7 @@ describe("DesignKit MCP communication fixes (Option A)", () => {
     const notStartedData = notStartedRes.structuredContent as {
       next_steps?: string[];
     };
-    expect(notStartedData.next_steps?.join(" ")).toContain("34 gaya UI/UX");
+    expect(notStartedData.next_steps?.join(" ")).toContain("37 gaya UI/UX");
 
     mockGetSummary.mockResolvedValue({
       project: {

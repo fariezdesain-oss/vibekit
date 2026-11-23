@@ -7,6 +7,20 @@ import { getProjectStructure } from "@/db/repositories/features-repo";
 import { listPrdForProject } from "@/db/repositories/prd-repo";
 import { generateDesignMd } from "@/design/design-md";
 import { resolveDesignUiStyleBySlug } from "@/design/styles/catalog";
+import { buildChartSnippets } from "@/design/styles/kit/charts";
+import {
+  buildCompactClassContract,
+  buildCompactDnaSummary,
+  buildCrudPatternsContract,
+  buildEffectBudgetForStyle,
+  resolveEffectiveEffectLevel,
+} from "@/design/styles/kit/contract";
+import { buildIconLibrary } from "@/design/styles/kit/icons";
+import { buildMotionStackContract } from "@/design/styles/kit/motion-stack";
+import {
+  resolveStyleKit,
+  STYLE_KIT_VERSION,
+} from "@/design/styles/kit/registry";
 import { renderCssVariables, resolveDesignTokens } from "@/design/tokens";
 import { projectIdInputSchema } from "@/lib/schemas/project";
 import {
@@ -68,6 +82,11 @@ export const getDesignContextTool: McpToolDefinition<
     }
 
     const uiStyleDef = resolveDesignUiStyleBySlug(design.uiStyle);
+    const styleKit = resolveStyleKit(uiStyleDef.slug);
+    const effectiveEffectLevel = resolveEffectiveEffectLevel({
+      explicitLevel: design.tokensOverride?.effectLevel,
+      featureNames: (structureData?.features ?? []).map((f) => f.title),
+    });
     const tokens = resolveDesignTokens(
       foundation,
       design.tokensOverride,
@@ -77,6 +96,7 @@ export const getDesignContextTool: McpToolDefinition<
       tokens,
       design.platform,
       uiStyleDef.slug,
+      effectiveEffectLevel,
     );
     const prdMap = new Map(
       (prdData?.sections ?? []).map((s) => [s.section, s.content]),
@@ -88,6 +108,7 @@ export const getDesignContextTool: McpToolDefinition<
       platform: design.platform,
       foundation,
       uiStyle: uiStyleDef.slug,
+      effectLevel: effectiveEffectLevel,
       tokens,
       pages: summary.pages,
       userBrief: design.userBrief,
@@ -121,6 +142,29 @@ export const getDesignContextTool: McpToolDefinition<
           css_recipe: uiStyleDef.cssRecipe,
           button_recipe: uiStyleDef.buttonRecipe,
           anti_patterns: uiStyleDef.antiPatterns,
+          kit: {
+            version: STYLE_KIT_VERSION,
+            dials: styleKit.dials,
+            icon_dialect: styleKit.iconDialect,
+            motion: styleKit.motion,
+            motion_stack: buildMotionStackContract(
+              uiStyleDef.slug,
+              effectiveEffectLevel,
+            ),
+            dna: buildCompactDnaSummary(uiStyleDef.slug),
+            effect_budget: buildEffectBudgetForStyle(
+              uiStyleDef.slug,
+              effectiveEffectLevel,
+            ),
+            composition_recipe: styleKit.dna.composition.recipe,
+            crud_patterns: buildCrudPatternsContract(uiStyleDef.slug),
+            rationale: styleKit.rationale,
+            signature_blocks: styleKit.signatureBlocks,
+            class_contract: buildCompactClassContract(uiStyleDef.slug),
+            icon_library: buildIconLibrary(uiStyleDef.slug),
+            chart_snippets: buildChartSnippets(uiStyleDef.slug),
+            reference_resource_uri: `vibekit://project/${summary.project.id}/design/style-reference`,
+          },
         },
         fusion_guide: {
           summary: `Padukan palet warna & tipografi Foundation "${foundation.name}" (--vk-color-*, --vk-font-*) dengan aturan permukaan, elevasi, dan tombol interaktif gaya "${uiStyleDef.name}".`,

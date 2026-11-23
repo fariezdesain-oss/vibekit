@@ -9,6 +9,7 @@ import {
   resolveDesignUiStyleBySlug,
   type DesignUiStyleSlug,
 } from "@/design/styles/catalog";
+import { renderStyleShowcaseDocument } from "@/design/styles/kit/showcase";
 import type { DesignPlatform } from "@/lib/schemas/design";
 
 export interface ExportDesignPageInput {
@@ -96,9 +97,18 @@ export function buildDesignExportZip(params: {
     }),
   };
 
+  const styleReferenceDoc = renderStyleShowcaseDocument({
+    slug: styleDef.slug,
+    tokens: params.tokens,
+    platform: params.platform,
+    language: params.language,
+    interactive: false,
+  });
+
   const files: Record<string, Uint8Array> = {
     "DESIGN.md": strToU8(designMd),
     "manifest.json": strToU8(JSON.stringify(manifest, null, 2)),
+    "style-reference.html": strToU8(styleReferenceDoc.html),
   };
 
   for (const page of params.pages) {

@@ -149,6 +149,7 @@ export default async function DesignKitProjectPage({
         platform={summary.design.platform}
         foundationSlug={activeFoundation.slug}
         foundationName={activeFoundation.name}
+        tokensOverride={summary.design.tokensOverride}
         uiStyle={activeStyle.slug}
         uiStyleName={`${activeStyle.number}. ${activeStyle.name}`}
         foundations={foundations}

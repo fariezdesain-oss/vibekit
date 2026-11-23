@@ -82,7 +82,7 @@ const COMBINED_TOOLS: McpToolDefinition[] = [
 ];
 
 const DESIGN_RESOURCE_RE =
-  /^vibekit:\/\/project\/([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})\/(design-md|design\/pages\/[a-z0-9-]+)$/i;
+  /^vibekit:\/\/project\/([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})\/(design-md|design\/style-reference|design\/pages\/[a-z0-9-]+)$/i;
 
 /**
  * Creates a combined VibeKit + DesignKit MCP server instance intended for single-connector

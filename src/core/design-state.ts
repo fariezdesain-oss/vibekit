@@ -1,4 +1,5 @@
 import type { TargetPlatform } from "@/core/templates";
+import { DESIGN_UI_STYLE_SLUGS } from "@/design/styles/catalog";
 import type {
   DesignPlatform,
   DesignProjectStatus,
@@ -35,7 +36,7 @@ export function assertAllowedDesignStage(
       allowed: false,
       code: "DESIGN_NOT_READY",
       problem: "Desain untuk project ini belum dimulai oleh user di DesignKit.",
-      fix: "Minta user membuka halaman DesignKit (/designkit/p/<project_id>), memilih platform, fondasi, serta 1 dari 34 gaya UI/UX, lalu menekan Mulai desain.",
+      fix: `Minta user membuka halaman DesignKit (/designkit/p/<project_id>), memilih platform, fondasi, serta 1 dari ${DESIGN_UI_STYLE_SLUGS.length} gaya UI/UX, lalu menekan Mulai desain.`,
     };
   }
 

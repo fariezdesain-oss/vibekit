@@ -48,6 +48,7 @@ import {
 } from "@/design/tokens";
 import { readApiErrorMessage, readJsonSafe } from "@/lib/http-client";
 import type {
+  DesignEffectLevel,
   DesignPlatform,
   DesignRadiusPreset,
 } from "@/lib/schemas/design";
@@ -83,6 +84,8 @@ export function DesignSetup({
   const [primaryOverride, setPrimaryOverride] = useState("");
   const [radiusPreset, setRadiusPreset] =
     useState<DesignRadiusPreset>("medium");
+  const [effectLevel, setEffectLevel] =
+    useState<DesignEffectLevel>("balanced");
   const [userBrief, setUserBrief] = useState("");
   const [references, setReferences] =
     useState<DesignReferenceMeta[]>(initialReferences);
@@ -130,9 +133,10 @@ export function DesignSetup({
         tokens: previewTokens,
         platform,
         uiStyle: activeStyle.slug,
+        effectLevel,
         scopeClass: "vk-setup-preview",
       }),
-    [previewTokens, platform, activeStyle.slug],
+    [previewTokens, platform, activeStyle.slug, effectLevel],
   );
 
   const isTranslucentStyle =
@@ -288,13 +292,19 @@ export function DesignSetup({
 
     setSubmitting(true);
     try {
-      const override: { primary?: string; radiusPreset?: DesignRadiusPreset } =
-        {};
+      const override: {
+        primary?: string;
+        radiusPreset?: DesignRadiusPreset;
+        effectLevel?: DesignEffectLevel;
+      } = {};
       if (primaryOverride.trim()) {
         override.primary = primaryOverride.trim();
       }
       if (radiusPreset !== "medium") {
         override.radiusPreset = radiusPreset;
+      }
+      if (effectLevel !== "balanced") {
+        override.effectLevel = effectLevel;
       }
 
       const trimmedBrief = userBrief.trim();
@@ -641,6 +651,8 @@ export function DesignSetup({
           onChangePrimaryOverride={setPrimaryOverride}
           radiusPreset={radiusPreset}
           onChangeRadiusPreset={setRadiusPreset}
+          effectLevel={effectLevel}
+          onChangeEffectLevel={setEffectLevel}
           activeFoundation={activeFoundation}
           activeStyle={activeStyle}
           previewTokens={previewTokens}

@@ -177,7 +177,7 @@ describe("DesignKit icon engine (24 glyphs x 9 dialects)", () => {
     expect(rendered.size).toBe(ALL_DIALECTS.length);
   });
 
-  it("buildIconLibrary has 24 entries, maps slug to its dialect, and stays under 700 bytes per entry", () => {
+  it("buildIconLibrary has 24 entries, maps slug to its IconDna, and stays compact & sanitizer-clean", () => {
     const minimalLib = buildIconLibrary("minimalism");
     const pixelLib = buildIconLibrary("pixel-art-8bit");
     const neoLib = buildIconLibrary("neubrutalism");
@@ -188,13 +188,14 @@ describe("DesignKit icon engine (24 glyphs x 9 dialects)", () => {
       for (const name of ICON_NAMES) {
         const svg = lib[name];
         expect(typeof svg).toBe("string");
-        expect(Buffer.byteLength(svg, "utf8")).toBeLessThan(700);
+        expect(Buffer.byteLength(svg, "utf8")).toBeLessThan(1400);
         expect(sanitizeDesignHtml(svg).sanitized).toEqual([]);
       }
     }
 
-    expect(minimalLib.cari).toBe(renderIcon("cari", "line-fine"));
-    expect(pixelLib.cari).toBe(renderIcon("cari", "pixel"));
-    expect(neoLib.cari).toBe(renderIcon("cari", "line-bold"));
+    expect(minimalLib.cari).toContain('stroke-width="1.25"');
+    expect(pixelLib.cari).toContain('viewBox="0 0 12 12"');
+    expect(neoLib.cari).toContain('stroke-width="2.25"');
+    expect(new Set([minimalLib.cari, pixelLib.cari, neoLib.cari]).size).toBe(3);
   });
 });

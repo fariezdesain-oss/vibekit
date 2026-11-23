@@ -16,9 +16,9 @@ import {
   resolveDesignTokens,
 } from "@/design/tokens";
 
-describe("DesignKit 34 UI/UX styles & Foundation fusion", () => {
-  it("defines all 34 requested UI/UX styles in exact numbered order with recipes and anti-patterns", () => {
-    expect(DESIGN_UI_STYLES).toHaveLength(34);
+describe("DesignKit 37 UI/UX styles & Foundation fusion", () => {
+  it("defines all 37 requested UI/UX styles in exact numbered order with recipes and anti-patterns", () => {
+    expect(DESIGN_UI_STYLES).toHaveLength(37);
     expect(DESIGN_UI_STYLES.map((s) => `${s.number}. ${s.name}`)).toEqual([
       "1. Minimalism",
       "2. Flat Design",
@@ -54,10 +54,13 @@ describe("DesignKit 34 UI/UX styles & Foundation fusion", () => {
       "32. Scrollytelling",
       "33. Gamified UI",
       "34. Generative / AI-Adaptive UI",
+      "35. Material You",
+      "36. Terminal",
+      "37. Manga",
     ]);
 
     const uniqueSlugs = new Set(DESIGN_UI_STYLES.map((s) => s.slug));
-    expect(uniqueSlugs.size).toBe(34);
+    expect(uniqueSlugs.size).toBe(37);
 
     for (const style of DESIGN_UI_STYLES) {
       expect(style.summary.trim().length).toBeGreaterThan(10);
@@ -104,7 +107,7 @@ describe("DesignKit 34 UI/UX styles & Foundation fusion", () => {
     expect(resolveDesignUiStyleBySlug("unknown-style").slug).toBe("minimalism");
   });
 
-  it("maintains WCAG AA text/button contrast across all 25 foundations x 34 styles (850 pairs), including dark-primary foundations forced dark", () => {
+  it("maintains WCAG AA text/button contrast across all 25 foundations x 37 styles (925 pairs), including dark-primary foundations forced dark", () => {
     for (const foundation of DEFAULT_DESIGN_FOUNDATIONS) {
       for (const style of DESIGN_UI_STYLES) {
         const tokens = resolveDesignTokens(foundation, null, style.slug);

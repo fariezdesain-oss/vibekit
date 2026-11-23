@@ -9,10 +9,11 @@ import {
   RotateCcw,
   ZoomIn,
 } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import type { DesignCommentViewItem } from "@/components/design/CommentSidebar";
 import type { DeviceViewportKey } from "@/components/design/DeviceToggle";
 import type { DesignPageViewItem } from "@/components/design/PlanEditor";
+import { useMotionRuntimeCode } from "@/components/design/use-motion-runtime-url";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { getFrameBoxMetrics } from "@/design/canvas-flow";
@@ -93,6 +94,20 @@ export function PageFrame({
   const iframeRef = useRef<HTMLIFrameElement | null>(null);
   const [inView, setInView] = useState(true);
   const [pageActionBusy, setPageActionBusy] = useState(false);
+  const motionRuntimeCode = useMotionRuntimeCode();
+
+  const enhancedSrcDoc = useMemo(() => {
+    if (!renderedSrcDoc || !motionRuntimeCode) return renderedSrcDoc;
+    if (renderedSrcDoc.includes('id="vk-motion-runtime"')) return renderedSrcDoc;
+    const nonceMatch = /script-src\s+'nonce-([^']+)'/.exec(renderedSrcDoc);
+    if (!nonceMatch) return renderedSrcDoc;
+    const nonce = nonceMatch[1]!;
+    const safeCode = motionRuntimeCode.replace(/<\/script/gi, "<\\/script");
+    return renderedSrcDoc.replace(
+      "</body>",
+      `<script nonce="${nonce}" id="vk-motion-runtime">${safeCode}</script>\n</body>`,
+    );
+  }, [motionRuntimeCode, renderedSrcDoc]);
 
   const { dims, scale, scaledWidth, scaledHeight, outerWidth } =
     getFrameBoxMetrics(platform, viewport);
@@ -428,7 +443,7 @@ export function PageFrame({
               width={dims.width}
               height={dims.height}
               sandbox="allow-scripts"
-              srcDoc={renderedSrcDoc}
+              srcDoc={enhancedSrcDoc ?? renderedSrcDoc}
               className={
                 disableIframePointer
                   ? "pointer-events-none"

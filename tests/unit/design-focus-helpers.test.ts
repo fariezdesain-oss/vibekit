@@ -4,6 +4,7 @@ import {
   getDesignPageStatusLabel,
   getDesignProjectStatusLabel,
   summarizeLintIssues,
+  summarizeStyleConformance,
 } from "@/design/focus-helpers";
 
 describe("DesignKit focus modal & comment pin helpers", () => {
@@ -70,5 +71,48 @@ describe("DesignKit focus modal & comment pin helpers", () => {
     expect(getDesignProjectStatusLabel("plan_ready")).toBe("Rencana siap");
     expect(getDesignProjectStatusLabel("building")).toBe("Membangun halaman");
     expect(getDesignProjectStatusLabel("done")).toBe("Selesai");
+  });
+
+  it("summarizeStyleConformance extracts only L20 and L22-L26 issues", () => {
+    expect(summarizeStyleConformance(null)).toEqual({ ok: true, issues: [] });
+
+    const nonStyleOnly = summarizeStyleConformance({
+      errors: [],
+      warnings: [
+        {
+          rule: "L10",
+          message: "Heading melompat.",
+          count: 1,
+          hint: "Urutkan heading.",
+        },
+      ],
+    });
+    expect(nonStyleOnly).toEqual({ ok: true, issues: [] });
+
+    const withStyleIssues = summarizeStyleConformance({
+      errors: [],
+      warnings: [
+        {
+          rule: "L10",
+          message: "Heading melompat.",
+          count: 1,
+          hint: "Urutkan heading.",
+        },
+        {
+          rule: "L22",
+          message: "2 tombol belum memakai kelas vk-btn.",
+          count: 2,
+          hint: "Pakai .vk-btn.",
+        },
+        {
+          rule: "L25",
+          message: "1 em dash ditemukan.",
+          count: 1,
+          hint: "Hapus em dash.",
+        },
+      ],
+    });
+    expect(withStyleIssues.ok).toBe(false);
+    expect(withStyleIssues.issues.map((i) => i.rule)).toEqual(["L22", "L25"]);
   });
 });

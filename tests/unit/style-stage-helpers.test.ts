@@ -5,6 +5,7 @@ import { describe, expect, it } from "vitest";
 import {
   SHOWCASE_QUICK_JUMPS,
   buildStageDoc,
+  buildStageDocKey,
   buildTokenPatchMessage,
   filterDesignUiStyles,
   moveStyleSelection,
@@ -294,5 +295,23 @@ describe("style-stage-helpers", () => {
     expect(
       filterDesignUiStyles(DESIGN_UI_STYLES, "tidak-ada-gaya-ini", "all"),
     ).toEqual([]);
+  });
+
+  it("buildStageDocKey produces a fresh key when simulation revision increments for manual reload", () => {
+    const k0 = buildStageDocKey({
+      slug: "scrollytelling",
+      platform: "web",
+      hasMotionRuntime: true,
+      revision: 0,
+    });
+    const k1 = buildStageDocKey({
+      slug: "scrollytelling",
+      platform: "web",
+      hasMotionRuntime: true,
+      revision: 1,
+    });
+    expect(k0).toBe("scrollytelling:web:m1:0");
+    expect(k1).toBe("scrollytelling:web:m1:1");
+    expect(k0).not.toBe(k1);
   });
 });

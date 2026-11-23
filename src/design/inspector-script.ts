@@ -329,7 +329,59 @@ export function getFrameInspectorScript(): string {
     }
   });
 
+  function closeOpenTargetModal() {
+    var closed = false;
+    if (document.querySelectorAll) {
+      var openModals = document.querySelectorAll('.vk-modal[data-open="true"]');
+      for (var i = 0; i < openModals.length; i += 1) {
+        openModals[i].removeAttribute('data-open');
+        closed = true;
+      }
+    }
+    var hash = window.location && window.location.hash ? window.location.hash.slice(1) : '';
+    if (hash) {
+      var modalEl = document.getElementById(hash);
+      if (modalEl && modalEl.classList && modalEl.classList.contains('vk-modal')) {
+        closed = true;
+        try {
+          window.location.hash = 'vk-close';
+        } catch (_e) {
+          // Ignore restricted hash updates in opaque frames
+        }
+      }
+    }
+    return closed;
+  }
+
+  function handleInPageModalHashLink(trigger) {
+    if (!trigger || !trigger.tagName || trigger.tagName.toLowerCase() !== 'a') return false;
+    var href = (getAttr(trigger, 'href') || '').trim();
+    if (!href || href.charAt(0) !== '#') return false;
+    var id = href.slice(1);
+    if (id === 'vk-close' || id === '' || trigger.closest && trigger.closest('.vk-modal')) {
+      closeOpenTargetModal();
+      return true;
+    }
+    var targetEl = document.getElementById(id);
+    if (targetEl && targetEl.classList && targetEl.classList.contains('vk-modal')) {
+      closeOpenTargetModal();
+      targetEl.setAttribute('data-open', 'true');
+      return true;
+    }
+    return false;
+  }
+
   window.addEventListener('keydown', function(ev) {
+    if (ev.key === 'Escape' && !commentMode) {
+      if (closeOpenDropdowns(null)) {
+        ev.preventDefault();
+        return;
+      }
+      if (closeOpenTargetModal()) {
+        ev.preventDefault();
+        return;
+      }
+    }
     if (!forwardWheel) return;
     var activeEl = document.activeElement;
     var editing = isEditableFormControl(activeEl) || (activeEl && activeEl.isContentEditable);
@@ -486,6 +538,17 @@ export function getFrameInspectorScript(): string {
     }
   }, true);
 
+  function closeOpenDropdowns(exceptEl) {
+    var closed = false;
+    var openDds = document.querySelectorAll('.vk-dropdown[open]');
+    for (var i = 0; i < openDds.length; i += 1) {
+      if (exceptEl && openDds[i] === exceptEl) continue;
+      openDds[i].removeAttribute('open');
+      closed = true;
+    }
+    return closed;
+  }
+
   document.addEventListener('click', function(ev) {
     if (suppressNextClick) {
       suppressNextClick = false;
@@ -494,7 +557,43 @@ export function getFrameInspectorScript(): string {
       return;
     }
 
+    if (!commentMode && ev.target && typeof ev.target.closest === 'function') {
+      var ddOption = ev.target.closest('.vk-dropdown-option');
+      if (ddOption) {
+        ev.preventDefault();
+        ev.stopPropagation();
+        var ddOwner = ddOption.closest('.vk-dropdown');
+        if (ddOwner) {
+          var optVal = getAttr(ddOption, 'data-value') || '';
+          var labelEl = querySel(ddOption, '.vk-dropdown-option-label');
+          var labelTextVal = ((labelEl ? labelEl.textContent : ddOption.textContent) || '').trim();
+          var valEl = querySel(ddOwner, '.vk-dropdown-value');
+          if (valEl && labelTextVal) valEl.textContent = labelTextVal;
+          if (optVal) ddOwner.setAttribute('data-value', optVal);
+          var allOpts = ddOwner.querySelectorAll('.vk-dropdown-option');
+          for (var oi = 0; oi < allOpts.length; oi += 1) {
+            allOpts[oi].setAttribute('aria-selected', allOpts[oi] === ddOption ? 'true' : 'false');
+          }
+          ddOwner.removeAttribute('open');
+        }
+        return;
+      }
+      var ddTrigger = ev.target.closest('.vk-dropdown-trigger');
+      if (ddTrigger) {
+        closeOpenDropdowns(ddTrigger.closest('.vk-dropdown'));
+        return;
+      }
+      if (!ev.target.closest('.vk-dropdown')) {
+        closeOpenDropdowns(null);
+      }
+    }
+
     var trigger = resolveInteractiveTrigger(ev.target);
+    if (!commentMode && trigger && handleInPageModalHashLink(trigger)) {
+      ev.preventDefault();
+      ev.stopPropagation();
+      return;
+    }
     if (trigger) {
       ev.preventDefault();
     }

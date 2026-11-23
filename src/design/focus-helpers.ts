@@ -64,3 +64,43 @@ export function summarizeLintIssues(
     totalIssues: errors.length + warnings.length,
   };
 }
+
+const STYLE_CONFORMANCE_RULES = new Set([
+  "L20",
+  "L22",
+  "L23",
+  "L24",
+  "L25",
+  "L26",
+  "L27",
+  "L28",
+  "L29",
+]);
+
+export interface StyleConformanceIssue {
+  level: "error" | "warning";
+  rule: string;
+  message: string;
+  count: number;
+  hint: string;
+}
+
+export function summarizeStyleConformance(
+  lint: DesignLintResultJson | null | undefined,
+): { ok: boolean; issues: StyleConformanceIssue[] } {
+  const issues: StyleConformanceIssue[] = [];
+  for (const err of lint?.errors ?? []) {
+    if (STYLE_CONFORMANCE_RULES.has(err.rule)) {
+      issues.push({ level: "error", ...err });
+    }
+  }
+  for (const warn of lint?.warnings ?? []) {
+    if (STYLE_CONFORMANCE_RULES.has(warn.rule)) {
+      issues.push({ level: "warning", ...warn });
+    }
+  }
+  return {
+    ok: issues.length === 0,
+    issues,
+  };
+}

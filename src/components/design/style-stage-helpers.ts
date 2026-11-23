@@ -21,6 +21,7 @@ export const SHOWCASE_QUICK_JUMPS: readonly ShowcaseQuickJumpItem[] = [
   { id: "ikon", label: "Ikon" },
   { id: "grafik", label: "Grafik" },
   { id: "gerak", label: "Gerak" },
+  { id: "crud", label: "Modal CRUD" },
   { id: "khas", label: "Khas gaya" },
 ] as const;
 
@@ -42,10 +43,20 @@ export function moveStyleSelection(
   return order[(index + 1) % order.length]!;
 }
 
+export function buildStageDocKey(p: {
+  slug: DesignUiStyleSlug;
+  platform: DesignPlatform;
+  hasMotionRuntime: boolean;
+  revision: number;
+}): string {
+  return `${p.slug}:${p.platform}:${p.hasMotionRuntime ? "m1" : "m0"}:${p.revision}`;
+}
+
 export function buildStageDoc(p: {
   slug: DesignUiStyleSlug;
   tokens: DesignTokens;
   platform: DesignPlatform;
+  motionRuntimeCode?: string | null;
   nonce?: string;
 }): string {
   return renderStyleShowcaseDocument({
@@ -53,6 +64,7 @@ export function buildStageDoc(p: {
     tokens: p.tokens,
     platform: p.platform,
     interactive: true,
+    motionRuntimeCode: p.motionRuntimeCode,
     nonce: p.nonce,
   }).html;
 }

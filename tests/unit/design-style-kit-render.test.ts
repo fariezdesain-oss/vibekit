@@ -103,7 +103,7 @@ describe("DesignKit Style Kit base/motion CSS and renderFrameHtml injection", ()
     expect(styleIdx).toBeGreaterThan(kitIdx);
   });
 
-  it("kit CSS never uses transition: all across all 34 styles and both platforms", () => {
+  it("kit CSS never uses transition: all across all 37 styles and both platforms", () => {
     for (const style of DESIGN_UI_STYLES) {
       for (const platform of ["web", "mobile"] as const) {
         const css = renderKitCss(style.slug, platform);

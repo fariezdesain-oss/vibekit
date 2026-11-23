@@ -20,7 +20,7 @@ import {
   SHOWCASE_SECTIONS,
 } from "@/design/styles/kit/conformance";
 import { ICON_NAMES } from "@/design/styles/kit/icons";
-import { resolveStyleKit } from "@/design/styles/kit/registry";
+import { STYLE_KIT_SPECS } from "@/design/styles/kit/registry";
 import {
   renderStyleShowcaseBody,
   renderStyleShowcaseDocument,
@@ -230,20 +230,30 @@ describe("DesignKit Style Showcase composer & 4 pilot skins", () => {
       "state",
       "gerak",
       "tabel",
+      "crud",
     ]);
     expect(SHOWCASE_SECTIONS.map((s) => s.id)).toEqual([...SHOWCASE_SECTION_IDS]);
   });
 
-  it("wires non-empty skinCss for all 4 pilot styles", () => {
-    for (const slug of PILOT_STYLE_SLUGS) {
-      const kit = resolveStyleKit(slug);
-      expect(kit.skinCss.trim().length).toBeGreaterThan(0);
+  it("wires non-empty skinCss and dedicated signature block for every style in registry", () => {
+    for (const kit of STYLE_KIT_SPECS) {
+      expect(kit.skinCss.trim().length, `${kit.slug} missing skinCss`).toBeGreaterThan(0);
+      const ramp = DEFAULT_DESIGN_FOUNDATIONS.find((f) => f.slug === "ramp")!;
+      const tokens = resolveDesignTokens(ramp, null, kit.slug);
+      const body = renderStyleShowcaseBody({
+        slug: kit.slug,
+        tokens,
+        platform: "web",
+      });
+      expect(body, `${kit.slug} fell back to default signature block`).not.toContain(
+        "Blok khas gaya:",
+      );
     }
   });
 
-  it("showcase contains all 13 section ids plus style signature blocks across 4 pilot styles x 3 foundations", () => {
-    for (const slug of PILOT_STYLE_SLUGS) {
-      const kit = resolveStyleKit(slug);
+  it("showcase contains all 13 section ids plus style signature blocks across all styles x 3 foundations", () => {
+    for (const kit of STYLE_KIT_SPECS) {
+      const slug = kit.slug;
       for (const foundationSlug of TEST_FOUNDATIONS) {
         const foundation = DEFAULT_DESIGN_FOUNDATIONS.find(
           (f) => f.slug === foundationSlug,
@@ -281,8 +291,11 @@ describe("DesignKit Style Showcase composer & 4 pilot skins", () => {
     }
   });
 
-  it("showcase body and full static document survive sanitizeDesignHtml with an empty sanitized list", () => {
-    for (const slug of PILOT_STYLE_SLUGS) {
+  it(
+    "showcase body and full static document survive sanitizeDesignHtml with an empty sanitized list",
+    { timeout: 25_000 },
+    () => {
+    for (const { slug } of STYLE_KIT_SPECS) {
       for (const foundationSlug of TEST_FOUNDATIONS) {
         const foundation = DEFAULT_DESIGN_FOUNDATIONS.find(
           (f) => f.slug === foundationSlug,
@@ -304,8 +317,11 @@ describe("DesignKit Style Showcase composer & 4 pilot skins", () => {
     }
   });
 
-  it("lintDesignPage on showcase body and extracted document CSS passes with zero errors and zero warnings", () => {
-    for (const slug of PILOT_STYLE_SLUGS) {
+  it(
+    "lintDesignPage on showcase body and extracted document CSS passes with zero errors and zero warnings",
+    { timeout: 25_000 },
+    () => {
+    for (const { slug } of STYLE_KIT_SPECS) {
       for (const foundationSlug of TEST_FOUNDATIONS) {
         const foundation = DEFAULT_DESIGN_FOUNDATIONS.find(
           (f) => f.slug === foundationSlug,
@@ -325,7 +341,7 @@ describe("DesignKit Style Showcase composer & 4 pilot skins", () => {
           });
 
           expect(bodyLint.errors).toEqual([]);
-          expect(bodyLint.warnings).toEqual([]);
+          expect(bodyLint.warnings, `${slug}/${foundationSlug}/${platform} bodyLint`).toEqual([]);
           expect(bodyLint.info ?? []).toEqual([]);
 
           const doc = renderStyleShowcaseDocument({
@@ -352,21 +368,26 @@ describe("DesignKit Style Showcase composer & 4 pilot skins", () => {
 
           expect(docLint.errors).toEqual([]);
           // #vk-tokens defines --vk-* color variables (L12 counts hex values in declarations) and base.ts
-          // sets default pill 999px before pixel-art-8bit skin overrides it to 0px (L20); every other
+          // sets default pill 999px / shadows overridden by zero-radius/flat skins (L20); every other
           // lint rule (L10, L11, L13, L14, L15, L16, L17, L18, L19) must remain strictly zero-warning.
           const unexpectedWarnings = docLint.warnings.filter(
             (w) =>
               w.rule !== "L12" &&
-              !(slug === "pixel-art-8bit" && w.rule === "L20"),
+              !(
+                (slug === "pixel-art-8bit" ||
+                  slug === "brutalism" ||
+                  slug === "flat-design") &&
+                w.rule === "L20"
+              ),
           );
-          expect(unexpectedWarnings).toEqual([]);
+          expect(unexpectedWarnings, `${slug}/${foundationSlug}/${platform} docLint`).toEqual([]);
         }
       }
     }
   });
 
   it("body html structural skeleton is identical across foundations once --vk-* readouts are normalized", () => {
-    for (const slug of PILOT_STYLE_SLUGS) {
+    for (const { slug } of STYLE_KIT_SPECS) {
       for (const platform of ["web", "mobile"] as const) {
         const normalizedBodies = TEST_FOUNDATIONS.map((foundationSlug) => {
           const foundation = DEFAULT_DESIGN_FOUNDATIONS.find(
@@ -384,7 +405,7 @@ describe("DesignKit Style Showcase composer & 4 pilot skins", () => {
   });
 
   it("anti-slop scan and assertShowcaseConformance pass on extracted document CSS and catch violations", () => {
-    for (const slug of PILOT_STYLE_SLUGS) {
+    for (const { slug } of STYLE_KIT_SPECS) {
       const ramp = DEFAULT_DESIGN_FOUNDATIONS.find((f) => f.slug === "ramp")!;
       const tokens = resolveDesignTokens(ramp, null, slug);
       const doc = renderStyleShowcaseDocument({
@@ -429,7 +450,7 @@ describe("DesignKit Style Showcase composer & 4 pilot skins", () => {
   });
 
   it("every interactive control is semantic (button/a/input/label-for/summary), includes 24 icons, 5 charts, and decision table", () => {
-    for (const slug of PILOT_STYLE_SLUGS) {
+    for (const { slug } of STYLE_KIT_SPECS) {
       const ramp = DEFAULT_DESIGN_FOUNDATIONS.find((f) => f.slug === "ramp")!;
       const tokens = resolveDesignTokens(ramp, null, slug);
       const body = renderStyleShowcaseBody({ slug, tokens, platform: "web" });
@@ -492,7 +513,7 @@ describe("DesignKit Style Showcase composer & 4 pilot skins", () => {
 
   it("body and full document sizes remain strictly below 204800 bytes", () => {
     const ramp = DEFAULT_DESIGN_FOUNDATIONS.find((f) => f.slug === "ramp")!;
-    for (const slug of PILOT_STYLE_SLUGS) {
+    for (const { slug } of STYLE_KIT_SPECS) {
       const tokens = resolveDesignTokens(ramp, null, slug);
       const body = renderStyleShowcaseBody({ slug, tokens, platform: "web" });
       const docStatic = renderStyleShowcaseDocument({
@@ -518,7 +539,7 @@ describe("DesignKit Style Showcase composer & 4 pilot skins", () => {
     }
   });
 
-  it("actual CSS skin pairs (btn-primary, btn-secondary, btn-danger, chip, chip-active, badge, alert ok/warn/danger/info, tab-active, tab-inactive, glass pane) meet WCAG AA (>= 4.5) across all 25 foundations x 4 pilot styles", () => {
+  it("actual CSS skin pairs (btn-primary, btn-secondary, btn-danger, chip, chip-active, badge, alert ok/warn/danger/info, tab-active, tab-inactive, glass pane) meet WCAG AA (>= 4.5) across all 25 foundations x all styles", () => {
     const componentTargets: ReadonlyArray<{
       name: string;
       selectors: readonly string[];
@@ -543,11 +564,26 @@ describe("DesignKit Style Showcase composer & 4 pilot skins", () => {
       { name: "card-raised", selectors: [".vk-card", ".vk-card--raised"] },
       { name: "toast", selectors: [".vk-toast"] },
       { name: "dialog-preview", selectors: [".vk-dialog-preview"] },
+      {
+        name: "sidebar-active",
+        selectors: [".vk-sidebar a", '.vk-sidebar a[aria-current="page"]'],
+      },
+      {
+        name: "nav-active",
+        selectors: [".vk-nav a", '.vk-nav a[aria-current="page"]'],
+      },
+      { name: "dropdown-trigger", selectors: [".vk-dropdown-trigger"] },
+      { name: "dropdown-menu", selectors: [".vk-dropdown-menu"] },
+      { name: "dropdown-option", selectors: [".vk-dropdown-option"] },
+      {
+        name: "dropdown-option-selected",
+        selectors: [".vk-dropdown-option", '.vk-dropdown-option[aria-selected="true"]'],
+      },
       { name: "glass-pane", selectors: [".vk-sig-glass-pane"] },
     ];
 
     const kitCssBySlug = new Map<string, csstree.CssNode>();
-    for (const slug of PILOT_STYLE_SLUGS) {
+    for (const { slug } of STYLE_KIT_SPECS) {
       const sampleTokens = resolveDesignTokens(
         DEFAULT_DESIGN_FOUNDATIONS[0]!,
         null,
@@ -603,7 +639,7 @@ describe("DesignKit Style Showcase composer & 4 pilot skins", () => {
       string,
       Array<{ name: string; color?: string; backgroundColor?: string }>
     >();
-    for (const slug of PILOT_STYLE_SLUGS) {
+    for (const { slug } of STYLE_KIT_SPECS) {
       const ast = kitCssBySlug.get(slug)!;
       resolvedPairsBySlug.set(
         slug,
@@ -615,12 +651,12 @@ describe("DesignKit Style Showcase composer & 4 pilot skins", () => {
     }
 
     for (const foundation of DEFAULT_DESIGN_FOUNDATIONS) {
-      for (const slug of PILOT_STYLE_SLUGS) {
+      for (const { slug } of STYLE_KIT_SPECS) {
         const tokens = resolveDesignTokens(foundation, null, slug);
         const vars = parseCssVars(renderCssVariables(tokens, "web", slug));
         const pairs = resolvedPairsBySlug.get(slug)!;
         const worstCaseGlassBackdrop =
-          slug === "glassmorphism"
+          slug === "glassmorphism" || slug === "liquid-glass" || slug === "spatial-ui"
             ? mixHex(tokens.color.surface, tokens.color.primary, 0.28)
             : tokens.color.surface;
 
@@ -654,7 +690,7 @@ describe("DesignKit Style Showcase composer & 4 pilot skins", () => {
   });
 
   it("extracted document CSS enforces loading-only infinite animation with prefers-reduced-motion override and backdrop-filter <= 2 per document", () => {
-    for (const slug of PILOT_STYLE_SLUGS) {
+    for (const { slug } of STYLE_KIT_SPECS) {
       const ramp = DEFAULT_DESIGN_FOUNDATIONS.find((f) => f.slug === "ramp")!;
       const tokens = resolveDesignTokens(ramp, null, slug);
       for (const platform of ["web", "mobile"] as const) {
@@ -877,5 +913,311 @@ describe("DesignKit Style Showcase composer & 4 pilot skins", () => {
     expect(tokensStyleEl.textContent).toContain(
       `--vk-color-primary: ${railwayTokens.color.primary};`,
     );
+  });
+
+  it("SHOWCASE_BRIDGE_SCRIPT intercepts all link clicks, auxclick, and form submits in-place without navigating away", () => {
+    const rampFoundation = DEFAULT_DESIGN_FOUNDATIONS.find((f) => f.slug === "ramp")!;
+    const interactiveDoc = renderStyleShowcaseDocument({
+      slug: "minimalism",
+      tokens: resolveDesignTokens(rampFoundation, null, "minimalism"),
+      platform: "web",
+      interactive: true,
+    });
+    const interactiveAssets = extractDocumentAssets(interactiveDoc.html);
+    const bridgeCode = interactiveAssets.scripts[0]!.text;
+
+    const docListeners = new Map<string, (ev: Record<string, unknown>) => void>();
+    const winListeners = new Map<string, (ev: Record<string, unknown>) => void>();
+
+    interface MockNode {
+      tagName: string;
+      textContent: string;
+      disabled: boolean;
+      parentElement: MockNode | null;
+      classList: {
+        add(c: string): void;
+        remove(c: string): void;
+        contains(c: string): boolean;
+      };
+      getAttribute(name: string): string | null;
+      setAttribute(name: string, val: string): void;
+      removeAttribute(name: string): void;
+      appendChild(child: MockNode): MockNode;
+      setChildren(list: MockNode[]): void;
+      querySelector(sel: string): MockNode | null;
+      querySelectorAll(sel: string): MockNode[];
+      closest(sel: string): MockNode | null;
+    }
+
+    function makeNode(tag: string, attrs: Record<string, string> = {}): MockNode {
+      const classes = new Set((attrs.class ?? "").split(/\s+/).filter(Boolean));
+      const attrMap = new Map<string, string>(Object.entries(attrs));
+      let children: MockNode[] = [];
+      const node: MockNode = {
+        tagName: tag.toUpperCase(),
+        textContent: attrs.text ?? "",
+        disabled: false,
+        parentElement: null,
+        classList: {
+          add(c: string) {
+            classes.add(c);
+          },
+          remove(c: string) {
+            classes.delete(c);
+          },
+          contains(c: string) {
+            return classes.has(c);
+          },
+        },
+        getAttribute(name: string) {
+          return attrMap.get(name) ?? null;
+        },
+        setAttribute(name: string, val: string) {
+          attrMap.set(name, val);
+        },
+        removeAttribute(name: string) {
+          attrMap.delete(name);
+        },
+        appendChild(child: MockNode) {
+          child.parentElement = node;
+          children.push(child);
+          return child;
+        },
+        setChildren(list: MockNode[]) {
+          children = list;
+          for (const c of children) c.parentElement = node;
+        },
+        querySelector(sel: string) {
+          const all = node.querySelectorAll(sel);
+          return all[0] ?? null;
+        },
+        querySelectorAll(sel: string) {
+          const collect = (root: MockNode, pred: (n: MockNode) => boolean): MockNode[] => {
+            const out: MockNode[] = [];
+            const walk = (n: MockNode) => {
+              if (pred(n)) out.push(n);
+              for (const child of n.querySelectorAll("__direct__")) {
+                walk(child);
+              }
+            };
+            for (const c of children) walk(c);
+            return out;
+          };
+          if (sel === "__direct__") return children;
+          if (sel === '.vk-modal[data-open="true"]') {
+            return collect(
+              node,
+              (c) => c.classList.contains("vk-modal") && c.getAttribute("data-open") === "true",
+            );
+          }
+          if (sel === ".vk-dropdown[open]") {
+            return collect(
+              node,
+              (c) => c.classList.contains("vk-dropdown") && c.getAttribute("open") !== null,
+            );
+          }
+          if (sel === ".vk-dropdown-option") {
+            return collect(node, (c) => c.classList.contains("vk-dropdown-option"));
+          }
+          if (sel === ".vk-dropdown-option-label") {
+            return collect(node, (c) => c.classList.contains("vk-dropdown-option-label"));
+          }
+          if (sel === ".vk-dropdown-value") {
+            return collect(node, (c) => c.classList.contains("vk-dropdown-value"));
+          }
+          if (sel === ".vk-chip") {
+            return collect(node, (c) => c.classList.contains("vk-chip"));
+          }
+          if (sel === "a, button") {
+            return collect(node, (c) => c.tagName === "A" || c.tagName === "BUTTON");
+          }
+          return [];
+        },
+        closest(sel: string) {
+          const tokens = sel.split(",").map((s) => s.trim());
+          let cur: MockNode | null = node;
+          while (cur) {
+            for (const tok of tokens) {
+              if (tok === "a" && cur.tagName === "A") return cur;
+              if (tok === "button" && cur.tagName === "BUTTON") return cur;
+              if (tok === "form" && cur.tagName === "FORM") return cur;
+              if (tok.startsWith(".") && cur.classList.contains(tok.slice(1))) return cur;
+            }
+            cur = cur.parentElement;
+          }
+          return null;
+        },
+      };
+      return node;
+    }
+
+    const bodyNode = makeNode("body");
+    const feedbackNode = makeNode("div", { id: "vk-sample-feedback" });
+    const modalNode = makeNode("div", { id: "vk-modal-tambah", class: "vk-modal" });
+    const closeLink = makeNode("a", { href: "#vk-close", class: "vk-modal-backdrop" });
+    const modalForm = makeNode("form", { class: "vk-modal-body" });
+    const modalSubmitBtn = makeNode("button", { type: "submit", class: "vk-btn vk-btn--primary" });
+    modalForm.appendChild(modalSubmitBtn);
+    modalNode.setChildren([closeLink, modalForm]);
+
+    const openModalLink = makeNode("a", { href: "#vk-modal-tambah", class: "vk-btn" });
+    const navBar = makeNode("nav", { class: "vk-nav" });
+    const navLink1 = makeNode("a", { href: "#vk-sec-identitas", "aria-current": "page" });
+    const navLink2 = makeNode("a", { href: "#vk-sec-tombol" });
+    navBar.setChildren([navLink1, navLink2]);
+
+    const chipRow = makeNode("div", { class: "vk-row" });
+    const chip1 = makeNode("button", { type: "button", class: "vk-chip", "data-active": "true" });
+    const chip2 = makeNode("button", { type: "button", class: "vk-chip" });
+    chipRow.setChildren([chip1, chip2]);
+
+    const dropdown = makeNode("details", { id: "vk-f-peran", class: "vk-dropdown", open: "", "data-value": "editor" });
+    const ddSummary = makeNode("summary", { class: "vk-dropdown-trigger" });
+    const ddValue = makeNode("span", { class: "vk-dropdown-value", text: "Penyunting" });
+    ddSummary.setChildren([ddValue]);
+    const ddMenu = makeNode("div", { class: "vk-dropdown-menu" });
+    const ddOpt1 = makeNode("button", { type: "button", class: "vk-dropdown-option", "aria-selected": "true", "data-value": "editor" });
+    const ddOpt1Lbl = makeNode("span", { class: "vk-dropdown-option-label", text: "Penyunting" });
+    ddOpt1.setChildren([ddOpt1Lbl]);
+    const ddOpt2 = makeNode("button", { type: "button", class: "vk-dropdown-option", "aria-selected": "false", "data-value": "reviewer" });
+    const ddOpt2Lbl = makeNode("span", { class: "vk-dropdown-option-label", text: "Peninjau" });
+    ddOpt2.setChildren([ddOpt2Lbl]);
+    ddMenu.setChildren([ddOpt1, ddOpt2]);
+    dropdown.setChildren([ddSummary, ddMenu]);
+
+    bodyNode.setChildren([feedbackNode, modalNode, openModalLink, navBar, chipRow, dropdown]);
+
+    const sandbox = {
+      setTimeout,
+      clearTimeout,
+      window: {
+        parent: { id: "parent" },
+        addEventListener(type: string, cb: (ev: Record<string, unknown>) => void) {
+          winListeners.set(type, cb);
+        },
+        matchMedia() {
+          return { matches: false };
+        },
+      },
+      document: {
+        body: bodyNode,
+        addEventListener(type: string, cb: (ev: Record<string, unknown>) => void) {
+          docListeners.set(type, cb);
+        },
+        createElement(tag: string) {
+          return makeNode(tag);
+        },
+        getElementById(id: string) {
+          if (id === "vk-modal-tambah") return modalNode;
+          if (id === "vk-sample-feedback") return feedbackNode;
+          return null;
+        },
+        querySelectorAll(sel: string) {
+          return bodyNode.querySelectorAll(sel);
+        },
+      },
+    };
+
+    vm.runInNewContext(bridgeCode, sandbox);
+    const clickHandler = docListeners.get("click")!;
+    const submitHandler = docListeners.get("submit")!;
+    const auxClickHandler = docListeners.get("auxclick")!;
+    const keydownHandler = winListeners.get("keydown")!;
+
+    expect(clickHandler).toBeTypeOf("function");
+    expect(submitHandler).toBeTypeOf("function");
+    expect(auxClickHandler).toBeTypeOf("function");
+
+    const fireClick = (target: MockNode) => {
+      let prevented = false;
+      let stopped = false;
+      clickHandler({
+        target,
+        preventDefault() {
+          prevented = true;
+        },
+        stopPropagation() {
+          stopped = true;
+        },
+      });
+      return { prevented, stopped };
+    };
+
+    // 1. Clicking nav link prevents default navigation and switches active indicator in-place
+    const navClick = fireClick(navLink2);
+    expect(navClick.prevented).toBe(true);
+    expect(navLink1.getAttribute("aria-current")).toBeNull();
+    expect(navLink2.getAttribute("aria-current")).toBe("page");
+
+    // 2. Clicking modal trigger prevents default navigation and opens modal via data-open
+    const openClick = fireClick(openModalLink);
+    expect(openClick.prevented).toBe(true);
+    expect(modalNode.getAttribute("data-open")).toBe("true");
+
+    // 3. Pressing Escape closes opened modal
+    let keyPrevented = false;
+    keydownHandler({
+      key: "Escape",
+      preventDefault() {
+        keyPrevented = true;
+      },
+    });
+    expect(keyPrevented).toBe(true);
+    expect(modalNode.getAttribute("data-open")).toBeNull();
+
+    // 4. Submitting modal form prevents default and closes modal
+    fireClick(openModalLink);
+    expect(modalNode.getAttribute("data-open")).toBe("true");
+    let submitPrevented = false;
+    let submitStopped = false;
+    submitHandler({
+      target: modalForm,
+      preventDefault() {
+        submitPrevented = true;
+      },
+      stopPropagation() {
+        submitStopped = true;
+      },
+    });
+    expect(submitPrevented).toBe(true);
+    expect(submitStopped).toBe(true);
+    expect(modalNode.getAttribute("data-open")).toBeNull();
+
+    // 5. Clicking chip switches active chip without navigation
+    fireClick(chip2);
+    expect(chip1.getAttribute("data-active")).toBeNull();
+    expect(chip2.getAttribute("data-active")).toBe("true");
+
+    // 6. Middle click (auxclick) on anchor is blocked
+    let auxPrevented = false;
+    auxClickHandler({
+      target: navLink1,
+      preventDefault() {
+        auxPrevented = true;
+      },
+      stopPropagation() {},
+    });
+    expect(auxPrevented).toBe(true);
+
+    // 7. Clicking styled dropdown option updates displayed value, aria-selected, and closes dropdown
+    const ddClick = fireClick(ddOpt2);
+    expect(ddClick.prevented).toBe(true);
+    expect(ddValue.textContent).toBe("Peninjau");
+    expect(dropdown.getAttribute("data-value")).toBe("reviewer");
+    expect(ddOpt1.getAttribute("aria-selected")).toBe("false");
+    expect(ddOpt2.getAttribute("aria-selected")).toBe("true");
+    expect(dropdown.getAttribute("open")).toBeNull();
+
+    // 8. Pressing Escape closes an open dropdown
+    dropdown.setAttribute("open", "");
+    let ddEscPrevented = false;
+    keydownHandler({
+      key: "Escape",
+      preventDefault() {
+        ddEscPrevented = true;
+      },
+    });
+    expect(ddEscPrevented).toBe(true);
+    expect(dropdown.getAttribute("open")).toBeNull();
   });
 });

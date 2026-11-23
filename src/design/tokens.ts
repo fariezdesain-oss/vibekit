@@ -15,8 +15,8 @@ import {
   type DesignUiStyleSlug,
 } from "@/design/styles/catalog";
 import { resolveStyleKit } from "@/design/styles/kit/registry";
-import type { IconDialect } from "@/design/styles/kit/types";
 import type {
+  DesignEffectLevel,
   DesignPlatform,
   DesignRadiusPreset,
   DesignTokensOverride,
@@ -187,18 +187,6 @@ export function resolveDesignTokens(
   };
 }
 
-const ICON_DIALECT_STROKE: Record<IconDialect, string> = {
-  "line-fine": "1.5px",
-  "line-bold": "2.25px",
-  solid: "1.5px",
-  duotone: "1.75px",
-  emboss: "1.75px",
-  pixel: "1px",
-  hand: "1.85px",
-  iso: "1.5px",
-  hud: "1.5px",
-};
-
 export interface ChartPalette {
   chart1: string;
   chart2: string;
@@ -316,10 +304,13 @@ export function renderCssVariables(
   tokens: DesignTokens,
   platform: DesignPlatform,
   uiStyleSlug?: DesignUiStyleSlug | string | null,
+  effectLevel?: DesignEffectLevel | null,
 ): string {
   const styleDef = resolveDesignUiStyleBySlug(uiStyleSlug);
   const mod = styleDef.modifiers;
   const kit = resolveStyleKit(styleDef.slug);
+  const dna = kit.dna;
+  const isCalm = effectLevel === "calm";
   const chartPalette = resolveChartPalette(tokens);
   const fxHighlight =
     tokens.mode === "dark"
@@ -362,11 +353,12 @@ export function renderCssVariables(
     `  --vk-btn-radius: ${mod.btnRadius};`,
     `  --vk-btn-border: ${mod.btnBorder};`,
     `  --vk-btn-shadow: ${mod.btnShadow};`,
-    `  --vk-btn-shadow-hover: ${mod.btnShadowHover};`,
-    `  --vk-btn-hover-transform: ${mod.btnHoverTransform};`,
+    `  --vk-btn-shadow-hover: ${isCalm ? mod.btnShadow : mod.btnShadowHover};`,
+    `  --vk-btn-hover-transform: ${isCalm ? "none" : mod.btnHoverTransform};`,
     `  --vk-btn-active-transform: ${mod.btnActiveTransform};`,
     `  --vk-card-border: ${mod.cardBorder};`,
     `  --vk-card-shadow: ${mod.cardShadow};`,
+    `  --vk-dur-instant: ${kit.motion.instantMs}ms;`,
     `  --vk-dur-fast: ${kit.motion.fastMs}ms;`,
     `  --vk-dur-base: ${kit.motion.baseMs}ms;`,
     `  --vk-dur-slow: ${kit.motion.slowMs}ms;`,
@@ -377,7 +369,44 @@ export function renderCssVariables(
     `  --vk-chart-2: ${chartPalette.chart2};`,
     `  --vk-chart-3: ${chartPalette.chart3};`,
     `  --vk-chart-4: ${chartPalette.chart4};`,
-    `  --vk-icon-stroke: ${ICON_DIALECT_STROKE[kit.iconDialect]};`,
+    `  --vk-icon-stroke: ${dna.icon.strokeWidth}px;`,
+    `  --vk-dna-radius-control: ${dna.shape.control};`,
+    `  --vk-dna-radius-card: ${dna.shape.card};`,
+    `  --vk-dna-radius-chip: ${dna.shape.chip};`,
+    `  --vk-dna-radius-modal: ${dna.shape.modal};`,
+    `  --vk-dna-radius-badge: ${dna.shape.badge};`,
+    `  --vk-dna-edge-width: ${dna.edge.width};`,
+    `  --vk-dna-edge-style: ${dna.edge.style};`,
+    `  --vk-dna-edge-color: ${dna.edge.color};`,
+    `  --vk-dna-divider: ${dna.edge.divider};`,
+    `  --vk-dna-shadow-rest: ${dna.depth.rest};`,
+    `  --vk-dna-shadow-hover: ${isCalm ? dna.depth.rest : dna.depth.hover};`,
+    `  --vk-dna-shadow-press: ${dna.depth.press};`,
+    `  --vk-dna-shadow-modal: ${dna.depth.modal};`,
+    `  --vk-dna-shadow-inset: ${dna.depth.inset};`,
+    `  --vk-dna-card-bg: ${dna.surface.cardBg};`,
+    `  --vk-dna-panel-bg: ${dna.surface.panelBg};`,
+    `  --vk-dna-modal-bg: ${dna.surface.modalBg};`,
+    `  --vk-dna-backdrop-bg: ${dna.surface.backdropBg};`,
+    `  --vk-dna-heading-weight: ${dna.typography.headingWeight};`,
+    `  --vk-dna-heading-tracking: ${dna.typography.headingTracking};`,
+    `  --vk-dna-label-case: ${dna.typography.labelCase};`,
+    `  --vk-dna-label-tracking: ${dna.typography.labelTracking};`,
+    `  --vk-dna-body-leading: ${dna.typography.bodyLeading};`,
+    `  --vk-dna-value-font: ${dna.typography.valueFont};`,
+    `  --vk-dna-pad-y: ${dna.density.controlPadY};`,
+    `  --vk-dna-pad-x: ${dna.density.controlPadX};`,
+    `  --vk-dna-card-pad: ${dna.density.cardPad};`,
+    `  --vk-dna-stack-gap: ${dna.density.stackGap};`,
+    `  --vk-dna-section-gap: ${dna.density.sectionGap};`,
+    `  --vk-dna-check-radius: ${dna.controls.checkRadius};`,
+    `  --vk-dna-switch-radius: ${dna.controls.switchRadius};`,
+    `  --vk-dna-switch-thumb-radius: ${dna.controls.switchThumbRadius};`,
+    `  --vk-dna-dropdown-radius: ${dna.controls.dropdown.menuRadius};`,
+    `  --vk-dna-dropdown-bg: ${dna.controls.dropdown.menuBg};`,
+    `  --vk-dna-dropdown-border: ${dna.controls.dropdown.menuBorder};`,
+    `  --vk-dna-dropdown-shadow: ${dna.controls.dropdown.menuShadow};`,
+    `  --vk-dna-dropdown-opt-radius: ${dna.controls.dropdown.optionRadius};`,
   ];
 
   if (platform === "mobile") {

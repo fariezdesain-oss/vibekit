@@ -193,5 +193,24 @@ describe("DesignKit HTML/CSS allowlist sanitizer (XSS corpus)", () => {
     expect(result.html).toContain("data:image/png;base64,AAAA");
     expect(result.html).toContain("data:image/webp;base64,BBBB");
   });
+
+  it("allows safe numeric SVG stroke-dasharray while rejecting script/url payloads in stroke-dasharray", () => {
+    const raw = `
+      <main>
+        <svg viewBox="0 0 24 24" width="24" height="24">
+          <line x1="0" y1="12" x2="24" y2="12" stroke="currentColor" stroke-width="2" stroke-dasharray="4 2" />
+          <path d="M2 2L22 22" stroke="currentColor" stroke-dasharray="url(https://evil.example/a)" onload="alert(1)" />
+          <rect x="1" y="1" width="10" height="10" stroke-dasharray="javascript:alert(1)" />
+        </svg>
+      </main>
+    `;
+
+    const result = sanitizeDesignHtml(raw);
+    expect(result.html).toContain('stroke-dasharray="4 2"');
+    expect(result.html).not.toMatch(/evil\.example/i);
+    expect(result.html).not.toMatch(/javascript:/i);
+    expect(result.html).not.toMatch(/onload=/i);
+    expect(result.sanitized.some((s) => s.removed === "stroke-dasharray")).toBe(true);
+  });
 });
 

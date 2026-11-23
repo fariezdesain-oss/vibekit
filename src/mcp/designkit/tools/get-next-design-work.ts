@@ -5,6 +5,14 @@ import { claimNextDesignWorkTx } from "@/db/repositories/design-pages-repo";
 import { getDesignProjectSummaryForUser } from "@/db/repositories/design-projects-repo";
 import { listDesignReferencesForProject } from "@/db/repositories/design-references-repo";
 import { resolveDesignUiStyleBySlug } from "@/design/styles/catalog";
+import {
+  buildCompactClassContract,
+  buildCompactDnaSummary,
+  buildCrudPatternsContract,
+  buildEffectBudgetForStyle,
+} from "@/design/styles/kit/contract";
+import { buildMotionStackContract } from "@/design/styles/kit/motion-stack";
+import { resolveStyleKit, STYLE_KIT_VERSION } from "@/design/styles/kit/registry";
 import { resolveDesignTokens } from "@/design/tokens";
 import { projectIdInputSchema } from "@/lib/schemas/project";
 import {
@@ -57,6 +65,7 @@ export const getNextDesignWorkTool: McpToolDefinition<
     ]);
     const referencePayload = buildMcpReferencePayload(references);
     const uiStyleDef = resolveDesignUiStyleBySlug(summary.design?.uiStyle);
+    const styleKit = resolveStyleKit(uiStyleDef.slug);
     const resolvedTokens = foundation
       ? resolveDesignTokens(
           foundation,
@@ -107,6 +116,23 @@ export const getNextDesignWorkTool: McpToolDefinition<
         css_recipe: uiStyleDef.cssRecipe,
         button_recipe: uiStyleDef.buttonRecipe,
         anti_patterns: uiStyleDef.antiPatterns,
+        kit: {
+          version: STYLE_KIT_VERSION,
+          dials: styleKit.dials,
+          icon_dialect: styleKit.iconDialect,
+          dna: buildCompactDnaSummary(uiStyleDef.slug),
+          motion_stack: buildMotionStackContract(
+            uiStyleDef.slug,
+            summary.design?.tokensOverride?.effectLevel ?? "balanced",
+          ),
+          effect_budget: buildEffectBudgetForStyle(
+            uiStyleDef.slug,
+            summary.design?.tokensOverride?.effectLevel ?? "balanced",
+          ),
+          crud_patterns: buildCrudPatternsContract(uiStyleDef.slug),
+          class_contract: buildCompactClassContract(uiStyleDef.slug),
+          reference_resource_uri: `vibekit://project/${summary.project.id}/design/style-reference`,
+        },
       },
       interactive_button_rule:
         'Semua aksi wajib berupa <button>, <input type="submit|button">, atau <a href="#" data-link="page_key"> lengkap dengan CSS :hover, :active, :focus-visible, :disabled.',

@@ -33,6 +33,9 @@ export const DESIGN_UI_STYLE_SLUGS = [
   "scrollytelling",
   "gamified-ui",
   "generative-ai-adaptive",
+  "material-you",
+  "terminal",
+  "manga",
 ] as const;
 
 export type DesignUiStyleSlug = (typeof DESIGN_UI_STYLE_SLUGS)[number];
@@ -1171,6 +1174,102 @@ export const DESIGN_UI_STYLES: readonly DesignUiStyleDefinition[] = [
       cardShadow: "0 10px 28px rgba(15, 23, 42, 0.1)",
       surfaceTintCss:
         "background-image: radial-gradient(circle at 80% 10%, color-mix(in srgb, var(--vk-color-primary) 16%, transparent), transparent 42%), radial-gradient(circle at 18% 85%, color-mix(in srgb, var(--vk-color-accent) 14%, transparent), transparent 42%);",
+    },
+  },
+  {
+    number: 35,
+    slug: "material-you",
+    name: "Material You",
+    category: "Layout & Systems",
+    summary:
+      "Ekspresi tonal dinamis yang menurunkan variasi permukaan, container, dan state layer langsung dari warna utama fondasi.",
+    visualTraits: [
+      "Turunkan kontainer tonal lembut memakai color-mix() dari var(--vk-color-primary) di atas permukaan fondasi.",
+      "Gunakan tombol kapsul penuh, chip adaptif, dan FAB beradius besar yang ramah sentuhan.",
+      "Terapkan state layer halus saat hover dan aktif tanpa menumpuk shadow berat.",
+    ],
+    cssRecipe:
+      ".m3y-tonal { background: color-mix(in srgb, var(--vk-color-primary) 12%, var(--vk-color-surface)); border-radius: 20px; border: 1px solid var(--vk-color-border); }",
+    buttonRecipe:
+      "Tombol pil ekspresif dengan state layer tonal; hover mengangkat lembut -1px, active merapat scale(0.97).",
+    antiPatterns: [
+      "Jangan mengunci palet bawaan Google; seluruh warna tonal wajib diturunkan dari fondasi pilihan user.",
+    ],
+    modifiers: {
+      radiusOverride: { sm: 12, md: 20, lg: 28 },
+      btnRadius: "999px",
+      btnBorder: "1px solid transparent",
+      btnShadow: "0 2px 8px rgba(15, 23, 42, 0.1)",
+      btnShadowHover: "0 6px 14px rgba(15, 23, 42, 0.16)",
+      btnHoverTransform: "translateY(-1px)",
+      btnActiveTransform: "scale(0.97)",
+      cardBorder: "1px solid var(--vk-color-border)",
+      cardShadow: "0 3px 10px rgba(15, 23, 42, 0.06)",
+    },
+  },
+  {
+    number: 36,
+    slug: "terminal",
+    name: "Terminal",
+    category: "Retro & Futuristic",
+    summary:
+      "Antarmuka baris perintah fungsional gelap dengan tipografi monospace, baris prompt terstruktur, dan tabel log padat.",
+    visualTraits: [
+      "Gunakan mode gelap dengan tipografi monospace di seluruh label, input prompt, dan tabel log.",
+      "Pisahkan panel memakai garis 1px tegas bersudut tajam (0-4px) tanpa efek blur.",
+      "Sajikan perintah dan status sistem dalam format terstruktur tanpa jendela lampu lalu lintas tiruan.",
+    ],
+    cssRecipe:
+      ".term-panel { background: var(--vk-color-surface); border: 1px solid var(--vk-color-border); border-radius: 2px; font-family: var(--vk-font-mono); }",
+    buttonRecipe:
+      "Tombol perintah monospace bersudut tajam 2px; hover menyorot border primer, active menekan 1px.",
+    antiPatterns: [
+      "Dilarang memasang titik lampu lalu lintas jendela palsu atau animasi mengetik tanpa henti.",
+    ],
+    modifiers: {
+      forceMode: "dark",
+      radiusOverride: { sm: 0, md: 2, lg: 4 },
+      displayFontOverride: "'JetBrains Mono', ui-monospace, monospace",
+      bodyFontOverride: "'JetBrains Mono', ui-monospace, monospace",
+      btnRadius: "2px",
+      btnBorder: "1px solid var(--vk-color-primary)",
+      btnShadow: "none",
+      btnShadowHover: "0 0 0 1px var(--vk-color-primary)",
+      btnHoverTransform: "none",
+      btnActiveTransform: "translateY(1px)",
+      cardBorder: "1px solid var(--vk-color-border)",
+      cardShadow: "none",
+    },
+  },
+  {
+    number: 37,
+    slug: "manga",
+    name: "Manga",
+    category: "Expressive & Bold",
+    summary:
+      "Panel berbingkai tinta tebal kontras tinggi, gelembung tooltip ekspresif, dan aksen halftone grafis terukur.",
+    visualTraits: [
+      "Bingkai panel, kartu, dan tombol dengan garis tinta 2-3px warna var(--vk-color-text) dan sudut tajam.",
+      "Gunakan bayangan offset keras tanpa blur serta gelembung dialog atau badge berbingkai tegas.",
+      "Batasi pola titik halftone hanya pada satu panel aksen agar teks utama tetap tajam terbaca.",
+    ],
+    cssRecipe:
+      ".manga-panel { background: var(--vk-color-surface); border: 3px solid var(--vk-color-text); border-radius: 2px; box-shadow: 4px 4px 0 var(--vk-color-text); }",
+    buttonRecipe:
+      "Tombol panel tinta tebal berborder 2px dan shadow keras; hover mengangkat (-2px, -2px), active menutup offset.",
+    antiPatterns: [
+      "Jangan meniru karakter atau IP komik tertentu dan hindari halftone di belakang paragraf kecil.",
+    ],
+    modifiers: {
+      radiusOverride: { sm: 0, md: 2, lg: 4 },
+      btnRadius: "2px",
+      btnBorder: "2px solid var(--vk-color-text)",
+      btnShadow: "3px 3px 0 var(--vk-color-text)",
+      btnShadowHover: "5px 5px 0 var(--vk-color-text)",
+      btnHoverTransform: "translate(-2px, -2px)",
+      btnActiveTransform: "translate(3px, 3px)",
+      cardBorder: "3px solid var(--vk-color-text)",
+      cardShadow: "4px 4px 0 var(--vk-color-text)",
     },
   },
 ] as const;

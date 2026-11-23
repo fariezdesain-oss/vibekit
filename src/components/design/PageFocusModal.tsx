@@ -24,6 +24,7 @@ import { Button } from "@/components/ui/button";
 import {
   getDesignPageStatusLabel,
   summarizeLintIssues,
+  summarizeStyleConformance,
 } from "@/design/focus-helpers";
 import {
   buildDummyActionPreviewEntries,
@@ -184,6 +185,7 @@ export function PageFocusModal({
 
   const dims = DEVICE_DIMENSIONS[viewport];
   const lintSummary = summarizeLintIssues(activeLint);
+  const styleConformance = summarizeStyleConformance(activeLint);
 
   async function runAction(kind: "approve" | "request-revision") {
     setActionBusy(true);
@@ -279,6 +281,14 @@ export function PageFocusModal({
               </Badge>
               <Badge variant="neutral" className="text-foreground">
                 v{activeVersion}
+              </Badge>
+              <Badge
+                variant={styleConformance.ok ? "success" : "warning"}
+                className="text-foreground"
+              >
+                {styleConformance.ok
+                  ? "Sesuai Style Kit"
+                  : `Style Kit: ${styleConformance.issues.length} catatan`}
               </Badge>
             </div>
             <p className="mt-0.5 text-[11px] sm:text-xs text-muted line-clamp-1 sm:line-clamp-none">{page.purpose}</p>
@@ -451,6 +461,41 @@ export function PageFocusModal({
           </div>
 
           <aside className="w-full shrink-0 overflow-y-auto border-t border-border bg-surface p-4 space-y-5 lg:w-80 lg:border-l lg:border-t-0">
+            <section className="space-y-2">
+              <div className="flex items-center justify-between gap-2">
+                <h3 className="text-xs font-semibold uppercase tracking-wider text-muted">
+                  Kesesuaian Style Kit
+                </h3>
+                <Badge
+                  variant={styleConformance.ok ? "success" : "warning"}
+                  className="text-foreground"
+                >
+                  {styleConformance.ok
+                    ? "Sesuai"
+                    : `${styleConformance.issues.length} perlu selaras`}
+                </Badge>
+              </div>
+              {styleConformance.ok ? (
+                <p className="rounded-[10px] border border-border bg-background p-3 text-xs text-muted">
+                  Komponen, dialek ikon, gerak, dan salinan memenuhi aturan Style Kit (L20, L22 sampai L26).
+                </p>
+              ) : (
+                <div className="space-y-1.5">
+                  {styleConformance.issues.map((item, idx) => (
+                    <div
+                      key={`${item.rule}-${idx}`}
+                      className="rounded-[10px] border border-warning/45 bg-warning/10 p-2.5 text-xs space-y-1"
+                    >
+                      <p className="font-semibold text-foreground">
+                        {item.rule}: {item.message}
+                      </p>
+                      <p className="text-muted">{item.hint}</p>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </section>
+
             <section className="space-y-2">
               <h3 className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-muted">
                 <AlertTriangle className="h-3.5 w-3.5 text-warning" aria-hidden="true" />

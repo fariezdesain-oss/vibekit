@@ -28,6 +28,7 @@ export const SHOWCASE_SECTION_IDS = [
   "state",
   "gerak",
   "tabel",
+  "crud",
 ] as const;
 
 export type ShowcaseSectionId = (typeof SHOWCASE_SECTION_IDS)[number];
@@ -104,6 +105,11 @@ export const SHOWCASE_SECTIONS: readonly ShowcaseSectionMeta[] = [
     label: "Tabel",
     description: "Tabel keputusan operasional dengan pembungkus gulir horizontal.",
   },
+  {
+    id: "crud",
+    label: "Modal CRUD",
+    description: "Pola modal tambah, ubah, dan konfirmasi hapus selaras gaya tanpa JavaScript.",
+  },
 ] as const;
 
 export const BANNED_EM_DASH = "\u2014";
@@ -134,7 +140,7 @@ export const BANNED_BUZZWORDS = [
 ] as const;
 
 export const BANNED_TRUST_CLAIMS_RE =
-  /(?:\b\d[\d.,]*\s*\+?\s*(?:pengguna|pelanggan|tim|perusahaan|klien|unduhan|bintang|rating)\b|\b99[.,]9%\s*(?:uptime|tersedia)?|\bdipercaya oleh\b|\b#1\b|\b4[.,]\d\s*\/\s*5\b)/i;
+  /(?:\b\d[\d.,]*\s*\+?\s*(?:pengguna|pelanggan|tim|perusahaan|klien|unduhan|bintang|rating|users|customers|teams)\b|\b99[.,]9%\s*(?:uptime|tersedia)?|\bdipercaya oleh\b|\btrusted by\b|\bSOC\s*2\b|\bISO\s*27001\b|\b#1\b|\b4[.,]\d\s*\/\s*5\b)/i;
 
 export interface ShowcaseConformanceInput {
   html: string;

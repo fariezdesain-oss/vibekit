@@ -39,3 +39,4 @@ Keempat probe pada `tests/unit/design-kit-sanitizer-probe.test.ts` lulus seluruh
 - Tidak ada modifikasi pada `src/design/sanitize.ts` maupun perubahan skema/migrasi database.
 - `tests/unit/design-kit-sanitizer-probe.test.ts` berfungsi sebagai penjaga regresi (*regression guard*) atas kemampuan sanitizer yang diandalkan oleh fitur Style Kit & Showcase.
 - Prompt dan renderer komponen Style Kit wajib menghindari `<text>`, `<ellipse>`, dan `<use>` di dalam `<svg>` serta memakai overlay HTML untuk label visualisasi data.
+- Implementasi penuh mencakup 37 gaya UI/UX (`35. Material You`, `36. Terminal`, `37. Manga` ditambahkan di atas 34 gaya awal), 9 dialek ikon, 5 jenis grafik berskin, stage spesimen 13 bagian di `StyleShowcaseStage`, kontrak `ui_style.kit` & resource `design/style-reference` pada MCP, aturan lint `L22`–`L26`, serta akses `"Acuan gaya"` dari kanvas workspace.

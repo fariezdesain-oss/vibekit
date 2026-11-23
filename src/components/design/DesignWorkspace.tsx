@@ -1,6 +1,7 @@
 "use client";
 
 import {
+  BookOpen,
   Check,
   CheckCircle2,
   Copy,
@@ -44,6 +45,7 @@ import {
   PlanEditor,
   type DesignPageViewItem,
 } from "@/components/design/PlanEditor";
+import { StyleShowcaseStage } from "@/components/design/StyleShowcaseStage";
 import { UiStylePicker } from "@/components/design/UiStylePicker";
 import { WaitingAgentBanner } from "@/components/layout/WaitingAgentBanner";
 import { Button, buttonVariants } from "@/components/ui/button";
@@ -66,7 +68,10 @@ import {
   CANVAS_MIN_SCALE,
   clampCanvasPanPosition,
 } from "@/design/canvas-transform";
-import type { DesignFoundationSeed } from "@/design/foundations/catalog";
+import {
+  DEFAULT_DESIGN_FOUNDATIONS,
+  type DesignFoundationSeed,
+} from "@/design/foundations/catalog";
 import {
   buildDummyActionPreviewEntries,
   describeSemanticAreaLabel,
@@ -75,8 +80,14 @@ import {
   type IframeKeydownPayload,
   type IframePanPayload,
 } from "@/design/inspector-helpers";
-import type { DesignUiStyleSlug } from "@/design/styles/catalog";
-import { buildCatalogGoogleFontsHref } from "@/design/tokens";
+import {
+  DESIGN_UI_STYLES,
+  type DesignUiStyleSlug,
+} from "@/design/styles/catalog";
+import {
+  buildCatalogGoogleFontsHref,
+  resolveDesignTokens,
+} from "@/design/tokens";
 import {
   matchCanvasShortcutAction,
   useCanvasShortcuts,
@@ -87,6 +98,7 @@ import { readApiErrorMessage } from "@/lib/http-client";
 import type {
   DesignPlatform,
   DesignProjectStatus,
+  DesignTokensOverride,
 } from "@/lib/schemas/design";
 
 interface DesignWorkspaceProps {
@@ -94,6 +106,7 @@ interface DesignWorkspaceProps {
   platform: DesignPlatform;
   foundationSlug?: string;
   foundationName: string;
+  tokensOverride?: DesignTokensOverride | null;
   uiStyle?: DesignUiStyleSlug;
   uiStyleName?: string;
   foundations?: DesignFoundationSeed[];
@@ -109,6 +122,7 @@ export function DesignWorkspace({
   platform,
   foundationSlug = "ramp",
   foundationName,
+  tokensOverride = null,
   uiStyle = "minimalism",
   uiStyleName,
   foundations = [],
@@ -164,6 +178,7 @@ export function DesignWorkspace({
   const [commentsMinimized, setCommentsMinimized] = useState(false);
   const [iframePanning, setIframePanning] = useState(false);
   const [setupEditorOpen, setSetupEditorOpen] = useState(false);
+  const [styleRefOpen, setStyleRefOpen] = useState(false);
   const [draftFoundationSlug, setDraftFoundationSlug] = useState(foundationSlug);
   const [draftUiStyle, setDraftUiStyle] = useState<DesignUiStyleSlug>(uiStyle);
   const [promptAnchor, setPromptAnchor] =
@@ -332,7 +347,7 @@ export function DesignWorkspace({
 
   const handleIframeKeydown = useCallback(
     (payload: IframeKeydownPayload) => {
-      if (!canvasActive || focusedPageKey || setupEditorOpen) {
+      if (!canvasActive || focusedPageKey || setupEditorOpen || styleRefOpen) {
         return;
       }
       matchCanvasShortcutAction(payload, {
@@ -346,6 +361,7 @@ export function DesignWorkspace({
       canvasActive,
       focusedPageKey,
       setupEditorOpen,
+      styleRefOpen,
       handleSelectTool,
       handleFitAll,
       handleZoomToSelected,
@@ -354,13 +370,24 @@ export function DesignWorkspace({
   );
 
   useCanvasShortcuts({
-    enabled: canvasActive && !focusedPageKey && !setupEditorOpen,
+    enabled: canvasActive && !focusedPageKey && !setupEditorOpen && !styleRefOpen,
     onSelectTool: handleSelectTool,
     onFitAll: handleFitAll,
     onZoomToSelected: handleZoomToSelected,
     onSpacePanChange: setSpacePanning,
     onEscape: handleEscape,
   });
+
+  useEffect(() => {
+    if (!styleRefOpen) return;
+    function onKeyDown(e: KeyboardEvent) {
+      if (e.key === "Escape") {
+        setStyleRefOpen(false);
+      }
+    }
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [styleRefOpen]);
 
   const { isDisconnected } = useProjectEvents(projectId, {
     onNewEvents: (data) => {
@@ -656,6 +683,32 @@ export function DesignWorkspace({
     [foundations],
   );
 
+  const draftFoundation = useMemo(
+    () =>
+      foundations.find((f) => f.slug === draftFoundationSlug) ??
+      foundations[0] ??
+      DEFAULT_DESIGN_FOUNDATIONS[0]!,
+    [foundations, draftFoundationSlug],
+  );
+
+  const draftPreviewTokens = useMemo(
+    () => resolveDesignTokens(draftFoundation, tokensOverride, draftUiStyle),
+    [draftFoundation, tokensOverride, draftUiStyle],
+  );
+
+  const activeProjectFoundation = useMemo(
+    () =>
+      foundations.find((f) => f.slug === foundationSlug) ??
+      foundations[0] ??
+      DEFAULT_DESIGN_FOUNDATIONS[0]!,
+    [foundations, foundationSlug],
+  );
+
+  const activeProjectTokens = useMemo(
+    () => resolveDesignTokens(activeProjectFoundation, tokensOverride, uiStyle),
+    [activeProjectFoundation, tokensOverride, uiStyle],
+  );
+
   async function handleSaveSetupUpdate() {
     setBusy(true);
     setActionError(null);
@@ -738,6 +791,16 @@ export function DesignWorkspace({
                 onChange={setViewport}
               />
             )}
+
+            <Button
+              variant={styleRefOpen ? "primary" : "secondary"}
+              size="compact"
+              className="shrink-0"
+              onClick={() => setStyleRefOpen(true)}
+            >
+              <BookOpen className="h-3 w-3" aria-hidden="true" />
+              Acuan gaya
+            </Button>
 
             {canEditSetup && (
               <Button
@@ -867,11 +930,14 @@ export function DesignWorkspace({
 
               <div className="space-y-2">
                 <h3 className="text-xs font-semibold text-foreground">
-                  Gaya UI/UX (34 Pilihan)
+                  Gaya UI/UX ({DESIGN_UI_STYLES.length} Pilihan)
                 </h3>
                 <UiStylePicker
                   value={draftUiStyle}
                   onChange={setDraftUiStyle}
+                  foundation={draftFoundation}
+                  tokens={draftPreviewTokens}
+                  platform={platform}
                 />
               </div>
             </div>
@@ -1405,6 +1471,53 @@ export function DesignWorkspace({
           </div>
         )}
       </div>
+
+      {styleRefOpen && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="style-ref-modal-title"
+          onClick={(e) => {
+            if (e.target === e.currentTarget) {
+              setStyleRefOpen(false);
+            }
+          }}
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/65 p-3 sm:p-5"
+        >
+          <Card className="flex w-full max-w-5xl max-h-[90vh] flex-col overflow-hidden p-3.5 sm:p-5">
+            <div className="flex items-center justify-between gap-3 border-b border-border pb-3">
+              <div className="min-w-0">
+                <h2
+                  id="style-ref-modal-title"
+                  className="text-sm sm:text-base font-bold text-foreground truncate"
+                >
+                  Acuan Gaya Desain: {activeProjectFoundation.name} x{" "}
+                  {uiStyleName ?? uiStyle}
+                </h2>
+                <p className="text-[11px] text-muted">
+                  Lembar spesimen acuan komponen, ikon, grafik, dan gerak untuk proyek ini.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setStyleRefOpen(false)}
+                aria-label="Tutup modal acuan gaya"
+                className="inline-flex min-h-[44px] min-w-[44px] sm:min-h-[36px] sm:min-w-[36px] shrink-0 items-center justify-center rounded-lg text-muted hover:bg-surface-elevated hover:text-foreground cursor-pointer focus-visible:outline-2 focus-visible:outline-accent"
+              >
+                <X className="h-4 w-4" aria-hidden="true" />
+              </button>
+            </div>
+            <div className="mt-3 flex-1 overflow-y-auto">
+              <StyleShowcaseStage
+                slug={uiStyle}
+                foundation={activeProjectFoundation}
+                tokens={activeProjectTokens}
+                platform={platform}
+              />
+            </div>
+          </Card>
+        </div>
+      )}
 
       {focusedPage && (
         <PageFocusModal

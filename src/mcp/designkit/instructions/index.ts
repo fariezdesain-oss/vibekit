@@ -11,15 +11,17 @@ export function getHtmlContract(
       "2. FORBIDDEN: <script>, on* attributes, javascript:, <iframe>/<object>/<embed>/<base>/<meta>, <form action>, @import, external url(), <link>, external <img src>.",
       "3. Icons/images: inline SVG or data: URI; replace photos with styled placeholder blocks using design tokens.",
       "4. Colors/sizes: ONLY use var(--vk-*) CSS variables (and rgba/gradient helpers required by the selected UI style). Spacing in multiples of 4px. Radius from --vk-radius-* / --vk-btn-radius.",
-      "5. STYLE + FOUNDATION FUSION: strictly combine the selected Foundation colors & typography (--vk-color-*, --vk-font-*) with EVERY visual_traits, css_recipe, and button_recipe rule from ui_style, avoiding all anti_patterns.",
-      "6. INTERACTIVE BUTTONS MANDATORY: every action control MUST be a semantic <button type=\"button|submit\">, <input type=\"submit|button\">, or <a href=\"#\" data-link=\"page_key\"> (never passive <div>/<span> fake buttons). Define :hover, :active, :focus-visible, :disabled, cursor: pointer, and transition states matching button_recipe.",
+      "5. STYLE + FOUNDATION FUSION: strictly combine Foundation colors & typography (--vk-color-*, --vk-font-*) with ui_style.kit classes (.vk-btn, .vk-card, .vk-field, .vk-tabs, .vk-table, .vk-chart) and ui_style rules. Build with kit classes; do NOT rewrite base button/card/form CSS (custom CSS is for layout only). Use icons ONLY from ui_style.kit.icon_library.",
+      "6. INTERACTIVE BUTTONS MANDATORY: every action control MUST be a semantic <button type=\"button|submit\" class=\"vk-btn ...\">, <input type=\"submit|button\" class=\"vk-btn ...\">, or <a href=\"#\" data-link=\"page_key\"> (never passive <div>/<span> fake buttons).",
       "7. Semantics & accessibility: exactly one <h1>, ordered headings, <nav>, <main>, alt on images, <label>/aria-label on inputs, contrast >= 4.5:1.",
       '8. States: mark empty/loading/error/success blocks with data-state="empty|loading|error|success".',
       '9. Inter-page links: <a href="#" data-link="page_key"> or <button data-link="page_key">.',
-      "10. Realistic copy matching the PRD, never lorem ipsum.",
+      "10. Realistic copy derived from PRD context; mark example values with data-sample. FORBIDDEN: lorem ipsum, invented testimonials/avatars/client logos, or fabricated stats/compliance claims (e.g. 10K+ users, 99.9% uptime, SOC 2).",
       platform === "mobile"
         ? '11. Mobile platform: wrap screen in <div class="vk-screen"> with padding-top: var(--vk-safe-top) and padding-bottom: var(--vk-safe-bottom); bottom nav <= 5 items (<nav class="vk-bottom-nav">); touch targets >= 44px; single column; no hover-only dependency.'
         : "11. Web platform: responsive layout (360px to 1440px), max content width ~1200px, top or side navigation, :hover/:focus-visible interactive polish.",
+      "12. EFFECT BUDGET & MOTION STACK: respect ui_style.kit.effect_budget and ui_style.kit.motion_stack (GSAP + ScrollTrigger word reveals, Motion card entrance/hover, Lenis smooth scroll calibrated to ui_style). In HTML previews (no <script>), mark reveal headings with data-vk-reveal=\"words\" and use .vk-card/.vk-stat. Animate ONLY transform, opacity, color, background-color, border-color, box-shadow; never animate width, height, or letter-spacing; guard hover transforms with @media (hover: hover) and (pointer: fine); always respect prefers-reduced-motion.",
+      "13. CRUD MODALS & FORMS: use .vk-modal + .vk-form-grid for create/edit forms with <= 5 fields (longer forms use a full page); every modal needs aria-labelledby + visible close control; delete confirmations use .vk-confirm naming the object, consequence, specific danger button, and Cancel.",
     ].join("\n");
   }
 
@@ -28,15 +30,17 @@ export function getHtmlContract(
     "2. DILARANG: <script>, atribut on*, javascript:, <iframe>/<object>/<embed>/<base>/<meta>, <form action>, @import, url() eksternal, <link>, <img src> eksternal.",
     "3. Gambar & ikon: SVG inline atau data: URI; foto diganti blok placeholder bergaya memakai token desain.",
     "4. Warna/ukuran: gunakan variabel var(--vk-*) untuk warna & font fondasi (rgba/gradient diperbolehkan seperlunya mengikuti resep gaya UI). Jarak kelipatan 4px. Radius dari --vk-radius-* / --vk-btn-radius.",
-    "5. PADUAN FONDASI + GAYA UI/UX: wajib memadukan warna & font Foundation (--vk-color-*, --vk-font-*) dengan seluruh visual_traits, css_recipe, dan button_recipe dari ui_style pilihan user, serta hindari semua anti_patterns.",
-    "6. WAJIB TOMBOL INTERAKTIF: setiap tombol aksi WAJIB memakai <button type=\"button|submit\">, <input type=\"submit|button\">, atau <a href=\"#\" data-link=\"page_key\"> (DILARANG membuat tombol palsu dari <div>/<span> pasif). Definisikan state CSS :hover, :active, :focus-visible, :disabled, cursor: pointer, dan transition sesuai button_recipe gaya terpilih.",
+    "5. PADUAN FONDASI + STYLE KIT: wajib memadukan warna & font Foundation (--vk-color-*, --vk-font-*) dengan kelas ui_style.kit (.vk-btn, .vk-card, .vk-field, .vk-tabs, .vk-table, .vk-chart) dan aturan ui_style. Bangun dengan kelas kit; jangan tulis ulang CSS tombol/kartu/form (CSS kustom hanya untuk tata letak). Ikon hanya dari ui_style.kit.icon_library.",
+    "6. WAJIB TOMBOL INTERAKTIF: setiap tombol aksi WAJIB memakai <button type=\"button|submit\" class=\"vk-btn ...\">, <input type=\"submit|button\" class=\"vk-btn ...\">, atau <a href=\"#\" data-link=\"page_key\"> (DILARANG membuat tombol palsu dari <div>/<span> pasif).",
     "7. Semantik & aksesibilitas: tepat satu <h1>, heading berurutan, <nav>, <main>, alt pada gambar, <label>/aria-label pada input, kontras >= 4.5:1.",
     '8. State: tandai blok kosong/memuat/galat/sukses dengan data-state="empty|loading|error|success".',
     '9. Tautan & navigasi antarhalaman: <a href="#" data-link="page_key"> atau <button type="button" data-link="page_key">.',
-    "10. Konten Bahasa Indonesia nyata sesuai PRD dan data contoh realistis (mis. Rp 24.500), tanpa lorem ipsum.",
+    "10. Konten Bahasa Indonesia nyata dari konteks PRD; tandai nilai contoh dengan atribut data-sample. DILARANG: lorem ipsum, testimoni/avatar/logo klien karangan, serta statistik atau klaim kepatuhan palsu (mis. 10K+ pengguna, 99,9% uptime, SOC 2).",
     platform === "mobile"
       ? '11. Platform Mobile: bungkus layar dalam <div class="vk-screen"> dengan padding atas var(--vk-safe-top) dan bawah var(--vk-safe-bottom); navigasi bawah maks. 5 item (<nav class="vk-bottom-nav">); area sentuh >= 44px; satu kolom; tetap interaktif saat disentuh.'
       : "11. Platform Web: tata letak responsif (360px sampai 1440px), lebar konten maks. ~1200px, navigasi atas/samping, lengkapi efek :hover/:active/:focus-visible pada tombol & tautan.",
+    "12. ANGGARAN EFEK & MOTION STACK: patuhi ui_style.kit.effect_budget dan ui_style.kit.motion_stack (GSAP + ScrollTrigger judul per kata, Motion masuk & hover kartu, Lenis smooth scroll yang dikalibrasi ke ui_style). Pada pratinjau HTML (tanpa <script>), tandai judul dengan data-vk-reveal=\"words\" dan pakai .vk-card/.vk-stat. Animasikan HANYA transform, opacity, color, background-color, border-color, box-shadow; dilarang menganimasikan width/height/letter-spacing; bungkus hover transform dalam @media (hover: hover) and (pointer: fine); selalu hormati prefers-reduced-motion.",
+    "13. MODAL & FORM CRUD: gunakan .vk-modal + .vk-form-grid untuk form <= 5 field (form kompleks tetap halaman penuh); setiap modal wajib punya judul aria-labelledby dan tombol tutup; konfirmasi hapus memakai .vk-confirm yang menyebut objek, konsekuensi, tombol bahaya spesifik, dan tombol Batal.",
   ].join("\n");
 }
 

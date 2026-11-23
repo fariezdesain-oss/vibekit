@@ -1,5 +1,5 @@
 import { resolveStyleKit } from "@/design/styles/kit/registry";
-import type { IconDialect } from "@/design/styles/kit/types";
+import type { IconDialect, IconDna } from "@/design/styles/kit/types";
 
 export const ICON_NAMES = [
   "rumah",
@@ -709,11 +709,155 @@ export function renderIcon(
   }
 }
 
+function renderContainerMarkup(dna: IconDna): string {
+  switch (dna.container) {
+    case "none":
+      return "";
+    case "circle":
+      return `<circle cx="12" cy="12" r="10.5" fill="var(--vk-color-surface-alt,none)" stroke="currentColor" stroke-width="1" opacity="0.28"/>`;
+    case "squircle":
+      return `<rect x="1.5" y="1.5" width="21" height="21" rx="6" ry="6" fill="var(--vk-color-surface-alt,none)" stroke="currentColor" stroke-width="1" opacity="0.28"/>`;
+    case "square":
+      return `<rect x="1.5" y="1.5" width="21" height="21" rx="1" ry="1" fill="none" stroke="currentColor" stroke-width="1.25" opacity="0.34"/>`;
+    case "tilted":
+      return `<g transform="rotate(-3 12 12)"><rect x="2" y="2" width="20" height="20" rx="2" fill="var(--vk-color-surface-alt,none)" stroke="currentColor" stroke-width="1.25" stroke-dasharray="3 2" opacity="0.4"/></g>`;
+    case "sticker":
+      return `<rect x="1.5" y="1.5" width="21" height="21" rx="5" fill="var(--vk-color-accent,currentColor)" stroke="currentColor" stroke-width="1.5" opacity="0.22"/>`;
+    case "hex":
+      return `<polygon points="12,1.5 21,6.5 21,17.5 12,22.5 3,17.5 3,6.5" fill="var(--vk-color-surface-alt,none)" stroke="currentColor" stroke-width="1.2" opacity="0.34"/>`;
+    case "bracket":
+      return `<path d="M6 2.5H2.5V6M18 2.5h3.5V6M21.5 18v3.5H18M6 21.5H2.5V18" fill="none" stroke="var(--vk-color-accent,currentColor)" stroke-width="1.4" opacity="0.72"/>`;
+    case "pill":
+      return `<rect x="1" y="2.5" width="22" height="19" rx="9.5" ry="9.5" fill="var(--vk-color-primary,currentColor)" stroke="none" opacity="0.14"/>`;
+    case "blob":
+      return `<path d="M5.5 3.8C9.6 1.4 16.4 1.8 19.6 5.6c3.2 3.8 2.8 10.6-.8 14.2-3.6 3.6-10.8 3.2-14.4-.6-3.6-3.8-3-13 1.1-15.4z" fill="var(--vk-color-accent,currentColor)" stroke="none" opacity="0.18"/>`;
+  }
+}
+
+function renderGeometryFrame(dna: IconDna): string {
+  switch (dna.geometryFilter) {
+    case "hud-corners":
+      return `<path d="M2 6V2h4M18 2h4v4M22 18v4h-4M6 22H2v-4" fill="none" stroke="var(--vk-color-accent,currentColor)" stroke-width="1.25" opacity="0.65"/>`;
+    case "ink-frame":
+      return `<rect x="1.5" y="1.5" width="21" height="21" fill="none" stroke="currentColor" stroke-width="1.8"/>`;
+    case "dashed-accent":
+      return `<rect x="2" y="2" width="20" height="20" rx="4" fill="none" stroke="var(--vk-color-accent,currentColor)" stroke-width="1" stroke-dasharray="2.5 2.5" opacity="0.45"/>`;
+    case "double-frame":
+      return `<rect x="1.2" y="1.2" width="21.6" height="21.6" rx="2" fill="none" stroke="currentColor" stroke-width="1" opacity="0.45"/><rect x="3.2" y="3.2" width="17.6" height="17.6" rx="1" fill="none" stroke="currentColor" stroke-width="0.9" opacity="0.3"/>`;
+    default:
+      return "";
+  }
+}
+
+export function renderIconWithDna(
+  name: IconName,
+  dna: IconDna,
+  sizePx = 20,
+): string {
+  const glyph = GLYPHS[name];
+  const size = Math.max(8, Math.round(sizePx));
+
+  if (dna.geometryFilter === "pixel" || dna.dialect === "pixel") {
+    const rects = glyph.pixel
+      .map(([x, y, w, h]) => `<rect x="${x}" y="${y}" width="${w}" height="${h}"/>`)
+      .join("");
+    return wrapSvg(size, "0 0 12 12", `fill="currentColor" stroke="none"`, rects);
+  }
+
+  const basePath =
+    dna.geometryFilter === "sketch" ? sketchifyPath(glyph.line, name) : glyph.line;
+  const scale = dna.scale ?? 0.9;
+  const scaleTransform =
+    scale === 1
+      ? ""
+      : `translate(12,12) scale(${fmt(scale)}) translate(-12,-12)`;
+
+  const parts: string[] = [];
+  const container = renderContainerMarkup(dna);
+  if (container) parts.push(container);
+  const frame = renderGeometryFrame(dna);
+  if (frame) parts.push(frame);
+
+  const innerParts: string[] = [];
+
+  if (dna.geometryFilter === "iso" || dna.dialect === "iso") {
+    innerParts.push(
+      `<g transform="translate(12,13.6) scale(0.84,0.6) rotate(-26) translate(-12,-12)" opacity="${fmt(dna.toneOpacity ?? 0.3)}"><path d="${glyph.tone}" fill="var(--vk-color-accent,currentColor)" stroke="none"/></g><g transform="translate(12,10.8) scale(0.84,0.6) rotate(-26) translate(-12,-12)"><path d="${basePath}"/></g>`,
+    );
+  } else {
+    if (dna.offsetLayer === "hard-shadow") {
+      innerParts.push(
+        `<g transform="translate(1.3,1.3)" opacity="0.28"><path d="${dna.fillMode === "solid" ? glyph.solid : glyph.line}" fill="${dna.fillMode === "solid" ? "currentColor" : "none"}" stroke="${dna.fillMode === "solid" ? "none" : "currentColor"}"/></g>`,
+      );
+    } else if (dna.offsetLayer === "emboss-dual") {
+      innerParts.push(
+        `<g transform="translate(-0.6,-0.6)" opacity="0.5"><path d="${glyph.line}" stroke="var(--vk-color-bg,currentColor)"/></g><g transform="translate(0.7,0.8)" opacity="0.3"><path d="${glyph.line}"/></g>`,
+      );
+    } else if (dna.offsetLayer === "ink-bleed") {
+      innerParts.push(
+        `<g transform="translate(0.9,0.9)" opacity="0.35"><path d="${glyph.line}" stroke="var(--vk-color-primary,currentColor)"/></g>`,
+      );
+    } else if (dna.offsetLayer === "glow-halo") {
+      innerParts.push(
+        `<circle cx="12" cy="12" r="7.5" fill="var(--vk-color-accent,currentColor)" stroke="none" opacity="0.16"/>`,
+      );
+    }
+
+    if (dna.fillMode === "solid") {
+      innerParts.push(`<path d="${glyph.solid}" fill="currentColor" stroke="none"/>`);
+    } else {
+      if (dna.fillMode === "tint-soft" || dna.fillMode === "tint-mid" || dna.fillMode === "tint-strong" || dna.fillMode === "duotone-accent") {
+        const fillOp =
+          dna.toneOpacity ??
+          (dna.fillMode === "tint-soft"
+            ? 0.16
+            : dna.fillMode === "tint-mid"
+              ? 0.26
+              : dna.fillMode === "tint-strong"
+                ? 0.36
+                : 0.28);
+        const toneColor =
+          dna.fillMode === "duotone-accent"
+            ? "var(--vk-color-accent,currentColor)"
+            : "var(--vk-color-primary,currentColor)";
+        innerParts.push(
+          `<path d="${glyph.tone}" fill="${toneColor}" stroke="none" opacity="${fmt(fillOp)}"/>`,
+        );
+      }
+      const strokeOpacityAttr =
+        dna.toneOpacity && dna.fillMode === "none"
+          ? ` opacity="${fmt(dna.toneOpacity)}"`
+          : "";
+      innerParts.push(`<path d="${basePath}"${strokeOpacityAttr}/>`);
+    }
+  }
+
+  if (dna.accentDot) {
+    innerParts.push(
+      `<circle cx="19.5" cy="4.5" r="1.6" fill="var(--vk-color-accent,currentColor)" stroke="none"/>`,
+    );
+  }
+
+  const innerBody = innerParts.join("");
+  if (scaleTransform) {
+    parts.push(`<g transform="${scaleTransform}">${innerBody}</g>`);
+  } else {
+    parts.push(innerBody);
+  }
+
+  const rootAttrs =
+    dna.fillMode === "solid"
+      ? `fill="currentColor" stroke="none"`
+      : `fill="none" stroke="currentColor" stroke-width="${dna.strokeWidth}" stroke-linecap="${dna.cap}" stroke-linejoin="${dna.join}"`;
+
+  return wrapSvg(size, "0 0 24 24", rootAttrs, parts.join(""));
+}
+
 export function buildIconLibrary(slug: string): Record<IconName, string> {
   const kit = resolveStyleKit(slug);
   const library = {} as Record<IconName, string>;
   for (const name of ICON_NAMES) {
-    library[name] = renderIcon(name, kit.iconDialect);
+    library[name] = renderIconWithDna(name, kit.dna.icon);
   }
   return library;
 }

@@ -6,10 +6,13 @@ import {
   type DesignUiStyleSlug,
 } from "@/design/styles/catalog";
 import { renderBaseKitCss } from "@/design/styles/kit/base";
+import { renderDropdownKitCss } from "@/design/styles/kit/dropdown-dna";
 import { renderMotionKitCss } from "@/design/styles/kit/motion";
+import { resolveMotionStackProfile } from "@/design/styles/kit/motion-stack";
 import { resolveStyleKit } from "@/design/styles/kit/registry";
+import { renderSidebarHoverKitCss } from "@/design/styles/kit/sidebar-hover-dna";
 import { buildGoogleFontsHref, renderCssVariables } from "@/design/tokens";
-import type { DesignPlatform } from "@/lib/schemas/design";
+import type { DesignEffectLevel, DesignPlatform } from "@/lib/schemas/design";
 
 export function generateFrameNonce(): string {
   const bytes = new Uint8Array(16);
@@ -33,6 +36,12 @@ export function renderKitCss(
   const parts = [
     renderBaseKitCss(platform),
     renderMotionKitCss(kit.motion, kit.dials.motion),
+    renderDropdownKitCss(kit.dna.controls.dropdown, kit.motion, styleDef.slug),
+    renderSidebarHoverKitCss(
+      kit.dna.controls.sidebarHover,
+      kit.motion,
+      styleDef.slug,
+    ),
   ];
   if (kit.skinCss.trim().length > 0) {
     parts.push(kit.skinCss);
@@ -118,8 +127,7 @@ export function buildInteractiveStyleCss(
     `${prefix}:where(h1, h2, h3, h4) { font-family: var(--vk-font-display); }`,
     `${prefix}:where(button, [role='button'], input[type='submit'], input[type='button'], a.btn, a[class*='btn-'], a[class*='button']) { cursor: pointer; border-radius: var(--vk-btn-radius); border: var(--vk-btn-border); box-shadow: var(--vk-btn-shadow); transition: transform 140ms ease, box-shadow 140ms ease, background-color 140ms ease, border-color 140ms ease, opacity 140ms ease; }`,
     `${prefix}:where(a[data-vk-target], a[data-link]) { cursor: pointer; transition: color 140ms ease, opacity 140ms ease, transform 140ms ease; }`,
-    `${prefix}:where(button, [role='button'], input[type='submit'], input[type='button'], a.btn, a[class*='btn-'], a[class*='button']):hover:not(:disabled):not([aria-disabled='true']) { transform: var(--vk-btn-hover-transform); box-shadow: var(--vk-btn-shadow-hover); opacity: 0.94; }`,
-    `${prefix}:where(a[data-vk-target], a[data-link]):hover { opacity: 0.85; }`,
+    `@media (hover: hover) and (pointer: fine) { ${prefix}:where(button, [role='button'], input[type='submit'], input[type='button'], a.btn, a[class*='btn-'], a[class*='button']):hover:not(:disabled):not([aria-disabled='true']) { transform: var(--vk-btn-hover-transform); box-shadow: var(--vk-btn-shadow-hover); opacity: 0.94; } ${prefix}:where(a[data-vk-target], a[data-link]):hover { opacity: 0.85; } }`,
     `${prefix}:where(button, [role='button'], input[type='submit'], input[type='button'], a[data-vk-target], a[data-link]):active:not(:disabled):not([aria-disabled='true']), ${prefix}:where(button, [role='button']).vk-btn-pressed { transform: var(--vk-btn-active-transform); }`,
     `${prefix}:where(button, [role='button'], input[type='submit'], input[type='button'], a):focus-visible { outline: 2px solid var(--vk-color-accent); outline-offset: 2px; }`,
     `${prefix}:where(button, input[type='submit'], input[type='button']):disabled, ${prefix}:where([role='button'])[aria-disabled='true'] { opacity: 0.55; cursor: not-allowed; transform: none; }`,
@@ -136,7 +144,7 @@ export function buildInteractiveStyleCss(
     styleDef.slug === "spatial-ui"
   ) {
     rules.push(
-      `${rootTarget} :where(.card, section, article, [data-vk-card='true']) { backdrop-filter: blur(14px); }`,
+      `${rootTarget} :where(.card, section, article, [data-vk-card='true'], .vk-dropdown-menu) { backdrop-filter: blur(14px); }`,
     );
   }
 
@@ -147,6 +155,7 @@ export function renderScopedStylePreviewCss(params: {
   tokens: DesignTokens;
   platform: DesignPlatform;
   uiStyle?: DesignUiStyleSlug | string | null;
+  effectLevel?: DesignEffectLevel | null;
   scopeClass: string;
 }): string {
   const scopeSelector = `.${params.scopeClass}`;
@@ -154,6 +163,7 @@ export function renderScopedStylePreviewCss(params: {
     params.tokens,
     params.platform,
     params.uiStyle,
+    params.effectLevel,
   );
   const scopedVars = rawVars.replace(/^:root\s*\{/, `${scopeSelector} {`);
   const scopedBase = `
@@ -172,13 +182,27 @@ ${scopeSelector} {
   return `${scopedVars}\n${scopedBase}\n${scopedKit}\n${scopedStyle}`;
 }
 
+function escapeHtmlAttr(value: string): string {
+  return value
+    .replaceAll("&", "&amp;")
+    .replaceAll('"', "&quot;")
+    .replaceAll("<", "&lt;")
+    .replaceAll(">", "&gt;");
+}
+
+function escapeInlineScriptCode(code: string): string {
+  return code.replace(/<\/script/gi, "<\\/script");
+}
+
 export function renderFrameHtml(params: {
   sanitizedHtml: string;
   tokens: DesignTokens;
   platform: DesignPlatform;
   uiStyle?: DesignUiStyleSlug | string | null;
+  effectLevel?: DesignEffectLevel | null;
   language?: string;
   includeInspector?: boolean;
+  motionRuntimeCode?: string | null;
   nonce?: string;
 }): { html: string; nonce: string } {
   const nonce = params.nonce ?? generateFrameNonce();
@@ -188,15 +212,23 @@ export function renderFrameHtml(params: {
     params.tokens,
     params.platform,
     styleDef.slug,
+    params.effectLevel,
   );
   const kitCss = renderKitCss(styleDef.slug, params.platform);
   const styleCss = buildInteractiveStyleCss(styleDef.slug);
   const lang = params.language === "en" ? "en" : "id";
   const includeInspector = params.includeInspector ?? true;
+  const safeMotionCode =
+    typeof params.motionRuntimeCode === "string" &&
+    params.motionRuntimeCode.trim().length > 0
+      ? escapeInlineScriptCode(params.motionRuntimeCode)
+      : null;
+  const hasAnyScript = includeInspector || Boolean(safeMotionCode);
 
-  const csp = includeInspector
-    ? `default-src 'none'; base-uri 'none'; form-action 'none'; style-src 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src data:; script-src 'nonce-${nonce}'`
-    : `default-src 'none'; base-uri 'none'; form-action 'none'; style-src 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src data:; script-src 'none'`;
+  const scriptSrcDirective = hasAnyScript
+    ? `script-src 'nonce-${nonce}'`
+    : "script-src 'none'";
+  const csp = `default-src 'none'; base-uri 'none'; form-action 'none'; style-src 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src data:; ${scriptSrcDirective}`;
 
   const baseCss = `
 *, *::before, *::after { box-sizing: border-box; }
@@ -211,6 +243,8 @@ html, body {
   line-height: 1.5;
   -webkit-font-smoothing: antialiased;
 }
+html.lenis, html.lenis body { height: auto; }
+.lenis.lenis-smooth { scroll-behavior: auto; }
 .vk-screen {
   min-height: 100vh;
   padding-top: var(--vk-safe-top, 0px);
@@ -220,6 +254,23 @@ html, body {
 
   const inspectorTag = includeInspector
     ? `<script nonce="${nonce}" id="vk-inspector">${getFrameInspectorScript()}</script>`
+    : "";
+  const motionTag = safeMotionCode
+    ? `<script nonce="${nonce}" id="vk-motion-runtime">${safeMotionCode}</script>`
+    : "";
+  const motionProfileAttr = hasAnyScript
+    ? (() => {
+        const mp = resolveMotionStackProfile(
+          styleDef.slug,
+          params.effectLevel ?? "balanced",
+        );
+        const payload = JSON.stringify({
+          lenis: mp.lenis,
+          gsapWords: mp.gsapWords,
+          motionCard: mp.motionCard,
+        });
+        return ` data-vk-motion-profile="${escapeHtmlAttr(payload)}"`;
+      })()
     : "";
 
   const bodyClass = `${params.platform === "mobile" ? "vk-mobile" : "vk-web"} vk-style-${styleDef.slug}`;
@@ -236,9 +287,10 @@ html, body {
   <style id="vk-kit">${kitCss}</style>
   <style id="vk-style">${styleCss}</style>
 </head>
-<body class="${bodyClass}">
+<body class="${bodyClass}"${motionProfileAttr}>
 ${params.sanitizedHtml}
 ${inspectorTag}
+${motionTag}
 </body>
 </html>`;
 

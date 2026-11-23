@@ -26,6 +26,7 @@ export const designPageStateSchema = z.enum([
   "success",
 ]);
 export const designRadiusPresetSchema = z.enum(["sharp", "medium", "round"]);
+export const designEffectLevelSchema = z.enum(["calm", "balanced", "expressive"]);
 export const designCommentStatusSchema = z.enum(["open", "resolved"]);
 
 export const designTokensOverrideSchema = z
@@ -36,6 +37,7 @@ export const designTokensOverrideSchema = z
       .regex(/^#[0-9a-fA-F]{6}$/, "Warna utama harus format hex 6 digit (#RRGGBB).")
       .optional(),
     radiusPreset: designRadiusPresetSchema.optional(),
+    effectLevel: designEffectLevelSchema.optional(),
   })
   .strict();
 
@@ -203,6 +205,7 @@ export type DesignProjectStatus = z.infer<typeof designProjectStatusSchema>;
 export type DesignPageStatus = z.infer<typeof designPageStatusSchema>;
 export type DesignPageState = z.infer<typeof designPageStateSchema>;
 export type DesignRadiusPreset = z.infer<typeof designRadiusPresetSchema>;
+export type DesignEffectLevel = z.infer<typeof designEffectLevelSchema>;
 export type DesignTokensOverride = z.infer<typeof designTokensOverrideSchema>;
 export type DesignPlanPageInput = z.infer<typeof designPlanPageInputSchema>;
 export type DesignCommentStatus = z.infer<typeof designCommentStatusSchema>;

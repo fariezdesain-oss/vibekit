@@ -38,12 +38,12 @@ Platform web + server MCP remote untuk membantu pemula vibecoding: dari **ide â†
    pnpm drizzle-kit migrate
    ```
 
-4. Seed katalog 18 starter template adaptif (platform `web`/`desktop`/`mobile` & storage `local`/`non_local`) dan 6 fondasi desain DesignKit:
+4. Seed katalog 18 starter template adaptif (platform `web`/`desktop`/`mobile` & storage `local`/`non_local`) dan 25 fondasi desain DesignKit (19 Brand Foundations + 6 Klasik):
    ```bash
    pnpm tsx scripts/seed-templates.ts
    pnpm tsx scripts/seed-foundations.ts
    ```
-   *(Catatan: 18 starter template dan 6 fondasi desain bawaan juga tersedia otomatis dari fallback katalog meski seed manual belum dijalankan ulang. Transisi tahap Struktur -> PRD -> Kanban -> Eksekusi dijaga oleh Human-in-the-Loop Approval Gates, dan DesignKit berjalan opsional sebagai endpoint MCP terpisah `POST /api/designkit/mcp`.)*
+   *(Catatan: 18 starter template dan 25 fondasi desain bawaan + 37 gaya UI/UX lengkap dengan Style Kit & Showcase spesimen hidup juga tersedia otomatis dari fallback katalog meski seed manual belum dijalankan ulang. Transisi tahap Struktur -> PRD -> Kanban -> Eksekusi dijaga oleh Human-in-the-Loop Approval Gates, dan DesignKit berjalan opsional sebagai endpoint MCP terpisah `POST /api/designkit/mcp`.)*
 
 5. Jalankan server pengembangan:
    ```bash

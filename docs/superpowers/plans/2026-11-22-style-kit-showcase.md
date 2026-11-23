@@ -31,20 +31,22 @@
 
 ## Tasks
 
-- [ ] **Task 0:** Spike kemampuan sanitizer (`tests/unit/design-kit-sanitizer-probe.test.ts`, `docs/adr/0005-style-kit-and-showcase.md`)
-- [ ] **Task 1:** Kontrak kit, registry 34 gaya, token baru (`src/design/styles/kit/types.ts`, `registry.ts`, `src/design/tokens.ts`)
-- [ ] **Task 2:** CSS komponen dasar + suntik ke render (`src/design/styles/kit/base.ts`, `motion.ts`, `src/design/render.ts`)
-- [ ] **Task 3:** Mesin ikon 9 dialek (`src/design/styles/kit/icons.ts`)
-- [ ] **Task 4:** Mesin grafik (`src/design/styles/kit/charts.ts`)
-- [ ] **Task 5:** Komposer sampel + 4 gaya pilot (`src/design/styles/kit/showcase.ts`, `conformance.ts`, 4 skin pilot)
-- [ ] **Task 6:** UI picker daftar bernomor + stage hidup (`style-stage-helpers.ts`, `StyleShowcaseStage.tsx`, `StyleSwitcherList.tsx`, `UiStylePicker.tsx`, `DesignPickerModal.tsx`, `DesignSetup.tsx`)
-- [ ] **Task 7:** Skin batch Clean & Modern + Typographic & Editorial + Tone & Contrast (7 gaya)
-- [ ] **Task 8:** Skin batch Tactile & Dimensional + Translucent & Fluid (4 gaya)
-- [ ] **Task 9:** Skin batch Expressive & Bold + Retro & Futuristic + Layout & Systems (10 gaya)
-- [ ] **Task 10:** Skin batch Craft & Organic + Motion & Narrative (9 gaya)
-- [ ] **Task 10b:** Tiga gaya baru (35. Material You, 36. Terminal, 37. Manga) + angka dinamis
-- [ ] **Task 11:** Kontrak MCP, `DESIGN.md`, `export.zip`, dan resource `style-reference`
-- [ ] **Task 12:** Lint konformasi gaya & anti-slop L22–L26
-- [ ] **Task 13:** Akses acuan gaya dari kanvas (`DesignWorkspace.tsx`, `PageFocusModal.tsx`)
-- [ ] **Task 14:** Dokumentasi (`DECISIONS.md`, `GLOSSARY.md`, `README.md`, `ADR 0005`, `scripts/smoke-design.ts`)
+- [x] **Task 0:** Spike kemampuan sanitizer (`tests/unit/design-kit-sanitizer-probe.test.ts`, `docs/adr/0005-style-kit-and-showcase.md`)
+- [x] **Task 1:** Kontrak kit, registry 34 gaya, token baru (`src/design/styles/kit/types.ts`, `registry.ts`, `src/design/tokens.ts`)
+- [x] **Task 2:** CSS komponen dasar + suntik ke render (`src/design/styles/kit/base.ts`, `motion.ts`, `src/design/render.ts`)
+- [x] **Task 3:** Mesin ikon 9 dialek (`src/design/styles/kit/icons.ts`)
+- [x] **Task 4:** Mesin grafik (`src/design/styles/kit/charts.ts`)
+- [x] **Task 5:** Komposer sampel + 4 gaya pilot (`src/design/styles/kit/showcase.ts`, `conformance.ts`, 4 skin pilot)
+- [x] **Task 6:** UI picker daftar bernomor + stage hidup (`style-stage-helpers.ts`, `StyleShowcaseStage.tsx`, `StyleSwitcherList.tsx`, `UiStylePicker.tsx`, `DesignPickerModal.tsx`, `DesignSetup.tsx`)
+- [x] **Task 6b:** Sinkronisasi `UiStylePicker` & hitungan gaya dinamis di `DesignWorkspace.tsx`
+- [x] **Task 7:** Skin batch Clean & Modern + Typographic & Editorial + Tone & Contrast (7 gaya)
+- [x] **Task 8:** Skin batch Tactile & Dimensional + Translucent & Fluid (4 gaya)
+- [x] **Task 9:** Skin batch Expressive & Bold + Retro & Futuristic + Layout & Systems (10 gaya)
+- [x] **Task 10:** Skin batch Craft & Organic + Motion & Narrative (9 gaya)
+- [x] **Task 10b:** Tiga gaya baru (35. Material You, 36. Terminal, 37. Manga) + angka dinamis
+- [x] **Task 11:** Kontrak MCP, `DESIGN.md`, `export.zip`, dan resource `style-reference`
+- [x] **Task 12:** Lint konformasi gaya & anti-slop L22–L26
+- [x] **Task 13:** Akses acuan gaya dari kanvas (`DesignWorkspace.tsx`, `PageFocusModal.tsx`)
+- [x] **Task 14:** Dokumentasi (`DECISIONS.md`, `GLOSSARY.md`, `README.md`, `ADR 0005`, `scripts/smoke-design.ts`)
 - [ ] **Task 15:** Verifikasi akhir, audit antislop, QA browser, dan whole-branch code review
+

@@ -6,20 +6,22 @@ import {
   type DesignUiStyleSlug,
 } from "@/design/styles/catalog";
 import { buildChartSnippets } from "@/design/styles/kit/charts";
-import { ICON_NAMES, renderIcon } from "@/design/styles/kit/icons";
+import { ICON_NAMES, renderIconWithDna } from "@/design/styles/kit/icons";
 import { resolveStyleKit } from "@/design/styles/kit/registry";
 import type { StyleKitSpec } from "@/design/styles/kit/types";
-import type { DesignPlatform } from "@/lib/schemas/design";
+import type { DesignEffectLevel, DesignPlatform } from "@/lib/schemas/design";
 
 export interface ShowcaseRenderParams {
   slug: string;
   tokens: DesignTokens;
   platform: DesignPlatform;
+  effectLevel?: DesignEffectLevel | null;
   language?: string;
 }
 
 export interface ShowcaseDocumentParams extends ShowcaseRenderParams {
   interactive?: boolean;
+  motionRuntimeCode?: string | null;
   nonce?: string;
 }
 
@@ -56,6 +58,93 @@ const SHOWCASE_BRIDGE_SCRIPT = `(function(){
     return ':root {\\n' + safeLines.join('\\n') + '\\n}';
   }
 
+  function showSampleToast(msg) {
+    if (!document || !document.body || typeof document.createElement !== 'function') return;
+    var el = document.getElementById('vk-sample-feedback');
+    if (!el) {
+      el = document.createElement('div');
+      el.id = 'vk-sample-feedback';
+      el.className = 'vk-sample-feedback';
+      el.setAttribute('role', 'status');
+      el.setAttribute('aria-live', 'polite');
+      document.body.appendChild(el);
+    }
+    el.textContent = msg;
+    el.setAttribute('data-visible', 'true');
+    if (showSampleToast._timer) {
+      clearTimeout(showSampleToast._timer);
+    }
+    showSampleToast._timer = setTimeout(function() {
+      el.removeAttribute('data-visible');
+    }, 1800);
+  }
+
+  function closeOpenDropdowns(exceptEl) {
+    var closed = false;
+    if (typeof document.querySelectorAll === 'function') {
+      var openDropdowns = document.querySelectorAll('.vk-dropdown[open]');
+      for (var i = 0; i < openDropdowns.length; i += 1) {
+        if (exceptEl && openDropdowns[i] === exceptEl) continue;
+        openDropdowns[i].removeAttribute('open');
+        closed = true;
+      }
+    }
+    return closed;
+  }
+
+  function closeOpenModals() {
+    var closed = false;
+    if (typeof document.querySelectorAll === 'function') {
+      var openModals = document.querySelectorAll('.vk-modal[data-open="true"]');
+      for (var i = 0; i < openModals.length; i += 1) {
+        openModals[i].removeAttribute('data-open');
+        closed = true;
+      }
+    }
+    var hash = window.location && window.location.hash ? window.location.hash.slice(1) : '';
+    if (hash && typeof document.getElementById === 'function') {
+      var modalEl = document.getElementById(hash);
+      if (modalEl && modalEl.classList && modalEl.classList.contains('vk-modal')) {
+        closed = true;
+        try {
+          window.location.hash = 'vk-close';
+        } catch (_e) {
+          // Ignore opaque frame hash restriction
+        }
+      }
+    }
+    return closed;
+  }
+
+  function pulsePressed(el) {
+    if (!el || !el.classList) return;
+    el.classList.add('vk-btn-pressed');
+    setTimeout(function() {
+      if (el.classList) el.classList.remove('vk-btn-pressed');
+    }, 180);
+  }
+
+  function setGroupCurrent(trigger, groupSelector, itemSelector) {
+    if (!trigger || typeof trigger.closest !== 'function') return false;
+    var group = trigger.closest(groupSelector);
+    if (!group || typeof group.querySelectorAll !== 'function') return false;
+    var items = group.querySelectorAll(itemSelector);
+    for (var i = 0; i < items.length; i += 1) {
+      items[i].removeAttribute('aria-current');
+    }
+    trigger.setAttribute('aria-current', 'page');
+    return true;
+  }
+
+  function toggleChipActive(chip) {
+    if (!chip || !chip.parentElement || typeof chip.parentElement.querySelectorAll !== 'function') return;
+    var siblings = chip.parentElement.querySelectorAll('.vk-chip');
+    for (var i = 0; i < siblings.length; i += 1) {
+      siblings[i].removeAttribute('data-active');
+    }
+    chip.setAttribute('data-active', 'true');
+  }
+
   window.addEventListener('message', function(ev) {
     if (ev.source !== window.parent) return;
     var data = ev.data;
@@ -64,9 +153,17 @@ const SHOWCASE_BRIDGE_SCRIPT = `(function(){
       var cleanId = data.sectionId.replace(/[^a-z0-9-]/gi, '');
       if (!cleanId) return;
       var target = document.getElementById('vk-sec-' + cleanId);
-      if (target && typeof target.scrollIntoView === 'function') {
+      if (target) {
         var reduce = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-        target.scrollIntoView({ behavior: reduce ? 'auto' : 'smooth', block: 'start' });
+        if (!reduce && window.__vkLenis && typeof window.__vkLenis.scrollTo === 'function') {
+          window.__vkLenis.scrollTo(target, { offset: -16 });
+        } else if (typeof target.getBoundingClientRect === 'function' && typeof window.scrollTo === 'function') {
+          var rect = target.getBoundingClientRect();
+          var top = Math.max(0, Math.round(rect.top + window.scrollY - 16));
+          window.scrollTo({ top: top, behavior: reduce ? 'auto' : 'smooth' });
+        } else if (typeof target.scrollIntoView === 'function') {
+          target.scrollIntoView({ behavior: reduce ? 'auto' : 'smooth', block: 'start' });
+        }
       }
     } else if (data.type === 'vk-set-vars' && typeof data.css === 'string') {
       var safeCss = sanitizeVkTokensCss(data.css);
@@ -77,20 +174,184 @@ const SHOWCASE_BRIDGE_SCRIPT = `(function(){
       }
     }
   });
+
+  window.addEventListener('keydown', function(ev) {
+    if (ev.key !== 'Escape') return;
+    if (closeOpenDropdowns(null)) {
+      ev.preventDefault();
+      showSampleToast('Pilihan ditutup');
+      return;
+    }
+    if (closeOpenModals()) {
+      ev.preventDefault();
+      showSampleToast('Modal ditutup');
+    }
+  });
+
+  function handleSampleFormFeedback(form) {
+    var insideModal = Boolean(form && typeof form.closest === 'function' && form.closest('.vk-modal'));
+    if (insideModal) {
+      closeOpenModals();
+      showSampleToast('Contoh form modal diuji (mode uji tanpa pindah halaman)');
+    } else {
+      showSampleToast('Contoh form diuji (mode uji tanpa pindah halaman)');
+    }
+  }
+
+  if (typeof document.addEventListener === 'function') {
+    document.addEventListener('submit', function(ev) {
+      ev.preventDefault();
+      ev.stopPropagation();
+      handleSampleFormFeedback(ev.target);
+    }, true);
+
+    document.addEventListener('auxclick', function(ev) {
+      var t = ev.target && typeof ev.target.closest === 'function'
+        ? ev.target.closest('a, button, input[type="submit"], input[type="button"], [role="button"]')
+        : null;
+      if (t) {
+        ev.preventDefault();
+        ev.stopPropagation();
+      }
+    }, true);
+
+    document.addEventListener('click', function(ev) {
+      var rawTarget = ev.target;
+      if (!rawTarget || typeof rawTarget.closest !== 'function') return;
+
+      var ddOption = rawTarget.closest('.vk-dropdown-option');
+      if (ddOption) {
+        ev.preventDefault();
+        ev.stopPropagation();
+        var ddOwner = ddOption.closest('.vk-dropdown');
+        if (ddOwner) {
+          var optVal = typeof ddOption.getAttribute === 'function'
+            ? (ddOption.getAttribute('data-value') || '')
+            : '';
+          var labelEl = typeof ddOption.querySelector === 'function'
+            ? ddOption.querySelector('.vk-dropdown-option-label')
+            : null;
+          var labelTextVal = ((labelEl ? labelEl.textContent : ddOption.textContent) || '').trim();
+          var valEl = typeof ddOwner.querySelector === 'function'
+            ? ddOwner.querySelector('.vk-dropdown-value')
+            : null;
+          if (valEl && labelTextVal) {
+            valEl.textContent = labelTextVal;
+          }
+          if (optVal && typeof ddOwner.setAttribute === 'function') {
+            ddOwner.setAttribute('data-value', optVal);
+          }
+          if (typeof ddOwner.querySelectorAll === 'function') {
+            var allOpts = ddOwner.querySelectorAll('.vk-dropdown-option');
+            for (var oi = 0; oi < allOpts.length; oi += 1) {
+              allOpts[oi].setAttribute('aria-selected', allOpts[oi] === ddOption ? 'true' : 'false');
+            }
+          }
+          ddOwner.removeAttribute('open');
+          showSampleToast('Pilihan diubah: ' + (labelTextVal || optVal));
+        }
+        return;
+      }
+
+      var ddTrigger = rawTarget.closest('.vk-dropdown-trigger');
+      if (ddTrigger) {
+        var currentDd = ddTrigger.closest('.vk-dropdown');
+        closeOpenDropdowns(currentDd);
+        return;
+      }
+
+      if (!rawTarget.closest('.vk-dropdown')) {
+        closeOpenDropdowns(null);
+      }
+
+      var link = rawTarget.closest('a');
+      var trigger = rawTarget.closest('a, button, input[type="submit"], input[type="button"], [role="button"], .vk-chip');
+      if (!trigger) return;
+
+      if (link) {
+        ev.preventDefault();
+      }
+
+      if (trigger.disabled || (typeof trigger.getAttribute === 'function' && trigger.getAttribute('aria-disabled') === 'true')) {
+        ev.preventDefault();
+        ev.stopPropagation();
+        return;
+      }
+
+      var tag = trigger.tagName ? trigger.tagName.toLowerCase() : '';
+      var typeAttr = typeof trigger.getAttribute === 'function'
+        ? (trigger.getAttribute('type') || '').toLowerCase()
+        : '';
+      var formOwner = typeof trigger.closest === 'function' ? trigger.closest('form') : null;
+      var isSubmitControl =
+        (tag === 'input' && typeAttr === 'submit') ||
+        (tag === 'button' && Boolean(formOwner) && typeAttr !== 'button' && typeAttr !== 'reset');
+
+      if (isSubmitControl) {
+        ev.preventDefault();
+      }
+      ev.stopPropagation();
+
+      pulsePressed(trigger);
+
+      if (link) {
+        var href = (link.getAttribute('href') || '').trim();
+        if (href === '#vk-close' || href === '#' || (typeof link.closest === 'function' && link.closest('.vk-modal') && !/^#vk-modal-/i.test(href))) {
+          closeOpenModals();
+          showSampleToast('Dialog ditutup');
+          return;
+        }
+        if (href.indexOf('#vk-modal-') === 0) {
+          var modalNode = typeof document.getElementById === 'function' ? document.getElementById(href.slice(1)) : null;
+          if (modalNode) {
+            closeOpenModals();
+            modalNode.setAttribute('data-open', 'true');
+            showSampleToast('Modal pratinjau dibuka (klik Tutup atau Esc)');
+            return;
+          }
+        }
+        if (
+          setGroupCurrent(link, '.vk-nav', 'a, button') ||
+          setGroupCurrent(link, '.vk-sidebar', 'a, button') ||
+          setGroupCurrent(link, '.vk-pagination', 'a, button') ||
+          setGroupCurrent(link, '.vk-breadcrumb', 'a')
+        ) {
+          showSampleToast('Menu aktif diperbarui (tanpa pindah halaman)');
+          return;
+        }
+        showSampleToast('Efek tautan diuji (tanpa pindah halaman)');
+        return;
+      }
+
+      if (isSubmitControl) {
+        handleSampleFormFeedback(formOwner);
+        return;
+      }
+
+      if (trigger.classList && trigger.classList.contains('vk-chip')) {
+        toggleChipActive(trigger);
+        showSampleToast('Status chip filter diubah');
+        return;
+      }
+
+      var labelText = (trigger.textContent || (typeof trigger.getAttribute === 'function' ? trigger.getAttribute('aria-label') : '') || 'Kontrol').trim().slice(0, 36);
+      showSampleToast('Efek klik: ' + labelText);
+    }, true);
+  }
 })();`;
 
 const SHOWCASE_LAYOUT_CSS = `
 :where(.vk-showcase) {
   max-width: 960px;
   margin: 0 auto;
-  padding: var(--vk-space-5, 24px) var(--vk-space-4, 16px) var(--vk-space-7, 48px);
+  padding: var(--vk-space-6, 32px) var(--vk-space-5, 24px) var(--vk-space-7, 48px);
   display: flex;
   flex-direction: column;
-  gap: var(--vk-space-6, 32px);
+  gap: var(--vk-dna-section-gap, var(--vk-space-6, 32px));
 }
 :where(.vk-showcase.vk-mobile, .vk-mobile .vk-showcase) {
   max-width: 100%;
-  padding: var(--vk-space-4, 16px) var(--vk-space-3, 12px) var(--vk-space-6, 32px);
+  padding: var(--vk-space-5, 24px) var(--vk-space-3, 12px) var(--vk-space-6, 32px);
   gap: var(--vk-space-5, 24px);
 }
 :where(.vk-showcase-sec) {
@@ -98,6 +359,13 @@ const SHOWCASE_LAYOUT_CSS = `
   flex-direction: column;
   gap: var(--vk-space-3, 12px);
   scroll-margin-top: var(--vk-space-4, 16px);
+}
+:where(.vk-showcase-hero-head) {
+  display: flex;
+  flex-direction: column;
+  gap: var(--vk-space-3, 12px);
+  border-bottom: 1px solid var(--vk-color-border);
+  padding-bottom: var(--vk-space-4, 16px);
 }
 :where(.vk-showcase-sec-head) {
   display: flex;
@@ -200,9 +468,10 @@ const SHOWCASE_LAYOUT_CSS = `
   border-radius: var(--vk-radius-md);
   background-color: var(--vk-color-surface);
 }
-:where(.vk-showcase .vk-btn:hover:not(:disabled):not([aria-disabled="true"])) {
-  transform: var(--vk-btn-hover-transform);
-  box-shadow: var(--vk-btn-shadow-hover);
+@media (hover: hover) and (pointer: fine) {
+  :where(.vk-showcase .vk-btn:hover:not(:disabled):not([aria-disabled="true"])) {
+    transform: var(--vk-btn-hover-transform);
+  }
 }
 :where(.vk-showcase .vk-btn:active:not(:disabled):not([aria-disabled="true"])) {
   transform: var(--vk-btn-active-transform);
@@ -222,8 +491,31 @@ const SHOWCASE_LAYOUT_CSS = `
   border-radius: var(--vk-radius-md);
   scroll-margin-top: var(--vk-space-4, 16px);
 }
+:where(.vk-sample-feedback) {
+  position: fixed;
+  right: 16px;
+  bottom: 16px;
+  z-index: 80;
+  max-width: min(320px, calc(100vw - 32px));
+  padding: 8px 12px;
+  border-radius: var(--vk-dna-radius-chip, 8px);
+  background-color: var(--vk-color-text);
+  color: var(--vk-color-bg);
+  font-family: var(--vk-font-body);
+  font-size: var(--vk-text-xs);
+  font-weight: 500;
+  border: 1px solid var(--vk-color-border);
+  opacity: 0;
+  pointer-events: none;
+  transform: translateY(6px);
+  transition: opacity var(--vk-dur-fast) var(--vk-ease), transform var(--vk-dur-fast) var(--vk-ease);
+}
+:where(.vk-sample-feedback[data-visible="true"]) {
+  opacity: 1;
+  transform: translateY(0);
+}
 @media (prefers-reduced-motion: reduce) {
-  :where(.vk-showcase .vk-btn, .vk-showcase .vk-enter) {
+  :where(.vk-showcase .vk-btn, .vk-showcase .vk-enter, .vk-sample-feedback) {
     animation: none;
     transition: none;
   }
@@ -262,6 +554,112 @@ const SIGNATURE_BLOCK_RENDERERS: Partial<
   </div>
 </div>`,
 
+  "flat-design": (_kit, baseAttrs) => `<div ${baseAttrs}>
+  <div class="vk-sig-flat-tiles">
+    <div class="vk-sig-flat-tile vk-sig-flat-tile--primary">
+      <p style="margin:0;font-size:var(--vk-text-xs);font-weight:600;">Blok primer solid</p>
+      <h3 style="margin:var(--vk-space-1, 4px) 0 0 0;font-size:var(--vk-text-md);">Nol bayangan, nol gradien</h3>
+    </div>
+    <div class="vk-sig-flat-tile">
+      <p class="vk-showcase-muted">Pemisahan bidang</p>
+      <p style="margin:var(--vk-space-1, 4px) 0 0 0;">Kontras antarblok memakai warna permukaan datar yang tegas.</p>
+    </div>
+  </div>
+</div>`,
+
+  "flat-2-0": (_kit, baseAttrs) => `<div ${baseAttrs}>
+  <div class="vk-sig-flat2-grid">
+    <div class="vk-card vk-card--flat">
+      <p class="vk-showcase-muted">Elevasi tingkat 0</p>
+      <p style="margin:var(--vk-space-1, 4px) 0 0 0;">Permukaan dasar tanpa bayangan untuk konteks sekunder.</p>
+    </div>
+    <div class="vk-card vk-card--raised">
+      <p class="vk-showcase-muted">Elevasi mikro tingkat 1</p>
+      <p style="margin:var(--vk-space-1, 4px) 0 0 0;">Kartu aktif terangkat halus saat disorot kursor.</p>
+    </div>
+  </div>
+</div>`,
+
+  "swiss-typographic": (_kit, baseAttrs) => `<div ${baseAttrs}>
+  <div class="vk-sig-swiss-grid">
+    <div class="vk-sig-swiss-index">01</div>
+    <div class="vk-sig-swiss-body">
+      <p class="vk-showcase-muted">Blok khas: grid 12 kolom dan indeks angka besar</p>
+      <h3 class="vk-showcase-h3" style="margin-top:var(--vk-space-1, 4px);">Presisi tipografi rata kiri</h3>
+      <p style="margin:0;">Garis aturan tipis membagi modul informasi secara matematis tanpa sudut bulat berlebih.</p>
+    </div>
+  </div>
+</div>`,
+
+  skeuomorphism: (kit, baseAttrs) => `<div ${baseAttrs}>
+  <div class="vk-sig-skeuo-deck">
+    <div>
+      <p class="vk-showcase-muted">Blok khas: knob instrumen dan sakelar taktil</p>
+      <h3 class="vk-showcase-h3" style="margin-top:var(--vk-space-1, 4px);">Kontrol fisik berbingkai bevel</h3>
+    </div>
+    <div class="vk-showcase-row">
+      <span class="vk-sig-skeuo-dial">75%</span>
+      <button type="button" class="vk-btn vk-btn--secondary vk-btn--sm">${renderIconWithDna("pengaturan", kit.dna.icon, 16)}<span>Kalibrasi</span></button>
+    </div>
+  </div>
+</div>`,
+
+  neumorphism: (_kit, baseAttrs) => `<div ${baseAttrs}>
+  <div class="vk-sig-neu-well vk-showcase-row" style="justify-content:space-between;">
+    <div>
+      <p class="vk-showcase-muted">Blok khas: wadah tenggelam dan tombol timbul lunak</p>
+      <p style="margin:var(--vk-space-1, 4px) 0 0 0;">Permukaan seragam dibentuk oleh dua bayangan berlawanan arah.</p>
+    </div>
+    <button type="button" class="vk-btn vk-btn--secondary vk-btn--sm">Tekan lembut</button>
+  </div>
+</div>`,
+
+  glassmorphism: (_kit, baseAttrs) => `<div ${baseAttrs}>
+  <div class="vk-sig-glass-stage">
+    <div class="vk-sig-glass-pane">
+      <p class="vk-showcase-muted">Blok khas: kartu kaca berlapis (maksimal 2 permukaan blur)</p>
+      <h3 class="vk-showcase-h3" style="margin-top:var(--vk-space-2, 8px);">Kejernihan teks di atas lapisan tembus pandang</h3>
+      <p style="margin:0 0 var(--vk-space-3, 12px) 0;">Latar gradien lembut memberi kedalaman sementara sorotan tepi atas memisahkan panel aktif dengan kontras teks penuh.</p>
+      <button type="button" class="vk-btn vk-btn--primary">Tinjau lapisan</button>
+    </div>
+  </div>
+</div>`,
+
+  claymorphism: (_kit, baseAttrs) => `<div ${baseAttrs}>
+  <div class="vk-card vk-showcase-stack">
+    <p class="vk-showcase-muted">Blok khas: avatar inisial dan chip menggembung</p>
+    <div class="vk-sig-clay-row">
+      <span class="vk-sig-clay-avatar" aria-hidden="true">RP</span>
+      <span class="vk-sig-clay-chip">Draf tervalidasi</span>
+      <span class="vk-sig-clay-chip">Radius empuk 24px</span>
+    </div>
+  </div>
+</div>`,
+
+  "liquid-glass": (kit, baseAttrs) => `<div ${baseAttrs}>
+  <div class="vk-sig-liquid-capsule vk-showcase-stack">
+    <p class="vk-showcase-muted">Blok khas: kapsul specular dan transisi morf cair</p>
+    <div class="vk-showcase-row">
+      <span class="vk-sig-liquid-pill">${renderIconWithDna("rumah", kit.dna.icon, 16)}<span>Ringkasan</span></span>
+      <span class="vk-sig-liquid-pill">${renderIconWithDna("grafik", kit.dna.icon, 16)}<span>Analitik</span></span>
+      <button type="button" class="vk-btn vk-btn--primary vk-btn--sm">Terapkan gaya</button>
+    </div>
+  </div>
+</div>`,
+
+  brutalism: (_kit, baseAttrs) => `<div ${baseAttrs}>
+  <div class="vk-sig-brutal-grid">
+    <div class="vk-sig-brutal-cell">
+      <p class="vk-showcase-muted">Blok tabrakan 0px</p>
+      <h3 class="vk-showcase-h3" style="margin:var(--vk-space-1, 4px) 0 0 0;">Garis tegas tanpa blur</h3>
+    </div>
+    <div class="vk-sig-brutal-cell">
+      <p style="margin:0 0 var(--vk-space-2, 8px) 0;">Sudut mutlak 0px dengan pembalikan kontras langsung saat disentuh.</p>
+      <button type="button" class="vk-btn vk-btn--secondary vk-btn--sm">Eksekusi blok</button>
+    </div>
+  </div>
+</div>`,
+
   neubrutalism: (_kit, baseAttrs) => `<div ${baseAttrs}>
   <div class="vk-card" style="background-color:var(--vk-color-surface-alt);">
     <div class="vk-showcase-row" style="justify-content:space-between;">
@@ -276,13 +674,56 @@ const SIGNATURE_BLOCK_RENDERERS: Partial<
   </div>
 </div>`,
 
-  glassmorphism: (_kit, baseAttrs) => `<div ${baseAttrs}>
-  <div class="vk-sig-glass-stage">
-    <div class="vk-sig-glass-pane">
-      <p class="vk-showcase-muted">Blok khas: kartu kaca berlapis (maksimal 2 permukaan blur)</p>
-      <h3 class="vk-showcase-h3" style="margin-top:var(--vk-space-2, 8px);">Kejernihan teks di atas lapisan tembus pandang</h3>
-      <p style="margin:0 0 var(--vk-space-3, 12px) 0;">Latar gradien lembut memberi kedalaman sementara sorotan tepi atas memisahkan panel aktif dengan kontras teks penuh.</p>
-      <button type="button" class="vk-btn vk-btn--primary">Tinjau lapisan</button>
+  maximalism: (_kit, baseAttrs) => `<div ${baseAttrs}>
+  <div class="vk-sig-max-stack">
+    <div class="vk-sig-max-card">
+      <span class="vk-showcase-muted">Blok khas: angka raksasa (contoh)</span>
+      <div class="vk-sig-max-num">04</div>
+      <p style="margin:var(--vk-space-1, 4px) 0 0 0;">Tahap prioritas utama aktif pada papan proyek.</p>
+    </div>
+    <div class="vk-sig-max-card">
+      <span class="vk-badge">Lapisan ganda</span>
+      <h3 class="vk-showcase-h3" style="margin-top:var(--vk-space-2, 8px);">Komposisi padat berbingkai tegas</h3>
+      <p class="vk-showcase-muted">Warna primer dan aksen dipakai serempak untuk memandu fokus.</p>
+    </div>
+  </div>
+</div>`,
+
+  "retro-y2k": (_kit, baseAttrs) => `<div ${baseAttrs}>
+  <div class="vk-sig-y2k-chrome">
+    <div class="vk-sig-y2k-bar">
+      <span>PORTAL_MODUL // STATUS: SIAP</span>
+      <span>REV 2.0</span>
+    </div>
+    <div style="padding:var(--vk-space-4, 16px);">
+      <p style="margin:0 0 var(--vk-space-3, 12px) 0;">Bingkai krom dan bevel atas kapsul menjaga nuansa antarmuka portal awal tahun 2000 tanpa titik lampu lalu lintas.</p>
+      <button type="button" class="vk-btn vk-btn--primary vk-btn--sm">Buka modul</button>
+    </div>
+  </div>
+</div>`,
+
+  "cyberpunk-scifi": (_kit, baseAttrs) => `<div ${baseAttrs}>
+  <div class="vk-sig-hud-panel">
+    <p class="vk-showcase-muted">Blok khas: panel HUD bersudut dan metrik teknis</p>
+    <div class="vk-sig-hud-metrics">
+      <div class="vk-sig-hud-cell">
+        <span class="vk-showcase-muted">MODE</span>
+        <div style="font-weight:700;">ONLINE [CONTOH]</div>
+      </div>
+      <div class="vk-sig-hud-cell">
+        <span class="vk-showcase-muted">LATENSI</span>
+        <div style="font-weight:700;">18 MS [CONTOH]</div>
+      </div>
+    </div>
+  </div>
+</div>`,
+
+  "vaporwave-synthwave": (_kit, baseAttrs) => `<div ${baseAttrs}>
+  <div class="vk-sig-vapor-stage">
+    <div class="vk-sig-vapor-card">
+      <p class="vk-showcase-muted">Blok khas: pita senja dan grid perspektif (latar bergradien terukur)</p>
+      <h3 class="vk-showcase-h3" style="margin-top:var(--vk-space-1, 4px);">Atmosfer retro 80-an dengan kartu baca solid</h3>
+      <p style="margin:0;">Teks berada di atas permukaan kartu solid agar kontras tetap aman di atas pola grid.</p>
     </div>
   </div>
 </div>`,
@@ -310,6 +751,240 @@ const SIGNATURE_BLOCK_RENDERERS: Partial<
         <span class="vk-sig-pixel-step" tabindex="0">Arahkan untuk geser steps(4)</span>
       </div>
     </div>
+  </div>
+</div>`,
+
+  bauhaus: (_kit, baseAttrs) => `<div ${baseAttrs}>
+  <div class="vk-sig-bauhaus-panel">
+    <div>
+      <p class="vk-showcase-muted">Blok khas: komposisi bentuk dasar geometris</p>
+      <h3 class="vk-showcase-h3" style="margin-top:var(--vk-space-1, 4px);">Lingkaran, persegi, dan garis tegas</h3>
+    </div>
+    <div class="vk-sig-bauhaus-shapes" aria-hidden="true">
+      <span class="vk-sig-bauhaus-circle"></span>
+      <span class="vk-sig-bauhaus-square"></span>
+    </div>
+  </div>
+</div>`,
+
+  "bento-grid": (_kit, baseAttrs) => `<div ${baseAttrs}>
+  <div class="vk-sig-bento-grid">
+    <div class="vk-sig-bento-tile vk-sig-bento-tile--wide">
+      <p class="vk-showcase-muted">Ubin Bento 2x1</p>
+      <h3 class="vk-showcase-h3" style="margin-top:var(--vk-space-1, 4px);">Ringkasan pesanan aktif</h3>
+      <p style="margin:0;">Proporsi ubin berbeda mengikuti bobot isi tanpa memperumit hierarki.</p>
+    </div>
+    <div class="vk-sig-bento-tile">
+      <p class="vk-showcase-muted">Ubin 1x1</p>
+      <strong style="display:block;margin-top:var(--vk-space-1, 4px);font-size:var(--vk-text-lg);">12 item (contoh)</strong>
+    </div>
+  </div>
+</div>`,
+
+  "material-design": (kit, baseAttrs) => `<div ${baseAttrs}>
+  <div class="vk-sig-m3-row">
+    <div>
+      <p class="vk-showcase-muted">Blok khas: permukaan tonal bertingkat dan tombol aksi mengambang</p>
+      <h3 class="vk-showcase-h3" style="margin-top:var(--vk-space-1, 4px);">Lapisan kontainer tonal M3</h3>
+    </div>
+    <button type="button" class="vk-btn vk-btn--primary vk-sig-m3-fab">${renderIconWithDna("tambah", kit.dna.icon, 18)}<span>Buat entri</span></button>
+  </div>
+</div>`,
+
+  "fluent-design": (_kit, baseAttrs) => `<div ${baseAttrs}>
+  <div class="vk-sig-fluent-list">
+    <div class="vk-sig-fluent-item">
+      <span>Aturan validasi harga grosir</span>
+      <span class="vk-badge">Aktif</span>
+    </div>
+    <div class="vk-sig-fluent-item">
+      <span>Sinkronisasi inventaris cabang</span>
+      <span class="vk-badge">Siap tinjau</span>
+    </div>
+  </div>
+</div>`,
+
+  "spatial-ui": (_kit, baseAttrs) => `<div ${baseAttrs}>
+  <div class="vk-sig-spatial-window">
+    <p class="vk-showcase-muted">Blok khas: lapisan kedalaman Z dan jendela kapsul melayang</p>
+    <h3 class="vk-showcase-h3" style="margin-top:var(--vk-space-1, 4px);">Panel mengambang dengan respons skala halus</h3>
+    <p style="margin:0;">Arahkan kursor ke panel untuk melihat transisi elevasi di sumbu kedalaman.</p>
+  </div>
+</div>`,
+
+  "editorial-magazine": (_kit, baseAttrs) => `<div ${baseAttrs}>
+  <article class="vk-sig-editorial-article">
+    <p class="vk-showcase-muted">Blok khas: huruf awal besar dan kutipan editorial</p>
+    <p class="vk-sig-editorial-dropcap" style="margin:var(--vk-space-2, 8px) 0 0 0;line-height:1.6;">Struktur halaman publikasi menempatkan tipografi sebagai pembawa ritme utama sehingga pembaca langsung menangkap inti laporan tanpa kotak dekoratif.</p>
+    <blockquote class="vk-sig-editorial-quote">Kejelasan struktur tulisan menentukan kecepatan keputusan pembaca.</blockquote>
+  </article>
+</div>`,
+
+  "dark-mode": (_kit, baseAttrs) => `<div ${baseAttrs}>
+  <div class="vk-sig-dark-tiers">
+    <div class="vk-sig-dark-tier">
+      <p class="vk-showcase-muted">Lapisan 01</p>
+      <p style="margin:var(--vk-space-1, 4px) 0 0 0;">Permukaan dasar gelap nyaman di mata.</p>
+    </div>
+    <div class="vk-card vk-card--raised">
+      <p class="vk-showcase-muted">Lapisan 02</p>
+      <p style="margin:var(--vk-space-1, 4px) 0 0 0;">Kartu terangkat dibedakan kecerahan tonal.</p>
+    </div>
+  </div>
+</div>`,
+
+  monochromatic: (_kit, baseAttrs) => `<div ${baseAttrs}>
+  <div class="vk-sig-mono-scale">
+    <div class="vk-sig-mono-step">Nada 10%</div>
+    <div class="vk-sig-mono-step">Nada sekunder</div>
+    <div class="vk-sig-mono-step vk-sig-mono-step--solid">Nada primer</div>
+  </div>
+</div>`,
+
+  "high-contrast": (_kit, baseAttrs) => `<div ${baseAttrs}>
+  <div class="vk-sig-hc-box vk-showcase-row" style="justify-content:space-between;">
+    <div>
+      <p style="margin:0;font-weight:700;">Cincin fokus 3px dan border kontras maksimum</p>
+      <p style="margin:var(--vk-space-1, 4px) 0 0 0;">Setiap kontrol memakai garis tepi 2px agar terbaca di semua kondisi cahaya.</p>
+    </div>
+    <button type="button" class="vk-btn vk-btn--primary">Uji fokus Tab</button>
+  </div>
+</div>`,
+
+  "aurora-mesh-gradient": (_kit, baseAttrs) => `<div ${baseAttrs}>
+  <div class="vk-sig-aurora-stage">
+    <div class="vk-sig-aurora-card">
+      <p class="vk-showcase-muted">Blok khas: latar mesh statis dengan kartu baca solid</p>
+      <h3 class="vk-showcase-h3" style="margin-top:var(--vk-space-1, 4px);">Atmosfer gradien lembut tanpa animasi liar</h3>
+      <p style="margin:0;">Teks ditempatkan di dalam kartu solid agar kontras tetap aman di atas latar mesh.</p>
+    </div>
+  </div>
+</div>`,
+
+  "organic-hand-drawn": (_kit, baseAttrs) => `<div ${baseAttrs}>
+  <div class="vk-sig-hand-note">
+    <p class="vk-showcase-muted">Blok khas: tepi sketsa asimetris dan garis bawah bergelombang</p>
+    <h3 class="vk-showcase-h3" style="margin-top:var(--vk-space-1, 4px);">Catatan lapangan hangat</h3>
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 180 12" width="180" height="12" aria-hidden="true" style="display:block;margin-bottom:var(--vk-space-2, 8px);">
+      <path d="M2 7 Q 22 2 44 7 T 88 7 T 132 7 T 176 7" fill="none" stroke="var(--vk-color-primary)" stroke-width="2.5" stroke-linecap="round"/>
+    </svg>
+    <p style="margin:0;">Sudut organik meniru potongan kertas catatan pena yang akrab.</p>
+  </div>
+</div>`,
+
+  "corporate-memphis": (_kit, baseAttrs) => `<div ${baseAttrs}>
+  <div class="vk-sig-memphis-banner">
+    <div>
+      <p class="vk-showcase-muted">Blok khas: bentuk geometris abstrak terkait isi</p>
+      <h3 class="vk-showcase-h3" style="margin-top:var(--vk-space-1, 4px);">Komunikasi produk ramah dengan warna blok datar</h3>
+    </div>
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 96 64" width="96" height="64" aria-hidden="true">
+      <circle cx="28" cy="34" r="22" fill="var(--vk-color-primary)"/>
+      <rect x="46" y="12" width="36" height="36" rx="8" fill="var(--vk-color-accent)"/>
+      <polygon points="36,54 58,20 78,54" fill="var(--vk-color-surface)" stroke="var(--vk-color-text)" stroke-width="2"/>
+    </svg>
+  </div>
+</div>`,
+
+  "isometric-3d": (_kit, baseAttrs) => `<div ${baseAttrs}>
+  <div class="vk-sig-iso-deck">
+    <div class="vk-sig-iso-tile">
+      <p class="vk-showcase-muted">Ubin isometrik 01</p>
+      <strong style="display:block;margin-top:var(--vk-space-1, 4px);">Lapisan depan</strong>
+    </div>
+    <div class="vk-sig-iso-tile">
+      <p class="vk-showcase-muted">Ubin isometrik 02</p>
+      <strong style="display:block;margin-top:var(--vk-space-1, 4px);">Bibir ekstrusi 5px</strong>
+    </div>
+  </div>
+</div>`,
+
+  "collage-scrapbook": (_kit, baseAttrs) => `<div ${baseAttrs}>
+  <div class="vk-sig-scrap-card">
+    <span class="vk-sig-scrap-tape">TEMPELAN CATATAN</span>
+    <h3 class="vk-showcase-h3" style="margin:0 0 var(--vk-space-1, 4px) 0;">Kartu miring yang melurus saat hover</h3>
+    <p style="margin:0;">Hanya kartu sorotan yang miring ringan sementara tabel dan formulir tetap tegak.</p>
+  </div>
+</div>`,
+
+  "kinetic-typography": (_kit, baseAttrs) => `<div ${baseAttrs}>
+  <div class="vk-sig-kinetic-hero">
+    <p class="vk-showcase-muted">Blok khas: judul display besar bergerak saat hover</p>
+    <div class="vk-sig-kinetic-word">RITME HURUF AKTIF</div>
+    <p class="vk-showcase-muted" style="margin-top:var(--vk-space-2, 8px);">Arahkan kursor untuk menggeser judul; berhenti otomatis pada mode hemat gerak.</p>
+  </div>
+</div>`,
+
+  scrollytelling: (_kit, baseAttrs) => `<div ${baseAttrs}>
+  <div class="vk-sig-story-rail">
+    <div class="vk-sig-story-step">
+      <span class="vk-sig-story-num">01</span>
+      <strong>Tentukan konteks masalah</strong>
+      <p class="vk-showcase-muted" style="margin:var(--vk-space-1, 4px) 0 0 0;">Bab pembuka merangkum kebutuhan utama pengguna.</p>
+    </div>
+    <div class="vk-sig-story-step">
+      <span class="vk-sig-story-num">02</span>
+      <strong>Validasi alur keputusan</strong>
+      <p class="vk-showcase-muted" style="margin:var(--vk-space-1, 4px) 0 0 0;">Tahap lanjutan menuntun pembaca ke aksi nyata.</p>
+    </div>
+  </div>
+</div>`,
+
+  "gamified-ui": (_kit, baseAttrs) => `<div ${baseAttrs}>
+  <div class="vk-sig-gamified-quest vk-showcase-stack">
+    <div class="vk-showcase-row" style="justify-content:space-between;">
+      <strong>Misi harian: Verifikasi kas awal (Contoh)</strong>
+      <span class="vk-badge">+68 XP (contoh)</span>
+    </div>
+    <div class="vk-sig-gamified-xp" role="progressbar" aria-valuenow="68" aria-valuemin="0" aria-valuemax="100" aria-label="Progres XP misi contoh">
+      <div class="vk-sig-gamified-xp-fill" style="--v:68;"></div>
+    </div>
+  </div>
+</div>`,
+
+  "generative-ai-adaptive": (kit, baseAttrs) => `<div ${baseAttrs}>
+  <div class="vk-showcase-stack">
+    <div class="vk-sig-ai-command">
+      ${renderIconWithDna("cari", kit.dna.icon, 18)}
+      <span style="flex:1;min-width:160px;">Ringkas catatan revisi minggu ini berdasarkan prioritas...</span>
+      <button type="button" class="vk-btn vk-btn--primary vk-btn--sm">Terapkan saran</button>
+    </div>
+    <div class="vk-sig-ai-suggestion">
+      <p class="vk-showcase-muted">Kartu saran terstruktur (tanpa ikon kilau)</p>
+      <p style="margin:var(--vk-space-1, 4px) 0 0 0;">Usulan penyesuaian: rapikan dua kolom ringkasan agar mudah dipindai di ponsel.</p>
+    </div>
+  </div>
+</div>`,
+
+  "material-you": (kit, baseAttrs) => `<div ${baseAttrs}>
+  <div class="vk-sig-m3y-tonal">
+    <div>
+      <p class="vk-showcase-muted">Blok khas: palet tonal dari primer fondasi</p>
+      <h3 class="vk-showcase-h3" style="margin-top:var(--vk-space-1, 4px);">Kontainer tonal dinamis</h3>
+    </div>
+    <button type="button" class="vk-btn vk-btn--primary vk-sig-m3y-fab">${renderIconWithDna("tambah", kit.dna.icon, 18)}<span>Aksi utama</span></button>
+  </div>
+</div>`,
+
+  terminal: (_kit, baseAttrs) => `<div ${baseAttrs}>
+  <div class="vk-sig-terminal-shell vk-showcase-stack">
+    <p class="vk-showcase-muted">Blok khas: panel prompt monospace terstruktur (tanpa titik lampu palsu)</p>
+    <div class="vk-sig-terminal-prompt">
+      <span>&gt;</span>
+      <label for="vk-sig-term-cmd" style="font-weight:600;">Perintah:</label>
+      <input id="vk-sig-term-cmd" class="vk-input" type="text" value="status --ringkas" style="flex:1;min-width:140px;">
+      <button type="button" class="vk-btn vk-btn--primary vk-btn--sm">Jalankan</button>
+    </div>
+  </div>
+</div>`,
+
+  manga: (_kit, baseAttrs) => `<div ${baseAttrs}>
+  <div class="vk-sig-manga-panel vk-showcase-stack">
+    <div class="vk-showcase-row" style="justify-content:space-between;">
+      <span class="vk-sig-manga-bubble">Catatan panel tinta 3px</span>
+      <span class="vk-badge">Halftone terbatas</span>
+    </div>
+    <p style="margin:0;">Pola titik halftone dibatasi hanya di panel sorotan agar paragraf isi tetap jernih dibaca.</p>
   </div>
 </div>`,
 };
@@ -354,25 +1029,26 @@ export function renderStyleShowcaseBody(p: ShowcaseRenderParams): string {
   );
 
   const iconTiles = ICON_NAMES.map((name) => {
-    const svg = renderIcon(name, kit.iconDialect, 20);
+    const svg = renderIconWithDna(name, kit.dna.icon, 20);
     return `<div class="vk-showcase-icon-tile">${svg}<span>${escapeHtml(name)}</span></div>`;
   }).join("\n");
 
   const secIdentitas = `<section id="vk-sec-identitas" class="vk-showcase-sec" aria-labelledby="vk-title-identitas">
-  <header class="vk-showcase-sec-head">
-    <div>
+  <header class="vk-showcase-hero-head">
+    <div style="display:flex;flex-direction:column;gap:var(--vk-space-1, 4px);">
       <p class="vk-showcase-muted">Lembar spesimen · Gaya #${String(styleDef.number).padStart(2, "0")} · ${escapeHtml(styleDef.category)}</p>
       <h1 id="vk-title-identitas" class="vk-showcase-h1">${escapeHtml(styleDef.name)}</h1>
     </div>
-    <div class="vk-showcase-row">
+    <div class="vk-showcase-row" style="gap:var(--vk-space-2, 8px);">
       <span class="vk-badge">Energi ${kit.dials.energy}/3</span>
       <span class="vk-badge">Ritme ${kit.dials.rhythm}/3</span>
       <span class="vk-badge">Gerak ${kit.dials.motion}/3</span>
       <span class="vk-badge">Ikon: ${escapeHtml(kit.iconDialect)}</span>
+      <span class="vk-badge">Radius: ${escapeHtml(kit.dna.shape.family)}</span>
     </div>
   </header>
   <h2 class="vk-showcase-h2">Ringkasan gaya</h2>
-  <p style="margin:0;line-height:1.55;">${escapeHtml(styleDef.summary)}</p>
+  <p style="margin:0;line-height:${kit.dna.typography.bodyLeading};max-width:68ch;">${escapeHtml(styleDef.summary)}</p>
   ${renderSignatureBlock(kit)}
 </section>`;
 
@@ -456,16 +1132,28 @@ export function renderStyleShowcaseBody(p: ShowcaseRenderParams): string {
       <button type="button" class="vk-btn vk-btn--danger">Hapus berkas</button>
       <button type="button" class="vk-btn vk-btn--primary vk-btn--loading">Menyimpan</button>
       <button type="button" class="vk-btn vk-btn--secondary" disabled>Terkunci</button>
-      <button type="button" class="vk-btn vk-btn--secondary vk-btn--icon" aria-label="Pengaturan">${renderIcon("pengaturan", kit.iconDialect, 18)}</button>
+      <button type="button" class="vk-btn vk-btn--secondary vk-btn--icon" aria-label="Pengaturan">${renderIconWithDna("pengaturan", kit.dna.icon, 18)}</button>
     </div>
     <div class="vk-showcase-row">
       <button type="button" class="vk-btn vk-btn--secondary vk-btn--sm">Ukuran kecil</button>
       <button type="button" class="vk-btn vk-btn--secondary vk-btn--md">Ukuran sedang</button>
       <button type="button" class="vk-btn vk-btn--secondary vk-btn--lg">Ukuran besar</button>
-      <a href="#vk-sec-tabel" class="vk-btn vk-btn--ghost" data-vk-target="tabel">Lihat tabel</a>
+      <a href="#vk-sec-tabel" class="vk-btn vk-btn--ghost">Tautan aksi</a>
     </div>
   </div>
 </section>`;
+
+  const renderDropdownChevron = (): string => {
+    const iconDna = kit.dna.icon;
+    if (iconDna.dialect === "pixel") {
+      return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 12 12" width="14" height="14" fill="currentColor" aria-hidden="true"><rect x="2" y="4" width="2" height="2"/><rect x="4" y="6" width="4" height="2"/><rect x="8" y="4" width="2" height="2"/></svg>`;
+    }
+    if (iconDna.fillMode === "solid") {
+      return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="16" height="16" fill="currentColor" stroke="none" aria-hidden="true"><path d="M6.5 9l5.5 6 5.5-6z"/></svg>`;
+    }
+    return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="${iconDna.strokeWidth}" stroke-linecap="${iconDna.cap}" stroke-linejoin="${iconDna.join}" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg>`;
+  };
+  const dropdownChevronSvg = renderDropdownChevron();
 
   const secForm = `<section id="vk-sec-form" class="vk-showcase-sec" aria-labelledby="vk-title-form">
   <div class="vk-showcase-sec-head">
@@ -495,11 +1183,18 @@ export function renderStyleShowcaseBody(p: ShowcaseRenderParams): string {
     </div>
     <div class="vk-showcase-grid">
       <div class="vk-field">
-        <label for="vk-f-peran">Peran anggota</label>
-        <select id="vk-f-peran" name="peran" class="vk-select">
-          <option value="editor" selected>Penyunting</option>
-          <option value="reviewer">Peninjau</option>
-        </select>
+        <span id="vk-f-peran-label" class="vk-field-label">Peran anggota</span>
+        <details id="vk-f-peran" class="vk-dropdown" data-value="editor">
+          <summary class="vk-dropdown-trigger" aria-haspopup="listbox" aria-labelledby="vk-f-peran-label">
+            <span class="vk-dropdown-value">Penyunting</span>
+            <span class="vk-dropdown-chevron" aria-hidden="true">${dropdownChevronSvg}</span>
+          </summary>
+          <div class="vk-dropdown-menu" role="listbox" aria-labelledby="vk-f-peran-label">
+            <button type="button" class="vk-dropdown-option" role="option" aria-selected="true" data-value="editor"><span class="vk-dropdown-option-label">Penyunting</span><span class="vk-dropdown-mark" aria-hidden="true"></span></button>
+            <button type="button" class="vk-dropdown-option" role="option" aria-selected="false" data-value="reviewer"><span class="vk-dropdown-option-label">Peninjau</span><span class="vk-dropdown-mark" aria-hidden="true"></span></button>
+            <button type="button" class="vk-dropdown-option" role="option" aria-selected="false" data-value="admin"><span class="vk-dropdown-option-label">Pengelola ruang</span><span class="vk-dropdown-mark" aria-hidden="true"></span></button>
+          </div>
+        </details>
       </div>
       <div class="vk-field">
         <label for="vk-f-range">Batas ukuran unggahan (MB)</label>
@@ -586,9 +1281,9 @@ export function renderStyleShowcaseBody(p: ShowcaseRenderParams): string {
     </nav>
     <div class="vk-showcase-grid">
       <aside class="vk-sidebar" aria-label="Menu samping contoh" style="border:1px solid var(--vk-color-border);border-radius:var(--vk-radius-sm);">
-        <a href="#vk-sec-identitas" aria-current="page">${renderIcon("rumah", kit.iconDialect, 16)}<span>Beranda</span></a>
-        <a href="#vk-sec-grafik">${renderIcon("grafik", kit.iconDialect, 16)}<span>Analitik</span></a>
-        <a href="#vk-sec-form">${renderIcon("pengaturan", kit.iconDialect, 16)}<span>Pengaturan</span></a>
+        <a href="#vk-sec-identitas" aria-current="page">${renderIconWithDna("rumah", kit.dna.icon, 16)}<span>Beranda</span></a>
+        <a href="#vk-sec-grafik">${renderIconWithDna("grafik", kit.dna.icon, 16)}<span>Analitik</span></a>
+        <a href="#vk-sec-form">${renderIconWithDna("pengaturan", kit.dna.icon, 16)}<span>Pengaturan</span></a>
       </aside>
       <div class="vk-showcase-stack">
         <div class="vk-tabs" role="region" aria-label="Panel tab contoh">
@@ -648,10 +1343,10 @@ export function renderStyleShowcaseBody(p: ShowcaseRenderParams): string {
     <span class="vk-showcase-muted">Alert, badge, chip, tooltip, toast, dan dialog</span>
   </div>
   <div class="vk-showcase-grid">
-    <div class="vk-alert vk-alert--info" role="status">${renderIcon("info", kit.iconDialect, 18)}<span>Informasi: Pengaturan font mengikuti fondasi aktif.</span></div>
-    <div class="vk-alert vk-alert--success" role="status">${renderIcon("centang", kit.iconDialect, 18)}<span>Berhasil: Perubahan skema token sudah diverifikasi.</span></div>
-    <div class="vk-alert vk-alert--warning" role="status">${renderIcon("jam", kit.iconDialect, 18)}<span>Perhatian: Dua halaman masih menunggu tinjauan akhir.</span></div>
-    <div class="vk-alert vk-alert--danger" role="alert">${renderIcon("tutup", kit.iconDialect, 18)}<span>Gagal: Batas ukuran berkas melebihi 200 KB.</span></div>
+    <div class="vk-alert vk-alert--info" role="status">${renderIconWithDna("info", kit.dna.icon, 18)}<span>Informasi: Pengaturan font mengikuti fondasi aktif.</span></div>
+    <div class="vk-alert vk-alert--success" role="status">${renderIconWithDna("centang", kit.dna.icon, 18)}<span>Berhasil: Perubahan skema token sudah diverifikasi.</span></div>
+    <div class="vk-alert vk-alert--warning" role="status">${renderIconWithDna("jam", kit.dna.icon, 18)}<span>Perhatian: Dua halaman masih menunggu tinjauan akhir.</span></div>
+    <div class="vk-alert vk-alert--danger" role="alert">${renderIconWithDna("tutup", kit.dna.icon, 18)}<span>Gagal: Batas ukuran berkas melebihi 200 KB.</span></div>
   </div>
   <div class="vk-card vk-showcase-stack">
     <div class="vk-showcase-row">
@@ -685,7 +1380,7 @@ export function renderStyleShowcaseBody(p: ShowcaseRenderParams): string {
   </div>
   <div class="vk-showcase-grid">
     <div class="vk-state" data-state="empty">
-      ${renderIcon("folder", kit.iconDialect, 24)}
+      ${renderIconWithDna("folder", kit.dna.icon, 24)}
       <h3 class="vk-showcase-h3" style="margin:0;">Belum ada berkas tersimpan</h3>
       <p class="vk-showcase-muted">Unggah spesifikasi awal atau buat draf halaman pertama untuk memulai peninjauan.</p>
       <button type="button" class="vk-btn vk-btn--primary vk-btn--sm">Tambah berkas</button>
@@ -696,13 +1391,13 @@ export function renderStyleShowcaseBody(p: ShowcaseRenderParams): string {
       <p class="vk-showcase-muted">Mengambil daftar komponen terbaru dari ruang kerja aktif.</p>
     </div>
     <div class="vk-state" data-state="error">
-      ${renderIcon("tutup", kit.iconDialect, 24)}
+      ${renderIconWithDna("tutup", kit.dna.icon, 24)}
       <h3 class="vk-showcase-h3" style="margin:0;">Gagal menyimpan perubahan</h3>
       <p class="vk-showcase-muted">Koneksi terputus sebelum berkas terkirim. Periksa jaringan lalu kirim ulang.</p>
       <button type="button" class="vk-btn vk-btn--secondary vk-btn--sm">Kirim ulang</button>
     </div>
     <div class="vk-state" data-state="success">
-      ${renderIcon("centang", kit.iconDialect, 24)}
+      ${renderIconWithDna("centang", kit.dna.icon, 24)}
       <h3 class="vk-showcase-h3" style="margin:0;">Berkas berhasil diperbarui</h3>
       <p class="vk-showcase-muted">Seluruh komponen siap ditinjau sebelum diteruskan ke daftar tugas.</p>
       <button type="button" class="vk-btn vk-btn--secondary vk-btn--sm">Lihat ringkasan</button>
@@ -776,6 +1471,96 @@ export function renderStyleShowcaseBody(p: ShowcaseRenderParams): string {
   </div>
 </section>`;
 
+  const secCrud = `<section id="vk-sec-crud" class="vk-showcase-sec" aria-labelledby="vk-title-crud">
+  <div class="vk-showcase-sec-head">
+    <h2 id="vk-title-crud" class="vk-showcase-h2">Modal dan Form CRUD</h2>
+    <span class="vk-showcase-muted">Dialog :target selaras gaya (bottom sheet di mobile, tekan Esc untuk tutup)</span>
+  </div>
+  <div class="vk-card vk-stack">
+    <div class="vk-split">
+      <div>
+        <h3 class="vk-showcase-h3" style="margin:0;">Uji dialog tambah, ubah, dan hapus data</h3>
+        <p class="vk-showcase-muted" style="margin-top:var(--vk-space-1, 4px);">Maksimal lima field di dalam modal; formulir panjang tetap memakai halaman penuh.</p>
+      </div>
+      <div class="vk-cluster">
+        <a href="#vk-modal-tambah" class="vk-btn vk-btn--primary vk-btn--sm">${renderIconWithDna("tambah", kit.dna.icon, 16)}<span>Tambah pelanggan</span></a>
+        <a href="#vk-modal-hapus" class="vk-btn vk-btn--danger vk-btn--sm">${renderIconWithDna("hapus", kit.dna.icon, 16)}<span>Hapus pelanggan</span></a>
+      </div>
+    </div>
+    <div class="vk-grid">
+      <div class="vk-stat">
+        <span class="vk-showcase-muted">Pelanggan aktif (contoh)</span>
+        <strong>48</strong>
+        <span class="vk-showcase-muted">Siap dikelola lewat modal cepat</span>
+      </div>
+      <div class="vk-stat">
+        <span class="vk-showcase-muted">Varian modal gaya</span>
+        <strong>${escapeHtml(kit.dna.composition.modalVariant)}</strong>
+        <span class="vk-showcase-muted">Radius modal: ${escapeHtml(kit.dna.shape.modal)}</span>
+      </div>
+    </div>
+  </div>
+  <div id="vk-modal-tambah" class="vk-modal" role="dialog" aria-modal="true" aria-labelledby="vk-modal-tambah-judul">
+    <a href="#vk-close" class="vk-modal-backdrop" aria-label="Tutup dialog tambah pelanggan"></a>
+    <div class="vk-modal-panel">
+      <div class="vk-modal-head">
+        <h3 id="vk-modal-tambah-judul">Tambah pelanggan</h3>
+        <a href="#vk-close" class="vk-btn vk-btn--ghost vk-btn--icon" aria-label="Tutup">${renderIconWithDna("tutup", kit.dna.icon, 16)}</a>
+      </div>
+      <form class="vk-modal-body">
+        <div class="vk-form-grid">
+          <div class="vk-field">
+            <label for="vk-crud-nama">Nama pelanggan</label>
+            <input id="vk-crud-nama" class="vk-input" type="text" placeholder="Contoh: Toko Sumber Makmur" required>
+          </div>
+          <div class="vk-field">
+            <label for="vk-crud-wa">Nomor WhatsApp</label>
+            <input id="vk-crud-wa" class="vk-input" type="tel" placeholder="081234567890" required>
+          </div>
+          <div class="vk-field">
+            <span id="vk-crud-kat-label" class="vk-field-label">Kategori</span>
+            <details id="vk-crud-kat" class="vk-dropdown" data-value="grosir">
+              <summary class="vk-dropdown-trigger" aria-haspopup="listbox" aria-labelledby="vk-crud-kat-label">
+                <span class="vk-dropdown-value">Grosir</span>
+                <span class="vk-dropdown-chevron" aria-hidden="true">${dropdownChevronSvg}</span>
+              </summary>
+              <div class="vk-dropdown-menu" role="listbox" aria-labelledby="vk-crud-kat-label">
+                <button type="button" class="vk-dropdown-option" role="option" aria-selected="true" data-value="grosir"><span class="vk-dropdown-option-label">Grosir</span><span class="vk-dropdown-mark" aria-hidden="true"></span></button>
+                <button type="button" class="vk-dropdown-option" role="option" aria-selected="false" data-value="eceran"><span class="vk-dropdown-option-label">Eceran</span><span class="vk-dropdown-mark" aria-hidden="true"></span></button>
+                <button type="button" class="vk-dropdown-option" role="option" aria-selected="false" data-value="distributor"><span class="vk-dropdown-option-label">Distributor</span><span class="vk-dropdown-mark" aria-hidden="true"></span></button>
+              </div>
+            </details>
+          </div>
+          <div class="vk-field">
+            <label for="vk-crud-batas">Batas kredit (Rp)</label>
+            <input id="vk-crud-batas" class="vk-input" type="number" value="2500000">
+          </div>
+        </div>
+        <div class="vk-modal-foot">
+          <a href="#vk-close" class="vk-btn vk-btn--secondary vk-btn--sm">Batal</a>
+          <button type="submit" class="vk-btn vk-btn--primary vk-btn--sm">Simpan pelanggan</button>
+        </div>
+      </form>
+    </div>
+  </div>
+  <div id="vk-modal-hapus" class="vk-modal vk-confirm" role="dialog" aria-modal="true" aria-labelledby="vk-modal-hapus-judul">
+    <a href="#vk-close" class="vk-modal-backdrop" aria-label="Tutup konfirmasi hapus"></a>
+    <div class="vk-modal-panel">
+      <div class="vk-modal-head">
+        <h3 id="vk-modal-hapus-judul">Hapus Toko Sumber Makmur?</h3>
+        <a href="#vk-close" class="vk-btn vk-btn--ghost vk-btn--icon" aria-label="Tutup">${renderIconWithDna("tutup", kit.dna.icon, 16)}</a>
+      </div>
+      <div class="vk-modal-body">
+        <p style="margin:0;line-height:1.55;">Pelanggan akan dihapus dari daftar aktif. Riwayat transaksi sebelumnya tetap tersimpan pada arsip laporan.</p>
+      </div>
+      <div class="vk-modal-foot">
+        <a href="#vk-close" class="vk-btn vk-btn--secondary vk-btn--sm">Batal</a>
+        <a href="#vk-close" class="vk-btn vk-btn--danger vk-btn--sm">Hapus pelanggan</a>
+      </div>
+    </div>
+  </div>
+</section>`;
+
   const rootClass = isMobile ? "vk-screen vk-showcase vk-mobile" : "vk-screen vk-showcase";
 
   return `<style>${SHOWCASE_LAYOUT_CSS}</style>
@@ -793,6 +1578,7 @@ export function renderStyleShowcaseBody(p: ShowcaseRenderParams): string {
   ${secState}
   ${secGerak}
   ${secTabel}
+  ${secCrud}
 </main>`;
 }
 
@@ -804,6 +1590,7 @@ export function renderStyleShowcaseDocument(
     slug: styleDef.slug,
     tokens: p.tokens,
     platform: p.platform,
+    effectLevel: p.effectLevel,
     language: p.language,
   });
 
@@ -812,8 +1599,10 @@ export function renderStyleShowcaseDocument(
     tokens: p.tokens,
     platform: p.platform,
     uiStyle: styleDef.slug,
+    effectLevel: p.effectLevel,
     language: p.language,
     includeInspector: false,
+    motionRuntimeCode: p.interactive ? p.motionRuntimeCode : null,
     nonce: p.nonce,
   });
 

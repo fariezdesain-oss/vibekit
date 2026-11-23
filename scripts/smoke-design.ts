@@ -204,6 +204,30 @@ async function main() {
     }),
   );
   assert.equal(contextRes.status, "ok", "get_design_context must succeed");
+  const contextUiStyle = contextRes.data?.ui_style as
+    | { kit?: { version?: string; icon_library?: Record<string, string>; chart_snippets?: Record<string, string>; reference_resource_uri?: string } }
+    | undefined;
+  assert.ok(contextUiStyle?.kit?.version, "get_design_context must include ui_style.kit.version");
+  assert.equal(
+    Object.keys(contextUiStyle?.kit?.icon_library ?? {}).length,
+    24,
+    "ui_style.kit.icon_library must include 24 icons",
+  );
+  assert.equal(
+    Object.keys(contextUiStyle?.kit?.chart_snippets ?? {}).length,
+    5,
+    "ui_style.kit.chart_snippets must include 5 charts",
+  );
+  const styleRefUri = contextUiStyle?.kit?.reference_resource_uri;
+  assert.ok(styleRefUri, "ui_style.kit.reference_resource_uri must be present");
+  const styleRefRes = await dkClient.readResource({ uri: styleRefUri });
+  assert.ok(
+    styleRefRes.contents[0] &&
+      "text" in styleRefRes.contents[0] &&
+      styleRefRes.contents[0].text.includes("vk-sec-identitas"),
+    "style-reference resource must return showcase specimen HTML",
+  );
+  console.log("[PASS] get_design_context ui_style.kit & style-reference resource verified");
   const structRes = parseToolPayload(
     await vkClient.callTool({
       name: "get_structure",
