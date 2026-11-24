@@ -32,11 +32,29 @@ export async function submitAreaComment(params: {
   pageKey: string;
   element: Pick<SelectedElementPayload, "vk_id" | "tag" | "text" | "rect">;
   text: string;
+  files?: readonly File[];
 }): Promise<{ ok: true } | { ok: false; message: string }> {
   try {
-    const res = await fetch(
-      `/api/designkit/projects/${encodeURIComponent(params.projectId)}/pages/${encodeURIComponent(params.pageKey)}/comments`,
-      {
+    const endpoint = `/api/designkit/projects/${encodeURIComponent(params.projectId)}/pages/${encodeURIComponent(params.pageKey)}/comments`;
+    const hasFiles = Boolean(params.files && params.files.length > 0);
+    let res: Response;
+
+    if (hasFiles && params.files) {
+      const formData = new FormData();
+      formData.append("vk_id", params.element.vk_id);
+      formData.append("tag", params.element.tag);
+      formData.append("text_snippet", params.element.text.slice(0, 80));
+      formData.append("rect", JSON.stringify(params.element.rect));
+      formData.append("text", params.text.trim());
+      for (const file of params.files) {
+        formData.append("files", file);
+      }
+      res = await fetch(endpoint, {
+        method: "POST",
+        body: formData,
+      });
+    } else {
+      res = await fetch(endpoint, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
@@ -46,8 +64,9 @@ export async function submitAreaComment(params: {
           rect: params.element.rect,
           text: params.text.trim(),
         }),
-      },
-    );
+      });
+    }
+
     if (!res.ok) {
       return {
         ok: false,

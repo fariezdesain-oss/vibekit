@@ -182,7 +182,7 @@ export function PagePatternOverrideControl({
                 className={cn(
                   "min-h-[44px] sm:min-h-[26px] rounded-[5px] px-2 py-0.5 text-[11px] font-medium transition-colors cursor-pointer disabled:cursor-not-allowed disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-accent",
                   selected
-                    ? "bg-accent text-white"
+                    ? "bg-accent text-accent-foreground"
                     : "text-muted hover:text-foreground",
                 )}
               >

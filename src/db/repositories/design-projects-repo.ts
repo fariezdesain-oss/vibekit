@@ -16,6 +16,7 @@ import {
   designComments,
   designPages,
   designProjects,
+  designReferences,
   prdSections,
   projects,
   tasks,
@@ -23,11 +24,14 @@ import {
 import { pickReadableContrast } from "@/design/contrast";
 import {
   DEFAULT_DESIGN_UI_STYLE_SLUG,
+  mergePageBackgroundPatternOverride,
   type DesignUiStyleSlug,
 } from "@/design/styles/catalog";
-import type {
-  DesignPlatform,
-  DesignTokensOverride,
+import {
+  MAX_DESIGN_PAGE_PATTERNS,
+  type DesignPlatform,
+  type DesignTokensOverride,
+  type PageBackgroundPatternPatch,
 } from "@/lib/schemas/design";
 import { computePrdCompleteness } from "@/lib/schemas/prd";
 
@@ -341,6 +345,30 @@ export async function startDesignProjectTx(params: {
   });
 }
 
+export async function getDesignRenderContextForUser(
+  userId: string,
+  projectId: string,
+): Promise<{
+  project: { id: string; language: string };
+  design: typeof designProjects.$inferSelect | null;
+} | null> {
+  const [project] = await getDb()
+    .select({ id: projects.id, language: projects.language })
+    .from(projects)
+    .where(and(eq(projects.id, projectId), eq(projects.userId, userId)))
+    .limit(1);
+
+  if (!project) return null;
+
+  const [design] = await getDb()
+    .select()
+    .from(designProjects)
+    .where(eq(designProjects.projectId, projectId))
+    .limit(1);
+
+  return { project, design: design ?? null };
+}
+
 export async function updateDesignSetupTx(params: {
   userId: string;
   projectId: string;
@@ -348,6 +376,7 @@ export async function updateDesignSetupTx(params: {
   foundationSlug?: string | null;
   uiStyle?: DesignUiStyleSlug;
   tokensOverride?: DesignTokensOverride | null;
+  pageBackgroundPatternPatch?: PageBackgroundPatternPatch;
   userBrief?: string | null;
 }) {
   const hasFoundationUpdate = params.foundationSlug !== undefined;
@@ -414,7 +443,7 @@ export async function updateDesignSetupTx(params: {
     }
 
     const pages = await tx
-      .select({ status: designPages.status })
+      .select({ key: designPages.key, status: designPages.status })
       .from(designPages)
       .where(eq(designPages.projectId, params.projectId));
 
@@ -469,6 +498,52 @@ export async function updateDesignSetupTx(params: {
       await ensureFoundationRowInDb(nextFoundationSlug, tx);
     }
 
+    let nextTokensOverride: DesignTokensOverride | null | undefined =
+      params.tokensOverride !== undefined
+        ? params.tokensOverride
+        : design.tokensOverride;
+
+    if (
+      params.tokensOverride !== undefined &&
+      params.tokensOverride !== null &&
+      params.tokensOverride.pageBackgroundPatterns === undefined &&
+      design.tokensOverride?.pageBackgroundPatterns
+    ) {
+      nextTokensOverride = {
+        ...params.tokensOverride,
+        pageBackgroundPatterns: design.tokensOverride.pageBackgroundPatterns,
+      };
+    }
+
+    if (params.pageBackgroundPatternPatch) {
+      const patch = params.pageBackgroundPatternPatch;
+      const pageExists = pages.some((p) => p.key === patch.page_key);
+      if (!pageExists) {
+        return {
+          ok: false as const,
+          code: "VALIDATION_FAILED" as const,
+          message: `Halaman "${patch.page_key}" tidak ditemukan pada proyek ini.`,
+        };
+      }
+      const merged = mergePageBackgroundPatternOverride(
+        nextTokensOverride ?? design.tokensOverride,
+        patch.page_key,
+        patch.entry,
+      );
+      if (
+        merged?.pageBackgroundPatterns &&
+        Object.keys(merged.pageBackgroundPatterns).length >
+          MAX_DESIGN_PAGE_PATTERNS
+      ) {
+        return {
+          ok: false as const,
+          code: "VALIDATION_FAILED" as const,
+          message: `Maksimal ${MAX_DESIGN_PAGE_PATTERNS} halaman pada pageBackgroundPatterns.`,
+        };
+      }
+      nextTokensOverride = merged ?? null;
+    }
+
     const [updated] = await tx
       .update(designProjects)
       .set({
@@ -478,8 +553,8 @@ export async function updateDesignSetupTx(params: {
           : design.foundationSlug,
         uiStyle: params.uiStyle ?? design.uiStyle,
         tokensOverride:
-          params.tokensOverride !== undefined
-            ? params.tokensOverride
+          nextTokensOverride !== undefined
+            ? nextTokensOverride
             : design.tokensOverride,
         userBrief:
           params.userBrief !== undefined
@@ -514,6 +589,9 @@ export async function deleteDesignProjectTx(userId: string, projectId: string) {
       return null;
     }
 
+    await tx
+      .delete(designReferences)
+      .where(eq(designReferences.projectId, projectId));
     await tx.delete(designPages).where(eq(designPages.projectId, projectId));
     const [deleted] = await tx
       .delete(designProjects)

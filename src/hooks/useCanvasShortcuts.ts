@@ -8,6 +8,7 @@ interface UseCanvasShortcutsOptions {
   onSelectTool: (tool: CanvasTool) => void;
   onFitAll: () => void;
   onZoomToSelected: () => void;
+  onToggleFullscreen?: () => void;
   onSpacePanChange: (active: boolean) => void;
   onEscape: () => void;
 }
@@ -47,6 +48,7 @@ export function matchCanvasShortcutAction(
     onSelectTool: (tool: CanvasTool) => void;
     onFitAll: () => void;
     onZoomToSelected: () => void;
+    onToggleFullscreen?: () => void;
     onEscape: () => void;
   },
 ): boolean {
@@ -80,6 +82,10 @@ export function matchCanvasShortcutAction(
     handlers.onSelectTool("prototype");
     return true;
   }
+  if (lower === "f" && handlers.onToggleFullscreen) {
+    handlers.onToggleFullscreen();
+    return true;
+  }
   return false;
 }
 
@@ -93,6 +99,7 @@ export function useCanvasShortcuts({
   onSelectTool,
   onFitAll,
   onZoomToSelected,
+  onToggleFullscreen,
   onSpacePanChange,
   onEscape,
 }: UseCanvasShortcutsOptions) {
@@ -123,6 +130,7 @@ export function useCanvasShortcuts({
           onSelectTool,
           onFitAll,
           onZoomToSelected,
+          onToggleFullscreen,
           onEscape,
         })
       ) {
@@ -151,6 +159,7 @@ export function useCanvasShortcuts({
     onSelectTool,
     onFitAll,
     onZoomToSelected,
+    onToggleFullscreen,
     onSpacePanChange,
     onEscape,
   ]);

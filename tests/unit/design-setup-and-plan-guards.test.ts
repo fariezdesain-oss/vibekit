@@ -295,4 +295,104 @@ describe("DesignKit setup IDOR & plan edit guards", () => {
       });
     }
   });
+
+  it("merges pageBackgroundPatternPatch atomically and preserves existing pageBackgroundPatterns when tokensOverride omits it", async () => {
+    const existingDesign = {
+      id: "dp-1",
+      projectId: "proj-1",
+      platform: "web" as const,
+      foundationSlug: null,
+      uiStyle: "neo-brutalism" as const,
+      tokensOverride: {
+        colorMode: "light" as const,
+        effectLevel: "balanced" as const,
+        backgroundPattern: "none",
+        pageBackgroundPatterns: {
+          beranda: { pattern: "dots", tone: "neutral" as const },
+        },
+      },
+      userBrief: null,
+      status: "building" as const,
+    };
+
+    mockSelect.mockImplementation(() => ({
+      from: (table: unknown) => ({
+        where: () => {
+          if (table === projects) {
+            return { limit: async () => [{ id: "proj-1" }] };
+          }
+          if (table === designProjects) {
+            return { limit: async () => [existingDesign] };
+          }
+          if (table === designPages) {
+            return Promise.resolve([
+              { key: "beranda", status: "drafted" },
+              { key: "kasir", status: "drafted" },
+            ]);
+          }
+          return Promise.resolve([]);
+        },
+      }),
+    }));
+
+    mockUpdate.mockImplementation(() => ({
+      set: (values: Record<string, unknown>) => ({
+        where: () => ({
+          returning: async () => [{ ...existingDesign, ...values }],
+        }),
+      }),
+    }));
+    mockInsert.mockImplementation(() => ({
+      values: () => ({
+        returning: async () => [{ id: "ev-1", projectId: "proj-1" }],
+      }),
+    }));
+
+    const patchRes = await updateDesignSetupTx({
+      userId: "user-1",
+      projectId: "proj-1",
+      pageBackgroundPatternPatch: {
+        page_key: "kasir",
+        entry: { pattern: "grid", tone: "colored" },
+      },
+    });
+    expect(patchRes.ok).toBe(true);
+    if (patchRes.ok) {
+      expect(patchRes.design.tokensOverride?.pageBackgroundPatterns).toEqual({
+        beranda: { pattern: "dots", tone: "neutral" },
+        kasir: { pattern: "grid", tone: "colored" },
+      });
+    }
+
+    const preserveRes = await updateDesignSetupTx({
+      userId: "user-1",
+      projectId: "proj-1",
+      tokensOverride: {
+        colorMode: "light",
+        effectLevel: "balanced",
+        backgroundPattern: "grid",
+        backgroundPatternTone: "colored",
+      },
+    });
+    expect(preserveRes.ok).toBe(true);
+    if (preserveRes.ok) {
+      expect(preserveRes.design.tokensOverride?.backgroundPattern).toBe("grid");
+      expect(preserveRes.design.tokensOverride?.pageBackgroundPatterns).toEqual({
+        beranda: { pattern: "dots", tone: "neutral" },
+      });
+    }
+
+    const unknownPageRes = await updateDesignSetupTx({
+      userId: "user-1",
+      projectId: "proj-1",
+      pageBackgroundPatternPatch: {
+        page_key: "tidak-ada",
+        entry: { pattern: "dots", tone: "neutral" },
+      },
+    });
+    expect(unknownPageRes.ok).toBe(false);
+    if (!unknownPageRes.ok) {
+      expect(unknownPageRes.code).toBe("VALIDATION_FAILED");
+    }
+  });
 });

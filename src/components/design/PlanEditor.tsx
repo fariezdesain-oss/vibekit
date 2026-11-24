@@ -36,6 +36,7 @@ interface PlanEditorProps {
   pages: DesignPageViewItem[];
   canApprove: boolean;
   canEdit: boolean;
+  onApproved?: () => void;
 }
 
 export function PlanEditor({
@@ -43,6 +44,7 @@ export function PlanEditor({
   pages: initialPages,
   canApprove,
   canEdit,
+  onApproved,
 }: PlanEditorProps) {
   const router = useRouter();
   const [prevInitialPages, setPrevInitialPages] = useState(initialPages);
@@ -157,6 +159,9 @@ export function PlanEditor({
         return;
       }
       setDirty(false);
+      if (endpoint === "approve") {
+        onApproved?.();
+      }
       router.refresh();
     } catch {
       setError("Gagal terhubung ke server.");

@@ -30,7 +30,18 @@ function convertOnclickAttrs(html, prefix) {
 }
 
 function patchExtractedBaseCss(slug, rawCss) {
-  const cleaned = rawCss.replace(/\r\n/g, "\n").trimEnd();
+  let cleaned = rawCss.replace(/\r\n/g, "\n").trimEnd();
+  // Keep checkbox/radio boxes square when inside flex labels with wrapping text.
+  cleaned = cleaned.replace(
+    /(\.(?:nb|cl|gl|mx|nm)-check input\{[^}]*width:(\d+px);height:\2;)(?!flex:)/g,
+    "$1flex:0 0 $2;",
+  );
+  if (slug === "claymorphism") {
+    cleaned = cleaned.replace(
+      /(\.cl-check input\{--cl-c:var\(--cl-field\);appearance:none;width:30px;height:30px;)(?!flex:)/,
+      "$1flex:0 0 30px;",
+    );
+  }
   switch (slug) {
     case "claymorphism":
       return (

@@ -10,6 +10,7 @@ import {
   reconcileTasksOnRefresh,
   removeMultiSelectOption,
 } from "@/lib/live-sync";
+import { hasStageChangedSincePoll } from "@/hooks/useProjectEvents";
 import type { DashboardProjectItem } from "@/components/projects/IdeaHomeClient";
 import type { FeatureTreeNode } from "@/db/repositories/features-repo";
 import type { KanbanTaskItem } from "@/components/kanban/TaskCard";
@@ -178,5 +179,11 @@ describe("Live polling client state reconciliation", () => {
     expect(hydrated.value).toEqual(["Opsi A", "Custom 1", "Custom 2"]);
     expect(hydrated.otherText).toBe("");
     expect(hydrated.otherOpen).toBe(true);
+  });
+
+  it("does not emit false stageChanged when initialStage is undefined on first poll", () => {
+    expect(hasStageChangedSincePoll(undefined, "design")).toBe(false);
+    expect(hasStageChangedSincePoll("design", "design")).toBe(false);
+    expect(hasStageChangedSincePoll("design", "implementation")).toBe(true);
   });
 });

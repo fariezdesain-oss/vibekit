@@ -22,7 +22,9 @@ vi.mock("@/lib/auth", () => ({
 }));
 
 vi.mock("@/db/client", () => ({
-  getDb: vi.fn(),
+  getDb: vi.fn(() => ({
+    select: mockSelect,
+  })),
   withTransaction: async (fn: (tx: unknown) => Promise<unknown>) =>
     fn({
       select: mockSelect,
@@ -71,6 +73,7 @@ vi.mock("@/db/repositories/design-foundations-repo", () => ({
 import {
   createDesignCommentTx,
   deleteDesignCommentTx,
+  listDesignCommentsForProject,
   resolveOrUpdateDesignCommentTx,
 } from "@/db/repositories/design-comments-repo";
 import { addDesignReferencesTx } from "@/db/repositories/design-references-repo";
@@ -735,5 +738,103 @@ describe("P1-11 / P1-12: DesignKit state transitions, row locking, and comment l
       commentId: "c-1",
     });
     expect(concurrentDelete).toBeNull();
+  });
+
+  it("rejects deleteDesignCommentTx during plan_ready, fails closed when design missing, and lists all open comments without truncation", async () => {
+    mockSelect.mockImplementation(() => ({
+      from: (table: unknown) => ({
+        where: () => {
+          if (table === projects) return makeWhereResult([{ id: "proj-1" }]);
+          if (table === designProjects) {
+            return makeWhereResult([{ id: "dp-1", status: "plan_ready" }]);
+          }
+          return makeWhereResult([]);
+        },
+      }),
+    }));
+    const deleteBlocked = await deleteDesignCommentTx({
+      userId: "u-1",
+      projectId: "proj-1",
+      commentId: "c-1",
+    });
+    expect(deleteBlocked).toMatchObject({ error: "CONFLICT" });
+
+    // Fail-closed when designProjects row does not exist
+    mockSelect.mockImplementation(() => ({
+      from: (table: unknown) => ({
+        where: () => {
+          if (table === projects) return makeWhereResult([{ id: "proj-1" }]);
+          if (table === designProjects) return makeWhereResult([]);
+          return makeWhereResult([]);
+        },
+      }),
+    }));
+    const resolveNoDesign = await resolveOrUpdateDesignCommentTx({
+      userId: "u-1",
+      projectId: "proj-1",
+      commentId: "c-1",
+      status: "resolved",
+      note: "Selesai.",
+    });
+    expect(resolveNoDesign).toBeNull();
+
+    mockSelect.mockImplementation(() => ({
+      from: (table: unknown) => ({
+        where: () => {
+          if (table === projects) return makeWhereResult([{ id: "proj-1" }]);
+          if (table === designProjects) return makeWhereResult([]);
+          if (table === designPages) {
+            return makeWhereResult([{ id: "page-1", key: "beranda", status: "drafted", html: "<main>ok</main>" }]);
+          }
+          return makeWhereResult([]);
+        },
+      }),
+    }));
+    const approveNoDesign = await setDesignPageApprovalTx({
+      userId: "u-1",
+      projectId: "proj-1",
+      pageKey: "beranda",
+      action: "approve",
+    });
+    expect(approveNoDesign).toMatchObject({ ok: false, code: "NOT_FOUND" });
+
+    // listDesignCommentsForProject queries open & resolved separately with 600 open limit
+    const recordedLimits: number[] = [];
+    mockSelect.mockImplementation(() => ({
+      from: (table: unknown) => {
+        if (table === projects) {
+          return {
+            where: () => makeWhereResult([{ id: "proj-1" }]),
+          };
+        }
+        return {
+          where: () => ({
+            orderBy: async () => [],
+          }),
+          innerJoin: () => ({
+            where: () => ({
+              orderBy: () => ({
+                limit: async (limitVal: number) => {
+                  recordedLimits.push(limitVal);
+                  return limitVal === 600
+                    ? Array.from({ length: 120 }, (_, i) => ({
+                        id: `open-${i}`,
+                        status: "open",
+                      }))
+                    : [{ id: "res-1", status: "resolved" }];
+                },
+              }),
+            }),
+          }),
+        };
+      },
+    }));
+
+    const listed = await listDesignCommentsForProject({
+      userId: "u-1",
+      projectId: "proj-1",
+    });
+    expect(recordedLimits).toEqual([600, 100]);
+    expect(listed).toHaveLength(121);
   });
 });

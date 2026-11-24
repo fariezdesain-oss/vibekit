@@ -15,6 +15,7 @@ import {
   recordEventInTx,
 } from "@/db/repositories/events-repo";
 import {
+  designCommentAttachments,
   designComments,
   designPages,
   designPageVersions,
@@ -169,9 +170,52 @@ export async function saveDesignPlanTx(params: {
         ? "plan_ready"
         : design.status;
 
+    let nextTokensOverride = design.tokensOverride;
+    let shouldUpdateTokensOverride = false;
+    if (
+      removedPageKeys.length > 0 &&
+      design.tokensOverride?.pageBackgroundPatterns
+    ) {
+      const removedSet = new Set(removedPageKeys);
+      const nextPagePatterns: Record<
+        string,
+        NonNullable<typeof design.tokensOverride.pageBackgroundPatterns>[string]
+      > = {};
+      let removedAny = false;
+      for (const [key, entry] of Object.entries(
+        design.tokensOverride.pageBackgroundPatterns,
+      )) {
+        if (removedSet.has(key)) {
+          removedAny = true;
+        } else {
+          nextPagePatterns[key] = entry;
+        }
+      }
+      if (removedAny) {
+        shouldUpdateTokensOverride = true;
+        if (Object.keys(nextPagePatterns).length > 0) {
+          nextTokensOverride = {
+            ...design.tokensOverride,
+            pageBackgroundPatterns: nextPagePatterns,
+          };
+        } else {
+          const restOverride = { ...design.tokensOverride };
+          delete restOverride.pageBackgroundPatterns;
+          nextTokensOverride =
+            Object.keys(restOverride).length > 0 ? restOverride : null;
+        }
+      }
+    }
+
     await tx
       .update(designProjects)
-      .set({ status: nextStatus, updatedAt: now })
+      .set({
+        status: nextStatus,
+        ...(shouldUpdateTokensOverride
+          ? { tokensOverride: nextTokensOverride }
+          : {}),
+        updatedAt: now,
+      })
       .where(eq(designProjects.id, design.id));
 
     await recordEventInTx(tx, params.projectId, "design.plan_saved", {
@@ -760,6 +804,16 @@ export async function claimNextDesignWorkTx(userId: string, projectId: string) {
             .orderBy(asc(designComments.createdAt))
         : [];
 
+    const commentIds = comments.map((c) => c.id);
+    const commentAttachments =
+      chosen.work_type === "revise" && commentIds.length > 0
+        ? await tx
+            .select()
+            .from(designCommentAttachments)
+            .where(inArray(designCommentAttachments.commentId, commentIds))
+            .orderBy(asc(designCommentAttachments.createdAt))
+        : [];
+
     return {
       ok: true as const,
       project,
@@ -767,6 +821,18 @@ export async function claimNextDesignWorkTx(userId: string, projectId: string) {
         type: chosen.work_type,
         page: claimedPage,
         comments,
+        commentAttachments: commentAttachments.map((row) => ({
+          id: row.id,
+          commentId: row.commentId,
+          projectId: row.projectId,
+          filename: row.filename,
+          mimeType: row.mimeType,
+          kind: row.kind,
+          sizeBytes: row.sizeBytes,
+          dataBase64: row.dataBase64,
+          textContent: row.textContent,
+          createdAt: row.createdAt.toISOString(),
+        })),
       },
     };
   });
@@ -824,25 +890,31 @@ export async function setDesignPageApprovalTx(params: {
       };
     }
 
-    if (design) {
-      if (params.action === "approve" && design.status !== "building") {
-        return {
-          ok: false as const,
-          code: "CONFLICT" as const,
-          message: `Halaman hanya bisa disetujui saat desain berstatus "building" (saat ini: "${design.status}").`,
-        };
-      }
-      if (
-        params.action === "request_revision" &&
-        design.status !== "building" &&
-        design.status !== "done"
-      ) {
-        return {
-          ok: false as const,
-          code: "CONFLICT" as const,
-          message: `Permintaan revisi hanya tersedia saat desain berstatus "building" atau "done" (saat ini: "${design.status}").`,
-        };
-      }
+    if (!design) {
+      return {
+        ok: false as const,
+        code: "NOT_FOUND" as const,
+        message: "Desain tidak ditemukan.",
+      };
+    }
+
+    if (params.action === "approve" && design.status !== "building") {
+      return {
+        ok: false as const,
+        code: "CONFLICT" as const,
+        message: `Halaman hanya bisa disetujui saat desain berstatus "building" (saat ini: "${design.status}").`,
+      };
+    }
+    if (
+      params.action === "request_revision" &&
+      design.status !== "building" &&
+      design.status !== "done"
+    ) {
+      return {
+        ok: false as const,
+        code: "CONFLICT" as const,
+        message: `Permintaan revisi hanya tersedia saat desain berstatus "building" atau "done" (saat ini: "${design.status}").`,
+      };
     }
 
     if (params.action === "approve") {

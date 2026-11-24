@@ -178,6 +178,7 @@ export function generateDesignMd(params: {
     "**Kontrak Tombol Interaktif (Wajib):**",
     `- ${styleDef.buttonRecipe}`,
     "- Semua kontrol aksi wajib menggunakan `<button type=\"button|submit\">`, `<input type=\"submit|button\">`, atau `<a href=\"#\" data-link=\"page_key\">` dengan CSS `:hover`, `:active`, `:focus-visible`, dan `:disabled`.",
+    "- Root wrapper halaman (`.app-shell`, `.auth-wrap`, `.vk-screen`, atau kontainer `min-height: 100dvh`) wajib memakai `background: transparent` agar pola latar `<body>` tetap terlihat.",
     "",
     "**Hindari (Anti-Patterns):**",
     ...styleDef.antiPatterns.map((a) => `- ${a}`),

@@ -70,6 +70,9 @@ describe("Design page lifecycle guards, row locking, and task designStale reset"
           if (table === projects) {
             return { limit: async () => [{ id: "proj-1" }] };
           }
+          if (table === designProjects) {
+            return { limit: async () => [{ id: "dp-1", status: "building" }] };
+          }
           if (table === designPages) {
             return {
               limit: async () => [
@@ -109,6 +112,9 @@ describe("Design page lifecycle guards, row locking, and task designStale reset"
         where: () => {
           if (table === projects) {
             return { limit: async () => [{ id: "proj-1" }] };
+          }
+          if (table === designProjects) {
+            return { limit: async () => [{ id: "dp-1", status: "building" }] };
           }
           if (table === designPages) {
             return {

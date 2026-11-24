@@ -1,4 +1,10 @@
-import { and, asc, count, eq, sql } from "drizzle-orm";
+import { and, asc, count, desc, eq, inArray } from "drizzle-orm";
+import {
+  MAX_COMMENT_ATTACHMENTS,
+  type DesignAttachmentKind,
+  type DesignCommentAttachmentMeta,
+  type DesignCommentAttachmentRecord,
+} from "@/core/design-comment-attachments";
 import { getDb, withTransaction } from "@/db/client";
 import { awaitForUpdate } from "@/db/tx-helpers";
 import {
@@ -6,6 +12,7 @@ import {
   recordEventInTx,
 } from "@/db/repositories/events-repo";
 import {
+  designCommentAttachments,
   designComments,
   designPages,
   designProjects,
@@ -14,6 +21,54 @@ import {
 } from "@/db/schema";
 import type { DesignCommentStatus } from "@/lib/schemas/design";
 
+export interface CommentAttachmentInsertInput {
+  filename: string;
+  mimeType: string;
+  kind: DesignAttachmentKind;
+  sizeBytes: number;
+  dataBase64: string | null;
+  textContent: string | null;
+}
+
+function mapAttachmentRowToMeta(row: {
+  id: string;
+  filename: string;
+  mimeType: string;
+  kind: DesignAttachmentKind;
+  sizeBytes: number;
+  createdAt: Date;
+}): DesignCommentAttachmentMeta {
+  return {
+    id: row.id,
+    filename: row.filename,
+    mimeType: row.mimeType,
+    kind: row.kind,
+    sizeBytes: row.sizeBytes,
+    createdAt: row.createdAt.toISOString(),
+  };
+}
+
+function mapAttachmentRowToRecord(row: {
+  id: string;
+  commentId: string;
+  projectId: string;
+  filename: string;
+  mimeType: string;
+  kind: DesignAttachmentKind;
+  sizeBytes: number;
+  dataBase64: string | null;
+  textContent: string | null;
+  createdAt: Date;
+}): DesignCommentAttachmentRecord {
+  return {
+    ...mapAttachmentRowToMeta(row),
+    commentId: row.commentId,
+    projectId: row.projectId,
+    dataBase64: row.dataBase64,
+    textContent: row.textContent,
+  };
+}
+
 export const MAX_OPEN_COMMENTS_PER_PAGE = 50;
 
 export async function listDesignCommentsForProject(params: {
@@ -21,6 +76,7 @@ export async function listDesignCommentsForProject(params: {
   projectId: string;
   pageKey?: string;
   status?: DesignCommentStatus;
+  resolvedLimit?: number;
 }) {
   const [project] = await getDb()
     .select({ id: projects.id })
@@ -31,37 +87,138 @@ export async function listDesignCommentsForProject(params: {
     .limit(1);
   if (!project) return null;
 
-  const conditions = [eq(designPages.projectId, params.projectId)];
-  if (params.pageKey) conditions.push(eq(designPages.key, params.pageKey));
-  if (params.status) conditions.push(eq(designComments.status, params.status));
+  const baseConditions = [eq(designPages.projectId, params.projectId)];
+  if (params.pageKey) baseConditions.push(eq(designPages.key, params.pageKey));
 
+  const queryComments = (statusFilter: DesignCommentStatus, limit: number) =>
+    getDb()
+      .select({
+        id: designComments.id,
+        pageId: designComments.pageId,
+        pageKey: designPages.key,
+        pageTitle: designPages.title,
+        vkId: designComments.vkId,
+        tag: designComments.tag,
+        textSnippet: designComments.textSnippet,
+        rect: designComments.rect,
+        fromVersion: designComments.fromVersion,
+        text: designComments.text,
+        status: designComments.status,
+        resolutionNote: designComments.resolutionNote,
+        resolvedAt: designComments.resolvedAt,
+        createdAt: designComments.createdAt,
+      })
+      .from(designComments)
+      .innerJoin(designPages, eq(designComments.pageId, designPages.id))
+      .where(and(...baseConditions, eq(designComments.status, statusFilter)))
+      .orderBy(
+        ...(statusFilter === "resolved"
+          ? [desc(designComments.resolvedAt), asc(designComments.createdAt)]
+          : [asc(designComments.createdAt)]),
+      )
+      .limit(limit);
+
+  const safeResolvedLimit = Math.max(
+    1,
+    Math.min(200, params.resolvedLimit ?? 100),
+  );
+
+  const rawRows =
+    params.status === "open"
+      ? await queryComments("open", 600)
+      : params.status === "resolved"
+        ? await queryComments("resolved", safeResolvedLimit)
+        : await Promise.all([
+            queryComments("open", 600),
+            queryComments("resolved", safeResolvedLimit),
+          ]).then(([openRows, resolvedRows]) => [...openRows, ...resolvedRows]);
+
+  if (rawRows.length === 0) {
+    return [];
+  }
+
+  const commentIds = rawRows.map((r) => r.id);
+  const attRows = await getDb()
+    .select({
+      id: designCommentAttachments.id,
+      commentId: designCommentAttachments.commentId,
+      filename: designCommentAttachments.filename,
+      mimeType: designCommentAttachments.mimeType,
+      kind: designCommentAttachments.kind,
+      sizeBytes: designCommentAttachments.sizeBytes,
+      createdAt: designCommentAttachments.createdAt,
+    })
+    .from(designCommentAttachments)
+    .where(inArray(designCommentAttachments.commentId, commentIds))
+    .orderBy(asc(designCommentAttachments.createdAt));
+
+  const attMap = new Map<string, DesignCommentAttachmentMeta[]>();
+  for (const att of attRows) {
+    const list = attMap.get(att.commentId) ?? [];
+    list.push(mapAttachmentRowToMeta(att));
+    attMap.set(att.commentId, list);
+  }
+
+  return rawRows.map((r) => ({
+    ...r,
+    attachments: attMap.get(r.id) ?? [],
+  }));
+}
+
+export async function listDesignCommentAttachmentsByCommentIds(
+  commentIds: readonly string[],
+): Promise<DesignCommentAttachmentRecord[]> {
+  if (commentIds.length === 0) return [];
   const rows = await getDb()
     .select({
-      id: designComments.id,
-      pageId: designComments.pageId,
-      pageKey: designPages.key,
-      pageTitle: designPages.title,
-      vkId: designComments.vkId,
-      tag: designComments.tag,
-      textSnippet: designComments.textSnippet,
-      rect: designComments.rect,
-      fromVersion: designComments.fromVersion,
-      text: designComments.text,
-      status: designComments.status,
-      resolutionNote: designComments.resolutionNote,
-      resolvedAt: designComments.resolvedAt,
-      createdAt: designComments.createdAt,
+      id: designCommentAttachments.id,
+      commentId: designCommentAttachments.commentId,
+      projectId: designCommentAttachments.projectId,
+      filename: designCommentAttachments.filename,
+      mimeType: designCommentAttachments.mimeType,
+      kind: designCommentAttachments.kind,
+      sizeBytes: designCommentAttachments.sizeBytes,
+      dataBase64: designCommentAttachments.dataBase64,
+      textContent: designCommentAttachments.textContent,
+      createdAt: designCommentAttachments.createdAt,
     })
-    .from(designComments)
-    .innerJoin(designPages, eq(designComments.pageId, designPages.id))
-    .where(and(...conditions))
-    .orderBy(
-      sql`CASE WHEN ${designComments.status} = 'open' THEN 0 ELSE 1 END ASC`,
-      asc(designComments.createdAt),
-    )
-    .limit(100);
+    .from(designCommentAttachments)
+    .where(inArray(designCommentAttachments.commentId, [...commentIds]))
+    .orderBy(asc(designCommentAttachments.createdAt));
 
-  return rows;
+  return rows.map(mapAttachmentRowToRecord);
+}
+
+export async function getDesignCommentAttachmentById(params: {
+  userId: string;
+  projectId: string;
+  attachmentId: string;
+}): Promise<DesignCommentAttachmentRecord | null> {
+  const [row] = await getDb()
+    .select({
+      id: designCommentAttachments.id,
+      commentId: designCommentAttachments.commentId,
+      projectId: designCommentAttachments.projectId,
+      filename: designCommentAttachments.filename,
+      mimeType: designCommentAttachments.mimeType,
+      kind: designCommentAttachments.kind,
+      sizeBytes: designCommentAttachments.sizeBytes,
+      dataBase64: designCommentAttachments.dataBase64,
+      textContent: designCommentAttachments.textContent,
+      createdAt: designCommentAttachments.createdAt,
+    })
+    .from(designCommentAttachments)
+    .innerJoin(projects, eq(designCommentAttachments.projectId, projects.id))
+    .where(
+      and(
+        eq(designCommentAttachments.id, params.attachmentId),
+        eq(designCommentAttachments.projectId, params.projectId),
+        eq(projects.userId, params.userId),
+      ),
+    )
+    .limit(1);
+
+  return row ? mapAttachmentRowToRecord(row) : null;
 }
 
 export async function createDesignCommentTx(params: {
@@ -73,7 +230,15 @@ export async function createDesignCommentTx(params: {
   textSnippet: string;
   rect: DesignCommentRect;
   text: string;
+  attachments?: ReadonlyArray<CommentAttachmentInsertInput>;
 }) {
+  if ((params.attachments?.length ?? 0) > MAX_COMMENT_ATTACHMENTS) {
+    return {
+      ok: false as const,
+      code: "VALIDATION_FAILED" as const,
+      message: `Maksimal ${MAX_COMMENT_ATTACHMENTS} file lampiran per instruksi.`,
+    };
+  }
   return withTransaction(async (tx) => {
     const [project] = await awaitForUpdate(
       tx
@@ -175,6 +340,35 @@ export async function createDesignCommentTx(params: {
       })
       .returning();
 
+    const savedAttachments: DesignCommentAttachmentMeta[] = [];
+    if (params.attachments && params.attachments.length > 0) {
+      for (const att of params.attachments) {
+        const [attRow] = await tx
+          .insert(designCommentAttachments)
+          .values({
+            commentId: created.id,
+            projectId: params.projectId,
+            filename: att.filename,
+            mimeType: att.mimeType,
+            kind: att.kind,
+            sizeBytes: att.sizeBytes,
+            dataBase64: att.dataBase64,
+            textContent: att.textContent,
+          })
+          .returning({
+            id: designCommentAttachments.id,
+            filename: designCommentAttachments.filename,
+            mimeType: designCommentAttachments.mimeType,
+            kind: designCommentAttachments.kind,
+            sizeBytes: designCommentAttachments.sizeBytes,
+            createdAt: designCommentAttachments.createdAt,
+          });
+        if (attRow) {
+          savedAttachments.push(mapAttachmentRowToMeta(attRow));
+        }
+      }
+    }
+
     await tx
       .update(designPages)
       .set({ status: "revising", claimedAt: null, updatedAt: now })
@@ -183,9 +377,16 @@ export async function createDesignCommentTx(params: {
     await recordEventInTx(tx, params.projectId, "design.comment_added", {
       pageKey: page.key,
       commentId: created.id,
+      attachmentCount: savedAttachments.length,
     });
 
-    return { ok: true as const, comment: created };
+    return {
+      ok: true as const,
+      comment: {
+        ...created,
+        attachments: savedAttachments,
+      },
+    };
   });
 }
 
@@ -215,6 +416,7 @@ export async function resolveOrUpdateDesignCommentTx(params: {
         .where(eq(designProjects.projectId, params.projectId))
         .limit(1),
     );
+    if (!design) return null;
 
     const [row] = await awaitForUpdate(
       tx
@@ -249,10 +451,7 @@ export async function resolveOrUpdateDesignCommentTx(params: {
     );
     if (!page) return null;
 
-    if (
-      design &&
-      (design.status === "planning" || design.status === "plan_ready")
-    ) {
+    if (design.status === "planning" || design.status === "plan_ready") {
       return {
         error: "CONFLICT" as const,
         message:
@@ -382,6 +581,22 @@ export async function deleteDesignCommentTx(params: {
         .limit(1),
     );
     if (!project) return null;
+
+    const [design] = await awaitForUpdate(
+      tx
+        .select({ id: designProjects.id, status: designProjects.status })
+        .from(designProjects)
+        .where(eq(designProjects.projectId, params.projectId))
+        .limit(1),
+    );
+    if (!design) return null;
+    if (design.status === "planning" || design.status === "plan_ready") {
+      return {
+        error: "CONFLICT" as const,
+        message:
+          "Komentar revisi hanya dapat dihapus setelah rencana halaman disetujui (status building atau done).",
+      };
+    }
 
     const [row] = await awaitForUpdate(
       tx

@@ -1,9 +1,13 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { designTokensOverrideSchema } from "@/lib/schemas/design";
+import {
+  designTokensOverrideSchema,
+  updateDesignSetupSchema,
+} from "@/lib/schemas/design";
 
 const requireSessionMock = vi.fn();
 const getProjectForUserMock = vi.fn();
 const getDesignProjectSummaryForUserMock = vi.fn();
+const getDesignRenderContextForUserMock = vi.fn();
 const getDesignPageWithVersionsMock = vi.fn();
 const resolveDesignFoundationBySlugMock = vi.fn();
 const listDesignReferencesForProjectMock = vi.fn();
@@ -18,6 +22,7 @@ vi.mock("@/db/repositories/projects-repo", () => ({
 
 vi.mock("@/db/repositories/design-projects-repo", () => ({
   getDesignProjectSummaryForUser: getDesignProjectSummaryForUserMock,
+  getDesignRenderContextForUser: getDesignRenderContextForUserMock,
   startDesignProjectTx: vi.fn(),
   updateDesignSetupTx: vi.fn(),
   deleteDesignProjectTx: vi.fn(),
@@ -249,6 +254,55 @@ describe("DesignKit API CSRF, validation, export headers, and Zod limits", () =>
     });
     expect(notFoundRes.status).toBe(404);
     expect(formDataSpy).not.toHaveBeenCalled();
+  });
+
+  it("validates page key with kebabKeySchema on GET/DELETE pages/[key] and sets private cache headers", async () => {
+    const pageRoute = await import("@/app/api/designkit/projects/[id]/pages/[key]/route");
+
+    for (const badKey of ["../etc", "BadKey", "beranda_1"]) {
+      const badGet = await pageRoute.GET(
+        new Request(`http://localhost/api/designkit/projects/${VALID_ID}/pages/${badKey}`),
+        { params: Promise.resolve({ id: VALID_ID, key: badKey }) },
+      );
+      expect(badGet.status).toBe(400);
+
+      const badDelete = await pageRoute.DELETE(
+        new Request(`http://localhost/api/designkit/projects/${VALID_ID}/pages/${badKey}`, {
+          method: "DELETE",
+          headers: { "Sec-Fetch-Site": "same-origin" },
+        }),
+        { params: Promise.resolve({ id: VALID_ID, key: badKey }) },
+      );
+      expect(badDelete.status).toBe(400);
+    }
+
+    getDesignRenderContextForUserMock.mockResolvedValue({
+      project: { id: VALID_ID, language: "id" },
+      design: null,
+    });
+    getDesignPageWithVersionsMock.mockResolvedValue({
+      page: { key: "beranda", title: "Beranda", status: "planned", version: 0 },
+      html: null,
+      version: 0,
+      versions: [],
+    });
+
+    const okGet = await pageRoute.GET(
+      new Request(`http://localhost/api/designkit/projects/${VALID_ID}/pages/beranda`),
+      { params: Promise.resolve({ id: VALID_ID, key: "beranda" }) },
+    );
+    expect(okGet.status).toBe(200);
+    expect(okGet.headers.get("Cache-Control")).toBe("private, no-store");
+    expect(okGet.headers.get("X-Content-Type-Options")).toBe("nosniff");
+
+    expect(
+      updateDesignSetupSchema.safeParse({
+        page_background_pattern_patch: {
+          page_key: "kasir",
+          entry: { pattern: "grid", tone: "neutral" },
+        },
+      }).success,
+    ).toBe(true);
   });
 });
 

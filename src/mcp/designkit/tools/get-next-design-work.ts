@@ -1,3 +1,4 @@
+import { buildMcpCommentAttachmentPayload } from "@/core/design-comment-attachments";
 import { buildMcpReferencePayload } from "@/core/design-references";
 import { assertAllowedDesignStage } from "@/core/design-state";
 import { resolveDesignFoundationBySlug } from "@/db/repositories/design-foundations-repo";
@@ -108,6 +109,12 @@ export const getNextDesignWorkTool: McpToolDefinition<
     }));
     const designBrief = {
       platform: summary.design?.platform ?? "web",
+      available_pages: summary.pages.map((p) => ({
+        key: p.key,
+        title: p.title,
+        route: p.route,
+        status: p.status,
+      })),
       using_style_native_palette: !foundation,
       background_pattern: activePattern,
       background_pattern_tone: defaultPatternTone,
@@ -165,7 +172,9 @@ export const getNextDesignWorkTool: McpToolDefinition<
         },
       },
       interactive_button_rule:
-        'Semua aksi wajib berupa <button>, <input type="submit|button">, atau <a href="#" data-link="page_key"> lengkap dengan CSS :hover, :active, :focus-visible, :disabled.',
+        'Semua tombol navigasi & submit pengalih halaman WAJIB mengarah ke halaman di available_pages (<button data-link="page_key">, <a href="#" data-link="page_key">, atau <form data-link="page_key">). Untuk aksi CRUD (Tambah/Ubah/Hapus), hubungkan pemicu ke #modal-tambah-..., #modal-ubah-..., dan #modal-hapus-... dengan .vk-modal/.vk-confirm terpisah.',
+      background_shell_rule:
+        "Root wrapper halaman (min-height: 100vh/100dvh, .app-shell, .auth-wrap, .vk-screen) wajib memakai background: transparent agar pola latar <body> tidak tertutup warna solid.",
     };
 
     if (!claimed.ok) {
@@ -221,6 +230,27 @@ export const getNextDesignWorkTool: McpToolDefinition<
       source: pagePattern.source,
     };
     if (type === "revise") {
+      const claimedAttachments =
+        "commentAttachments" in claimed.work &&
+        Array.isArray(claimed.work.commentAttachments)
+          ? claimed.work.commentAttachments
+          : [];
+      const attachmentPayload = buildMcpCommentAttachmentPayload(
+        claimedAttachments,
+        summary.project.id,
+      );
+      const commentExtraContent: Array<
+        | { type: "text"; text: string }
+        | { type: "image"; data: string; mimeType: string }
+      > = [...referencePayload.imageBlocks];
+      for (const entry of attachmentPayload.imageEntries) {
+        commentExtraContent.push({
+          type: "text",
+          text: `Lampiran gambar komentar ${entry.commentId}: ${entry.filename}`,
+        });
+        commentExtraContent.push(entry.imageBlock);
+      }
+
       return formatMcpSuccess({
         summary: `Klaim revisi halaman "${page.key}" (${comments.length} komentar terbuka).`,
         data: {
@@ -245,14 +275,13 @@ export const getNextDesignWorkTool: McpToolDefinition<
               element: { vk_id: c.vkId, tag: c.tag, text: c.textSnippet },
               text: c.text,
               from_version: c.fromVersion,
+              attachments: attachmentPayload.byCommentId.get(c.id) ?? [],
             })),
           },
         },
         nextSteps: getReviseWorkNextSteps(summary.project.language),
         extraContent:
-          referencePayload.imageBlocks.length > 0
-            ? referencePayload.imageBlocks
-            : undefined,
+          commentExtraContent.length > 0 ? commentExtraContent : undefined,
       });
     }
 

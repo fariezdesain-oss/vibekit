@@ -4,6 +4,8 @@ import {
   resetMotionRuntimeCacheForTest,
 } from "@/components/design/use-motion-runtime-url";
 import { injectMotionRuntimeIntoSrcDoc } from "@/design/motion-inject";
+import { renderFrameHtml } from "@/design/render";
+import { resolveDesignTokens } from "@/design/tokens";
 
 describe("DesignKit motion runtime injection & loader retry", () => {
   afterEach(() => {
@@ -70,6 +72,22 @@ describe("DesignKit motion runtime injection & loader retry", () => {
     expect(await loadMotionRuntimeCode()).toBeNull();
     expect(await loadMotionRuntimeCode()).toBe("window.__vkMotionLoaded = true;");
     expect(fetchMock).toHaveBeenCalledTimes(3);
+  });
+
+  it("marks body with data-vk-canvas-frame='true' only when canvasMode is enabled", () => {
+    const baseOpts = {
+      sanitizedHtml: "<main><h1>Beranda</h1></main>",
+      tokens: resolveDesignTokens(null, null, "swiss-grid"),
+      platform: "web" as const,
+      uiStyle: "swiss-grid" as const,
+      nonce: "nonce-1234567890",
+    };
+
+    const canvasResult = renderFrameHtml({ ...baseOpts, canvasMode: true });
+    expect(canvasResult.html).toContain('data-vk-canvas-frame="true"');
+
+    const exportResult = renderFrameHtml(baseOpts);
+    expect(exportResult.html).not.toContain("data-vk-canvas-frame");
   });
 });
 

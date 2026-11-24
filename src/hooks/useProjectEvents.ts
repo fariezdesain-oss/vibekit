@@ -19,6 +19,13 @@ export interface EventsPollResponse {
   stageChanged?: boolean;
 }
 
+export function hasStageChangedSincePoll(
+  prevStage: string | undefined,
+  nextStage: string,
+): boolean {
+  return prevStage !== undefined && nextStage !== prevStage;
+}
+
 export function useProjectEvents(
   projectId: string,
   options?: {
@@ -51,11 +58,21 @@ export function useProjectEvents(
   }, [options?.onNewEvents]);
 
   useEffect(() => {
+    const prev = pollStateRef.current;
+    if (prev.projectId !== projectId) {
+      pollStateRef.current = {
+        projectId,
+        lastId: initialLatestId,
+        initialized: initialLatestId > 0,
+        lastStage: options?.initialStage,
+      };
+      return;
+    }
     pollStateRef.current = {
       projectId,
-      lastId: initialLatestId,
-      initialized: initialLatestId > 0,
-      lastStage: options?.initialStage,
+      lastId: Math.max(prev.lastId, initialLatestId),
+      initialized: prev.initialized || initialLatestId > 0,
+      lastStage: options?.initialStage ?? prev.lastStage,
     };
   }, [projectId, initialLatestId, options?.initialStage]);
 
@@ -93,8 +110,10 @@ export function useProjectEvents(
         } else if (data.events.length > 0) {
           st.lastId = data.events[data.events.length - 1]!.id;
         }
-        const stageChangedSinceSsr =
-          st.lastStage !== undefined && data.stage !== st.lastStage;
+        const stageChangedSinceSsr = hasStageChangedSincePoll(
+          st.lastStage,
+          data.stage,
+        );
         st.lastStage = data.stage;
         if (stageChangedSinceSsr) {
           onNewEventsRef.current?.({
@@ -105,7 +124,7 @@ export function useProjectEvents(
         return { ...data, stageChanged: stageChangedSinceSsr };
       }
 
-      const stageChanged = data.stage !== st.lastStage;
+      const stageChanged = hasStageChangedSincePoll(st.lastStage, data.stage);
       st.lastStage = data.stage;
 
       if (data.events.length > 0) {

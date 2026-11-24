@@ -378,4 +378,72 @@ describe("DesignKit MCP Style Kit contract & resources", () => {
     expect(taskData.design_md).toContain("Prioritaskan alur kasir 1 layar.");
     expect(taskData.design_md).toContain("`kasir-ref.md`");
   });
+
+  it("exposes available_pages and separate create/update/delete CRUD modal snippets in get_next_design_work, and audits broken modal/nav links", async () => {
+    const { auditPrototypeAndCrudLinks } = await import("@/design/prototype-audit");
+    mockGetSummary.mockResolvedValue({
+      project: { id: PROJECT_ID, title: "Kasir Warung", language: "id" },
+      prdComplete: true,
+      prdCompleteness: { done: ["overview"], missing: [] },
+      design: {
+        status: "building",
+        platform: "web",
+        foundationSlug: ramp.slug,
+        uiStyle: "neo-brutalism",
+        tokensOverride: null,
+        userBrief: null,
+        designNotes: null,
+      },
+      pages: [
+        { key: "login", title: "Login", route: "/login", purpose: "Masuk", status: "drafted", version: 1, sections: ["Form"], states: ["error"] },
+        { key: "kasir", title: "Kasir", route: "/kasir", purpose: "Transaksi", status: "planned", version: 0, sections: ["Keranjang"], states: ["empty"] },
+      ],
+      counts: { planned: 1, drafted: 1, revising: 0, approved: 0 },
+    });
+    mockClaimWork.mockResolvedValue({
+      ok: true,
+      work: {
+        type: "draft",
+        page: { key: "kasir", title: "Kasir", purpose: "Transaksi", route: "/kasir", featureKeys: ["kasir"], sections: ["Keranjang"], states: ["empty"], notes: null },
+        comments: [],
+      },
+    });
+
+    const workRes = await getNextDesignWorkTool.execute({ project_id: PROJECT_ID }, createCtx());
+    const brief = (workRes.structuredContent as {
+      data: {
+        work: {
+          design_brief: {
+            available_pages: Array<{ key: string; route: string }>;
+            ui_style: {
+              kit: {
+                crud_patterns: {
+                  separate_modals_rule: string;
+                  create_snippet: string;
+                  update_snippet: string;
+                  delete_confirm_snippet: string;
+                };
+              };
+            };
+          };
+        };
+      };
+    }).data.work.design_brief;
+
+    expect(brief.available_pages.map((p) => p.key)).toEqual(["login", "kasir"]);
+    expect(brief.ui_style.kit.crud_patterns.separate_modals_rule).toContain("#modal-tambah-");
+    expect(brief.ui_style.kit.crud_patterns.create_snippet).toContain("#modal-tambah-entri");
+    expect(brief.ui_style.kit.crud_patterns.update_snippet).toContain("#modal-ubah-entri");
+    expect(brief.ui_style.kit.crud_patterns.delete_confirm_snippet).toContain("#modal-hapus-entri");
+
+    const audit = auditPrototypeAndCrudLinks(
+      `<main>
+        <button type="button">Tambah Barang</button>
+        <a href="#modal-ubah-barang">Ubah Barang</a>
+        <a href="/tidak-ada" data-vk-target="/tidak-ada">Rute Salah</a>
+      </main>`,
+      brief.available_pages,
+    );
+    expect(audit.warnings.length).toBe(3);
+  });
 });

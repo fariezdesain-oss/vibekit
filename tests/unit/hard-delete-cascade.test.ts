@@ -4,6 +4,7 @@ import {
   designPages,
   designProjects,
   designPageVersions,
+  designReferences,
   events,
   features,
   projects,
@@ -207,6 +208,7 @@ describe("Hard-delete cascading & orphan reference cleanup", () => {
   it("resets task design references and clears design events on deleteDesignProjectTx and saveDesignPlanTx, and clears page versions & comment events", async () => {
     const taskUpdates: Array<Record<string, unknown>> = [];
     const deletedTables: unknown[] = [];
+    let designProjectStatus: "plan_ready" | "building" = "plan_ready";
 
     mockSelect.mockImplementation(() => ({
       from: (table: unknown) => ({
@@ -224,7 +226,7 @@ describe("Hard-delete cascading & orphan reference cleanup", () => {
           if (table === designProjects) {
             return {
               limit: async () => [
-                { id: "dp-proj", projectId: "proj-1", platform: "web", status: "plan_ready" },
+                { id: "dp-proj", projectId: "proj-1", platform: "web", status: designProjectStatus },
               ],
             };
           }
@@ -321,6 +323,7 @@ describe("Hard-delete cascading & orphan reference cleanup", () => {
 
     const delProj = await deleteDesignProjectTx("u-1", "proj-1");
     expect(delProj).toEqual({ id: "deleted-id" });
+    expect(deletedTables).toContain(designReferences);
     expect(deletedTables).toContain(designPages);
     expect(deletedTables).toContain(designProjects);
     expect(deletedTables).toContain(events);
@@ -333,6 +336,7 @@ describe("Hard-delete cascading & orphan reference cleanup", () => {
     expect(clearedVersions).toEqual({ ok: true, deletedCount: 1 });
     expect(deletedTables).toContain(designPageVersions);
 
+    designProjectStatus = "building";
     const delComment = await deleteDesignCommentTx({
       userId: "u-1",
       projectId: "proj-1",

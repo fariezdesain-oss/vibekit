@@ -629,12 +629,16 @@ export function sanitizeDesignHtml(rawHtml: string): SanitizeHtmlResult {
       const cleanedAttrs: Array<{ name: string; value: string }> = [];
       let preservedTarget: string | null = null;
       let hasValidSvgUseHref = false;
+      let hasRoleButton = false;
 
       for (const attr of child.attrs) {
         const attrName = attr.name.toLowerCase();
         if (attrName.startsWith("on")) {
           recordRemoval(counts, attrName);
           continue;
+        }
+        if (attrName === "role" && attr.value.trim().toLowerCase() === "button") {
+          hasRoleButton = true;
         }
         if (attrName === "action" || attrName === "formaction") {
           preservedTarget ??= extractSafeDesignTarget(attr.value);
@@ -650,8 +654,22 @@ export function sanitizeDesignHtml(rawHtml: string): SanitizeHtmlResult {
           }
           continue;
         }
-        if (attrName === "data-link") {
-          const safeLinkTarget = extractSafeDesignTarget(attr.value);
+        if (
+          attrName === "data-link" ||
+          attrName === "data-target" ||
+          attrName === "data-href" ||
+          attrName === "data-page" ||
+          attrName === "data-vk-modal"
+        ) {
+          const trimmedAttr = attr.value.trim();
+          const candidateVal =
+            attrName === "data-vk-modal" &&
+            trimmedAttr &&
+            !trimmedAttr.startsWith("#") &&
+            !trimmedAttr.startsWith("/")
+              ? `#${trimmedAttr}`
+              : trimmedAttr;
+          const safeLinkTarget = extractSafeDesignTarget(candidateVal);
           if (safeLinkTarget) {
             preservedTarget ??= safeLinkTarget;
           } else {
@@ -746,7 +764,14 @@ export function sanitizeDesignHtml(rawHtml: string): SanitizeHtmlResult {
         continue;
       }
 
-      if (preservedTarget && (tag === "a" || tag === "form" || tag === "button")) {
+      if (
+        preservedTarget &&
+        (tag === "a" ||
+          tag === "form" ||
+          tag === "button" ||
+          tag === "input" ||
+          hasRoleButton)
+      ) {
         cleanedAttrs.push({ name: "data-vk-target", value: preservedTarget });
       }
 

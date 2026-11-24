@@ -1,6 +1,8 @@
 import { assertAllowedDesignStage } from "@/core/design-state";
 import { saveDesignPageTx } from "@/db/repositories/design-pages-repo";
 import { getDesignProjectSummaryForUser } from "@/db/repositories/design-projects-repo";
+import { auditPrototypeAndCrudLinks } from "@/design/prototype-audit";
+import { sanitizeDesignHtml } from "@/design/sanitize";
 import { saveDesignPageSchema } from "@/lib/schemas/design";
 import { formatMcpError, formatMcpSuccess } from "@/mcp/format";
 import type { McpToolDefinition } from "@/mcp/types";
@@ -105,10 +107,20 @@ export const saveDesignPageTool: McpToolDefinition<
     }
 
     const warnCount = saved.lint.warnings.length;
+    const sanitizedForAudit = sanitizeDesignHtml(input.html);
+    const prototypeAudit = auditPrototypeAndCrudLinks(
+      sanitizedForAudit.html,
+      summary.pages,
+    );
     const nextSteps: string[] = [];
     if (warnCount > 0) {
       nextSteps.push(
         `Perbaiki ${warnCount} peringatan lint di atas lalu panggil save_design_page lagi (maks. 2 putaran, lalu lanjut meski ada warning ringan).`,
+      );
+    }
+    if (prototypeAudit.warnings.length > 0) {
+      nextSteps.push(
+        `Periksa catatan tautan prototipe / form modal CRUD (${prototypeAudit.warnings.length}): ${prototypeAudit.warnings[0]}`,
       );
     }
     if (saved.page.status === "revising") {
@@ -119,12 +131,13 @@ export const saveDesignPageTool: McpToolDefinition<
     nextSteps.push("Setelah itu panggil get_next_design_work.");
 
     return formatMcpSuccess({
-      summary: `Halaman "${input.page_key}" tersimpan sebagai versi ${saved.version} (${warnCount} peringatan lint).`,
+      summary: `Halaman "${input.page_key}" tersimpan sebagai versi ${saved.version} (${warnCount} peringatan lint, ${prototypeAudit.warnings.length} catatan prototipe/modal).`,
       data: {
         page_key: input.page_key,
         version: saved.version,
         lint: saved.lint,
         sanitized: saved.sanitized,
+        prototype_audit: prototypeAudit,
       },
       nextSteps,
     });

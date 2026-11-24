@@ -108,12 +108,24 @@ export const startDesignProjectSchema = z.object({
   user_brief: designBriefSchema.nullable().optional(),
 });
 
+export const pageBackgroundPatternPatchSchema = z
+  .object({
+    page_key: kebabKeySchema,
+    entry: designPagePatternEntrySchema.nullable(),
+  })
+  .strict();
+
+export type PageBackgroundPatternPatch = z.infer<
+  typeof pageBackgroundPatternPatchSchema
+>;
+
 export const updateDesignSetupSchema = z
   .object({
     platform: designPlatformSchema.optional(),
     foundation_slug: z.string().trim().min(1).max(80).nullable().optional(),
     ui_style: designUiStyleSchema.optional(),
     tokens_override: designTokensOverrideSchema.nullable().optional(),
+    page_background_pattern_patch: pageBackgroundPatternPatchSchema.optional(),
     user_brief: designBriefSchema.nullable().optional(),
   })
   .refine(
@@ -122,6 +134,7 @@ export const updateDesignSetupSchema = z
       v.foundation_slug !== undefined ||
       v.ui_style !== undefined ||
       v.tokens_override !== undefined ||
+      v.page_background_pattern_patch !== undefined ||
       v.user_brief !== undefined,
     { message: "Minimal satu field perubahan setup desain wajib diisi." },
   );

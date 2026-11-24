@@ -112,26 +112,43 @@ export function buildCompactDnaSummary(slug: string): {
 export function buildCrudPatternsContract(slug: string): {
   modal_variant: string;
   max_fields_in_modal: number;
+  separate_modals_rule: string;
   production_a11y_note: string;
+  create_snippet: string;
+  update_snippet: string;
   create_edit_snippet: string;
   delete_confirm_snippet: string;
 } {
   const kit = resolveStyleKit(slug);
   const p = kit.prefix;
+  const createSnippet = `<a href="#modal-tambah-entri" class="${p}-btn ${p}-btn--primary vk-btn vk-btn--primary">Tambah data</a>
+<div id="modal-tambah-entri" class="vk-modal" role="dialog" aria-modal="true" aria-labelledby="modal-tambah-entri-judul">
+  <a href="#vk-close" class="vk-modal-backdrop" aria-label="Tutup dialog"></a>
+  <div class="vk-modal-panel ${p}-card">
+    <div class="vk-modal-head"><h2 id="modal-tambah-entri-judul">Tambah data baru</h2><a href="#vk-close" class="${p}-btn ${p}-btn--ghost ${p}-btn--sm vk-btn vk-btn--ghost vk-btn--sm">Tutup</a></div>
+    <form class="vk-modal-body"><div class="vk-form-grid"><div class="vk-field ${p}-field"><label for="f-tambah-nama">Nama</label><input id="f-tambah-nama" class="vk-input ${p}-input" placeholder="Masukkan nama baru" data-sample required></div></div><div class="vk-modal-foot"><a href="#vk-close" class="${p}-btn vk-btn vk-btn--secondary">Batal</a><button type="submit" class="${p}-btn ${p}-btn--primary vk-btn vk-btn--primary">Simpan baru</button></div></form>
+  </div>
+</div>`;
+  const updateSnippet = `<a href="#modal-ubah-entri" class="${p}-btn ${p}-btn--secondary vk-btn vk-btn--secondary">Ubah</a>
+<div id="modal-ubah-entri" class="vk-modal" role="dialog" aria-modal="true" aria-labelledby="modal-ubah-entri-judul">
+  <a href="#vk-close" class="vk-modal-backdrop" aria-label="Tutup dialog"></a>
+  <div class="vk-modal-panel ${p}-card">
+    <div class="vk-modal-head"><h2 id="modal-ubah-entri-judul">Ubah data</h2><a href="#vk-close" class="${p}-btn ${p}-btn--ghost ${p}-btn--sm vk-btn vk-btn--ghost vk-btn--sm">Tutup</a></div>
+    <form class="vk-modal-body"><div class="vk-form-grid"><div class="vk-field ${p}-field"><label for="f-ubah-nama">Nama</label><input id="f-ubah-nama" class="vk-input ${p}-input" value="Contoh Nilai Terisi" data-sample required></div></div><div class="vk-modal-foot"><a href="#vk-close" class="${p}-btn vk-btn vk-btn--secondary">Batal</a><button type="submit" class="${p}-btn ${p}-btn--primary vk-btn vk-btn--primary">Simpan perubahan</button></div></form>
+  </div>
+</div>`;
   return {
     modal_variant: kit.dna.composition.modalVariant,
     max_fields_in_modal: 5,
+    separate_modals_rule:
+      "WAJIB pisahkan form modal Tambah (#modal-tambah-...) dan form modal Ubah (#modal-ubah-..., prefilled) sebagai elemen .vk-modal tersendiri, serta modal Hapus (#modal-hapus-...) memakai .vk-modal.vk-confirm. Pemicu boleh memakai <a href=\"#modal-...\"> atau <button type=\"button\" data-link=\"#modal-...\">.",
     production_a11y_note:
       "Pada pratinjau HTML statis, modal memakai pola :target (Esc didukung di kanvas, ekspor statis ditutup via tombol Tutup/backdrop). Pada kode produksi nyata, wajib gunakan elemen dialog aksesibel dengan focus trap, kembalikan fokus ke pemicu, dan dukungan Esc.",
-    create_edit_snippet: `<a href="#modal-entri" class="${p}-btn ${p}-btn--primary vk-btn vk-btn--primary">Tambah data</a>
-<div id="modal-entri" class="vk-modal" role="dialog" aria-modal="true" aria-labelledby="modal-entri-judul">
-  <a href="#vk-close" class="vk-modal-backdrop" aria-label="Tutup dialog"></a>
-  <div class="vk-modal-panel ${p}-card">
-    <div class="vk-modal-head"><h2 id="modal-entri-judul">Tambah data</h2><a href="#vk-close" class="${p}-btn ${p}-btn--ghost ${p}-btn--sm vk-btn vk-btn--ghost vk-btn--sm">Tutup</a></div>
-    <form class="vk-modal-body"><div class="vk-form-grid"><div class="vk-field ${p}-field"><label for="f-nama">Nama</label><input id="f-nama" class="vk-input ${p}-input" required></div></div><div class="vk-modal-foot"><a href="#vk-close" class="${p}-btn vk-btn vk-btn--secondary">Batal</a><button type="submit" class="${p}-btn ${p}-btn--primary vk-btn vk-btn--primary">Simpan</button></div></form>
-  </div>
-</div>`,
-    delete_confirm_snippet: `<div id="modal-hapus" class="vk-modal vk-confirm" role="dialog" aria-modal="true" aria-labelledby="modal-hapus-judul">
+    create_snippet: createSnippet,
+    update_snippet: updateSnippet,
+    create_edit_snippet: `${createSnippet}\n${updateSnippet}`,
+    delete_confirm_snippet: `<a href="#modal-hapus-entri" class="${p}-btn ${p}-btn--ghost ${p}-btn--sm vk-btn vk-btn--danger">Hapus</a>
+<div id="modal-hapus-entri" class="vk-modal vk-confirm" role="dialog" aria-modal="true" aria-labelledby="modal-hapus-judul">
   <a href="#vk-close" class="vk-modal-backdrop" aria-label="Tutup konfirmasi"></a>
   <div class="vk-modal-panel ${p}-card">
     <div class="vk-modal-head"><h2 id="modal-hapus-judul">Hapus item ini?</h2></div>
@@ -222,7 +239,8 @@ export function buildStyleKitMarkdownSection(
     "### Pola CRUD & Modal",
     "",
     `- **Varian Modal Gaya:** \`${dnaSummary.modal_variant}\` (otomatis menjadi bottom sheet di mobile dengan area aman \`--vk-safe-bottom\`).`,
-    "- Gunakan `.vk-modal` + `.vk-form-grid` untuk form <= 5 field; form panjang tetap di halaman penuh.",
+    "- Gunakan `.vk-modal` + `.vk-form-grid` terpisah untuk form **Tambah** (`#modal-tambah-...`, input kosong), **Ubah** (`#modal-ubah-...`, input prefilled data contoh), dan **Hapus** (`#modal-hapus-...` memakai `.vk-modal.vk-confirm`) apabila <= 5 field; form panjang tetap di halaman penuh.",
+    "- Hubungkan setiap tombol Tambah/Ubah/Hapus ke id modal terkait (`href=\"#modal-...\"` atau `data-link=\"#modal-...\"`), dan hubungkan tombol navigasi/submit antar-halaman memakai `data-link=\"page_key\"`.",
     "- Konfirmasi hapus wajib memakai `.vk-confirm`, menyebut objek dan konsekuensi, tombol bahaya spesifik, serta tombol Batal.",
     "- Catatan produksi: pratinjau HTML statis memakai `:target` (Esc didukung di kanvas); implementasi kode produksi wajib memakai dialog aksesibel dengan focus trap dan dukungan Esc.",
     "",

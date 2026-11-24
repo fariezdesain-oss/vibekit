@@ -14,6 +14,7 @@ import {
   type AnyPgColumn,
 } from "drizzle-orm/pg-core";
 
+import type { DesignAttachmentKind } from "@/core/design-comment-attachments";
 import type { DesignReferenceKind } from "@/core/design-references";
 import type {
   StorageMode,
@@ -507,6 +508,35 @@ export const designComments = pgTable(
   },
   (table) => [
     index("design_comments_page_status_idx").on(table.pageId, table.status),
+  ],
+);
+
+export const designCommentAttachments = pgTable(
+  "design_comment_attachments",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    commentId: uuid("comment_id")
+      .notNull()
+      .references(() => designComments.id, { onDelete: "cascade" }),
+    projectId: uuid("project_id")
+      .notNull()
+      .references(() => projects.id, { onDelete: "cascade" }),
+    filename: text("filename").notNull(),
+    mimeType: text("mime_type").notNull(),
+    kind: text("kind").$type<DesignAttachmentKind>().notNull(),
+    sizeBytes: integer("size_bytes").notNull(),
+    dataBase64: text("data_base64"),
+    textContent: text("text_content"),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+  },
+  (table) => [
+    index("design_comment_attachments_comment_idx").on(
+      table.commentId,
+      table.createdAt,
+    ),
+    index("design_comment_attachments_project_idx").on(table.projectId),
   ],
 );
 

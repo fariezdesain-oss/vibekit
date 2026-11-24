@@ -1,3 +1,4 @@
+import { getDesignCommentAttachmentById } from "@/db/repositories/design-comments-repo";
 import { resolveDesignFoundationBySlug } from "@/db/repositories/design-foundations-repo";
 import { getDesignPageWithVersions } from "@/db/repositories/design-pages-repo";
 import { getDesignProjectSummaryForUser } from "@/db/repositories/design-projects-repo";
@@ -16,6 +17,8 @@ const DESIGN_PAGE_RE =
   /^vibekit:\/\/project\/([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})\/design\/pages\/([a-z0-9]+(?:-[a-z0-9]+)*)$/i;
 const DESIGN_STYLE_REFERENCE_RE =
   /^vibekit:\/\/project\/([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})\/design\/style-reference$/i;
+const DESIGN_COMMENT_ATTACHMENT_RE =
+  /^vibekit:\/\/project\/([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})\/design\/comment-attachments\/([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$/i;
 
 export function listDesignKitResourceTemplates() {
   return [
@@ -36,6 +39,14 @@ export function listDesignKitResourceTemplates() {
       name: "Style Reference Showcase",
       description: "Lembar spesimen referensi komponen dan token Style Kit untuk gaya proyek aktif.",
       mimeType: "text/html",
+    },
+    {
+      uriTemplate:
+        "vibekit://project/{project_id}/design/comment-attachments/{attachment_id}",
+      name: "Design Comment Attachment",
+      description:
+        "Lampiran file referensi (gambar, teks/kode, dokumen, atau biner) pada komentar revisi DesignKit.",
+      mimeType: "application/octet-stream",
     },
   ];
 }
@@ -165,6 +176,53 @@ export async function readDesignKitResource(
     }).html;
     return {
       contents: [{ uri, mimeType: "text/html", text: html }],
+    };
+  }
+
+  const attMatch = DESIGN_COMMENT_ATTACHMENT_RE.exec(trimmed);
+  if (attMatch) {
+    const projectId = attMatch[1]!.toLowerCase();
+    const attachmentId = attMatch[2]!.toLowerCase();
+    if (!isValidUuid(projectId) || !isValidUuid(attachmentId)) {
+      throw new Error(`Resource lampiran DesignKit tidak valid: ${uri}`);
+    }
+    if (
+      auth.scopedProjectId &&
+      auth.scopedProjectId.toLowerCase() !== projectId
+    ) {
+      throw new Error("Token tidak memiliki akses ke project tersebut.");
+    }
+    const att = await getDesignCommentAttachmentById({
+      userId: auth.userId,
+      projectId,
+      attachmentId,
+    });
+    if (!att) {
+      throw new Error(`Lampiran komentar "${attachmentId}" tidak ditemukan.`);
+    }
+    if (att.textContent !== null && att.kind === "text") {
+      return {
+        contents: [
+          { uri, mimeType: att.mimeType, text: att.textContent },
+        ],
+      };
+    }
+    if (att.dataBase64 !== null) {
+      return {
+        contents: [
+          {
+            uri,
+            mimeType: att.mimeType,
+            blob: att.dataBase64,
+            ...(att.textContent ? { text: att.textContent } : {}),
+          },
+        ],
+      };
+    }
+    return {
+      contents: [
+        { uri, mimeType: att.mimeType, text: att.textContent ?? "" },
+      ],
     };
   }
 

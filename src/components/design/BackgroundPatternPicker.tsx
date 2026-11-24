@@ -121,7 +121,7 @@ export function BackgroundPatternPicker({
                   className={cn(
                     "min-h-[44px] sm:min-h-[28px] rounded-[6px] px-2.5 py-1 text-[11px] font-medium transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-accent",
                     selected
-                      ? "bg-accent text-white shadow-xs"
+                      ? "bg-accent text-accent-foreground shadow-xs"
                       : "text-muted hover:text-foreground",
                   )}
                 >

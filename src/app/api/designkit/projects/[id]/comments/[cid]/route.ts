@@ -77,6 +77,13 @@ export async function DELETE(
     commentId: cid,
   });
   if (!deleted) return apiError("NOT_FOUND", "Komentar tidak ditemukan.", 404);
+  if ("error" in deleted) {
+    return apiError(
+      "CONFLICT",
+      deleted.message ?? "Komentar revisi tidak dapat dihapus pada status desain saat ini.",
+      409,
+    );
+  }
 
   return NextResponse.json(deleted);
 }

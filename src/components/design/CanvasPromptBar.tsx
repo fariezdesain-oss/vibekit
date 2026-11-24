@@ -1,7 +1,19 @@
 "use client";
 
 import { Check, Copy, Send, Sparkles, X } from "lucide-react";
-import { useEffect, useRef, useState, type KeyboardEvent, type RefObject } from "react";
+import {
+  useEffect,
+  useRef,
+  useState,
+  type ClipboardEvent,
+  type DragEvent,
+  type KeyboardEvent,
+  type RefObject,
+} from "react";
+import {
+  CommentAttachmentPicker,
+  validateIncomingAttachmentSelection,
+} from "@/components/design/CommentAttachmentPicker";
 import type { DesignPageViewItem } from "@/components/design/PlanEditor";
 import { Button } from "@/components/ui/button";
 import {
@@ -31,6 +43,7 @@ interface CanvasPromptBarProps {
   onDraftChange: (next: string) => void;
   onUpdateTargetElement: (element: SelectedElementPayload) => void;
   onClearSelection: () => void;
+  onOpeningFileDialog?: () => void;
   onSubmitted: () => void;
 }
 
@@ -45,11 +58,14 @@ export function CanvasPromptBar({
   onDraftChange,
   onUpdateTargetElement,
   onClearSelection,
+  onOpeningFileDialog,
   onSubmitted,
 }: CanvasPromptBarProps) {
   const [saving, setSaving] = useState(false);
   const [copiedPrompt, setCopiedPrompt] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [attachments, setAttachments] = useState<File[]>([]);
+  const [isDraggingFiles, setIsDraggingFiles] = useState(false);
   const copiedTimerRef = useRef<number | null>(null);
 
   useEffect(() => {
@@ -65,6 +81,7 @@ export function CanvasPromptBar({
   if (activePageKey !== prevActivePageKey) {
     setPrevActivePageKey(activePageKey);
     setError(null);
+    setAttachments([]);
   }
   const activePageTitle =
     selectedPage && selectedPage.key === activePageKey
@@ -107,15 +124,63 @@ export function CanvasPromptBar({
       pageKey: activePageKey,
       element,
       text: draft,
+      files: attachments,
     });
     setSaving(false);
     if (!res.ok) {
       setError(res.message);
       return;
     }
+    setAttachments([]);
     onDraftChange("");
     onClearSelection();
     onSubmitted();
+  }
+
+  function appendDroppedOrPastedFiles(incoming: File[]) {
+    if (isCommentBlocked || incoming.length === 0) return;
+    const result = validateIncomingAttachmentSelection({
+      existing: attachments,
+      incoming,
+    });
+    if (result.error) {
+      setError(result.error);
+    } else {
+      setError(null);
+    }
+    if (result.accepted.length > 0) {
+      setAttachments((prev) => [...prev, ...result.accepted]);
+    }
+  }
+
+  function handlePasteFiles(e: ClipboardEvent<HTMLTextAreaElement>) {
+    const clipboardFiles = Array.from(e.clipboardData?.files ?? []);
+    if (clipboardFiles.length === 0) return;
+    e.preventDefault();
+    appendDroppedOrPastedFiles(clipboardFiles);
+  }
+
+  function handleDragOver(e: DragEvent<HTMLDivElement>) {
+    if (isCommentBlocked) return;
+    if (e.dataTransfer?.types?.includes("Files")) {
+      e.preventDefault();
+      e.stopPropagation();
+      if (!isDraggingFiles) setIsDraggingFiles(true);
+    }
+  }
+
+  function handleDragLeave(e: DragEvent<HTMLDivElement>) {
+    if (e.currentTarget.contains(e.relatedTarget as Node | null)) return;
+    setIsDraggingFiles(false);
+  }
+
+  function handleDrop(e: DragEvent<HTMLDivElement>) {
+    setIsDraggingFiles(false);
+    const dropped = Array.from(e.dataTransfer?.files ?? []);
+    if (dropped.length === 0) return;
+    e.preventDefault();
+    e.stopPropagation();
+    appendDroppedOrPastedFiles(dropped);
   }
 
   async function handleCopyAgentPrompt() {
@@ -128,6 +193,7 @@ export function CanvasPromptBar({
       instruction:
         draft.trim() ||
         "Perbaiki tampilan dan hierarki visual agar lebih rapi.",
+      attachmentNames: attachments.map((f) => f.name),
     });
     try {
       await navigator.clipboard.writeText(text);
@@ -160,15 +226,19 @@ export function CanvasPromptBar({
       onClick={(e) => e.stopPropagation()}
       onMouseDown={(e) => e.stopPropagation()}
       onWheel={(e) => e.stopPropagation()}
+      onDragOver={handleDragOver}
+      onDragLeave={handleDragLeave}
+      onDrop={handleDrop}
       style={
         isAnchoredSide && anchorPosition
           ? { left: `${anchorPosition.left}px`, top: `${anchorPosition.top}px` }
           : undefined
       }
       className={cn(
-        "pointer-events-auto absolute z-30 rounded-[12px] sm:rounded-[14px] border border-accent/50 bg-surface/95 p-2.5 sm:p-3.5 shadow-2xl space-y-2 sm:space-y-2.5",
+        "pointer-events-auto absolute z-30 max-h-[82dvh] overflow-y-auto rounded-[12px] sm:rounded-[14px] border bg-surface/95 p-2.5 sm:p-3.5 shadow-2xl space-y-2 sm:space-y-2.5",
+        isDraggingFiles ? "border-accent ring-2 ring-accent/40" : "border-accent/50",
         isAnchoredSide
-          ? "w-[22rem] max-w-[calc(100%-1.5rem)]"
+          ? "w-[22.5rem] max-w-[calc(100%-1.5rem)]"
           : "bottom-2 sm:bottom-3 left-1/2 w-[min(28rem,calc(100%-1rem))] sm:w-[min(28rem,calc(100%-1.5rem))] -translate-x-1/2",
       )}
     >
@@ -198,35 +268,40 @@ export function CanvasPromptBar({
           </div>
 
           {ancestors.length > 0 ? (
-            <div className="flex flex-wrap items-center gap-1">
-              {ancestors.slice(0, 4).map((anc) => {
-                const active = anc.vk_id === pendingTarget?.element.vk_id;
-                return (
-                  <button
-                    key={anc.vk_id}
-                    type="button"
-                    onClick={() => {
-                      if (!pendingTarget) return;
-                      onUpdateTargetElement({
-                        ...pendingTarget.element,
-                        vk_id: anc.vk_id,
-                        tag: anc.tag,
-                        area_label: anc.area_label,
-                        text: anc.text,
-                        rect: anc.rect,
-                      });
-                    }}
-                    className={cn(
-                      "min-h-[26px] sm:min-h-0 rounded-full border px-2 py-0.5 text-[10px] transition-colors cursor-pointer",
-                      active
-                        ? "border-accent bg-accent text-accent-foreground font-semibold"
-                        : "border-border bg-background text-muted hover:text-foreground",
-                    )}
-                  >
-                    {anc.area_label}
-                  </button>
-                );
-              })}
+            <div className="space-y-1">
+              <span className="block text-[10px] font-medium text-muted">
+                Cakupan Area
+              </span>
+              <div className="flex max-h-20 flex-wrap items-center gap-1 overflow-y-auto pr-0.5">
+                {ancestors.map((anc) => {
+                  const active = anc.vk_id === pendingTarget?.element.vk_id;
+                  return (
+                    <button
+                      key={anc.vk_id}
+                      type="button"
+                      onClick={() => {
+                        if (!pendingTarget) return;
+                        onUpdateTargetElement({
+                          ...pendingTarget.element,
+                          vk_id: anc.vk_id,
+                          tag: anc.tag,
+                          area_label: anc.area_label,
+                          text: anc.text,
+                          rect: anc.rect,
+                        });
+                      }}
+                      className={cn(
+                        "min-h-[28px] sm:min-h-0 rounded-full border px-2 py-0.5 text-[10px] transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-accent",
+                        active
+                          ? "border-accent bg-accent text-accent-foreground font-semibold"
+                          : "border-border bg-background text-muted hover:text-foreground",
+                      )}
+                    >
+                      {anc.area_label}
+                    </button>
+                  );
+                })}
+              </div>
             </div>
           ) : (
             <span className="inline-flex rounded-full border border-accent/40 bg-accent/15 px-2 py-0.5 text-[10.5px] sm:text-[11px] font-medium text-foreground">
@@ -288,8 +363,19 @@ export function CanvasPromptBar({
           value={draft}
           onChange={(e) => onDraftChange(e.target.value)}
           onKeyDown={handleKeyDown}
+          onPaste={handlePasteFiles}
           maxLength={500}
           className="min-h-[56px] sm:min-h-[68px] w-full resize-none rounded-[8px] sm:rounded-[10px] border border-border bg-background px-2.5 py-1.5 sm:px-3 sm:py-2 text-xs text-foreground placeholder:text-muted focus-visible:outline-2 focus-visible:outline-accent disabled:opacity-50"
+        />
+        <CommentAttachmentPicker
+          files={attachments}
+          disabled={isCommentBlocked || saving}
+          onAddFiles={(incoming) => setAttachments((prev) => [...prev, ...incoming])}
+          onRemoveFile={(idx) =>
+            setAttachments((prev) => prev.filter((_, i) => i !== idx))
+          }
+          onValidationError={setError}
+          onOpeningFileDialog={onOpeningFileDialog}
         />
         <div className="flex flex-wrap items-center justify-end gap-1.5">
           <Button

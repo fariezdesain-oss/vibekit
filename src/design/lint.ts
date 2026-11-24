@@ -142,6 +142,7 @@ export function lintDesignPage(params: {
   const seenIconModes = new Set<string>();
   let inlineBackdropFilterCount = 0;
   let inlineAccentGlowCount = 0;
+  let opaqueShellBackgroundCount = 0;
 
   const hasAnyClassPrefix = (cls: string, re: RegExp) => re.test(cls);
   const kitPrefixPattern = activeStyleKit
@@ -544,6 +545,32 @@ export function lintDesignPage(params: {
 
         const joinedSelectors = selectors.join(",");
         const isLoadingSelector = /\.vk-spinner|\.vk-btn--loading/.test(joinedSelectors);
+
+        let ruleHasViewportMinHeight = false;
+        let ruleHasOpaqueShellBg = false;
+        for (const declNode of rule.block.children) {
+          if (declNode.type !== "Declaration") continue;
+          const p = declNode.property.toLowerCase();
+          const v = csstree.generate(declNode.value).trim();
+          if (
+            (p === "min-height" || p === "height") &&
+            /\b100(?:d|s)?vh\b/i.test(v)
+          ) {
+            ruleHasViewportMinHeight = true;
+          }
+          if (
+            (p === "background" || p === "background-color") &&
+            /^var\(\s*--(?:vk-color-bg|nb-bg|nb-paper|cl-bg|gl-bg|mx-bg|mx-paper|nm-bg)\b/i.test(
+              v,
+            ) &&
+            !v.includes("--vk-pattern-shell-bg")
+          ) {
+            ruleHasOpaqueShellBg = true;
+          }
+        }
+        if (ruleHasViewportMinHeight && ruleHasOpaqueShellBg) {
+          opaqueShellBackgroundCount += 1;
+        }
 
         csstree.walk(rule.block, {
           visit: "Declaration",
@@ -982,6 +1009,16 @@ export function lintDesignPage(params: {
       message: `${effectBudgetViolations} pelanggaran anggaran efek (properti animasi pemicu reflow width/height/letter-spacing, overshoot > 1.15, atau hover transform tanpa @media (hover: hover)).`,
       count: effectBudgetViolations,
       hint: "Animasikan hanya transform/opacity/warna, gunakan overshoot <= 1.15, dan bungkus hover transform dalam @media (hover: hover) and (pointer: fine).",
+    });
+  }
+
+  // L30: Opaque viewport wrapper covering body background pattern
+  if (opaqueShellBackgroundCount > 0) {
+    warnings.push({
+      rule: "L30",
+      message: `${opaqueShellBackgroundCount} aturan wrapper setinggi viewport (100vh/100dvh) memakai latar solid var(--vk-color-bg) yang dapat menutupi pola latar body.`,
+      count: opaqueShellBackgroundCount,
+      hint: "Gunakan background: transparent pada root wrapper halaman (.app-shell, .auth-wrap, .vk-screen) agar pola latar body tetap terlihat.",
     });
   }
 

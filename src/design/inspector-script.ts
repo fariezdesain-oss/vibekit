@@ -1,6 +1,7 @@
 export function getFrameInspectorScript(): string {
   return `(function(){
   var commentMode = false;
+  var prototypeMode = false;
   var forwardWheel = false;
   var hovered = null;
 
@@ -54,7 +55,7 @@ export function getFrameInspectorScript(): string {
   }
 
   function makeLabelStyle(bgColor, zIdx) {
-    return 'position:fixed;pointer-events:none;z-index:' + zIdx + ';background:' + bgColor + ';color:#ffffff;font:600 11px/1.25 ui-sans-serif,system-ui,sans-serif;padding:3px 8px;border-radius:5px;white-space:nowrap;max-width:260px;overflow:hidden;text-overflow:ellipsis;box-shadow:0 2px 8px rgba(0,0,0,0.28);display:none;';
+    return 'position:fixed;pointer-events:none;z-index:' + zIdx + ';background:' + bgColor + ';color:#ffffff;font:600 11px/1.25 ui-sans-serif,system-ui,sans-serif;padding:3px 8px;border-radius:5px;white-space:nowrap;max-width:300px;overflow:hidden;text-overflow:ellipsis;box-shadow:0 2px 8px rgba(0,0,0,0.28);display:none;';
   }
 
   var outlineBox = document.createElement('div');
@@ -92,6 +93,77 @@ export function getFrameInspectorScript(): string {
     select: 'Pilihan Dropdown'
   };
 
+  var FONT_LEAF_TAGS = {
+    h1: 'Area Font: Judul (H1)',
+    h2: 'Area Font: Subjudul (H2)',
+    h3: 'Area Font: Subjudul (H3)',
+    h4: 'Area Font: Subjudul (H4)',
+    h5: 'Area Font: Subjudul (H5)',
+    h6: 'Area Font: Subjudul (H6)',
+    p: 'Area Font: Paragraf',
+    label: 'Area Font: Label',
+    small: 'Area Font: Keterangan',
+    strong: 'Area Font: Teks Tebal',
+    em: 'Area Font: Teks Miring',
+    code: 'Area Font: Kode',
+    blockquote: 'Area Font: Kutipan'
+  };
+
+  var SVG_INNER_TAGS = {
+    path: true,
+    circle: true,
+    rect: true,
+    line: true,
+    polyline: true,
+    polygon: true,
+    g: true,
+    defs: true,
+    lineargradient: true,
+    stop: true,
+    title: true,
+    use: true
+  };
+
+  var GRANULAR_LEAF_TAGS = {
+    svg: 'Area Ikon SVG',
+    img: 'Area Gambar',
+    thead: 'Area Header Tabel',
+    tbody: 'Area Isi Tabel',
+    tr: 'Area Baris Tabel',
+    th: 'Area Kolom Tabel',
+    td: 'Area Sel Tabel',
+    li: 'Area Item Daftar',
+    badge: 'Area Badge / Status'
+  };
+
+  var BADGE_CLASS_RE = /\\b(?:vk-badge|vk-chip|badge|pill|chip|status-tag)\\b|(?:^|[-_\\s])(badge|chip|pill)(?:$|[-_\\s])/;
+  var ICON_WRAP_CLASS_RE = /\\b(?:vk-icon|icon-wrap|svg-wrap|avatar)\\b|(?:^|[-_\\s])(icon|logo)(?:$|[-_\\s])/;
+
+  function isBadgeEl(el) {
+    var tag = getTagName(el);
+    if (tag === 'badge') return true;
+    if (tag !== 'span' && tag !== 'div') return false;
+    var cls = (getAttr(el, 'class') || '').toLowerCase();
+    return BADGE_CLASS_RE.test(cls);
+  }
+
+  function isGranularTextSpan(el) {
+    if (getTagName(el) !== 'span') return false;
+    if (isBadgeEl(el)) return true;
+    var nested = querySel(el, 'div, section, article, header, footer, nav, form, table, ul, ol, button, a, input, select, textarea');
+    if (nested) return false;
+    return extractSnippet(el).length > 0;
+  }
+
+  function findClosestSvgWithVkId(el) {
+    var cur = el;
+    while (cur && cur !== document.body && cur !== document.documentElement) {
+      if (getTagName(cur) === 'svg' && getAttr(cur, 'data-vk-id')) return cur;
+      cur = cur.parentElement;
+    }
+    return null;
+  }
+
   function isOversizedWrapper(el) {
     if (!el || !el.getBoundingClientRect) return false;
     var r = el.getBoundingClientRect();
@@ -116,8 +188,12 @@ export function getFrameInspectorScript(): string {
   function getAreaLabel(el) {
     var tag = getTagName(el);
     if (!tag) return 'Elemen';
+    if (isBadgeEl(el)) return 'Area Badge / Status';
     if (SEMANTIC_TAGS[tag]) return SEMANTIC_TAGS[tag];
     if (INTERACTIVE_TAGS[tag]) return INTERACTIVE_TAGS[tag];
+    if (FONT_LEAF_TAGS[tag]) return FONT_LEAF_TAGS[tag];
+    if (GRANULAR_LEAF_TAGS[tag]) return GRANULAR_LEAF_TAGS[tag];
+    if (tag === 'span') return 'Area Font: Teks';
     var role = (getAttr(el, 'role') || '').toLowerCase();
     if (role === 'banner') return 'Area Header';
     if (role === 'navigation') return 'Area Navigasi';
@@ -125,6 +201,7 @@ export function getFrameInspectorScript(): string {
     if (role === 'dialog') return 'Area Dialog';
     if (role === 'button') return 'Tombol';
     var cls = (getAttr(el, 'class') || '').toLowerCase();
+    if ((tag === 'span' || tag === 'div') && ICON_WRAP_CLASS_RE.test(cls)) return 'Area Wadah Ikon';
     if (/header|topbar|navbar|appbar/.test(cls)) return 'Area Header';
     if (/hero|banner/.test(cls)) return 'Area Hero';
     if (/sidebar|drawer/.test(cls)) return 'Area Sidebar';
@@ -161,9 +238,22 @@ export function getFrameInspectorScript(): string {
   }
 
   function resolveAreaTarget(target) {
+    var directTag = getTagName(target);
+    if (directTag === 'svg' || SVG_INNER_TAGS[directTag]) {
+      var directSvg = findClosestSvgWithVkId(target);
+      if (directSvg) return directSvg;
+    }
+
     var rawEl = findVkEl(target);
     if (!rawEl) return null;
     var rawTag = getTagName(rawEl);
+    if (rawTag === 'svg' || SVG_INNER_TAGS[rawTag]) {
+      var svgEl = findClosestSvgWithVkId(rawEl);
+      if (svgEl) return svgEl;
+    }
+    if (FONT_LEAF_TAGS[rawTag] || GRANULAR_LEAF_TAGS[rawTag] || isGranularTextSpan(rawEl)) {
+      return rawEl;
+    }
     if (INTERACTIVE_TAGS[rawTag] || (getAttr(rawEl, 'role') || '').toLowerCase() === 'button') {
       return rawEl;
     }
@@ -194,11 +284,19 @@ export function getFrameInspectorScript(): string {
     var list = [];
     var seen = {};
     var cur = startEl;
-    while (cur && cur !== document.body && cur !== document.documentElement && list.length < 8) {
+    while (cur && cur !== document.body && cur !== document.documentElement && list.length < 10) {
       var id = getAttr(cur, 'data-vk-id');
       if (id && !seen[id]) {
         var tag = getTagName(cur);
-        var keep = cur === startEl || isSemanticContainer(cur) || Boolean(INTERACTIVE_TAGS[tag]);
+        var keep =
+          cur === startEl ||
+          tag === 'svg' ||
+          Boolean(FONT_LEAF_TAGS[tag]) ||
+          Boolean(GRANULAR_LEAF_TAGS[tag]) ||
+          isGranularTextSpan(cur) ||
+          isSemanticContainer(cur) ||
+          Boolean(INTERACTIVE_TAGS[tag]) ||
+          (getAttr(cur, 'role') || '').toLowerCase() === 'button';
         if (keep) {
           seen[id] = true;
           var r = cur.getBoundingClientRect();
@@ -216,7 +314,19 @@ export function getFrameInspectorScript(): string {
     return list;
   }
 
-  function paintBox(boxEl, labelEl, targetEl) {
+  function setOutlineTheme(mode) {
+    if (mode === 'prototype') {
+      outlineBox.style.borderColor = '#3B82F6';
+      outlineBox.style.background = 'rgba(59,130,246,0.10)';
+      outlineLabel.style.background = '#1D4ED8';
+    } else {
+      outlineBox.style.borderColor = '#22D3A6';
+      outlineBox.style.background = 'rgba(34,211,166,0.10)';
+      outlineLabel.style.background = '#065f4b';
+    }
+  }
+
+  function paintBox(boxEl, labelEl, targetEl, customLabelText) {
     if (!targetEl) {
       boxEl.style.display = 'none';
       labelEl.style.display = 'none';
@@ -234,15 +344,18 @@ export function getFrameInspectorScript(): string {
     boxEl.style.width = Math.round(r.width) + 'px';
     boxEl.style.height = Math.round(r.height) + 'px';
 
-    var labelText = getAreaLabel(targetEl);
-    var snippet = extractSnippet(targetEl);
-    if (INTERACTIVE_TAGS[getTagName(targetEl)] && snippet) {
-      labelText = labelText + ': ' + snippet.slice(0, 28);
+    var labelText = customLabelText || getAreaLabel(targetEl);
+    if (!customLabelText) {
+      var tag = getTagName(targetEl);
+      var snippet = extractSnippet(targetEl);
+      if ((INTERACTIVE_TAGS[tag] || FONT_LEAF_TAGS[tag] || GRANULAR_LEAF_TAGS[tag] || tag === 'span') && snippet) {
+        labelText = labelText + ': ' + snippet.slice(0, 28);
+      }
     }
     labelEl.textContent = labelText;
     labelEl.style.display = 'block';
     var labelTop = r.top >= 26 ? Math.round(r.top - 24) : Math.round(r.top + 4);
-    var labelLeft = Math.max(4, Math.min(Math.round(r.left), Math.max(4, window.innerWidth - 220)));
+    var labelLeft = Math.max(4, Math.min(Math.round(r.left), Math.max(4, window.innerWidth - 260)));
     labelEl.style.left = labelLeft + 'px';
     labelEl.style.top = labelTop + 'px';
   }
@@ -306,9 +419,33 @@ export function getFrameInspectorScript(): string {
     return entries;
   }
 
+  function readTriggerTarget(el) {
+    if (!el) return null;
+    var candidates = [
+      getAttr(el, 'data-vk-target'),
+      getAttr(el, 'data-link'),
+      getAttr(el, 'data-target'),
+      getAttr(el, 'data-href'),
+      getAttr(el, 'data-page')
+    ];
+    for (var i = 0; i < candidates.length; i += 1) {
+      var c = candidates[i] ? String(candidates[i]).trim() : '';
+      if (c && c !== '#') return c.slice(0, 160);
+    }
+    var modalAttr = (getAttr(el, 'data-vk-modal') || '').trim();
+    if (modalAttr && modalAttr !== '#') {
+      return (modalAttr.charAt(0) === '#' || modalAttr.charAt(0) === '/' ? modalAttr : '#' + modalAttr).slice(0, 160);
+    }
+    var hrefVal = (getAttr(el, 'href') || '').trim();
+    if (hrefVal && hrefVal !== '#') {
+      return hrefVal.slice(0, 160);
+    }
+    return null;
+  }
+
   function resolveInteractiveTrigger(target) {
     if (!target || !target.closest) return null;
-    return target.closest('a, button, input[type="submit"], input[type="button"], [role="button"]');
+    return target.closest('a, button, input[type="submit"], input[type="button"], [role="button"], .vk-modal-backdrop');
   }
 
   function dispatchDummyAction(triggerEl, forcedKind) {
@@ -316,7 +453,7 @@ export function getFrameInspectorScript(): string {
     var tag = getTagName(triggerEl);
     var form = triggerEl.closest ? triggerEl.closest('form') : null;
     var kind = forcedKind || (tag === 'a' ? 'link' : (form && (tag === 'form' || (getAttr(triggerEl, 'type') || 'submit').toLowerCase() === 'submit') ? 'submit' : 'button'));
-    var rawAttr = (getAttr(triggerEl, 'data-vk-target') || getAttr(triggerEl, 'data-link')) || (form ? (getAttr(form, 'data-vk-target') || getAttr(form, 'data-link')) : null);
+    var rawAttr = readTriggerTarget(triggerEl) || (form ? readTriggerTarget(form) : null);
     var rawTarget = rawAttr ? (String(rawAttr).trim().slice(0, 160) || null) : null;
     var snippetLabel = extractSnippet(triggerEl).trim();
     var attrVal = (getAttr(triggerEl, 'value') || '').trim();
@@ -334,15 +471,32 @@ export function getFrameInspectorScript(): string {
     }, '*');
   }
 
+  function getPatternStyleEl() {
+    return typeof document.getElementById === 'function'
+      ? document.getElementById('vk-pattern')
+      : querySel(document.documentElement || document, '#vk-pattern');
+  }
+
+  var patternStyleEl = getPatternStyleEl();
+  var initialPatternCss = patternStyleEl ? (patternStyleEl.textContent || '') : '';
+  var initialPatternId = document.body && typeof document.body.getAttribute === 'function'
+    ? document.body.getAttribute('data-vk-pattern')
+    : null;
+  var initialPatternTone = document.body && typeof document.body.getAttribute === 'function'
+    ? document.body.getAttribute('data-vk-pattern-tone')
+    : null;
+
   window.addEventListener('message', function(ev) {
     if (ev.source !== window.parent) return;
     if (!ev.data || typeof ev.data !== 'object') return;
     if (ev.data.type === 'vk-set-mode') {
       commentMode = Boolean(ev.data.enabled);
+      prototypeMode = Boolean(ev.data.prototypeMode);
       if (typeof ev.data.forwardWheel === 'boolean') {
         forwardWheel = ev.data.forwardWheel;
       }
       document.body.style.cursor = commentMode ? 'crosshair' : '';
+      setOutlineTheme(commentMode ? 'comment' : 'prototype');
       if (!commentMode) {
         paintBox(outlineBox, outlineLabel, null);
         paintBox(selectedBox, selectedLabel, null);
@@ -353,12 +507,62 @@ export function getFrameInspectorScript(): string {
     } else if (ev.data.type === 'vk-highlight-target' && typeof ev.data.vk_id === 'string') {
       var targetNode = querySel(document.documentElement || document, '[data-vk-id="' + escapeSelectorValue(ev.data.vk_id) + '"]');
       paintBox(selectedBox, selectedLabel, targetNode);
+    } else if (ev.data.type === 'vk-pan-reset') {
+      panCandidate = null;
+      panActive = false;
+      suppressNextClick = false;
+      document.body.style.cursor = commentMode ? 'crosshair' : '';
+    } else if (ev.data.type === 'vk-preview-pattern') {
+      if (!patternStyleEl) {
+        patternStyleEl = getPatternStyleEl();
+      }
+      if (ev.data.reset) {
+        if (patternStyleEl) {
+          patternStyleEl.textContent = initialPatternCss;
+        }
+        if (document.body) {
+          if (initialPatternId) {
+            document.body.setAttribute('data-vk-pattern', initialPatternId);
+          } else {
+            document.body.removeAttribute('data-vk-pattern');
+          }
+          if (initialPatternTone) {
+            document.body.setAttribute('data-vk-pattern-tone', initialPatternTone);
+          } else {
+            document.body.removeAttribute('data-vk-pattern-tone');
+          }
+        }
+      } else {
+        if (patternStyleEl && typeof ev.data.css === 'string') {
+          patternStyleEl.textContent = ev.data.css;
+        }
+        if (document.body) {
+          var nextPatId = typeof ev.data.patternId === 'string' ? ev.data.patternId : 'none';
+          var nextTone = ev.data.tone === 'colored' ? 'colored' : 'neutral';
+          if (nextPatId && nextPatId !== 'none') {
+            document.body.setAttribute('data-vk-pattern', nextPatId);
+            document.body.setAttribute('data-vk-pattern-tone', nextTone);
+          } else {
+            document.body.removeAttribute('data-vk-pattern');
+            document.body.removeAttribute('data-vk-pattern-tone');
+          }
+        }
+      }
     }
   });
 
+  function isModalContainerEl(el) {
+    if (!el) return false;
+    if (el.classList && (el.classList.contains('vk-modal') || el.classList.contains('vk-confirm'))) {
+      return true;
+    }
+    return (getAttr(el, 'role') || '').toLowerCase() === 'dialog';
+  }
+
   function closeOpenTargetModal() {
     var closed = false;
-    var openModals = querySelAll(document, '.vk-modal[data-open="true"]');
+    var root = document.documentElement || document;
+    var openModals = querySelAll(root, '.vk-modal[data-open="true"], .vk-confirm[data-open="true"]');
     for (var i = 0; i < openModals.length; i += 1) {
       openModals[i].removeAttribute('data-open');
       closed = true;
@@ -366,7 +570,7 @@ export function getFrameInspectorScript(): string {
     var hash = window.location && window.location.hash ? window.location.hash.slice(1) : '';
     if (hash) {
       var modalEl = document.getElementById(hash);
-      if (modalEl && modalEl.classList && modalEl.classList.contains('vk-modal')) {
+      if (isModalContainerEl(modalEl)) {
         closed = true;
         try {
           window.location.hash = 'vk-close';
@@ -379,19 +583,41 @@ export function getFrameInspectorScript(): string {
   }
 
   function handleInPageModalHashLink(trigger) {
-    if (getTagName(trigger) !== 'a') return false;
-    var href = (getAttr(trigger, 'href') || '').trim();
-    if (!href || href.charAt(0) !== '#') return false;
-    var id = href.slice(1);
-    if (id === 'vk-close' || id === '' || trigger.closest && trigger.closest('.vk-modal')) {
+    if (!trigger) return false;
+    if (trigger.classList && trigger.classList.contains('vk-modal-backdrop')) {
       closeOpenTargetModal();
       return true;
     }
-    var targetEl = document.getElementById(id);
-    if (targetEl && targetEl.classList && targetEl.classList.contains('vk-modal')) {
-      closeOpenTargetModal();
-      targetEl.setAttribute('data-open', 'true');
-      return true;
+    var insideModal = trigger.closest ? trigger.closest('.vk-modal, .vk-confirm') : null;
+    var rawTarget = readTriggerTarget(trigger) || (getAttr(trigger, 'href') || '').trim();
+    if (rawTarget && rawTarget.charAt(0) === '#') {
+      var id = rawTarget.slice(1);
+      if (id === 'vk-close' || id === '') {
+        if (insideModal || id === 'vk-close') {
+          closeOpenTargetModal();
+          return true;
+        }
+        return false;
+      }
+      var targetEl = document.getElementById(id);
+      if (isModalContainerEl(targetEl)) {
+        closeOpenTargetModal();
+        targetEl.setAttribute('data-open', 'true');
+        return true;
+      }
+    }
+    if (insideModal) {
+      var dismissAttr = getAttr(trigger, 'data-dismiss') === 'modal' || getAttr(trigger, 'data-vk-close') !== null;
+      var btnType = (getAttr(trigger, 'type') || '').toLowerCase();
+      var snippet = extractSnippet(trigger);
+      if (
+        dismissAttr ||
+        ((getTagName(trigger) === 'a' || (getTagName(trigger) === 'button' && btnType !== 'submit')) &&
+          /\b(tutup|batal|close|cancel)\b/i.test(snippet))
+      ) {
+        closeOpenTargetModal();
+        return true;
+      }
     }
     return false;
   }
@@ -407,10 +633,25 @@ export function getFrameInspectorScript(): string {
         return;
       }
     }
+    if (ev.key === 'Escape') {
+      window.parent.postMessage({
+        type: 'vk-keydown',
+        key: 'Escape',
+        code: 'Escape',
+        shiftKey: Boolean(ev.shiftKey),
+        ctrlKey: Boolean(ev.ctrlKey),
+        metaKey: Boolean(ev.metaKey),
+        altKey: Boolean(ev.altKey)
+      }, '*');
+      return;
+    }
     if (!forwardWheel) return;
     var activeEl = document.activeElement;
     var editing = isEditableFormControl(activeEl) || (activeEl && activeEl.isContentEditable);
-    if (ev.key === 'Escape' || (!editing && (ev.code === 'Space' || ev.key === 'v' || ev.key === 'V' || ev.key === 'c' || ev.key === 'C' || ev.key === 'p' || ev.key === 'P' || (ev.shiftKey && (ev.code === 'Digit1' || ev.code === 'Digit2' || ev.key === '!' || ev.key === '@'))))) {
+    if (!editing && (ev.code === 'Space' || ev.key === 'v' || ev.key === 'V' || ev.key === 'c' || ev.key === 'C' || ev.key === 'p' || ev.key === 'P' || ev.key === 'f' || ev.key === 'F' || (ev.shiftKey && (ev.code === 'Digit1' || ev.code === 'Digit2' || ev.key === '!' || ev.key === '@')))) {
+      if (ev.code === 'Space') {
+        ev.preventDefault();
+      }
       window.parent.postMessage({
         type: 'vk-keydown',
         key: String(ev.key || ''),
@@ -419,6 +660,16 @@ export function getFrameInspectorScript(): string {
         ctrlKey: Boolean(ev.ctrlKey),
         metaKey: Boolean(ev.metaKey),
         altKey: Boolean(ev.altKey)
+      }, '*');
+    }
+  }, true);
+
+  window.addEventListener('keyup', function(ev) {
+    if (!forwardWheel) return;
+    if (ev.code === 'Space') {
+      window.parent.postMessage({
+        type: 'vk-keyup',
+        code: 'Space'
       }, '*');
     }
   }, true);
@@ -521,9 +772,22 @@ export function getFrameInspectorScript(): string {
     }
 
     if (!commentMode) {
+      if (prototypeMode) {
+        var protoTrigger = resolveInteractiveTrigger(ev.target);
+        if (protoTrigger && !(protoTrigger.classList && protoTrigger.classList.contains('vk-modal-backdrop'))) {
+          setOutlineTheme('prototype');
+          var protoTarget = readTriggerTarget(protoTrigger);
+          var protoLabel = protoTarget
+            ? (protoTarget.charAt(0) === '#' ? 'Modal: ' + protoTarget : 'Ke: ' + protoTarget)
+            : ('Aksi: ' + (extractSnippet(protoTrigger) || getAreaLabel(protoTrigger)).slice(0, 26));
+          paintBox(outlineBox, outlineLabel, protoTrigger, protoLabel);
+          return;
+        }
+      }
       paintBox(outlineBox, outlineLabel, null);
       return;
     }
+    setOutlineTheme('comment');
     var areaEl = resolveAreaTarget(ev.target);
     hovered = areaEl;
     paintBox(outlineBox, outlineLabel, areaEl);
@@ -552,6 +816,9 @@ export function getFrameInspectorScript(): string {
     if (form && getTagName(form) === 'form') {
       var submitBtn = querySel(form, 'button[type="submit"], button:not([type]), input[type="submit"]');
       dispatchDummyAction(submitBtn || form, 'submit');
+      if (form.closest && form.closest('.vk-modal, .vk-confirm')) {
+        closeOpenTargetModal();
+      }
     }
   }, true);
 
@@ -565,7 +832,7 @@ export function getFrameInspectorScript(): string {
 
   function closeOpenDropdowns(exceptEl) {
     var closed = false;
-    var openDds = querySelAll(document, '.vk-dropdown[open]');
+    var openDds = querySelAll(document.documentElement || document, '.vk-dropdown[open]');
     for (var i = 0; i < openDds.length; i += 1) {
       if (exceptEl && openDds[i] === exceptEl) continue;
       openDds[i].removeAttribute('open');
@@ -631,6 +898,15 @@ export function getFrameInspectorScript(): string {
           setTimeout(function() {
             if (trigger.classList) trigger.classList.remove('vk-btn-pressed');
           }, 160);
+        }
+        var insideModalSubmit =
+          trigger.closest &&
+          trigger.closest('.vk-modal, .vk-confirm') &&
+          ((getAttr(trigger, 'type') || '').toLowerCase() === 'submit' || /\b(simpan|hapus|kirim|konfirmasi|nonaktifkan)\b/i.test(extractSnippet(trigger)));
+        if (insideModalSubmit) {
+          dispatchDummyAction(trigger);
+          closeOpenTargetModal();
+          return;
         }
         dispatchDummyAction(trigger);
       } else {

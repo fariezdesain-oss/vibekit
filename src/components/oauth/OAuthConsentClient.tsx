@@ -7,6 +7,7 @@ import { useState, type FormEvent } from "react";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
+import { PasswordInput } from "@/components/ui/password-input";
 import { authClient } from "@/lib/auth-client";
 import { readApiErrorMessage } from "@/lib/http-client";
 import type { OAuthScope } from "@/lib/schemas/oauth";
@@ -162,9 +163,8 @@ export function OAuthConsentClient({
             <label htmlFor="oauth-password" className="mb-1 sm:mb-1.5 block text-xs sm:text-sm font-medium">
               Kata sandi
             </label>
-            <Input
+            <PasswordInput
               id="oauth-password"
-              type="password"
               autoComplete="current-password"
               placeholder="Minimal 8 karakter"
               value={password}

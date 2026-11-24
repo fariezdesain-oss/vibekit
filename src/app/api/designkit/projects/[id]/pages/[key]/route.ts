@@ -4,7 +4,7 @@ import {
   clearDesignPageVersionsTx,
   getDesignPageWithVersions,
 } from "@/db/repositories/design-pages-repo";
-import { getDesignProjectSummaryForUser } from "@/db/repositories/design-projects-repo";
+import { getDesignRenderContextForUser } from "@/db/repositories/design-projects-repo";
 import { getProjectStructure } from "@/db/repositories/features-repo";
 import { renderFrameHtml } from "@/design/render";
 import { resolveEffectivePagePattern } from "@/design/styles/catalog";
@@ -13,6 +13,7 @@ import { resolveDesignTokens } from "@/design/tokens";
 import { apiError, isValidUuid } from "@/lib/api-response";
 import { requireSession } from "@/lib/auth";
 import { verifySameOriginMutation } from "@/lib/csrf";
+import { kebabKeySchema } from "@/lib/schemas/design";
 
 export async function GET(
   request: Request,
@@ -23,6 +24,10 @@ export async function GET(
 
   const { id, key } = await context.params;
   if (!isValidUuid(id)) return apiError("VALIDATION_FAILED", "ID project tidak valid.", 400);
+  const parsedKey = kebabKeySchema.safeParse(key);
+  if (!parsedKey.success) {
+    return apiError("VALIDATION_FAILED", "Key halaman tidak valid.", 400);
+  }
 
   const versionParam = new URL(request.url).searchParams.get("version");
   let version: number | undefined;
@@ -37,8 +42,8 @@ export async function GET(
     version = Number(versionParam);
   }
   const [summary, data, structureData] = await Promise.all([
-    getDesignProjectSummaryForUser(session.user.id, id),
-    getDesignPageWithVersions(session.user.id, id, key, version),
+    getDesignRenderContextForUser(session.user.id, id),
+    getDesignPageWithVersions(session.user.id, id, parsedKey.data, version),
     getProjectStructure(session.user.id, id),
   ]);
   if (!summary || !data) {
@@ -64,7 +69,7 @@ export async function GET(
       const effectivePagePattern = resolveEffectivePagePattern({
         uiStyle: summary.design.uiStyle,
         tokensOverride: summary.design.tokensOverride,
-        pageKey: key,
+        pageKey: parsedKey.data,
       });
       renderedHtml = renderFrameHtml({
         sanitizedHtml: data.html,
@@ -83,10 +88,18 @@ export async function GET(
     }
   }
 
-  return NextResponse.json({
-    ...data,
-    renderedHtml,
-  });
+  return NextResponse.json(
+    {
+      ...data,
+      renderedHtml,
+    },
+    {
+      headers: {
+        "Cache-Control": "private, no-store",
+        "X-Content-Type-Options": "nosniff",
+      },
+    },
+  );
 }
 
 export async function DELETE(
@@ -106,6 +119,10 @@ export async function DELETE(
   if (!isValidUuid(id)) {
     return apiError("VALIDATION_FAILED", "ID project tidak valid.", 400);
   }
+  const parsedKey = kebabKeySchema.safeParse(key);
+  if (!parsedKey.success) {
+    return apiError("VALIDATION_FAILED", "Key halaman tidak valid.", 400);
+  }
 
   const versionId = new URL(request.url).searchParams.get("versionId");
   if (versionId !== null && !isValidUuid(versionId)) {
@@ -115,7 +132,7 @@ export async function DELETE(
   const cleared = await clearDesignPageVersionsTx({
     userId: session.user.id,
     projectId: id,
-    pageKey: key,
+    pageKey: parsedKey.data,
     versionId: versionId ?? undefined,
   });
 

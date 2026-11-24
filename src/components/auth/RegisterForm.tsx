@@ -6,6 +6,7 @@ import { useState, type FormEvent } from "react";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
+import { PasswordInput } from "@/components/ui/password-input";
 import { authClient } from "@/lib/auth-client";
 import { registerSchema } from "@/lib/schemas/auth";
 
@@ -93,9 +94,8 @@ export function RegisterForm() {
           <label htmlFor="password" className="mb-1 sm:mb-1.5 block text-xs sm:text-sm font-medium">
             Kata sandi
           </label>
-          <Input
+          <PasswordInput
             id="password"
-            type="password"
             autoComplete="new-password"
             placeholder="Minimal 8 karakter"
             value={password}

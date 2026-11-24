@@ -13,7 +13,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import type { DesignCommentViewItem } from "@/components/design/CommentSidebar";
 import type { DeviceViewportKey } from "@/components/design/DeviceToggle";
 import type { DesignPageViewItem } from "@/components/design/PlanEditor";
-import { useMotionRuntimeCode } from "@/components/design/use-motion-runtime-url";
+import { useMotionRuntimeState } from "@/components/design/use-motion-runtime-url";
 import { injectMotionRuntimeIntoSrcDoc } from "@/design/motion-inject";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -26,19 +26,30 @@ import {
   vkActionMessageSchema,
   vkFrameClickMessageSchema,
   vkKeydownMessageSchema,
+  vkKeyupMessageSchema,
   vkPanMessageSchema,
   vkSelectMessageSchema,
   vkWheelMessageSchema,
   type DummyActionPayload,
   type IframeKeydownPayload,
+  type IframeKeyupPayload,
   type IframePanPayload,
   type SelectedElementPayload,
 } from "@/design/inspector-helpers";
 import type { SmoothWheelInput } from "@/hooks/useSmoothCanvasWheel";
-import type { DesignPlatform } from "@/lib/schemas/design";
+import type {
+  DesignBackgroundPatternTone,
+  DesignPlatform,
+} from "@/lib/schemas/design";
 import { cn } from "@/lib/utils";
 
 export type { SelectedElementPayload };
+
+export interface FramePatternPreviewPayload {
+  patternId: string;
+  tone: DesignBackgroundPatternTone;
+  css: string;
+}
 
 interface PageFrameProps {
   projectId: string;
@@ -47,11 +58,13 @@ interface PageFrameProps {
   platform: DesignPlatform;
   viewport: DeviceViewportKey;
   commentMode: boolean;
+  prototypeMode?: boolean;
   spacePanning?: boolean;
   iframePanning?: boolean;
   isSelected?: boolean;
   isPulseTarget?: boolean;
   selectedVkId?: string | null;
+  previewPattern?: FramePatternPreviewPayload | null;
   comments?: DesignCommentViewItem[];
   onSelectPage?: (pageKey: string) => void;
   onZoomToPage?: (pageKey: string) => void;
@@ -61,6 +74,7 @@ interface PageFrameProps {
   onIframeWheel?: (input: SmoothWheelInput) => void;
   onIframePan?: (payload: IframePanPayload) => void;
   onIframeKeydown?: (payload: IframeKeydownPayload) => void;
+  onIframeKeyup?: (payload: IframeKeyupPayload) => void;
   onApprove: (pageKey: string) => Promise<boolean> | void;
   onRequestRevision: (pageKey: string) => Promise<boolean> | void;
   onFocus: (pageKey: string) => void;
@@ -73,11 +87,13 @@ export function PageFrame({
   platform,
   viewport,
   commentMode,
+  prototypeMode = false,
   spacePanning = false,
   iframePanning = false,
   isSelected = false,
   isPulseTarget = false,
   selectedVkId = null,
+  previewPattern = null,
   comments = [],
   onSelectPage,
   onZoomToPage,
@@ -87,6 +103,7 @@ export function PageFrame({
   onIframeWheel,
   onIframePan,
   onIframeKeydown,
+  onIframeKeyup,
   onApprove,
   onRequestRevision,
   onFocus,
@@ -95,7 +112,10 @@ export function PageFrame({
   const iframeRef = useRef<HTMLIFrameElement | null>(null);
   const [inView, setInView] = useState(true);
   const [pageActionBusy, setPageActionBusy] = useState(false);
-  const motionRuntimeCode = useMotionRuntimeCode();
+  const prevIframePanningRef = useRef(false);
+  const iframePanningRef = useRef(iframePanning);
+  const { code: motionRuntimeCode, ready: motionRuntimeReady } =
+    useMotionRuntimeState();
 
   const enhancedSrcDoc = useMemo(
     () =>
@@ -113,7 +133,11 @@ export function PageFrame({
     if (!el || typeof IntersectionObserver === "undefined") return;
     const observer = new IntersectionObserver(
       (entries) => {
-        if (entries[0]) setInView(entries[0].isIntersecting);
+        if (entries[0]) {
+          const nextInView = entries[0].isIntersecting;
+          if (!nextInView && iframePanningRef.current) return;
+          setInView(nextInView);
+        }
       },
       { rootMargin: "400px" },
     );
@@ -123,10 +147,15 @@ export function PageFrame({
 
   useEffect(() => {
     iframeRef.current?.contentWindow?.postMessage(
-      { type: "vk-set-mode", enabled: commentMode, forwardWheel: true },
+      {
+        type: "vk-set-mode",
+        enabled: commentMode,
+        prototypeMode,
+        forwardWheel: true,
+      },
       "*",
     );
-  }, [commentMode, inView, renderedSrcDoc]);
+  }, [commentMode, prototypeMode, inView, renderedSrcDoc]);
 
   useEffect(() => {
     const win = iframeRef.current?.contentWindow;
@@ -137,6 +166,36 @@ export function PageFrame({
       win.postMessage({ type: "vk-clear-selection" }, "*");
     }
   }, [selectedVkId]);
+
+  useEffect(() => {
+    iframePanningRef.current = iframePanning;
+    const wasPanning = prevIframePanningRef.current;
+    prevIframePanningRef.current = iframePanning;
+    if (wasPanning && !iframePanning) {
+      iframeRef.current?.contentWindow?.postMessage(
+        { type: "vk-pan-reset" },
+        "*",
+      );
+    }
+  }, [iframePanning]);
+
+  useEffect(() => {
+    const win = iframeRef.current?.contentWindow;
+    if (!win) return;
+    if (previewPattern) {
+      win.postMessage(
+        {
+          type: "vk-preview-pattern",
+          patternId: previewPattern.patternId,
+          tone: previewPattern.tone,
+          css: previewPattern.css,
+        },
+        "*",
+      );
+    } else {
+      win.postMessage({ type: "vk-preview-pattern", reset: true }, "*");
+    }
+  }, [previewPattern, inView, enhancedSrcDoc, renderedSrcDoc]);
 
   useEffect(() => {
     const toParentClientPoint = (clientX: number, clientY: number) => {
@@ -211,6 +270,12 @@ export function PageFrame({
         return;
       }
 
+      const keyupParsed = vkKeyupMessageSchema.safeParse(event.data);
+      if (keyupParsed.success && onIframeKeyup) {
+        onIframeKeyup(keyupParsed.data);
+        return;
+      }
+
       const wheelParsed = vkWheelMessageSchema.safeParse(event.data);
       if (wheelParsed.success && onIframeWheel) {
         const pt = toParentClientPoint(
@@ -237,6 +302,7 @@ export function PageFrame({
     dims.height,
     dims.width,
     onIframeKeydown,
+    onIframeKeyup,
     onIframePan,
     onIframeWheel,
     onSelectElement,
@@ -307,7 +373,12 @@ export function PageFrame({
             <Button
               variant="primary"
               size="xs"
-              disabled={pageActionBusy}
+              disabled={pageActionBusy || page.openComments > 0}
+              title={
+                page.openComments > 0
+                  ? "Selesaikan semua komentar terbuka terlebih dahulu sebelum menyetujui halaman."
+                  : undefined
+              }
               className="min-h-[36px] sm:min-h-7"
               onClick={() => void runPageAction("approve")}
             >
@@ -428,6 +499,10 @@ export function PageFrame({
             <div className="flex h-full items-center justify-center p-4 text-center text-xs text-muted">
               Menunggu agent merancang halaman &ldquo;{page.title}&rdquo;...
             </div>
+          ) : !motionRuntimeReady ? (
+            <div className="flex h-full items-center justify-center p-4 text-center text-xs text-muted">
+              Menyiapkan pratinjau...
+            </div>
           ) : !inView ? (
             <div className="flex h-full items-center justify-center p-4 text-center text-xs text-muted">
               Pratinjau dijeda di luar viewport...
@@ -459,6 +534,7 @@ export function PageFrame({
                   {
                     type: "vk-set-mode",
                     enabled: commentMode,
+                    prototypeMode,
                     forwardWheel: true,
                   },
                   "*",
@@ -466,6 +542,17 @@ export function PageFrame({
                 if (selectedVkId) {
                   win.postMessage(
                     { type: "vk-highlight-target", vk_id: selectedVkId },
+                    "*",
+                  );
+                }
+                if (previewPattern) {
+                  win.postMessage(
+                    {
+                      type: "vk-preview-pattern",
+                      patternId: previewPattern.patternId,
+                      tone: previewPattern.tone,
+                      css: previewPattern.css,
+                    },
                     "*",
                   );
                 }

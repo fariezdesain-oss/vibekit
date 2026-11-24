@@ -67,7 +67,7 @@ export function CanvasToolbar({
             onClick={() => onSelectTool(tool.id)}
             title={tool.title}
             className={cn(
-              "inline-flex shrink-0 h-7 sm:h-[26px] items-center gap-1 rounded-[6px] px-2 py-0.5 text-[11px] font-medium leading-none transition-colors focus-visible:outline-2 focus-visible:outline-accent cursor-pointer",
+              "inline-flex shrink-0 min-h-[44px] sm:min-h-0 sm:h-[26px] items-center gap-1 rounded-[6px] px-2.5 sm:px-2 py-0.5 text-[11px] font-medium leading-none transition-colors focus-visible:outline-2 focus-visible:outline-accent cursor-pointer",
               active
                 ? "bg-accent text-accent-foreground font-semibold"
                 : "text-foreground hover:bg-surface-elevated",
@@ -98,7 +98,7 @@ export function CanvasToolbar({
         type="button"
         onClick={onFitAll}
         title="Tampilkan seluruh layar di viewport (Shift+1)"
-        className="inline-flex shrink-0 h-7 sm:h-[26px] items-center gap-1 rounded-[6px] px-2 py-0.5 text-[11px] font-medium leading-none text-foreground hover:bg-surface-elevated transition-colors focus-visible:outline-2 focus-visible:outline-accent cursor-pointer"
+        className="inline-flex shrink-0 min-h-[44px] sm:min-h-0 sm:h-[26px] items-center gap-1 rounded-[6px] px-2.5 sm:px-2 py-0.5 text-[11px] font-medium leading-none text-foreground hover:bg-surface-elevated transition-colors focus-visible:outline-2 focus-visible:outline-accent cursor-pointer"
       >
         <Maximize className="h-3 w-3 shrink-0" aria-hidden="true" />
         <span>Fit</span>

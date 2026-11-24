@@ -722,7 +722,7 @@ export function renderBaseKitCss(platform: DesignPlatform): string {
   justify-content: center;
   padding: ${isMobile ? "0" : "var(--vk-space-4, 16px)"};
 }`,
-    `:where(.vk-modal:target, .vk-modal[data-open="true"]) {
+    `:where(.vk-modal:target, .vk-modal[data-open="true"], .vk-confirm:target, .vk-confirm[data-open="true"]) {
   display: flex;
 }`,
     `:where(.vk-modal-backdrop) {
@@ -1017,6 +1017,9 @@ export function renderBaseKitCss(platform: DesignPlatform): string {
   border-radius: 999px;
   border: 2px solid color-mix(in srgb, var(--vk-color-text) 20%, transparent);
   border-top-color: var(--vk-color-primary);
+}`,
+    `:where(.nb-check > input[type="checkbox"], .nb-check > input[type="radio"], .cl-check > input[type="checkbox"], .cl-check > input[type="radio"], .gl-check > input[type="checkbox"], .gl-check > input[type="radio"], .mx-check > input[type="checkbox"], .mx-check > input[type="radio"], .nm-check > input[type="checkbox"], .nm-check > input[type="radio"]) {
+  flex-shrink: 0;
 }`,
   ].join("\n");
 }

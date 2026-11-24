@@ -249,5 +249,22 @@ describe("DesignKit HTML/CSS allowlist sanitizer (XSS corpus)", () => {
     expect(result.html).not.toContain('<use href="#"');
     expect(result.sanitized.some((s) => s.removed === "<use>")).toBe(true);
   });
+
+  it("maps alternative navigation/modal attributes (data-target, data-href, data-page, data-vk-modal) into data-vk-target", () => {
+    const raw = `
+      <main>
+        <button type="button" data-target="/siswa">Data Siswa</button>
+        <button type="button" data-vk-modal="modal-tambah-siswa">Tambah Siswa</button>
+        <a href="#" data-page="dasbor-harian">Ke Dasbor</a>
+        <div role="button" data-href="/kelas">Ke Kelas</div>
+      </main>
+    `;
+
+    const result = sanitizeDesignHtml(raw);
+    expect(result.html).toContain('data-vk-target="/siswa"');
+    expect(result.html).toContain('data-vk-target="#modal-tambah-siswa"');
+    expect(result.html).toContain('data-vk-target="dasbor-harian"');
+    expect(result.html).toContain('data-vk-target="/kelas"');
+  });
 });
 

@@ -1,7 +1,11 @@
 "use client";
 
 import { Send, X } from "lucide-react";
-import { useState } from "react";
+import { useState, type ClipboardEvent, type DragEvent } from "react";
+import {
+  CommentAttachmentPicker,
+  validateIncomingAttachmentSelection,
+} from "@/components/design/CommentAttachmentPicker";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import {
@@ -22,6 +26,7 @@ interface AreaCommentComposerProps {
   onDraftChange?: (next: string) => void;
   onUpdateTargetElement?: (element: SelectedElementPayload) => void;
   onClearTarget: () => void;
+  onOpeningFileDialog?: () => void;
   onSubmitted: () => void;
   titlePrefix?: string;
   className?: string;
@@ -34,6 +39,7 @@ export function AreaCommentComposer({
   onDraftChange,
   onUpdateTargetElement,
   onClearTarget,
+  onOpeningFileDialog,
   onSubmitted,
   titlePrefix,
   className,
@@ -51,6 +57,8 @@ export function AreaCommentComposer({
 
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [attachments, setAttachments] = useState<File[]>([]);
+  const [isDraggingFiles, setIsDraggingFiles] = useState(false);
 
   async function submitComment() {
     if (saving || draft.trim().length < 2) return;
@@ -61,15 +69,58 @@ export function AreaCommentComposer({
       pageKey: pendingTarget.pageKey,
       element: pendingTarget.element,
       text: draft,
+      files: attachments,
     });
     setSaving(false);
     if (!res.ok) {
       setError(res.message);
       return;
     }
+    setAttachments([]);
     setDraft("");
     onClearTarget();
     onSubmitted();
+  }
+
+  function appendFiles(incoming: File[]) {
+    if (incoming.length === 0) return;
+    const result = validateIncomingAttachmentSelection({
+      existing: attachments,
+      incoming,
+    });
+    setError(result.error);
+    if (result.accepted.length > 0) {
+      setAttachments((prev) => [...prev, ...result.accepted]);
+    }
+  }
+
+  function handlePasteFiles(e: ClipboardEvent<HTMLTextAreaElement>) {
+    const clipboardFiles = Array.from(e.clipboardData?.files ?? []);
+    if (clipboardFiles.length === 0) return;
+    e.preventDefault();
+    appendFiles(clipboardFiles);
+  }
+
+  function handleDragOver(e: DragEvent<HTMLDivElement>) {
+    if (e.dataTransfer?.types?.includes("Files")) {
+      e.preventDefault();
+      e.stopPropagation();
+      if (!isDraggingFiles) setIsDraggingFiles(true);
+    }
+  }
+
+  function handleDragLeave(e: DragEvent<HTMLDivElement>) {
+    if (e.currentTarget.contains(e.relatedTarget as Node | null)) return;
+    setIsDraggingFiles(false);
+  }
+
+  function handleDrop(e: DragEvent<HTMLDivElement>) {
+    setIsDraggingFiles(false);
+    const dropped = Array.from(e.dataTransfer?.files ?? []);
+    if (dropped.length === 0) return;
+    e.preventDefault();
+    e.stopPropagation();
+    appendFiles(dropped);
   }
 
   const areaTitle =
@@ -78,8 +129,12 @@ export function AreaCommentComposer({
 
   return (
     <div
+      onDragOver={handleDragOver}
+      onDragLeave={handleDragLeave}
+      onDrop={handleDrop}
       className={cn(
-        "rounded-[9px] sm:rounded-[10px] border border-accent/50 bg-accent/10 p-2.5 sm:p-3 space-y-2 sm:space-y-2.5",
+        "rounded-[9px] sm:rounded-[10px] border bg-accent/10 p-2.5 sm:p-3 space-y-2 sm:space-y-2.5",
+        isDraggingFiles ? "border-accent ring-2 ring-accent/40" : "border-accent/50",
         className,
       )}
     >
@@ -175,7 +230,19 @@ export function AreaCommentComposer({
         placeholder="Tulis komentar revisi untuk bagian UI ini ke agent..."
         value={draft}
         onChange={(e) => setDraft(e.target.value)}
+        onPaste={handlePasteFiles}
         maxLength={500}
+      />
+      <CommentAttachmentPicker
+        files={attachments}
+        disabled={saving}
+        compact
+        onAddFiles={(incoming) => setAttachments((prev) => [...prev, ...incoming])}
+        onRemoveFile={(idx) =>
+          setAttachments((prev) => prev.filter((_, i) => i !== idx))
+        }
+        onValidationError={setError}
+        onOpeningFileDialog={onOpeningFileDialog}
       />
       <Button
         size="sm"

@@ -125,6 +125,7 @@ export async function PATCH(
     foundationSlug: parsed.data.foundation_slug,
     uiStyle: parsed.data.ui_style,
     tokensOverride: parsed.data.tokens_override,
+    pageBackgroundPatternPatch: parsed.data.page_background_pattern_patch,
     userBrief: parsed.data.user_brief,
   });
 

@@ -20,7 +20,7 @@ import {
 } from "@/components/design/DeviceToggle";
 import { PagePatternOverrideControl } from "@/components/design/PagePatternOverrideControl";
 import type { DesignPageViewItem } from "@/components/design/PlanEditor";
-import { useMotionRuntimeCode } from "@/components/design/use-motion-runtime-url";
+import { useMotionRuntimeState } from "@/components/design/use-motion-runtime-url";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
@@ -34,6 +34,7 @@ import {
   buildDummyActionPreviewEntries,
   resolveDummyTargetPage,
   vkActionMessageSchema,
+  vkKeydownMessageSchema,
   type DummyActionPayload,
 } from "@/design/inspector-helpers";
 import { injectMotionRuntimeIntoSrcDoc } from "@/design/motion-inject";
@@ -108,7 +109,15 @@ export function PageFocusModal({
 }: PageFocusModalProps) {
   const queryClient = useQueryClient();
   const [selectedVersion, setSelectedVersion] = useState<number | null>(null);
+  const [patternMutatedLocally, setPatternMutatedLocally] = useState(false);
+  const [prevInitialRenderedHtml, setPrevInitialRenderedHtml] =
+    useState(initialRenderedHtml);
   const [actionBusy, setActionBusy] = useState(false);
+
+  if (initialRenderedHtml !== prevInitialRenderedHtml) {
+    setPrevInitialRenderedHtml(initialRenderedHtml);
+    setPatternMutatedLocally(false);
+  }
   const [patternSaving, setPatternSaving] = useState<boolean>(false);
   const [versionClearing, setVersionClearing] = useState(false);
   const [versionActionError, setVersionActionError] = useState<string | null>(null);
@@ -135,6 +144,10 @@ export function PageFocusModal({
       page.key,
       requestedVersion ?? "latest",
       requestedVersion === null ? page.version : requestedVersion,
+      defaultBackgroundPattern,
+      defaultBackgroundPatternTone,
+      pagePatternOverride?.pattern ?? null,
+      pagePatternOverride?.tone ?? null,
     ],
     queryFn: async () => {
       const query =
@@ -197,6 +210,11 @@ export function PageFocusModal({
       const parsed = vkActionMessageSchema.safeParse(event.data);
       if (parsed.success) {
         setFocusDummyAction(parsed.data);
+        return;
+      }
+      const keydownParsed = vkKeydownMessageSchema.safeParse(event.data);
+      if (keydownParsed.success && keydownParsed.data.key === "Escape") {
+        onCloseRef.current();
       }
     }
     window.addEventListener("message", handleFocusMessage);
@@ -207,10 +225,12 @@ export function PageFocusModal({
   const activeVersion =
     versionQuery.data?.version ?? requestedVersion ?? page.version;
   const activeLint = versionQuery.data?.lint ?? page.lint;
-  const motionRuntimeCode = useMotionRuntimeCode();
+  const { code: motionRuntimeCode, ready: motionRuntimeReady } =
+    useMotionRuntimeState();
   const activeRenderedHtml =
-    versionQuery.data?.renderedHtml ??
-    (requestedVersion === null ? initialRenderedHtml : null);
+    requestedVersion === null && !patternMutatedLocally
+      ? (initialRenderedHtml ?? versionQuery.data?.renderedHtml ?? null)
+      : (versionQuery.data?.renderedHtml ?? null);
   const enhancedRenderedHtml = useMemo(
     () =>
       activeRenderedHtml
@@ -246,6 +266,7 @@ export function PageFocusModal({
     try {
       const ok = await onChangePagePatternOverride(next);
       if (ok) {
+        setPatternMutatedLocally(true);
         await queryClient.invalidateQueries({
           queryKey: ["designkit-page-version", projectId, page.key],
         });
@@ -362,7 +383,12 @@ export function PageFocusModal({
               <Button
                 variant="primary"
                 size="compact"
-                disabled={actionBusy}
+                disabled={actionBusy || page.openComments > 0}
+                title={
+                  page.openComments > 0
+                    ? "Selesaikan semua komentar terbuka terlebih dahulu sebelum menyetujui halaman."
+                    : undefined
+                }
                 onClick={() => void runAction("approve")}
               >
                 <CheckCircle2 className="h-3 w-3" aria-hidden="true" />
@@ -490,26 +516,44 @@ export function PageFocusModal({
                       <span>5G · 100%</span>
                     </div>
                   )}
-                  <iframe
-                    ref={focusIframeRef}
-                    title={`Mode fokus ${page.title}`}
-                    sandbox="allow-scripts"
-                    srcDoc={enhancedRenderedHtml ?? activeRenderedHtml}
-                    width={dims.width}
-                    height={dims.height}
-                    onLoad={() => {
-                      focusIframeRef.current?.contentWindow?.postMessage(
-                        { type: "vk-set-mode", enabled: false, forwardWheel: false },
-                        "*",
-                      );
-                    }}
-                    style={{
-                      width: `${dims.width}px`,
-                      height: `${dims.height}px`,
-                      maxWidth: "100%",
-                      border: 0,
-                    }}
-                  />
+                  {!motionRuntimeReady ? (
+                    <div
+                      className="flex items-center justify-center p-4 text-center text-xs text-muted"
+                      style={{
+                        width: `${dims.width}px`,
+                        height: `${dims.height}px`,
+                        maxWidth: "100%",
+                      }}
+                    >
+                      Menyiapkan pratinjau...
+                    </div>
+                  ) : (
+                    <iframe
+                      ref={focusIframeRef}
+                      title={`Mode fokus ${page.title}`}
+                      sandbox="allow-scripts"
+                      srcDoc={enhancedRenderedHtml ?? activeRenderedHtml}
+                      width={dims.width}
+                      height={dims.height}
+                      onLoad={() => {
+                        focusIframeRef.current?.contentWindow?.postMessage(
+                          {
+                            type: "vk-set-mode",
+                            enabled: false,
+                            prototypeMode: true,
+                            forwardWheel: false,
+                          },
+                          "*",
+                        );
+                      }}
+                      style={{
+                        width: `${dims.width}px`,
+                        height: `${dims.height}px`,
+                        maxWidth: "100%",
+                        border: 0,
+                      }}
+                    />
+                  )}
                 </div>
               </div>
             )}

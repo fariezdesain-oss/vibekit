@@ -50,7 +50,7 @@ const SAMPLE_PAGES: DesignPageViewItem[] = [
 ];
 
 describe("DesignKit Stitch area inspector & dummy action helpers", () => {
-  it("describes semantic areas in Indonesian for Stitch-style overlays", () => {
+  it("describes semantic areas in Indonesian including granular font, SVG icon, badge, and table scopes", () => {
     expect(describeSemanticAreaLabel("header")).toBe("Area Header");
     expect(describeSemanticAreaLabel("nav")).toBe("Area Navigasi");
     expect(describeSemanticAreaLabel("form")).toBe("Area Form");
@@ -60,15 +60,29 @@ describe("DesignKit Stitch area inspector & dummy action helpers", () => {
       "Area Header",
     );
     expect(describeSemanticAreaLabel("div", "summary-card")).toBe("Area Kartu");
+    expect(describeSemanticAreaLabel("h1")).toBe("Area Font: Judul (H1)");
+    expect(describeSemanticAreaLabel("p")).toBe("Area Font: Paragraf");
+    expect(describeSemanticAreaLabel("label")).toBe("Area Font: Label");
+    expect(describeSemanticAreaLabel("svg")).toBe("Area Ikon SVG");
+    expect(describeSemanticAreaLabel("span", "vk-badge status-ready")).toBe(
+      "Area Badge / Status",
+    );
+    expect(describeSemanticAreaLabel("th")).toBe("Area Kolom Tabel");
   });
 
-  it("resolves dummy action destinations by explicit route, page key, or label fallback", () => {
+  it("resolves dummy action destinations by explicit route (including query/hash), page key, or label fallback", () => {
     const byRoute = resolveDummyTargetPage(
       { target: "/katalog", label: "Masuk Sekarang", kind: "submit" },
       SAMPLE_PAGES,
     );
     expect(byRoute.targetPage?.key).toBe("katalog-stok");
     expect(byRoute.routeSummary).toContain("/katalog");
+
+    const byRouteWithQuery = resolveDummyTargetPage(
+      { target: "/katalog?tab=aktif#tabel", label: "Buka Katalog", kind: "link" },
+      SAMPLE_PAGES,
+    );
+    expect(byRouteWithQuery.targetPage?.key).toBe("katalog-stok");
 
     const byLabel = resolveDummyTargetPage(
       { target: null, label: "Masuk ke Katalog Barang", kind: "submit" },
@@ -182,7 +196,10 @@ describe("DesignKit Stitch area inspector & dummy action helpers", () => {
     expect(script).toContain("type: 'vk-pan-start'");
     expect(script).toContain("type: 'vk-pan-move'");
     expect(script).toContain("type: 'vk-pan-end'");
+    expect(script).toContain("ev.data.type === 'vk-pan-reset'");
+    expect(script).toContain("ev.data.type === 'vk-preview-pattern'");
     expect(script).toContain("type: 'vk-keydown'");
+    expect(script).toContain("type: 'vk-keyup'");
     expect(script).toContain("if (ev.source !== window.parent) return;");
     expect(script).toContain("screenX:");
     expect(script).toContain("isOversizedWrapper");
@@ -340,5 +357,149 @@ describe("DesignKit Stitch area inspector & dummy action helpers", () => {
       }),
     ).not.toThrow();
     expect(posted.some((m) => (m as { type?: string }).type === "vk-action")).toBe(true);
+  });
+
+  it("resolves granular SVG icon and font leaf targets separately in commentMode and opens #modal-* via <button> triggers", () => {
+    const script = getFrameInspectorScript();
+    expect(script).toContain("FONT_LEAF_TAGS");
+    expect(script).toContain("SVG_INNER_TAGS");
+    expect(script).toContain("findClosestSvgWithVkId");
+    expect(script).toContain("prototypeMode");
+
+    class DomNode {
+      _tagName: string;
+      attrs: Record<string, string> = {};
+      parentElement: DomNode | null = null;
+      children: DomNode[] = [];
+      textContent = "";
+      style: Record<string, string> = {};
+      classList = {
+        tokens: new Set<string>(),
+        contains: (c: string) => this.classList.tokens.has(c),
+        add: (c: string) => { this.classList.tokens.add(c); },
+        remove: (c: string) => { this.classList.tokens.delete(c); },
+      };
+      constructor(tag: string) {
+        this._tagName = tag.toUpperCase();
+      }
+      get tagName() {
+        return this._tagName;
+      }
+      getAttribute(name: string) {
+        return this.attrs[name] ?? null;
+      }
+      setAttribute(name: string, val: string) {
+        this.attrs[name] = val;
+      }
+      removeAttribute(name: string) {
+        delete this.attrs[name];
+      }
+      getBoundingClientRect() {
+        return { left: 20, top: 40, width: 120, height: 32 };
+      }
+      querySelector(): DomNode | null {
+        return null;
+      }
+      querySelectorAll(): DomNode[] {
+        return [];
+      }
+      closest(sel: string): DomNode | null {
+        const parts = sel.split(",").map((s) => s.trim().toLowerCase());
+        const walkUp = (node: DomNode | null): DomNode | null => {
+          let ptr = node;
+          while (ptr) {
+            const tn = ptr._tagName.toLowerCase();
+            for (const part of parts) {
+              if (part === tn) return ptr;
+              if (part.startsWith(".") && ptr.classList.contains(part.slice(1))) return ptr;
+            }
+            ptr = ptr.parentElement;
+          }
+          return null;
+        };
+        return walkUp(this);
+      }
+    }
+
+    const docEl = new DomNode("html");
+    (docEl as unknown as { appendChild: (c: DomNode) => void }).appendChild = () => {};
+    const bodyEl = new DomNode("body");
+
+    const cardEl = new DomNode("section");
+    cardEl.attrs["data-vk-id"] = "v10";
+
+    const headingEl = new DomNode("h1");
+    headingEl.attrs["data-vk-id"] = "v11";
+    headingEl.textContent = "Data Siswa";
+    headingEl.parentElement = cardEl;
+
+    const btnEl = new DomNode("button");
+    btnEl.attrs["data-vk-id"] = "v12";
+    btnEl.attrs["data-vk-target"] = "#modal-tambah-siswa";
+    btnEl.textContent = "Tambah Siswa";
+    btnEl.parentElement = cardEl;
+
+    const svgEl = new DomNode("svg");
+    svgEl.attrs["data-vk-id"] = "v13";
+    svgEl.parentElement = btnEl;
+
+    const pathEl = new DomNode("path");
+    pathEl.attrs["data-vk-id"] = "v14";
+    pathEl.parentElement = svgEl;
+
+    const modalEl = new DomNode("div");
+    modalEl.attrs["id"] = "modal-tambah-siswa";
+    modalEl.classList.add("vk-modal");
+
+    let msgHandler: ((ev: { source: unknown; data: unknown }) => void) | null = null;
+    let clickHandler: ((ev: { target: unknown; preventDefault: () => void; stopPropagation: () => void }) => void) | null = null;
+    const posted: Array<Record<string, unknown>> = [];
+    const parentWin = { postMessage: (msg: Record<string, unknown>) => posted.push(msg) };
+
+    const sandbox = {
+      Element: DomNode,
+      Document: function FakeDoc() {},
+      setTimeout,
+      clearTimeout,
+      window: {
+        parent: parentWin,
+        innerWidth: 1200,
+        innerHeight: 800,
+        addEventListener: (type: string, cb: never) => {
+          if (type === "message") msgHandler = cb;
+        },
+      },
+      document: {
+        documentElement: docEl,
+        body: bodyEl,
+        getElementById: (id: string) => (id === "modal-tambah-siswa" ? modalEl : null),
+        querySelector: () => null,
+        querySelectorAll: () => [],
+        createElement: (tag: string) => new DomNode(tag),
+        addEventListener: (type: string, cb: never) => {
+          if (type === "click") clickHandler = cb;
+        },
+      },
+    };
+
+    vm.runInNewContext(script, sandbox);
+
+    // Enable commentMode & click inside <path> -> selects SVG icon (v13) with ancestors including Button (v12) and Section (v10)
+    msgHandler!({ source: parentWin, data: { type: "vk-set-mode", enabled: true, forwardWheel: true } });
+    clickHandler!({ target: pathEl, preventDefault: () => {}, stopPropagation: () => {} });
+    const svgSelect = posted.find((p) => p.type === "vk-select" && p.vk_id === "v13");
+    expect(svgSelect).toBeDefined();
+    expect(svgSelect?.area_label).toBe("Area Ikon SVG");
+    expect((svgSelect?.ancestors as Array<{ vk_id: string }>).map((a) => a.vk_id)).toEqual(["v13", "v12", "v10"]);
+
+    // Click inside <h1> -> selects Area Font: Judul (H1) instead of climbing to section
+    clickHandler!({ target: headingEl, preventDefault: () => {}, stopPropagation: () => {} });
+    const h1Select = posted.find((p) => p.type === "vk-select" && p.vk_id === "v11");
+    expect(h1Select?.area_label).toBe("Area Font: Judul (H1)");
+
+    // Switch to prototypeMode & click <button data-vk-target="#modal-tambah-siswa"> -> opens modal
+    msgHandler!({ source: parentWin, data: { type: "vk-set-mode", enabled: false, prototypeMode: true, forwardWheel: true } });
+    clickHandler!({ target: btnEl, preventDefault: () => {}, stopPropagation: () => {} });
+    expect(modalEl.attrs["data-open"]).toBe("true");
   });
 });

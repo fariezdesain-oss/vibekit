@@ -5,11 +5,11 @@ import {
   buildStitchQueuePrompt,
   computeFrameLayout,
   computeRevisionPopoverPosition,
-  extractFlowEdges,
   getDesignWorkspaceTurnState,
   getFrameBoxMetrics,
   REVISION_POPOVER_WIDTH,
 } from "@/design/canvas-flow";
+import { extractFlowEdges } from "@/design/canvas-flow-edges";
 
 function makePage(
   partial: Partial<DesignPageViewItem> & Pick<DesignPageViewItem, "key" | "title" | "route">,

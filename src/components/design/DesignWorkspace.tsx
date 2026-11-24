@@ -5,14 +5,15 @@ import {
   Check,
   CheckCircle2,
   Copy,
+  Expand,
   ExternalLink,
   FileArchive,
-  Maximize2,
   MessageSquare,
   Moon,
   MousePointerClick,
   Palette,
   RotateCcw,
+  Shrink,
   Sun,
   Trash2,
   X,
@@ -85,16 +86,17 @@ import {
   resolveDummyTargetPage,
   type DummyActionPayload,
   type IframeKeydownPayload,
+  type IframeKeyupPayload,
   type IframePanPayload,
 } from "@/design/inspector-helpers";
 import {
   DEFAULT_DESIGN_UI_STYLE_SLUG,
   DESIGN_UI_STYLES,
-  mergePageBackgroundPatternOverride,
   resolveDesignUiStyleBySlug,
   resolveDesignUiStylePattern,
   type DesignUiStyleSlug,
 } from "@/design/styles/catalog";
+import { renderBackgroundPatternCss } from "@/design/styles/pattern-css";
 import {
   buildCatalogGoogleFontsHref,
   resolveDesignTokens,
@@ -114,6 +116,13 @@ import type {
   DesignProjectStatus,
   DesignTokensOverride,
 } from "@/lib/schemas/design";
+import { cn } from "@/lib/utils";
+
+interface IframePanSession {
+  mode: "screen" | "client";
+  lastX: number;
+  lastY: number;
+}
 
 interface DesignWorkspaceProps {
   projectId: string;
@@ -129,6 +138,8 @@ interface DesignWorkspaceProps {
   renderedFrames: Record<string, string>;
   comments: DesignCommentViewItem[];
   designMd: string;
+  initialStage?: string;
+  initialLatestEventId?: number;
 }
 
 export function DesignWorkspace({
@@ -145,6 +156,8 @@ export function DesignWorkspace({
   renderedFrames,
   comments,
   designMd,
+  initialStage,
+  initialLatestEventId,
 }: DesignWorkspaceProps) {
   const router = useRouter();
   const [tab, setTab] = useState<"canvas" | "plan" | "designmd">(
@@ -190,6 +203,7 @@ export function DesignWorkspace({
   const [commentDraft, setCommentDraft] = useState("");
   const [spacePanning, setSpacePanning] = useState(false);
   const [commentsMinimized, setCommentsMinimized] = useState(false);
+  const [canvasFullscreen, setCanvasFullscreen] = useState(false);
   const [iframePanning, setIframePanning] = useState(false);
   const [setupEditorOpen, setSetupEditorOpen] = useState(false);
   const [patternEditorOpen, setPatternEditorOpen] = useState(false);
@@ -220,12 +234,15 @@ export function DesignWorkspace({
   );
   const [promptAnchor, setPromptAnchor] =
     useState<RevisionPopoverPosition | null>(null);
+  const canvasStageRef = useRef<HTMLDivElement | null>(null);
   const canvasViewportRef = useRef<HTMLDivElement | null>(null);
+  const openingFileDialogRef = useRef(false);
+  const openingFileDialogTimerRef = useRef<number | null>(null);
   const transformRef = useRef<ReactZoomPanPinchContentRef | null>(null);
   const popoverRef = useRef<HTMLDivElement | null>(null);
   const anchorRafRef = useRef<number | null>(null);
   const scheduleAnchorCallbackRef = useRef<(() => void) | null>(null);
-  const iframePanRef = useRef<{ lastX: number; lastY: number } | null>(null);
+  const iframePanRef = useRef<IframePanSession | null>(null);
   const panStartPosRef = useRef<{ x: number; y: number } | null>(null);
   const justPannedUntilRef = useRef(0);
   const copiedMissingTimerRef = useRef<number | null>(null);
@@ -276,6 +293,9 @@ export function DesignWorkspace({
       }
       if (copiedQueueTimerRef.current !== null) {
         window.clearTimeout(copiedQueueTimerRef.current);
+      }
+      if (openingFileDialogTimerRef.current !== null) {
+        window.clearTimeout(openingFileDialogTimerRef.current);
       }
     };
   }, []);
@@ -334,16 +354,21 @@ export function DesignWorkspace({
     (payload: IframePanPayload) => {
       if (payload.type === "vk-pan-start") {
         cancelSmoothWheel();
+        const useScreen =
+          typeof payload.screenX === "number" &&
+          typeof payload.screenY === "number";
         iframePanRef.current = {
-          lastX: payload.screenX ?? payload.clientX ?? 0,
-          lastY: payload.screenY ?? payload.clientY ?? 0,
+          mode: useScreen ? "screen" : "client",
+          lastX: (useScreen ? payload.screenX : payload.clientX) ?? 0,
+          lastY: (useScreen ? payload.screenY : payload.clientY) ?? 0,
         };
         setIframePanning(true);
         return;
       }
       if (payload.type === "vk-pan-move") {
-        const panX = payload.screenX ?? payload.clientX;
-        const panY = payload.screenY ?? payload.clientY;
+        const mode = iframePanRef.current?.mode ?? "screen";
+        const panX = mode === "screen" ? payload.screenX : payload.clientX;
+        const panY = mode === "screen" ? payload.screenY : payload.clientY;
         if (typeof panX === "number" && typeof panY === "number") {
           applyIframePanPoint(panX, panY);
         }
@@ -361,7 +386,11 @@ export function DesignWorkspace({
         endIframePan();
         return;
       }
-      applyIframePanPoint(ev.screenX, ev.screenY);
+      const mode = iframePanRef.current?.mode ?? "screen";
+      applyIframePanPoint(
+        mode === "screen" ? ev.screenX : ev.clientX,
+        mode === "screen" ? ev.screenY : ev.clientY,
+      );
     };
     const onUp = () => endIframePan();
     window.addEventListener("mousemove", onMove);
@@ -426,22 +455,90 @@ export function DesignWorkspace({
   }, [selectedPageKey, handleZoomToPage]);
 
   const handleEscape = useCallback(() => {
-    setPendingTarget(null);
-    setActiveDummyAction(null);
-    setSelectedPageKey(null);
-    setCommentDraft("");
-    setActiveCommentId(null);
+    if (
+      pendingTarget ||
+      activeDummyAction ||
+      selectedPageKey ||
+      activeCommentId
+    ) {
+      setPendingTarget(null);
+      setActiveDummyAction(null);
+      setSelectedPageKey(null);
+      setCommentDraft("");
+      setActiveCommentId(null);
+      return;
+    }
+    if (canvasFullscreen) {
+      setCanvasFullscreen(false);
+      if (typeof document !== "undefined" && document.fullscreenElement) {
+        void document.exitFullscreen?.().catch(() => {});
+      }
+    }
+  }, [
+    pendingTarget,
+    activeDummyAction,
+    selectedPageKey,
+    activeCommentId,
+    canvasFullscreen,
+  ]);
+
+  const markOpeningFileDialog = useCallback(() => {
+    openingFileDialogRef.current = true;
+    if (openingFileDialogTimerRef.current !== null) {
+      window.clearTimeout(openingFileDialogTimerRef.current);
+    }
+    openingFileDialogTimerRef.current = window.setTimeout(() => {
+      openingFileDialogRef.current = false;
+    }, 1500);
   }, []);
+
+  const toggleCanvasFullscreen = useCallback(async () => {
+    const next = !canvasFullscreen;
+    setCanvasFullscreen(next);
+    if (typeof document === "undefined") return;
+    if (next) {
+      const stageEl = canvasStageRef.current;
+      if (stageEl && typeof stageEl.requestFullscreen === "function") {
+        try {
+          await stageEl.requestFullscreen();
+        } catch {
+          // Fallback silently to viewport-fixed fullscreen
+        }
+      }
+    } else if (document.fullscreenElement) {
+      try {
+        await document.exitFullscreen();
+      } catch {
+        // Ignore if document is no longer fullscreen
+      }
+    }
+  }, [canvasFullscreen]);
 
   const handleIframeKeydown = useCallback(
     (payload: IframeKeydownPayload) => {
       if (!canvasActive || focusedPageKey || setupEditorOpen || styleRefOpen) {
         return;
       }
+      if (patternEditorOpen) {
+        if (payload.key === "Escape") {
+          setPatternEditorOpen(false);
+        }
+        return;
+      }
+      if (
+        payload.code === "Space" &&
+        !payload.ctrlKey &&
+        !payload.metaKey &&
+        !payload.altKey
+      ) {
+        setSpacePanning(true);
+        return;
+      }
       matchCanvasShortcutAction(payload, {
         onSelectTool: handleSelectTool,
         onFitAll: handleFitAll,
         onZoomToSelected: handleZoomToSelected,
+        onToggleFullscreen: () => void toggleCanvasFullscreen(),
         onEscape: handleEscape,
       });
     },
@@ -450,21 +547,71 @@ export function DesignWorkspace({
       focusedPageKey,
       setupEditorOpen,
       styleRefOpen,
+      patternEditorOpen,
       handleSelectTool,
       handleFitAll,
       handleZoomToSelected,
+      toggleCanvasFullscreen,
       handleEscape,
     ],
   );
 
+  const handleIframeKeyup = useCallback((payload: IframeKeyupPayload) => {
+    if (payload.code === "Space") {
+      setSpacePanning(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    if (!patternEditorOpen) return;
+    function onKeyDown(e: KeyboardEvent) {
+      if (e.key === "Escape") {
+        setPatternEditorOpen(false);
+      }
+    }
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [patternEditorOpen]);
+
   useCanvasShortcuts({
-    enabled: canvasActive && !focusedPageKey && !setupEditorOpen && !styleRefOpen,
+    enabled:
+      canvasActive &&
+      !focusedPageKey &&
+      !setupEditorOpen &&
+      !styleRefOpen &&
+      !patternEditorOpen,
     onSelectTool: handleSelectTool,
     onFitAll: handleFitAll,
     onZoomToSelected: handleZoomToSelected,
+    onToggleFullscreen: () => void toggleCanvasFullscreen(),
     onSpacePanChange: setSpacePanning,
     onEscape: handleEscape,
   });
+
+  useEffect(() => {
+    if (!canvasFullscreen) return;
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    const onFullscreenChange = () => {
+      if (!document.fullscreenElement && !openingFileDialogRef.current) {
+        setCanvasFullscreen(false);
+      }
+    };
+    const onWindowFocus = () => {
+      if (openingFileDialogRef.current) {
+        window.setTimeout(() => {
+          openingFileDialogRef.current = false;
+        }, 300);
+      }
+    };
+    document.addEventListener("fullscreenchange", onFullscreenChange);
+    window.addEventListener("focus", onWindowFocus);
+    return () => {
+      document.body.style.overflow = prevOverflow;
+      document.removeEventListener("fullscreenchange", onFullscreenChange);
+      window.removeEventListener("focus", onWindowFocus);
+    };
+  }, [canvasFullscreen]);
 
   useEffect(() => {
     if (!styleRefOpen) return;
@@ -495,6 +642,8 @@ export function DesignWorkspace({
   }, [styleRefOpen]);
 
   const { isDisconnected } = useProjectEvents(projectId, {
+    initialStage,
+    initialLatestEventId,
     onNewEvents: (data) => {
       if (
         data.stageChanged ||
@@ -608,7 +757,7 @@ export function DesignWorkspace({
 
   async function handleDeleteDesign() {
     const confirmed = window.confirm(
-      "Hapus seluruh rencana, halaman, versi HTML, dan komentar desain project ini secara permanen dari database?",
+      "Hapus seluruh rencana, halaman, versi HTML, komentar desain, dan lampiran referensi project ini secara permanen dari database?",
     );
     if (!confirmed) return;
 
@@ -663,6 +812,12 @@ export function DesignWorkspace({
     Boolean(pendingTarget || selectedPage) &&
     !activeDummyAction;
   const activePromptPageKey = pendingTarget?.pageKey ?? selectedPage?.key ?? null;
+  const anchorScopeKey = showPromptBar ? (activePromptPageKey ?? "") : null;
+  const [prevAnchorScopeKey, setPrevAnchorScopeKey] = useState(anchorScopeKey);
+  if (anchorScopeKey !== prevAnchorScopeKey) {
+    setPrevAnchorScopeKey(anchorScopeKey);
+    setPromptAnchor(null);
+  }
   const showDummyCard =
     Boolean(activeDummyAction) && activeTool !== "comment";
   const hasBottomOverlay =
@@ -744,6 +899,12 @@ export function DesignWorkspace({
   useEffect(() => {
     scheduleAnchorCallbackRef.current = schedulePromptAnchorUpdate;
   }, [schedulePromptAnchorUpdate]);
+
+  useEffect(() => {
+    if (!canvasFullscreen && !commentsMinimized) return;
+    const id = window.requestAnimationFrame(() => schedulePromptAnchorUpdate());
+    return () => window.cancelAnimationFrame(id);
+  }, [canvasFullscreen, commentsMinimized, schedulePromptAnchorUpdate]);
 
   useEffect(() => {
     if (!showPromptBar) return;
@@ -832,6 +993,37 @@ export function DesignWorkspace({
     [activeProjectFoundation, tokensOverride, uiStyle],
   );
 
+  const overriddenPageCount = useMemo(
+    () =>
+      pages.filter((p) =>
+        Boolean(tokensOverride?.pageBackgroundPatterns?.[p.key]),
+      ).length,
+    [pages, tokensOverride?.pageBackgroundPatterns],
+  );
+
+  const liveProjectPatternPreview = useMemo(() => {
+    if (!patternEditorOpen && !setupEditorOpen) return null;
+    const targetUiStyle = setupEditorOpen ? draftUiStyle : uiStyle;
+    if (targetUiStyle !== uiStyle) return null;
+    const pat = resolveDesignUiStylePattern(targetUiStyle, draftBackgroundPattern);
+    return {
+      patternId: pat.id,
+      tone: draftBackgroundPatternTone,
+      css: renderBackgroundPatternCss({
+        uiStyle: targetUiStyle,
+        patternId: pat.id,
+        tone: draftBackgroundPatternTone,
+      }),
+    };
+  }, [
+    patternEditorOpen,
+    setupEditorOpen,
+    draftUiStyle,
+    uiStyle,
+    draftBackgroundPattern,
+    draftBackgroundPatternTone,
+  ]);
+
   function handleSelectDraftStyle(nextStyle: DesignUiStyleSlug) {
     setDraftUiStyle(nextStyle);
     const compatible = resolveDesignUiStylePattern(
@@ -891,8 +1083,12 @@ export function DesignWorkspace({
   }
 
   async function handleSavePatternOnlyUpdate() {
+    const baseOverride: DesignTokensOverride = tokensOverride
+      ? { ...tokensOverride }
+      : {};
+    delete baseOverride.pageBackgroundPatterns;
     const nextOverride: DesignTokensOverride = {
-      ...(tokensOverride ?? {}),
+      ...baseOverride,
       backgroundPattern: draftPattern.id,
       backgroundPatternTone: draftBackgroundPatternTone,
       backgroundPatternCombo: draftPatternCombo,
@@ -910,13 +1106,13 @@ export function DesignWorkspace({
     pageKey: string,
     nextEntry: DesignPagePatternEntry | null,
   ): Promise<boolean> {
-    const nextOverride = mergePageBackgroundPatternOverride(
-      tokensOverride,
-      pageKey,
-      nextEntry,
-    );
     return patchDesignSetup(
-      { tokens_override: nextOverride },
+      {
+        page_background_pattern_patch: {
+          page_key: pageKey,
+          entry: nextEntry,
+        },
+      },
       "Gagal memperbarui Pola Latar halaman.",
     );
   }
@@ -1091,6 +1287,9 @@ export function DesignWorkspace({
                 </h2>
                 <p className="text-xs text-muted">
                   Platform, palet warna, gaya, dan mode terang/gelap terkunci setelah halaman pertama dibuat, namun pola latar tetap dapat disesuaikan.
+                  {overriddenPageCount > 0
+                    ? ` (${overriddenPageCount} halaman memakai pola khusus per-halaman dan tidak ikut pola proyek.)`
+                    : ""}
                 </p>
               </div>
               <div className="flex items-center gap-2">
@@ -1228,7 +1427,7 @@ export function DesignWorkspace({
                           onClick={() => setDraftColorMode(value)}
                           className={`inline-flex min-h-[44px] sm:min-h-[28px] items-center gap-1 rounded-[6px] px-2.5 py-1 text-[11px] font-medium transition-colors cursor-pointer ${
                             active
-                              ? "bg-accent text-white shadow-xs"
+                              ? "bg-accent text-accent-foreground shadow-xs"
                               : "text-muted hover:text-foreground"
                           }`}
                         >
@@ -1278,6 +1477,7 @@ export function DesignWorkspace({
                 (status === "planning" || status === "plan_ready") &&
                 pages.every((p) => p.status === "planned")
               }
+              onApproved={() => setTab("canvas")}
             />
           </div>
         )}
@@ -1289,10 +1489,22 @@ export function DesignWorkspace({
         )}
 
         {tab === "canvas" && (
-          <div className="flex flex-col gap-3 sm:gap-4 lg:flex-row">
+          <div
+            ref={canvasStageRef}
+            className={cn(
+              canvasFullscreen
+                ? "fixed inset-0 z-50 flex h-dvh w-dvw flex-col gap-3 bg-background p-2 sm:p-3 lg:flex-row"
+                : "flex flex-col gap-3 sm:gap-4 lg:flex-row",
+            )}
+          >
             <div
               ref={canvasViewportRef}
-              className="relative flex-1 overflow-hidden rounded-[10px] sm:rounded-[12px] border border-border bg-surface-elevated/40 min-h-[460px] h-[66dvh] sm:h-auto sm:min-h-[600px]"
+              className={cn(
+                "vk-canvas-dot-grid relative flex-1 overflow-hidden rounded-[10px] sm:rounded-[12px] border border-border",
+                canvasFullscreen
+                  ? "min-h-0 h-full"
+                  : "min-h-[460px] h-[66dvh] sm:h-auto sm:min-h-[600px]",
+              )}
             >
               {pages.length === 0 ? (
                 <div className="flex h-[600px] items-center justify-center p-6 text-center text-sm text-muted">
@@ -1346,14 +1558,17 @@ export function DesignWorkspace({
                         onFitAll={handleFitAll}
                       />
 
-                      <div className="absolute right-2 top-11 sm:right-3 sm:top-3 z-20 flex items-center gap-1.5">
+                      <div
+                        data-canvas-overlay="true"
+                        className="absolute right-2 top-11 sm:right-3 sm:top-3 z-20 flex items-center gap-1.5"
+                      >
                         {commentsMinimized && (
                           <button
                             type="button"
                             onClick={() => setCommentsMinimized(false)}
                             aria-label={`Tampilkan panel komentar (${openCommentCount} terbuka)`}
                             title="Tampilkan panel komentar"
-                            className="inline-flex h-7 items-center gap-1 rounded-[7px] border border-border bg-surface/95 px-2 py-0.5 text-[11px] font-medium leading-none text-foreground shadow-md hover:bg-surface-elevated transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-accent"
+                            className="inline-flex min-h-[44px] sm:min-h-7 items-center gap-1 rounded-[7px] border border-border bg-surface/95 px-2.5 sm:px-2 py-0.5 text-[11px] font-medium leading-none text-foreground shadow-md hover:bg-surface-elevated transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-accent"
                           >
                             <MessageSquare
                               className="h-3 w-3 text-accent"
@@ -1367,7 +1582,7 @@ export function DesignWorkspace({
                           <Button
                             size="icon-xs"
                             variant="ghost"
-                            className="h-7 w-7 sm:h-[26px] sm:w-[26px] rounded-[6px]"
+                            className="min-h-[44px] min-w-[44px] sm:min-h-0 sm:min-w-0 sm:h-[26px] sm:w-[26px] rounded-[6px]"
                             onClick={() => {
                               cancelSmoothWheel();
                               zoomOut(0.25, 200, "easeOut");
@@ -1380,7 +1595,7 @@ export function DesignWorkspace({
                           <Button
                             size="icon-xs"
                             variant="ghost"
-                            className="h-7 w-7 sm:h-[26px] sm:w-[26px] rounded-[6px]"
+                            className="min-h-[44px] min-w-[44px] sm:min-h-0 sm:min-w-0 sm:h-[26px] sm:w-[26px] rounded-[6px]"
                             onClick={() => {
                               cancelSmoothWheel();
                               zoomIn(0.25, 200, "easeOut");
@@ -1393,7 +1608,7 @@ export function DesignWorkspace({
                           <Button
                             size="icon-xs"
                             variant="ghost"
-                            className="h-7 w-7 sm:h-[26px] sm:w-[26px] rounded-[6px]"
+                            className="min-h-[44px] min-w-[44px] sm:min-h-0 sm:min-w-0 sm:h-[26px] sm:w-[26px] rounded-[6px]"
                             onClick={() => {
                               cancelSmoothWheel();
                               resetTransform(220, "easeOut");
@@ -1401,7 +1616,34 @@ export function DesignWorkspace({
                             aria-label="Reset zoom"
                             title="Reset zoom ke 100%"
                           >
-                            <Maximize2 className="h-3 w-3" aria-hidden="true" />
+                            <RotateCcw className="h-3 w-3" aria-hidden="true" />
+                          </Button>
+                          <span
+                            aria-hidden="true"
+                            className="mx-0.5 inline-block h-3.5 w-px bg-border"
+                          />
+                          <Button
+                            size="icon-xs"
+                            variant={canvasFullscreen ? "primary" : "ghost"}
+                            aria-pressed={canvasFullscreen}
+                            className="min-h-[44px] min-w-[44px] sm:min-h-0 sm:min-w-0 sm:h-[26px] sm:w-[26px] rounded-[6px]"
+                            onClick={() => void toggleCanvasFullscreen()}
+                            aria-label={
+                              canvasFullscreen
+                                ? "Keluar layar penuh kanvas"
+                                : "Layar penuh kanvas"
+                            }
+                            title={
+                              canvasFullscreen
+                                ? "Keluar layar penuh kanvas (F / Esc)"
+                                : "Layar penuh kanvas (F)"
+                            }
+                          >
+                            {canvasFullscreen ? (
+                              <Shrink className="h-3 w-3" aria-hidden="true" />
+                            ) : (
+                              <Expand className="h-3 w-3" aria-hidden="true" />
+                            )}
                           </Button>
                         </div>
                       </div>
@@ -1409,6 +1651,7 @@ export function DesignWorkspace({
                       {!hasBottomOverlay && openCommentCount > 0 && (
                         <div
                           role="status"
+                          data-canvas-overlay="true"
                           className="pointer-events-auto absolute bottom-3 left-1/2 z-20 flex w-[min(38rem,calc(100%-1.5rem))] -translate-x-1/2 flex-wrap items-center justify-between gap-2 rounded-[12px] border border-accent/45 bg-surface/95 px-3 py-2 text-xs shadow-lg"
                         >
                           <div className="min-w-0 space-y-0.5">
@@ -1492,6 +1735,7 @@ export function DesignWorkspace({
                             )
                           }
                           onClearSelection={handleEscape}
+                          onOpeningFileDialog={markOpeningFileDialog}
                           onSubmitted={() => {
                             setQueueAddedNotice(true);
                             router.refresh();
@@ -1516,6 +1760,7 @@ export function DesignWorkspace({
                           return (
                             <div
                               role="region"
+                              data-canvas-overlay="true"
                               aria-label="Simulasi interaksi tombol UI"
                               className="absolute bottom-3 left-1/2 z-20 w-[min(34rem,calc(100%-1.5rem))] -translate-x-1/2 rounded-[14px] border border-accent/50 bg-surface/95 p-3.5 text-xs shadow-xl space-y-2.5"
                             >
@@ -1551,6 +1796,13 @@ export function DesignWorkspace({
                                 <p className="text-[11px] text-accent">
                                   {resolved.routeSummary}
                                 </p>
+                                {!resolved.targetPage &&
+                                  !activeDummyAction.action.target?.startsWith("#") &&
+                                  activeTool === "prototype" && (
+                                    <p className="text-[11px] text-warning">
+                                      Tombol ini belum mengarah ke layar atau modal tujuan yang terdaftar.
+                                    </p>
+                                  )}
                               </div>
 
                               <div className="rounded-[8px] border border-border bg-background p-2.5 space-y-1">
@@ -1721,6 +1973,7 @@ export function DesignWorkspace({
                               platform={platform}
                               viewport={viewport}
                               commentMode={commentMode}
+                              prototypeMode={activeTool === "prototype"}
                               spacePanning={spacePanning}
                               iframePanning={iframePanning}
                               isSelected={selectedPageKey === page.key}
@@ -1732,6 +1985,12 @@ export function DesignWorkspace({
                                       isElementCommentVkId(activeComment.vkId)
                                     ? activeComment.vkId
                                     : null
+                              }
+                              previewPattern={
+                                liveProjectPatternPreview &&
+                                !tokensOverride?.pageBackgroundPatterns?.[page.key]
+                                  ? liveProjectPatternPreview
+                                  : null
                               }
                               comments={comments.filter(
                                 (c) => c.pageKey === page.key,
@@ -1757,6 +2016,7 @@ export function DesignWorkspace({
                               onIframeWheel={handleIframeWheel}
                               onIframePan={handleIframePan}
                               onIframeKeydown={handleIframeKeydown}
+                              onIframeKeyup={handleIframeKeyup}
                               onApprove={(k) => handlePageAction(k, "approve")}
                               onRequestRevision={(k) =>
                                 handlePageAction(k, "request-revision")
@@ -1794,6 +2054,8 @@ export function DesignWorkspace({
                 }
                 onClearTarget={() => setPendingTarget(null)}
                 onMinimize={() => setCommentsMinimized(true)}
+                onOpeningFileDialog={markOpeningFileDialog}
+                isFullscreen={canvasFullscreen}
                 onChanged={() => router.refresh()}
               />
             )}
@@ -1888,7 +2150,10 @@ export function DesignWorkspace({
           onChangePagePatternOverride={(next) =>
             handleSavePagePatternOverride(focusedPage.key, next)
           }
-          onSwitchPage={(k) => setFocusedPageKey(k)}
+          onSwitchPage={(k) => {
+            setFocusedPageKey(k);
+            setSelectedPageKey(k);
+          }}
           onApprove={(k) => handlePageAction(k, "approve")}
           onRequestRevision={(k) => handlePageAction(k, "request-revision")}
           onClose={handleCloseFocus}

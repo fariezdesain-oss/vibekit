@@ -12,6 +12,8 @@
   --vk-warning: #92400e;
   --vk-danger: #991b1b;
   --vk-success: #146331;
+  --vk-canvas-bg: #f0f4fa;
+  --vk-canvas-dot: rgba(82, 96, 122, 0.28);
 }
 
 .dark {
@@ -26,6 +28,8 @@
   --vk-warning: #f59e0b;
   --vk-danger: #fca5a5;
   --vk-success: #22c55e;
+  --vk-canvas-bg: #0e1427;
+  --vk-canvas-dot: rgba(139, 149, 179, 0.22);
 }
 
 @theme inline {
@@ -107,4 +111,14 @@ body {
 
 .no-scrollbar::-webkit-scrollbar {
   display: none;
+}
+
+.vk-canvas-dot-grid {
+  background-color: var(--vk-canvas-bg);
+  background-image: radial-gradient(
+    circle,
+    var(--vk-canvas-dot) 1.25px,
+    transparent 1.25px
+  );
+  background-size: 20px 20px;
 }

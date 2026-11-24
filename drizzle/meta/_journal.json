@@ -120,6 +120,13 @@
       "when": 1795455923044,
       "tag": "0016_design_palette_nullable_and_6_kits",
       "breakpoints": true
+    },
+    {
+      "idx": 17,
+      "version": "7",
+      "when": 1795544400000,
+      "tag": "0017_design_comment_attachments",
+      "breakpoints": true
     }
   ]
 }

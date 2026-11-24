@@ -1,4 +1,4 @@
-export const CANVAS_MIN_SCALE = 0.25;
+export const CANVAS_MIN_SCALE = 0.15;
 export const CANVAS_MAX_SCALE = 2.5;
 export const CANVAS_PAN_MIN_VISIBLE_PX = 120;
 export const CANVAS_ZOOM_SENSITIVITY = 0.0016;

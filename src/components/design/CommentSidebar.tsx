@@ -2,17 +2,23 @@
 
 import {
   Check,
+  FileText,
+  Image as ImageIcon,
   MessageSquare,
   PanelRightClose,
+  Paperclip,
   RotateCcw,
   Trash2,
 } from "lucide-react";
 import { useState } from "react";
+import type { DesignCommentAttachmentMeta } from "@/core/design-comment-attachments";
+import { formatReferenceBytes } from "@/core/design-references";
 import { AreaCommentComposer } from "@/components/design/AreaCommentComposer";
 import type { SelectedElementPayload } from "@/components/design/PageFrame";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { readApiErrorMessage } from "@/lib/http-client";
+import { cn } from "@/lib/utils";
 
 export interface DesignCommentViewItem {
   id: string;
@@ -26,6 +32,7 @@ export interface DesignCommentViewItem {
   text: string;
   status: "open" | "resolved";
   resolutionNote: string | null;
+  attachments?: DesignCommentAttachmentMeta[];
 }
 
 interface CommentSidebarProps {
@@ -42,6 +49,8 @@ interface CommentSidebarProps {
   onUpdateTargetElement?: (element: SelectedElementPayload) => void;
   onClearTarget: () => void;
   onMinimize?: () => void;
+  onOpeningFileDialog?: () => void;
+  isFullscreen?: boolean;
   onChanged: () => void;
 }
 
@@ -59,6 +68,8 @@ export function CommentSidebar({
   onUpdateTargetElement,
   onClearTarget,
   onMinimize,
+  onOpeningFileDialog,
+  isFullscreen = false,
   onChanged,
 }: CommentSidebarProps) {
   const [localFilter, setLocalFilter] = useState<"open" | "resolved">("open");
@@ -125,7 +136,12 @@ export function CommentSidebar({
   }
 
   return (
-    <aside className="flex w-full flex-col gap-2.5 sm:gap-3 rounded-[10px] sm:rounded-[12px] border border-border bg-surface p-3 sm:p-4 lg:w-80 lg:shrink-0 max-h-[55vh] lg:max-h-[75vh] overflow-y-auto">
+    <aside
+      className={cn(
+        "flex w-full flex-col gap-2.5 sm:gap-3 rounded-[10px] sm:rounded-[12px] border border-border bg-surface p-3 sm:p-4 lg:w-80 lg:shrink-0 overflow-y-auto",
+        isFullscreen ? "max-h-[42dvh] lg:max-h-full" : "max-h-[55vh] lg:max-h-[75vh]",
+      )}
+    >
       <div className="flex items-center justify-between gap-2">
         <h2 className="flex items-center gap-1.5 text-xs sm:text-sm font-semibold text-foreground">
           <MessageSquare className="h-3.5 w-3.5 sm:h-4 sm:w-4 text-accent" />
@@ -136,7 +152,7 @@ export function CommentSidebar({
             type="button"
             aria-pressed={filter === "open"}
             onClick={() => setFilter("open")}
-            className={`inline-flex h-7 sm:h-auto items-center justify-center rounded px-2 sm:px-2.5 py-0.5 text-[11px] sm:text-xs cursor-pointer ${
+            className={`inline-flex min-h-[44px] sm:min-h-0 sm:h-auto items-center justify-center rounded px-2.5 py-0.5 text-[11px] sm:text-xs cursor-pointer ${
               filter === "open"
                 ? "bg-accent/15 text-foreground font-medium"
                 : "text-muted hover:text-foreground"
@@ -148,7 +164,7 @@ export function CommentSidebar({
             type="button"
             aria-pressed={filter === "resolved"}
             onClick={() => setFilter("resolved")}
-            className={`inline-flex h-7 sm:h-auto items-center justify-center rounded px-2 sm:px-2.5 py-0.5 text-[11px] sm:text-xs cursor-pointer ${
+            className={`inline-flex min-h-[44px] sm:min-h-0 sm:h-auto items-center justify-center rounded px-2.5 py-0.5 text-[11px] sm:text-xs cursor-pointer ${
               filter === "resolved"
                 ? "bg-accent/15 text-foreground font-medium"
                 : "text-muted hover:text-foreground"
@@ -162,7 +178,7 @@ export function CommentSidebar({
               size="icon-xs"
               variant="ghost"
               onClick={onMinimize}
-              className="h-7 w-7 text-muted hover:text-foreground"
+              className="min-h-[44px] min-w-[44px] sm:min-h-0 sm:min-w-0 sm:h-7 sm:w-7 text-muted hover:text-foreground"
               aria-label="Sembunyikan panel komentar"
               title="Sembunyikan panel komentar agar canvas lebih lega"
             >
@@ -186,6 +202,7 @@ export function CommentSidebar({
           onDraftChange={onDraftChange}
           onUpdateTargetElement={onUpdateTargetElement}
           onClearTarget={onClearTarget}
+          onOpeningFileDialog={onOpeningFileDialog}
           onSubmitted={onChanged}
         />
       )}
@@ -235,6 +252,34 @@ export function CommentSidebar({
                   </p>
                 )}
                 <p className="text-foreground leading-relaxed">{c.text}</p>
+                {c.attachments && c.attachments.length > 0 && (
+                  <div className="flex flex-wrap gap-1 pt-0.5">
+                    {c.attachments.map((att) => (
+                      <a
+                        key={att.id}
+                        href={`/api/designkit/projects/${projectId}/comments/attachments/${att.id}`}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        title={`Buka/unduh ${att.filename} (${formatReferenceBytes(att.sizeBytes)})`}
+                        className="inline-flex max-w-full items-center gap-1 rounded-[6px] border border-border bg-surface px-1.5 py-0.5 text-[10px] text-foreground hover:border-accent/60 hover:bg-surface-elevated transition-colors"
+                      >
+                        {att.kind === "image" ? (
+                          <ImageIcon className="h-3 w-3 shrink-0 text-accent" aria-hidden="true" />
+                        ) : att.kind === "text" || att.kind === "document" ? (
+                          <FileText className="h-3 w-3 shrink-0 text-accent" aria-hidden="true" />
+                        ) : (
+                          <Paperclip className="h-3 w-3 shrink-0 text-accent" aria-hidden="true" />
+                        )}
+                        <span className="max-w-[130px] truncate font-medium">
+                          {att.filename}
+                        </span>
+                        <span className="shrink-0 font-mono text-[9px] text-muted">
+                          {formatReferenceBytes(att.sizeBytes)}
+                        </span>
+                      </a>
+                    ))}
+                  </div>
+                )}
                 {c.resolutionNote && (
                   <p className="rounded bg-surface p-1.5 text-[10.5px] sm:text-[11px] text-success">
                     Catatan agent: {c.resolutionNote}

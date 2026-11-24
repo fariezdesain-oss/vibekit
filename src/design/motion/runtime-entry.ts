@@ -60,9 +60,11 @@ function bootVkMotionRuntime(): void {
 
   gsap.registerPlugin(ScrollTrigger);
   document.body.dataset.vkMotionActive = "true";
+  const isCanvasFrame =
+    document.body?.getAttribute("data-vk-canvas-frame") === "true";
 
-  // 1. Lenis smooth scroll synchronized with GSAP ticker + ScrollTrigger
-  if (profile.lenis?.enabled) {
+  // 1. Lenis smooth scroll synchronized with GSAP ticker + ScrollTrigger (skipped on canvas thumbnails)
+  if (profile.lenis?.enabled && !isCanvasFrame) {
     try {
       const lenis = new Lenis({
         lerp: typeof profile.lenis.lerp === "number" ? profile.lenis.lerp : 0.1,

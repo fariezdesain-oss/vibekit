@@ -1,12 +1,22 @@
 import { NextResponse } from "next/server";
 import {
+  MAX_COMMENT_ATTACHMENTS,
+  MAX_COMMENT_ATTACHMENT_BYTES,
+  MAX_COMMENT_ATTACHMENTS_REQUEST_BYTES,
+  validateAndExtractCommentAttachment,
+} from "@/core/design-comment-attachments";
+import { formatReferenceBytes } from "@/core/design-references";
+import {
   createDesignCommentTx,
   listDesignCommentsForProject,
+  type CommentAttachmentInsertInput,
 } from "@/db/repositories/design-comments-repo";
 import { apiError, isValidUuid, parseJsonBody } from "@/lib/api-response";
 import { requireSession } from "@/lib/auth";
 import { verifySameOriginMutation } from "@/lib/csrf";
 import { createDesignCommentSchema } from "@/lib/schemas/design";
+
+export const runtime = "nodejs";
 
 export async function GET(
   _request: Request,
@@ -42,10 +52,108 @@ export async function POST(
   const { id, key } = await context.params;
   if (!isValidUuid(id)) return apiError("VALIDATION_FAILED", "ID project tidak valid.", 400);
 
-  const bodyResult = await parseJsonBody(request);
-  if (!bodyResult.ok) return bodyResult.response;
+  const contentType = request.headers.get("content-type")?.toLowerCase() ?? "";
+  let rawPayload: unknown;
+  const parsedAttachments: CommentAttachmentInsertInput[] = [];
 
-  const parsed = createDesignCommentSchema.safeParse(bodyResult.data);
+  if (contentType.includes("multipart/form-data")) {
+    const contentLengthRaw = request.headers.get("content-length");
+    if (contentLengthRaw) {
+      const contentLength = Number(contentLengthRaw);
+      if (
+        Number.isFinite(contentLength) &&
+        contentLength > MAX_COMMENT_ATTACHMENTS_REQUEST_BYTES
+      ) {
+        return apiError(
+          "VALIDATION_FAILED",
+          `Ukuran total unggahan melebihi batas maksimal ${formatReferenceBytes(MAX_COMMENT_ATTACHMENTS_REQUEST_BYTES)}.`,
+          413,
+        );
+      }
+    }
+
+    let formData: FormData;
+    try {
+      formData = await request.formData();
+    } catch {
+      return apiError(
+        "VALIDATION_FAILED",
+        "Body unggahan harus berupa multipart/form-data yang valid.",
+        400,
+      );
+    }
+
+    let rectObj: unknown = undefined;
+    const rawRect = formData.get("rect");
+    if (typeof rawRect === "string" && rawRect.trim()) {
+      try {
+        rectObj = JSON.parse(rawRect);
+      } catch {
+        return apiError(
+          "VALIDATION_FAILED",
+          "Format koordinat area (rect) tidak valid.",
+          400,
+        );
+      }
+    }
+
+    rawPayload = {
+      vk_id: formData.get("vk_id"),
+      tag: formData.get("tag"),
+      text_snippet:
+        typeof formData.get("text_snippet") === "string"
+          ? formData.get("text_snippet")
+          : "",
+      rect: rectObj,
+      text: formData.get("text"),
+    };
+
+    const rawFiles = [
+      ...formData.getAll("files"),
+      ...formData.getAll("file"),
+    ].filter((entry): entry is File => entry instanceof File);
+
+    if (rawFiles.length > MAX_COMMENT_ATTACHMENTS) {
+      return apiError(
+        "VALIDATION_FAILED",
+        `Maksimal ${MAX_COMMENT_ATTACHMENTS} file lampiran per instruksi.`,
+        400,
+      );
+    }
+
+    for (const file of rawFiles) {
+      if (file.size > MAX_COMMENT_ATTACHMENT_BYTES) {
+        return apiError(
+          "VALIDATION_FAILED",
+          `File "${file.name || "lampiran"}" (${formatReferenceBytes(file.size)}) melebihi batas maksimal 5 MB per file.`,
+          400,
+        );
+      }
+      const bytes = new Uint8Array(await file.arrayBuffer());
+      const extracted = validateAndExtractCommentAttachment({
+        filename: file.name || "lampiran",
+        mimeType: file.type,
+        bytes,
+      });
+      if (!extracted.ok) {
+        return apiError("VALIDATION_FAILED", extracted.message, 400);
+      }
+      parsedAttachments.push({
+        filename: extracted.filename,
+        mimeType: extracted.mimeType,
+        kind: extracted.kind,
+        sizeBytes: extracted.sizeBytes,
+        dataBase64: extracted.dataBase64,
+        textContent: extracted.textContent,
+      });
+    }
+  } else {
+    const bodyResult = await parseJsonBody(request);
+    if (!bodyResult.ok) return bodyResult.response;
+    rawPayload = bodyResult.data;
+  }
+
+  const parsed = createDesignCommentSchema.safeParse(rawPayload);
   if (!parsed.success) {
     return apiError(
       "VALIDATION_FAILED",
@@ -63,16 +171,18 @@ export async function POST(
     textSnippet: parsed.data.text_snippet,
     rect: parsed.data.rect,
     text: parsed.data.text,
+    attachments: parsedAttachments,
   });
 
   if (!created.ok) {
-    return apiError(
-      created.code,
-      created.message,
-      created.code === "CONFLICT" ? 409 : 404,
-    );
+    const status =
+      created.code === "CONFLICT"
+        ? 409
+        : created.code === "VALIDATION_FAILED"
+          ? 400
+          : 404;
+    return apiError(created.code, created.message, status);
   }
 
   return NextResponse.json({ comment: created.comment }, { status: 201 });
 }
-

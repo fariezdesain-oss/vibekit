@@ -23,7 +23,7 @@ export const vkSelectMessageSchema = z.object({
   area_label: z.string().max(80).optional(),
   text: z.string().max(120),
   rect: elementRectSchema,
-  ancestors: z.array(areaAncestorSchema).max(8).optional(),
+  ancestors: z.array(areaAncestorSchema).max(10).optional(),
 });
 
 export const dummyFieldEntrySchema = z.object({
@@ -88,6 +88,11 @@ export const vkKeydownMessageSchema = z.object({
   altKey: z.boolean().optional(),
 });
 
+export const vkKeyupMessageSchema = z.object({
+  type: z.literal("vk-keyup"),
+  code: z.string().max(32),
+});
+
 export type ElementRect = z.infer<typeof elementRectSchema>;
 export type AreaAncestorItem = z.infer<typeof areaAncestorSchema>;
 export type SelectedElementPayload = z.infer<typeof vkSelectMessageSchema>;
@@ -95,6 +100,7 @@ export type DummyActionPayload = z.infer<typeof vkActionMessageSchema>;
 export type IframeWheelPayload = z.infer<typeof vkWheelMessageSchema>;
 export type IframePanPayload = z.infer<typeof vkPanMessageSchema>;
 export type IframeKeydownPayload = z.infer<typeof vkKeydownMessageSchema>;
+export type IframeKeyupPayload = z.infer<typeof vkKeyupMessageSchema>;
 
 const SEMANTIC_AREA_LABELS: Record<string, string> = {
   header: "Area Header",
@@ -111,7 +117,37 @@ const SEMANTIC_AREA_LABELS: Record<string, string> = {
   input: "Input Form",
   textarea: "Input Teks",
   select: "Pilihan Dropdown",
+  h1: "Area Font: Judul (H1)",
+  h2: "Area Font: Subjudul (H2)",
+  h3: "Area Font: Subjudul (H3)",
+  h4: "Area Font: Subjudul (H4)",
+  h5: "Area Font: Subjudul (H5)",
+  h6: "Area Font: Subjudul (H6)",
+  p: "Area Font: Paragraf",
+  span: "Area Font: Teks",
+  label: "Area Font: Label",
+  small: "Area Font: Keterangan",
+  strong: "Area Font: Teks Tebal",
+  em: "Area Font: Teks Miring",
+  code: "Area Font: Kode",
+  blockquote: "Area Font: Kutipan",
+  svg: "Area Ikon SVG",
+  img: "Area Gambar",
+  thead: "Area Header Tabel",
+  tbody: "Area Isi Tabel",
+  tr: "Area Baris Tabel",
+  th: "Area Kolom Tabel",
+  td: "Area Sel Tabel",
+  ul: "Area Daftar",
+  ol: "Area Daftar",
+  li: "Area Item Daftar",
+  badge: "Area Badge / Status",
 };
+
+const BADGE_CLASS_RE =
+  /\b(?:vk-badge|vk-chip|badge|pill|chip|status-tag)\b|(?:^|[-_\s])(badge|chip|pill)(?:$|[-_\s])/;
+const ICON_WRAP_CLASS_RE =
+  /\b(?:vk-icon|icon-wrap|svg-wrap|avatar)\b|(?:^|[-_\s])(icon|logo)(?:$|[-_\s])/;
 
 /**
  * Produces a concise human-readable Indonesian UI region label for Stitch-style
@@ -122,10 +158,21 @@ export function describeSemanticAreaLabel(
   classAttr: string = "",
 ): string {
   const tag = tagName.trim().toLowerCase();
+  const cls = classAttr.toLowerCase();
+
+  if (
+    (tag === "span" || tag === "div" || tag === "badge") &&
+    BADGE_CLASS_RE.test(cls)
+  ) {
+    return "Area Badge / Status";
+  }
+  if ((tag === "span" || tag === "div") && ICON_WRAP_CLASS_RE.test(cls)) {
+    return "Area Wadah Ikon";
+  }
+
   const explicit = SEMANTIC_AREA_LABELS[tag];
   if (explicit) return explicit;
 
-  const cls = classAttr.toLowerCase();
   if (/header|topbar|navbar|appbar/.test(cls)) return "Area Header";
   if (/hero|banner/.test(cls)) return "Area Hero";
   if (/sidebar|drawer/.test(cls)) return "Area Sidebar";
@@ -167,7 +214,18 @@ export function resolveDummyTargetPage(
   }
 
   if (rawTarget) {
-    const normalizedTarget = rawTarget.replace(/\/+$/, "").toLowerCase() || "/";
+    const cleanTarget = rawTarget
+      .split(/[?#]/)[0]!
+      .replace(/^\.\//, "/")
+      .trim();
+    const normalizedTarget =
+      (cleanTarget.startsWith("/") ? cleanTarget : `/${cleanTarget}`)
+        .replace(/\/+$/, "")
+        .toLowerCase() || "/";
+    const normalizedSlug = cleanTarget
+      .replace(/^\/+|\/+$/g, "")
+      .toLowerCase();
+
     const exactRoute = pages.find(
       (p) => (p.route.replace(/\/+$/, "").toLowerCase() || "/") === normalizedTarget,
     );
@@ -181,7 +239,7 @@ export function resolveDummyTargetPage(
     const byKey = pages.find(
       (p) =>
         `/${p.key.toLowerCase()}` === normalizedTarget ||
-        p.key.toLowerCase() === normalizedTarget.replace(/^\//, ""),
+        p.key.toLowerCase() === normalizedSlug,
     );
     if (byKey) {
       return {

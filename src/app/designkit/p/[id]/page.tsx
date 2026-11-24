@@ -17,6 +17,7 @@ import {
   listDesignReferencesForProject,
   toDesignReferenceMeta,
 } from "@/db/repositories/design-references-repo";
+import { getLatestEventId } from "@/db/repositories/events-repo";
 import { getProjectStructure } from "@/db/repositories/features-repo";
 import { hasUserConnectedScope } from "@/db/repositories/tokens-repo";
 import { renderFrameHtml } from "@/design/render";
@@ -96,7 +97,7 @@ export default async function DesignKitProjectPage({
 
   const design = summary.design;
 
-  const [foundation, comments, structureData] = await Promise.all([
+  const [foundation, comments, structureData, latestEventId] = await Promise.all([
     design.foundationSlug
       ? resolveDesignFoundationBySlug(design.foundationSlug)
       : Promise.resolve(null),
@@ -105,6 +106,7 @@ export default async function DesignKitProjectPage({
       projectId: summary.project.id,
     }),
     getProjectStructure(session.user.id, summary.project.id),
+    getLatestEventId(session.user.id, summary.project.id),
   ]);
 
   const activeFoundation = design.foundationSlug
@@ -146,6 +148,7 @@ export default async function DesignKitProjectPage({
         hasPrimaryOverride: Boolean(design.tokensOverride?.primary),
         language: summary.project.language,
         includeInspector: true,
+        canvasMode: true,
       }).html;
     }
   }
@@ -180,8 +183,11 @@ export default async function DesignKitProjectPage({
           text: c.text,
           status: c.status,
           resolutionNote: c.resolutionNote,
+          attachments: c.attachments ?? [],
         }))}
         designMd={designMd}
+        initialStage={summary.project.stage}
+        initialLatestEventId={latestEventId}
       />
     </div>
   );

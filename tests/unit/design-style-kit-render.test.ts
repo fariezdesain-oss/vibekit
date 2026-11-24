@@ -2,7 +2,9 @@ import * as csstree from "css-tree";
 import { describe, expect, it } from "vitest";
 import { DEFAULT_DESIGN_FOUNDATIONS } from "@/design/foundations/catalog";
 import {
+  adaptPageShellBgForPattern,
   buildInteractiveStyleCss,
+  renderBackgroundPatternCss,
   renderFrameHtml,
   renderKitCss,
   renderKitPaletteBridgeCss,
@@ -409,5 +411,55 @@ describe("DesignKit Style Kit base/motion CSS and renderFrameHtml injection", ()
       expect(rendered.html).toContain(`--vk-dna-radius-card: ${roundTokens.radius.md}px;`);
       expect(rendered.html).toContain(`${roundTokens.radius.md}px`);
     }
+  });
+
+  it("prevents checkbox/radio flex shrinkage across all 6 official kits and base kit CSS", () => {
+    for (const style of DESIGN_UI_STYLES) {
+      const rendered = renderFrameHtml({
+        sanitizedHtml: `<main><h1>Form</h1><label class="${style.cssPrefix}-check"><input type="checkbox"><span>Label panjang yang membungkus dua baris</span></label></main>`,
+        tokens: resolveDesignTokens(null, null, style.slug),
+        platform: "web",
+        uiStyle: style.slug,
+      });
+      expect(rendered.html).toMatch(/flex:\s*0\s+0\s+\d+px/);
+      expect(rendered.html).toContain("flex-shrink: 0");
+    }
+  });
+
+  it("rewrites opaque shell backgrounds to var(--vk-pattern-shell-bg) while keeping sidebars/cards solid and clears maximalism default pattern when none", () => {
+    const sampleHtml = [
+      "<style>",
+      ".auth-wrap{min-height:100dvh;background-color:var(--vk-color-bg);}",
+      ".app-shell.mx-app{min-height:100dvh;background:var(--vk-color-bg);}",
+      ".app-side.mx-app__side{background:var(--vk-color-surface);}",
+      ".mx-card{background:var(--vk-color-surface-alt);}",
+      "</style>",
+      '<div class="app-shell mx-app"><aside class="app-side mx-app__side">Nav</aside><main class="mx-card">Isi</main></div>',
+    ].join("\n");
+
+    const adapted = adaptPageShellBgForPattern(sampleHtml);
+    expect(adapted).toContain("var(--vk-pattern-shell-bg, var(--vk-color-bg))");
+    expect(adapted).toContain(".app-side.mx-app__side{background:var(--vk-color-surface)}");
+    expect(adapted).toContain(".mx-card{background:var(--vk-color-surface-alt)}");
+
+    const withDots = renderFrameHtml({
+      sanitizedHtml: sampleHtml,
+      tokens: resolveDesignTokens(null, null, "maximalism"),
+      platform: "web",
+      uiStyle: "maximalism",
+      backgroundPattern: "dots",
+      backgroundPatternTone: "neutral",
+    });
+    expect(withDots.html).toContain("--vk-pattern-shell-bg: transparent;");
+    expect(withDots.html).toContain("background-attachment: scroll;");
+    expect(withDots.html).toContain('data-vk-pattern="dots"');
+
+    const withNone = renderBackgroundPatternCss({
+      uiStyle: "maximalism",
+      patternId: "none",
+      tone: "neutral",
+    });
+    expect(withNone).toContain("body.vk-style-maximalism:not([data-vk-pattern])");
+    expect(withNone).toContain("background-image: none;");
   });
 });

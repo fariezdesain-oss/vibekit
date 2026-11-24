@@ -1,5 +1,9 @@
+import { buildMcpCommentAttachmentPayload } from "@/core/design-comment-attachments";
 import { assertAllowedDesignStage } from "@/core/design-state";
-import { listDesignCommentsForProject } from "@/db/repositories/design-comments-repo";
+import {
+  listDesignCommentAttachmentsByCommentIds,
+  listDesignCommentsForProject,
+} from "@/db/repositories/design-comments-repo";
 import { getDesignProjectSummaryForUser } from "@/db/repositories/design-projects-repo";
 import { listDesignCommentsSchema } from "@/lib/schemas/design";
 import { formatMcpError, formatMcpSuccess } from "@/mcp/format";
@@ -53,6 +57,15 @@ export const listDesignCommentsTool: McpToolDefinition<
       });
     }
 
+    const attachmentRecords =
+      rows.length > 0
+        ? await listDesignCommentAttachmentsByCommentIds(rows.map((r) => r.id))
+        : [];
+    const attachmentPayload = buildMcpCommentAttachmentPayload(
+      attachmentRecords,
+      summary.project.id,
+    );
+
     return formatMcpSuccess({
       summary: `Ditemukan ${rows.length} komentar desain.`,
       data: {
@@ -64,6 +77,7 @@ export const listDesignCommentsTool: McpToolDefinition<
           from_version: c.fromVersion,
           status: c.status,
           resolution_note: c.resolutionNote,
+          attachments: attachmentPayload.byCommentId.get(c.id) ?? [],
         })),
       },
       nextSteps: [
