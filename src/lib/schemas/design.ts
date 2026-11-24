@@ -27,7 +27,33 @@ export const designPageStateSchema = z.enum([
 ]);
 export const designRadiusPresetSchema = z.enum(["sharp", "medium", "round"]);
 export const designEffectLevelSchema = z.enum(["calm", "balanced", "expressive"]);
+export const designBackgroundPatternToneSchema = z.enum(["neutral", "colored"]);
+export const designColorModeSchema = z.enum(["light", "dark"]);
 export const designCommentStatusSchema = z.enum(["open", "resolved"]);
+
+export const kebabKeySchema = z
+  .string()
+  .trim()
+  .min(2)
+  .max(60)
+  .regex(/^[a-z0-9]+(-[a-z0-9]+)*$/, "Key harus berformat kebab-case unik.");
+
+export const MAX_DESIGN_PATTERN_COMBO = 6;
+export const MAX_DESIGN_PAGE_PATTERNS = 12;
+
+const patternSlugSchema = z
+  .string()
+  .trim()
+  .min(1)
+  .max(40)
+  .regex(/^[a-z0-9-]+$/, "Nama pola latar tidak valid.");
+
+export const designPagePatternEntrySchema = z
+  .object({
+    pattern: patternSlugSchema,
+    tone: designBackgroundPatternToneSchema.optional().default("neutral"),
+  })
+  .strict();
 
 export const designTokensOverrideSchema = z
   .object({
@@ -38,6 +64,20 @@ export const designTokensOverrideSchema = z
       .optional(),
     radiusPreset: designRadiusPresetSchema.optional(),
     effectLevel: designEffectLevelSchema.optional(),
+    colorMode: designColorModeSchema.optional(),
+    backgroundPattern: patternSlugSchema.optional(),
+    backgroundPatternTone: designBackgroundPatternToneSchema.optional(),
+    backgroundPatternCombo: z
+      .array(designPagePatternEntrySchema)
+      .max(MAX_DESIGN_PATTERN_COMBO)
+      .optional(),
+    pageBackgroundPatterns: z
+      .record(kebabKeySchema, designPagePatternEntrySchema)
+      .refine(
+        (v) => Object.keys(v).length <= MAX_DESIGN_PAGE_PATTERNS,
+        `Maksimal ${MAX_DESIGN_PAGE_PATTERNS} halaman pada pageBackgroundPatterns.`,
+      )
+      .optional(),
   })
   .strict();
 
@@ -62,8 +102,8 @@ export const designReferenceMetaSchema = z.object({
 
 export const startDesignProjectSchema = z.object({
   platform: designPlatformSchema,
-  foundation_slug: z.string().trim().min(1).max(80),
-  ui_style: designUiStyleSchema.default("minimalism"),
+  foundation_slug: z.string().trim().min(1).max(80).nullable().optional().default(null),
+  ui_style: designUiStyleSchema.default("neo-brutalism"),
   tokens_override: designTokensOverrideSchema.nullable().optional(),
   user_brief: designBriefSchema.nullable().optional(),
 });
@@ -71,7 +111,7 @@ export const startDesignProjectSchema = z.object({
 export const updateDesignSetupSchema = z
   .object({
     platform: designPlatformSchema.optional(),
-    foundation_slug: z.string().trim().min(1).max(80).optional(),
+    foundation_slug: z.string().trim().min(1).max(80).nullable().optional(),
     ui_style: designUiStyleSchema.optional(),
     tokens_override: designTokensOverrideSchema.nullable().optional(),
     user_brief: designBriefSchema.nullable().optional(),
@@ -85,13 +125,6 @@ export const updateDesignSetupSchema = z
       v.user_brief !== undefined,
     { message: "Minimal satu field perubahan setup desain wajib diisi." },
   );
-
-export const kebabKeySchema = z
-  .string()
-  .trim()
-  .min(2)
-  .max(60)
-  .regex(/^[a-z0-9]+(-[a-z0-9]+)*$/, "Key harus berformat kebab-case unik.");
 
 export const designPlanPageInputSchema = z.object({
   key: kebabKeySchema,
@@ -206,6 +239,11 @@ export type DesignPageStatus = z.infer<typeof designPageStatusSchema>;
 export type DesignPageState = z.infer<typeof designPageStateSchema>;
 export type DesignRadiusPreset = z.infer<typeof designRadiusPresetSchema>;
 export type DesignEffectLevel = z.infer<typeof designEffectLevelSchema>;
+export type DesignBackgroundPatternTone = z.infer<
+  typeof designBackgroundPatternToneSchema
+>;
+export type DesignColorMode = z.infer<typeof designColorModeSchema>;
+export type DesignPagePatternEntry = z.infer<typeof designPagePatternEntrySchema>;
 export type DesignTokensOverride = z.infer<typeof designTokensOverrideSchema>;
 export type DesignPlanPageInput = z.infer<typeof designPlanPageInputSchema>;
 export type DesignCommentStatus = z.infer<typeof designCommentStatusSchema>;

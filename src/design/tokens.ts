@@ -1,5 +1,4 @@
 import {
-  adaptColorForDarkSurface,
   contrastRatio,
   isValidHexColor,
   mixHex,
@@ -11,6 +10,7 @@ import type {
   DesignTokens,
 } from "@/design/foundations/catalog";
 import {
+  DESIGN_UI_STYLES,
   resolveDesignUiStyleBySlug,
   type DesignUiStyleSlug,
 } from "@/design/styles/catalog";
@@ -35,78 +35,187 @@ const SYSTEM_FONT_FAMILIES = new Set([
   "monospace",
   "Georgia",
   "ui-monospace",
+  "ui-rounded",
+  "Arial Black",
+  "-apple-system",
+  "BlinkMacSystemFont",
+  "Segoe UI",
+  "SF Pro Display",
+  "SF Pro Text",
+  "SF Pro Rounded",
+  "Baloo 2",
+  "Archivo Black",
+  "Quicksand",
+  "Menlo",
+  "Consolas",
 ]);
 
-const SINGLE_WEIGHT_FONTS = new Set([
-  "DM Serif Display",
-  "Hedvig Letters Serif",
-  "Cal Sans",
+const FONT_WEIGHT_SPEC = new Map<string, string>([
+  ["Archivo Black", "400"],
+  ["DM Serif Display", "400"],
+  ["Hedvig Letters Serif", "400"],
+  ["Cal Sans", "400"],
+  ["Bungee", "400"],
+  ["Space Grotesk", "500;700"],
+  ["Space Mono", "400;700"],
+  ["Fredoka", "400;500;600;700"],
+  ["DM Mono", "400;500"],
+  ["DM Sans", "400;500;600;700;800"],
+  ["Work Sans", "400;600"],
+  ["Plus Jakarta Sans", "600;700;800"],
+  ["Inter", "400;500;600;700;800"],
+  ["JetBrains Mono", "400;500"],
+  ["Manrope", "400;500;600;700;800"],
+  ["Nunito", "400;600;700;800"],
+  ["Nunito Sans", "400;600;700"],
+  ["IBM Plex Mono", "400;500;600"],
 ]);
 
+const DARK_NATIVE_TOKENS_BY_STYLE: Record<DesignUiStyleSlug, DesignTokens["color"]> = {
+  "neo-brutalism": {
+    bg: "#1B1B1F",
+    surface: "#2A2A30",
+    surfaceAlt: "#35353D",
+    text: "#FBF9F3",
+    muted: "#C7C4BC",
+    border: "#FBF9F3",
+    primary: "#FFD93D",
+    primaryContrast: "#161616",
+    accent: "#6FA8FF",
+    success: "#5EE0A0",
+    warning: "#FFD93D",
+    danger: "#FF7A6B",
+  },
+  claymorphism: {
+    bg: "#25223F",
+    surface: "#332F58",
+    surfaceAlt: "#2A2748",
+    text: "#F1EEFF",
+    muted: "#B3AEDB",
+    border: "#46417A",
+    primary: "#A99BFF",
+    primaryContrast: "#1F1A48",
+    accent: "#8EC5FF",
+    success: "#7FE3B5",
+    warning: "#FFD97A",
+    danger: "#FF8F8F",
+  },
+  glassmorphism: {
+    bg: "#0E0F2E",
+    surface: "#1D1A48",
+    surfaceAlt: "#2A275C",
+    text: "#EEF1FF",
+    muted: "#B7BEDC",
+    border: "#474A82",
+    primary: "#435FE8",
+    primaryContrast: "#FFFFFF",
+    accent: "#5AD3F0",
+    success: "#4FD9AE",
+    warning: "#F5C25B",
+    danger: "#FF8277",
+  },
+  "liquid-glass": {
+    bg: "#0C1525",
+    surface: "#18283F",
+    surfaceAlt: "#263A55",
+    text: "#E9F3FF",
+    muted: "#A9C0DC",
+    border: "#385275",
+    primary: "#2F6EC4",
+    primaryContrast: "#FFFFFF",
+    accent: "#5AA8EE",
+    success: "#4FD9AE",
+    warning: "#F5C25B",
+    danger: "#FF8277",
+  },
+  maximalism: {
+    bg: "#21113D",
+    surface: "#39245B",
+    surfaceAlt: "#4B3173",
+    text: "#FFF6E8",
+    muted: "#D7C9E8",
+    border: "#FFF6E8",
+    primary: "#FFE14D",
+    primaryContrast: "#21113D",
+    accent: "#36D6E7",
+    success: "#A7E635",
+    warning: "#FF9D36",
+    danger: "#FF654F",
+  },
+  neumorphism: {
+    bg: "#292D35",
+    surface: "#313640",
+    surfaceAlt: "#242830",
+    text: "#E6EAF2",
+    muted: "#A5AFC0",
+    border: "#434A57",
+    primary: "#4963EB",
+    primaryContrast: "#FFFFFF",
+    accent: "#FF7FAE",
+    success: "#4FD1A1",
+    warning: "#F2BE55",
+    danger: "#FF7A6B",
+  },
+};
+
+function adaptPaletteColorsToMode(
+  paletteColors: DesignTokens["color"],
+  baseModeColors: DesignTokens["color"],
+  targetMode: "light" | "dark",
+): DesignTokens["color"] {
+  const tintFactor = targetMode === "dark" ? 0.08 : 0.05;
+  const bg = mixHex(baseModeColors.bg, paletteColors.primary, tintFactor);
+  const surface = mixHex(baseModeColors.surface, paletteColors.primary, tintFactor * 0.8);
+  const surfaceAlt = mixHex(baseModeColors.surfaceAlt, paletteColors.accent, tintFactor);
+  const text = baseModeColors.text;
+  const muted = mixHex(text, surface, targetMode === "dark" ? 0.34 : 0.38);
+  const border = baseModeColors.border;
+
+  return {
+    ...paletteColors,
+    bg,
+    surface,
+    surfaceAlt,
+    text,
+    muted,
+    border,
+    success: baseModeColors.success,
+    warning: baseModeColors.warning,
+    danger: baseModeColors.danger,
+  };
+}
+
+/**
+ * Resolves effective DesignTokens for a UI/UX Style, optionally adapted to a
+ * user-selected Color Palette (DesignFoundationSeed) and optional Color Mode override.
+ * - When palette is null/undefined, returns the UI style's authentic light or dark palette.
+ * - When palette is selected, adopts the palette's colors & mode, or adapts surfaces when
+ *   override.colorMode forces the opposite theme.
+ */
 export function resolveDesignTokens(
-  foundation: DesignFoundationSeed,
+  palette: DesignFoundationSeed | null | undefined,
   override?: DesignTokensOverride | null,
   uiStyleSlug?: DesignUiStyleSlug | string | null,
 ): DesignTokens {
-  const base = foundation.tokens;
   const styleDef = resolveDesignUiStyleBySlug(uiStyleSlug);
-  const mod = styleDef.modifiers;
+  const native = styleDef.nativeTokens;
+  const darkNativeColor = DARK_NATIVE_TOKENS_BY_STYLE[styleDef.slug];
 
-  let mode: "light" | "dark" = base.mode;
-  let color = { ...base.color };
+  const mode: "light" | "dark" =
+    override?.colorMode ?? (palette ? palette.tokens.mode : native.mode);
 
-  if (mod.forceMode === "dark" && mode === "light") {
-    mode = "dark";
-    color = {
-      ...color,
-      bg: "#0B101D",
-      surface: "#141B2D",
-      surfaceAlt: "#1B243B",
-      text: "#F1F5F9",
-      muted: "#94A3B8",
-      border: "#29354F",
-      success: "#22C55E",
-      warning: "#F59E0B",
-      danger: "#F87171",
-    };
-
-    if (!override?.primary) {
-      color.primary = adaptColorForDarkSurface({
-        hex: color.primary,
-        surfaceHex: color.surface,
-        fallbackAccentHex: color.accent,
-        minSurfaceRatio: 3.5,
-        requireReadableText: true,
-      });
-    }
-    color.accent = adaptColorForDarkSurface({
-      hex: color.accent,
-      surfaceHex: color.surface,
-      minSurfaceRatio: 3.0,
-      requireReadableText: false,
-    });
-  } else if (mode === "dark") {
-    if (!override?.primary && contrastRatio(color.primary, color.surface) < 3.5) {
-      color.primary = adaptColorForDarkSurface({
-        hex: color.primary,
-        surfaceHex: color.surface,
-        fallbackAccentHex: color.accent,
-        minSurfaceRatio: 3.5,
-        requireReadableText: true,
-      });
-    }
-    if (contrastRatio(color.accent, color.surface) < 3.0) {
-      color.accent = adaptColorForDarkSurface({
-        hex: color.accent,
-        surfaceHex: color.surface,
-        minSurfaceRatio: 3.0,
-        requireReadableText: false,
-      });
-    }
+  let color: DesignTokens["color"];
+  if (!palette) {
+    color = mode === "dark" ? { ...darkNativeColor } : { ...native.color };
+  } else if (mode === palette.tokens.mode) {
+    color = { ...palette.tokens.color };
+  } else {
+    const baseModeColors = mode === "dark" ? darkNativeColor : native.color;
+    color = adaptPaletteColorsToMode(palette.tokens.color, baseModeColors, mode);
   }
 
-  if (override?.primary) {
-    const contrast = pickReadableContrast(override.primary);
+  if (override?.primary && isValidHexColor(override.primary.trim())) {
+    const contrast = pickReadableContrast(override.primary.trim());
     if (contrast.ok) {
       color.primary = override.primary.trim();
       color.primaryContrast = contrast.contrastHex;
@@ -118,72 +227,38 @@ export function resolveDesignTokens(
     }
   }
 
-  if (mod.highContrast) {
-    if (mode === "dark") {
-      color.bg = "#04060A";
-      color.surface = "#0D111A";
-      color.surfaceAlt = "#151C28";
-      color.text = "#FFFFFF";
-      color.muted = "#D1D5DB";
-      color.border = "#E2E8F0";
-    } else {
-      color.bg = "#FFFFFF";
-      color.surface = "#FFFFFF";
-      color.surfaceAlt = "#F3F4F6";
-      color.text = "#000000";
-      color.muted = "#1F2937";
-      color.border = "#111827";
-    }
-  }
-
-  if (mod.monochrome) {
-    color.accent = color.primary;
-  }
-
   const presetMult = override?.radiusPreset
     ? RADIUS_MULTIPLIER[override.radiusPreset]
     : 1;
-  const styleMult = mod.radiusScale ?? 1;
-  const combinedMult = presetMult * styleMult;
-
-  const baseRadius = mod.radiusOverride ?? base.radius;
-  const isZeroSharpStyle =
-    mod.radiusOverride?.sm === 0 &&
-    mod.radiusOverride?.md === 0 &&
-    mod.radiusOverride?.lg === 0;
-
-  const radius = isZeroSharpStyle
-    ? { sm: 0, md: 0, lg: 0 }
-    : {
-        sm: Math.max(0, Math.round(baseRadius.sm * combinedMult)),
-        md: Math.max(0, Math.round(baseRadius.md * combinedMult)),
-        lg: Math.max(0, Math.round(baseRadius.lg * combinedMult)),
-      };
+  const baseRadius = native.radius;
+  const radius =
+    styleDef.slug === "neo-brutalism" && override?.radiusPreset === "round"
+      ? { sm: 6, md: 10, lg: 16 }
+      : {
+          sm: Math.max(0, Math.round(baseRadius.sm * presetMult)),
+          md: Math.max(0, Math.round(baseRadius.md * presetMult)),
+          lg: Math.max(0, Math.round(baseRadius.lg * presetMult)),
+        };
 
   const font = {
-    display: mod.displayFontOverride ?? base.font.display,
-    body: mod.bodyFontOverride ?? base.font.body,
-    mono: base.font.mono,
+    display: native.font.display,
+    body: native.font.body,
+    mono: native.font.mono,
   };
 
-  // Avoid self-referential cycle: when a UI style uses var(--vk-shadow-1) as its cardShadow,
-  // keep --vk-shadow-1 anchored to the concrete foundation shadow token.
-  const concreteCardShadow =
-    mod.cardShadow && !mod.cardShadow.includes("var(--vk-shadow-")
-      ? mod.cardShadow
-      : undefined;
   const shadow = {
-    s1: concreteCardShadow || base.shadow.s1,
-    s2: base.shadow.s2,
+    s1: native.shadow.s1,
+    s2: native.shadow.s2,
   };
 
   return {
-    ...base,
     mode,
     color,
     font,
     radius,
+    space: [...native.space] as DesignTokens["space"],
     shadow,
+    text: { ...native.text },
   };
 }
 
@@ -213,10 +288,6 @@ function findMatchingMix(
   return null;
 }
 
-/**
- * Derives 4 chart series colors from foundation/style tokens so every series
- * maintains >= 3.0 contrast against surface and adjacent series.
- */
 export function resolveChartPalette(tokens: DesignTokens): ChartPalette {
   const surface = isValidHexColor(tokens.color.surface)
     ? tokens.color.surface.trim().toUpperCase()
@@ -305,12 +376,26 @@ export function renderCssVariables(
   platform: DesignPlatform,
   uiStyleSlug?: DesignUiStyleSlug | string | null,
   effectLevel?: DesignEffectLevel | null,
+  radiusPreset?: DesignRadiusPreset | null,
 ): string {
   const styleDef = resolveDesignUiStyleBySlug(uiStyleSlug);
   const mod = styleDef.modifiers;
   const kit = resolveStyleKit(styleDef.slug);
   const dna = kit.dna;
   const isCalm = effectLevel === "calm";
+  const hasRadiusOverride = radiusPreset === "sharp" || radiusPreset === "round";
+  const effectiveBtnRadius = hasRadiusOverride
+    ? `${tokens.radius.md}px`
+    : mod.btnRadius;
+  const effectiveControlRadius = hasRadiusOverride
+    ? `${tokens.radius.sm}px`
+    : dna.shape.control;
+  const effectiveCardRadius = hasRadiusOverride
+    ? `${tokens.radius.md}px`
+    : dna.shape.card;
+  const effectiveModalRadius = hasRadiusOverride
+    ? `${tokens.radius.lg}px`
+    : dna.shape.modal;
   const chartPalette = resolveChartPalette(tokens);
   const fxHighlight =
     tokens.mode === "dark"
@@ -350,7 +435,7 @@ export function renderCssVariables(
     `  --vk-text-xl: ${tokens.text.xl}px;`,
     `  --vk-text-2xl: ${tokens.text["2xl"]}px;`,
     `  --vk-text-3xl: ${tokens.text["3xl"]}px;`,
-    `  --vk-btn-radius: ${mod.btnRadius};`,
+    `  --vk-btn-radius: ${effectiveBtnRadius};`,
     `  --vk-btn-border: ${mod.btnBorder};`,
     `  --vk-btn-shadow: ${mod.btnShadow};`,
     `  --vk-btn-shadow-hover: ${isCalm ? mod.btnShadow : mod.btnShadowHover};`,
@@ -370,10 +455,10 @@ export function renderCssVariables(
     `  --vk-chart-3: ${chartPalette.chart3};`,
     `  --vk-chart-4: ${chartPalette.chart4};`,
     `  --vk-icon-stroke: ${dna.icon.strokeWidth}px;`,
-    `  --vk-dna-radius-control: ${dna.shape.control};`,
-    `  --vk-dna-radius-card: ${dna.shape.card};`,
+    `  --vk-dna-radius-control: ${effectiveControlRadius};`,
+    `  --vk-dna-radius-card: ${effectiveCardRadius};`,
     `  --vk-dna-radius-chip: ${dna.shape.chip};`,
-    `  --vk-dna-radius-modal: ${dna.shape.modal};`,
+    `  --vk-dna-radius-modal: ${effectiveModalRadius};`,
     `  --vk-dna-radius-badge: ${dna.shape.badge};`,
     `  --vk-dna-edge-width: ${dna.edge.width};`,
     `  --vk-dna-edge-style: ${dna.edge.style};`,
@@ -420,7 +505,7 @@ function collectGoogleFontFamilies(
   tokensList: readonly DesignTokens[],
 ): string[] {
   const families = new Set<string>();
-  const extractPrimaryFamily = (stack: string) => {
+  const extractFamily = (stack: string) => {
     const first = stack.split(",")[0]?.trim().replace(/^['"]|['"]$/g, "");
     if (first && !SYSTEM_FONT_FAMILIES.has(first)) {
       families.add(first);
@@ -428,9 +513,9 @@ function collectGoogleFontFamilies(
   };
 
   for (const tokens of tokensList) {
-    extractPrimaryFamily(tokens.font.display);
-    extractPrimaryFamily(tokens.font.body);
-    extractPrimaryFamily(tokens.font.mono);
+    extractFamily(tokens.font.display);
+    extractFamily(tokens.font.body);
+    extractFamily(tokens.font.mono);
   }
 
   if (families.size === 0) {
@@ -442,11 +527,10 @@ function collectGoogleFontFamilies(
 
 function formatGoogleFontsHref(families: readonly string[]): string {
   const query = families
-    .map((f) =>
-      SINGLE_WEIGHT_FONTS.has(f)
-        ? `family=${encodeURIComponent(f)}:wght@400`
-        : `family=${encodeURIComponent(f)}:wght@400;500;600;700`,
-    )
+    .map((f) => {
+      const w = FONT_WEIGHT_SPEC.get(f) ?? "400;500;600;700";
+      return `family=${encodeURIComponent(f)}:wght@${w}`;
+    })
     .join("&");
 
   return `https://fonts.googleapis.com/css2?${query}&display=swap`;
@@ -459,7 +543,9 @@ export function buildGoogleFontsHref(tokens: DesignTokens): string {
 export function buildCatalogGoogleFontsHref(
   foundations: ReadonlyArray<{ tokens: DesignTokens }>,
 ): string {
-  return formatGoogleFontsHref(
-    collectGoogleFontFamilies(foundations.map((f) => f.tokens)),
-  );
+  const allTokens = [
+    ...foundations.map((f) => f.tokens),
+    ...DESIGN_UI_STYLES.map((s) => s.nativeTokens),
+  ];
+  return formatGoogleFontsHref(collectGoogleFontFamilies(allTokens));
 }

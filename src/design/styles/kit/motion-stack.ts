@@ -48,64 +48,23 @@ export interface MotionStackProfile {
   motionCard: MotionCardStackConfig;
 }
 
-const INSTANT_SLUGS = new Set<DesignUiStyleSlug>([
-  "brutalism",
-  "terminal",
-  "high-contrast",
-  "flat-design",
-]);
-
-const CALM_EDITORIAL_SLUGS = new Set<DesignUiStyleSlug>([
-  "minimalism",
-  "swiss-typographic",
-  "editorial-magazine",
-  "monochromatic",
-  "dark-mode",
-  "flat-2-0",
-  "fluent-design",
-  "bento-grid",
-]);
-
 const TACTILE_ORGANIC_SLUGS = new Set<DesignUiStyleSlug>([
   "claymorphism",
-  "material-you",
   "liquid-glass",
-  "corporate-memphis",
-  "organic-hand-drawn",
-  "collage-scrapbook",
-  "gamified-ui",
   "neumorphism",
-  "skeuomorphism",
 ]);
 
 const EXPRESSIVE_GRAPHIC_SLUGS = new Set<DesignUiStyleSlug>([
-  "neubrutalism",
-  "manga",
-  "bauhaus",
+  "neo-brutalism",
   "maximalism",
-  "isometric-3d",
-  "retro-y2k",
-]);
-
-const FUTURISTIC_PIXEL_SLUGS = new Set<DesignUiStyleSlug>([
-  "cyberpunk-scifi",
-  "vaporwave-synthwave",
-  "pixel-art-8bit",
 ]);
 
 function resolveTier(slug: DesignUiStyleSlug): MotionStackTier {
-  if (INSTANT_SLUGS.has(slug)) return "instant";
-  if (CALM_EDITORIAL_SLUGS.has(slug)) return "calm-editorial";
   if (TACTILE_ORGANIC_SLUGS.has(slug)) return "tactile-organic";
   if (EXPRESSIVE_GRAPHIC_SLUGS.has(slug)) return "expressive-graphic";
-  if (FUTURISTIC_PIXEL_SLUGS.has(slug)) return "futuristic-pixel";
   return "cinematic-narrative";
 }
 
-/**
- * Resolves the calibrated GSAP + ScrollTrigger, Motion (motion.dev), and Lenis
- * profile for any of the 37 UI/UX styles and effect levels.
- */
 export function resolveMotionStackProfile(
   slug: string,
   effectLevel: DesignEffectLevel = "balanced",
@@ -121,148 +80,6 @@ export function resolveMotionStackProfile(
   let motionCard: MotionCardStackConfig;
 
   switch (tier) {
-    case "instant": {
-      if (resolvedSlug === "brutalism") {
-        lenis = {
-          enabled: !isCalm,
-          lerp: 0.18,
-          duration: 0.65,
-          smoothWheel: true,
-          reason:
-            "Smooth scroll tegas dengan inersia singkat menjaga karakter brutalist tetap responsif.",
-        };
-        gsapWords = {
-          enabled: true,
-          y: isCalm ? 6 : 16,
-          x: 0,
-          duration: isCalm ? 0.22 : 0.32,
-          stagger: 0.035,
-          ease: "power4.out",
-          start: "top 92%",
-        };
-        motionCard = {
-          enabled: true,
-          enterY: isCalm ? 6 : 16,
-          enterScale: 1,
-          duration: isCalm ? 0.22 : 0.3,
-          hoverY: isCalm ? 0 : -3,
-          hoverX: isCalm ? 0 : -3,
-          hoverScale: 1,
-        };
-      } else if (resolvedSlug === "terminal") {
-        lenis = {
-          enabled: !isCalm,
-          lerp: 0.2,
-          duration: 0.55,
-          smoothWheel: true,
-          reason:
-            "Scroll cepat dan ringkas ala konsol agar tetap nyaman tanpa terasa lambat.",
-        };
-        gsapWords = {
-          enabled: true,
-          y: 0,
-          x: isCalm ? -4 : -12,
-          duration: isCalm ? 0.18 : 0.26,
-          stagger: 0.03,
-          ease: "steps(3)",
-          start: "top 92%",
-        };
-        motionCard = {
-          enabled: true,
-          enterY: isCalm ? 4 : 10,
-          enterScale: 1,
-          duration: isCalm ? 0.18 : 0.24,
-          hoverY: 0,
-          hoverX: isCalm ? 0 : 3,
-          hoverScale: 1,
-        };
-      } else if (resolvedSlug === "flat-design") {
-        lenis = {
-          enabled: !isCalm,
-          lerp: 0.17,
-          duration: 0.7,
-          smoothWheel: true,
-          reason:
-            "Smooth scroll bersih dan ringan selaras dengan permukaan datar tanpa bayangan.",
-        };
-        gsapWords = {
-          enabled: true,
-          y: isCalm ? 4 : 12,
-          x: 0,
-          duration: isCalm ? 0.2 : 0.3,
-          stagger: 0.03,
-          ease: "power2.out",
-          start: "top 92%",
-        };
-        motionCard = {
-          enabled: true,
-          enterY: isCalm ? 4 : 12,
-          enterScale: 1,
-          duration: isCalm ? 0.2 : 0.28,
-          hoverY: isCalm ? 0 : -2,
-          hoverX: 0,
-          hoverScale: 1,
-        };
-      } else {
-        lenis = {
-          enabled: !isCalm,
-          lerp: 0.16,
-          duration: 0.7,
-          smoothWheel: true,
-          reason:
-            "Smooth scroll terkendali mendukung keterbacaan tinggi pada mode kontras maksimum.",
-        };
-        gsapWords = {
-          enabled: true,
-          y: isCalm ? 4 : 12,
-          x: 0,
-          duration: isCalm ? 0.2 : 0.3,
-          stagger: 0.03,
-          ease: "power2.out",
-          start: "top 92%",
-        };
-        motionCard = {
-          enabled: true,
-          enterY: isCalm ? 4 : 12,
-          enterScale: 1,
-          duration: isCalm ? 0.2 : 0.28,
-          hoverY: isCalm ? 0 : -2,
-          hoverX: 0,
-          hoverScale: 1,
-        };
-      }
-      break;
-    }
-
-    case "calm-editorial":
-      lenis = {
-        enabled: !isCalm,
-        lerp: 0.11,
-        duration: 1.0,
-        smoothWheel: true,
-        reason:
-          "Smooth scroll ringan dan terkendali menjaga keterbacaan tipografi.",
-      };
-      gsapWords = {
-        enabled: true,
-        y: isCalm ? 6 : 18,
-        x: 0,
-        duration: isCalm ? 0.28 : 0.52,
-        stagger: 0.045,
-        ease: "power2.out",
-        start: "top 92%",
-      };
-      motionCard = {
-        enabled: true,
-        enterY: isCalm ? 6 : 16,
-        enterScale: isCalm ? 1 : 0.98,
-        duration: isCalm ? 0.24 : 0.42,
-        hoverY: isCalm ? 0 : -3,
-        hoverX: 0,
-        hoverScale: 1,
-      };
-      break;
-
     case "tactile-organic":
       lenis = {
         enabled: !isCalm,
@@ -274,21 +91,21 @@ export function resolveMotionStackProfile(
       };
       gsapWords = {
         enabled: true,
-        y: isCalm ? 8 : 22,
+        y: isCalm ? 8 : 20,
         x: 0,
-        duration: isCalm ? 0.32 : 0.58,
-        stagger: 0.05,
+        duration: isCalm ? 0.3 : 0.54,
+        stagger: 0.045,
         ease: "back.out(1.15)",
         start: "top 92%",
       };
       motionCard = {
         enabled: true,
-        enterY: isCalm ? 8 : 20,
+        enterY: isCalm ? 8 : 18,
         enterScale: isCalm ? 0.99 : 0.96,
-        duration: isCalm ? 0.28 : 0.48,
+        duration: isCalm ? 0.28 : 0.45,
         hoverY: isCalm ? 0 : -4,
         hoverX: 0,
-        hoverScale: isCalm ? 1 : 1.018,
+        hoverScale: isCalm ? 1 : 1.015,
       };
       break;
 
@@ -296,16 +113,16 @@ export function resolveMotionStackProfile(
       lenis = {
         enabled: !isCalm,
         lerp: 0.13,
-        duration: 0.9,
+        duration: 0.85,
         smoothWheel: true,
         reason:
-          "Smooth scroll responsif menjaga ritme grafis tetap tegas tanpa terasa lambat.",
+          "Smooth scroll responsif menjaga ritme grafis tegas tanpa terasa lambat.",
       };
       gsapWords = {
         enabled: true,
-        y: resolvedSlug === "manga" || resolvedSlug === "bauhaus" ? 0 : isCalm ? 8 : 20,
-        x: resolvedSlug === "manga" || resolvedSlug === "bauhaus" ? -18 : 0,
-        duration: isCalm ? 0.26 : 0.46,
+        y: isCalm ? 8 : 18,
+        x: 0,
+        duration: isCalm ? 0.24 : 0.42,
         stagger: 0.04,
         ease: "power3.out",
         start: "top 92%",
@@ -314,71 +131,40 @@ export function resolveMotionStackProfile(
         enabled: true,
         enterY: isCalm ? 8 : 16,
         enterScale: 0.97,
-        duration: isCalm ? 0.26 : 0.4,
+        duration: isCalm ? 0.24 : 0.38,
         hoverY: isCalm ? 0 : -3,
         hoverX: isCalm ? 0 : -3,
         hoverScale: 1,
       };
       break;
 
-    case "futuristic-pixel": {
-      const isPixel = resolvedSlug === "pixel-art-8bit";
-      lenis = {
-        enabled: !isCalm,
-        lerp: isPixel ? 0.2 : 0.11,
-        duration: isPixel ? 0.55 : 1.0,
-        smoothWheel: true,
-        reason: isPixel
-          ? "Scroll cepat dan ringan selaras dengan ritme 8-bit bertangga."
-          : "Smooth scroll terukur mendukung atmosfer futuristik tanpa mual gerak.",
-      };
-      gsapWords = {
-        enabled: true,
-        y: isPixel ? 14 : 0,
-        x: isPixel ? 0 : -16,
-        duration: isPixel ? 0.36 : 0.44,
-        stagger: 0.04,
-        ease: isPixel ? "steps(4)" : "power2.out",
-        start: "top 92%",
-      };
-      motionCard = {
-        enabled: true,
-        enterY: isCalm ? 6 : 14,
-        enterScale: isPixel ? 1 : 0.97,
-        duration: isCalm ? 0.24 : isPixel ? 0.32 : 0.38,
-        hoverY: isCalm ? 0 : isPixel ? 0 : -3,
-        hoverX: isCalm ? 0 : isPixel ? 4 : 0,
-        hoverScale: isCalm || isPixel ? 1 : 1.015,
-      };
-      break;
-    }
-
     case "cinematic-narrative":
+    default:
       lenis = {
         enabled: !isCalm,
         lerp: isExpressive ? 0.07 : 0.08,
-        duration: isExpressive ? 1.3 : 1.2,
+        duration: isExpressive ? 1.3 : 1.15,
         smoothWheel: true,
         reason:
-          "Smooth scroll sinematik tersinkron ke ScrollTrigger mendukung alur narasi dan kedalaman.",
+          "Smooth scroll halus mendukung lapisan kaca tembus pandang dan kedalaman visual.",
       };
       gsapWords = {
         enabled: true,
-        y: resolvedSlug === "kinetic-typography" ? 0 : isCalm ? 8 : 24,
-        x: resolvedSlug === "kinetic-typography" ? -22 : 0,
-        duration: isCalm ? 0.32 : 0.62,
-        stagger: 0.055,
+        y: isCalm ? 8 : 22,
+        x: 0,
+        duration: isCalm ? 0.3 : 0.56,
+        stagger: 0.05,
         ease: "power3.out",
         start: "top 90%",
       };
       motionCard = {
         enabled: true,
-        enterY: isCalm ? 8 : 22,
+        enterY: isCalm ? 8 : 20,
         enterScale: isCalm ? 0.99 : 0.96,
-        duration: isCalm ? 0.28 : 0.5,
+        duration: isCalm ? 0.28 : 0.48,
         hoverY: isCalm ? 0 : -4,
         hoverX: 0,
-        hoverScale: isCalm ? 1 : 1.018,
+        hoverScale: isCalm ? 1 : 1.015,
       };
       break;
   }
@@ -416,7 +202,7 @@ export function buildMotionStackContract(
     reduced_motion_rule:
       "Wajib memeriksa prefers-reduced-motion: reduce; saat aktif, matikan Lenis, tampilkan judul langsung tanpa split animasi, dan hentikan transform Motion.",
     preview_attribute_hint:
-      'Pada HTML pratinjau DesignKit (tanpa <script>), tandai judul dengan data-vk-reveal="words" dan gunakan .vk-card/.vk-stat agar runtime pratinjau menghidupkan GSAP, Motion, dan Lenis secara otomatis.',
+      'Pada HTML pratinjau DesignKit (tanpa <script>), tandai judul dengan data-vk-reveal="words" dan gunakan kelas kit agar runtime pratinjau menghidupkan GSAP, Motion, dan Lenis secara otomatis.',
   };
 }
 

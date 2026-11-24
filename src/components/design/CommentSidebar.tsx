@@ -134,6 +134,7 @@ export function CommentSidebar({
         <div className="flex items-center gap-1">
           <button
             type="button"
+            aria-pressed={filter === "open"}
             onClick={() => setFilter("open")}
             className={`inline-flex h-7 sm:h-auto items-center justify-center rounded px-2 sm:px-2.5 py-0.5 text-[11px] sm:text-xs cursor-pointer ${
               filter === "open"
@@ -145,6 +146,7 @@ export function CommentSidebar({
           </button>
           <button
             type="button"
+            aria-pressed={filter === "resolved"}
             onClick={() => setFilter("resolved")}
             className={`inline-flex h-7 sm:h-auto items-center justify-center rounded px-2 sm:px-2.5 py-0.5 text-[11px] sm:text-xs cursor-pointer ${
               filter === "resolved"

@@ -1,7 +1,7 @@
 "use client";
 
 import { Check, Copy, Send, Sparkles, X } from "lucide-react";
-import { useState, type KeyboardEvent, type RefObject } from "react";
+import { useEffect, useRef, useState, type KeyboardEvent, type RefObject } from "react";
 import type { DesignPageViewItem } from "@/components/design/PlanEditor";
 import { Button } from "@/components/ui/button";
 import {
@@ -9,8 +9,10 @@ import {
   type RevisionPopoverPosition,
 } from "@/design/canvas-flow";
 import {
+  appendQuickRevisionChip,
   QUICK_REVISION_CHIPS,
   submitAreaComment,
+  WHOLE_PAGE_COMMENT_VK_ID,
 } from "@/design/comment-api";
 import {
   describeSemanticAreaLabel,
@@ -48,6 +50,15 @@ export function CanvasPromptBar({
   const [saving, setSaving] = useState(false);
   const [copiedPrompt, setCopiedPrompt] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const copiedTimerRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (copiedTimerRef.current !== null) {
+        window.clearTimeout(copiedTimerRef.current);
+      }
+    };
+  }, []);
 
   const activePageKey = pendingTarget?.pageKey ?? selectedPage?.key ?? null;
   const [prevActivePageKey, setPrevActivePageKey] = useState(activePageKey);
@@ -72,6 +83,7 @@ export function CanvasPromptBar({
     : undefined;
 
   const ancestors = pendingTarget?.element.ancestors ?? [];
+
   const isAnchoredSide =
     Boolean(anchorPosition) && anchorPosition?.placement !== "bottom";
 
@@ -84,7 +96,7 @@ export function CanvasPromptBar({
     const element = pendingTarget
       ? pendingTarget.element
       : {
-          vk_id: "frame",
+          vk_id: WHOLE_PAGE_COMMENT_VK_ID,
           tag: "screen",
           text: activePageTitle.slice(0, 80),
           rect: { x: 24, y: 24, width: 140, height: 56 },
@@ -120,7 +132,13 @@ export function CanvasPromptBar({
     try {
       await navigator.clipboard.writeText(text);
       setCopiedPrompt(true);
-      setTimeout(() => setCopiedPrompt(false), 1800);
+      if (copiedTimerRef.current !== null) {
+        window.clearTimeout(copiedTimerRef.current);
+      }
+      copiedTimerRef.current = window.setTimeout(
+        () => setCopiedPrompt(false),
+        1800,
+      );
     } catch {
       setError("Clipboard diblokir browser. Kirim sebagai komentar saja.");
     }
@@ -234,9 +252,7 @@ export function CanvasPromptBar({
             type="button"
             disabled={isCommentBlocked}
             onClick={() =>
-              onDraftChange(
-                draft.trim() ? `${draft.trim()}. ${chip}` : `${chip}: `,
-              )
+              onDraftChange(appendQuickRevisionChip(draft, chip))
             }
             className="rounded border border-border bg-background px-1.5 sm:px-2 py-0.5 text-[10px] text-muted hover:text-foreground hover:border-accent/50 transition-colors cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed"
           >

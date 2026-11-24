@@ -15,23 +15,32 @@ import {
   RotateCcw,
   Search,
 } from "lucide-react";
-import { useEffect, useId, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
+import { BackgroundPatternPicker } from "@/components/design/BackgroundPatternPicker";
 import {
   DeviceToggle,
   type DeviceViewportKey,
 } from "@/components/design/DeviceToggle";
 import {
   SHOWCASE_QUICK_JUMPS,
+  buildPatternPatchMessage,
   buildStageDoc,
   buildStageDocKey,
   buildTokenPatchMessage,
   filterDesignUiStyles,
   moveStyleSelection,
+  resolveShouldResetFrameOnFullscreenStyle,
+  resolveUncontrolledPatternId,
+  resolveUncontrolledPatternTone,
 } from "@/components/design/style-stage-helpers";
 import { useMotionRuntimeCode } from "@/components/design/use-motion-runtime-url";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import {
+  getDialogFocusableElements,
+  trapDialogTabKey,
+} from "@/design/focus-helpers";
 import type {
   DesignFoundationSeed,
   DesignTokens,
@@ -39,19 +48,32 @@ import type {
 import {
   DESIGN_UI_STYLES,
   resolveDesignUiStyleBySlug,
+  resolveDesignUiStylePattern,
   type DesignUiStyleSlug,
 } from "@/design/styles/catalog";
 import { resolveStyleKit } from "@/design/styles/kit/registry";
 import { resolveDesignTokens } from "@/design/tokens";
-import type { DesignPlatform } from "@/lib/schemas/design";
+import type {
+  DesignBackgroundPatternTone,
+  DesignEffectLevel,
+  DesignPlatform,
+  DesignRadiusPreset,
+} from "@/lib/schemas/design";
 import { cn } from "@/lib/utils";
 
 interface StyleShowcaseStageProps {
   slug: DesignUiStyleSlug;
   onChangeStyle?: (slug: DesignUiStyleSlug) => void;
-  foundation: DesignFoundationSeed;
+  foundation: DesignFoundationSeed | null;
   tokens: DesignTokens;
   platform: DesignPlatform;
+  effectLevel?: DesignEffectLevel | null;
+  radiusPreset?: DesignRadiusPreset | null;
+  backgroundPattern?: string | null;
+  onChangeBackgroundPattern?: (patternId: string) => void;
+  backgroundPatternTone?: DesignBackgroundPatternTone;
+  onChangeBackgroundPatternTone?: (tone: DesignBackgroundPatternTone) => void;
+  hasPrimaryOverride?: boolean;
   className?: string;
 }
 
@@ -59,6 +81,8 @@ interface DocSnapshot {
   key: string;
   html: string;
   initialVarsCss: string;
+  initialPattern: string;
+  initialTone: DesignBackgroundPatternTone;
   error: string | null;
 }
 
@@ -66,29 +90,60 @@ const RATIONALE_ITEMS: ReadonlyArray<{
   key: "color" | "type" | "icon" | "depth" | "motion";
   label: string;
 }> = [
-  { key: "color", label: "Warna" },
-  { key: "type", label: "Tipografi" },
-  { key: "icon", label: "Ikon" },
-  { key: "depth", label: "Kedalaman" },
-  { key: "motion", label: "Gerak" },
-];
+    { key: "color", label: "Warna" },
+    { key: "type", label: "Tipografi" },
+    { key: "icon", label: "Ikon" },
+    { key: "depth", label: "Kedalaman" },
+    { key: "motion", label: "Gerak" },
+  ];
 
 function createDocSnapshot(
   docKey: string,
   slug: DesignUiStyleSlug,
   tokens: DesignTokens,
   platform: DesignPlatform,
+  effectLevel: DesignEffectLevel | null | undefined,
+  radiusPreset: DesignRadiusPreset | null | undefined,
+  backgroundPattern: string,
+  backgroundPatternTone: DesignBackgroundPatternTone,
+  hasCustomPalette: boolean,
+  hasPrimaryOverride: boolean,
   motionRuntimeCode: string | null,
 ): DocSnapshot {
   try {
-    const html = buildStageDoc({ slug, tokens, platform, motionRuntimeCode });
-    const initialVarsCss = buildTokenPatchMessage(tokens, platform, slug).css;
-    return { key: docKey, html, initialVarsCss, error: null };
+    const html = buildStageDoc({
+      slug,
+      tokens,
+      platform,
+      effectLevel,
+      radiusPreset,
+      backgroundPattern,
+      backgroundPatternTone,
+      hasCustomPalette,
+      hasPrimaryOverride,
+      motionRuntimeCode,
+    });
+    const initialVarsCss = buildTokenPatchMessage(tokens, platform, slug, {
+      effectLevel,
+      radiusPreset,
+      hasCustomPalette,
+      hasPrimaryOverride,
+    }).css;
+    return {
+      key: docKey,
+      html,
+      initialVarsCss,
+      initialPattern: backgroundPattern,
+      initialTone: backgroundPatternTone,
+      error: null,
+    };
   } catch (err) {
     return {
       key: docKey,
       html: "",
       initialVarsCss: "",
+      initialPattern: "none",
+      initialTone: "neutral",
       error:
         err instanceof Error
           ? err.message
@@ -107,10 +162,21 @@ export function StyleShowcaseStage({
   foundation,
   tokens,
   platform,
+  effectLevel,
+  radiusPreset,
+  backgroundPattern = "none",
+  onChangeBackgroundPattern,
+  backgroundPatternTone = "neutral",
+  onChangeBackgroundPatternTone,
+  hasPrimaryOverride = false,
   className,
 }: StyleShowcaseStageProps) {
   const [localSlugOverride, setLocalSlugOverride] =
     useState<DesignUiStyleSlug | null>(null);
+  const [localPatternOverride, setLocalPatternOverride] =
+    useState<string | null>(null);
+  const [localToneOverride, setLocalToneOverride] =
+    useState<DesignBackgroundPatternTone | null>(null);
   const [styleMenuOpen, setStyleMenuOpen] = useState(false);
   const [styleMenuQuery, setStyleMenuQuery] = useState("");
   const stylePickerRef = useRef<HTMLDivElement | null>(null);
@@ -122,6 +188,22 @@ export function StyleShowcaseStage({
     [effectiveSlug],
   );
   const kit = useMemo(() => resolveStyleKit(styleDef.slug), [styleDef.slug]);
+  const effectivePatternId = resolveUncontrolledPatternId(
+    backgroundPattern,
+    onChangeBackgroundPattern,
+    localPatternOverride,
+  );
+  const activePattern = useMemo(
+    () => resolveDesignUiStylePattern(styleDef.slug, effectivePatternId),
+    [styleDef.slug, effectivePatternId],
+  );
+  const effectiveTone: DesignBackgroundPatternTone =
+    resolveUncontrolledPatternTone(
+      backgroundPatternTone,
+      onChangeBackgroundPatternTone,
+      localToneOverride,
+    );
+  const hasCustomPalette = Boolean(foundation);
   const effectiveTokens = useMemo(
     () =>
       !onChangeStyle && localSlugOverride && localSlugOverride !== slug
@@ -158,6 +240,7 @@ export function StyleShowcaseStage({
     slug: styleDef.slug,
     platform: stagePlatform,
     hasMotionRuntime: Boolean(motionRuntimeCode),
+    effectLevel,
     revision: simulationRevision,
   });
 
@@ -167,6 +250,12 @@ export function StyleShowcaseStage({
       styleDef.slug,
       effectiveTokens,
       stagePlatform,
+      effectLevel,
+      radiusPreset,
+      activePattern.id,
+      effectiveTone,
+      hasCustomPalette,
+      hasPrimaryOverride,
       motionRuntimeCode,
     ),
   );
@@ -177,6 +266,12 @@ export function StyleShowcaseStage({
         styleDef.slug,
         effectiveTokens,
         stagePlatform,
+        effectLevel,
+        radiusPreset,
+        activePattern.id,
+        effectiveTone,
+        hasCustomPalette,
+        hasPrimaryOverride,
         motionRuntimeCode,
       ),
     );
@@ -190,18 +285,49 @@ export function StyleShowcaseStage({
   const [activeJump, setActiveJump] = useState<{
     key: string;
     sectionId: string;
-  }>({ key: docKey, sectionId: "identitas" });
+  }>({ key: docKey, sectionId: "foundation" });
   const [rationaleOpen, setRationaleOpen] = useState(false);
 
   const iframeRef = useRef<HTMLIFrameElement | null>(null);
   const fullscreenBtnRef = useRef<HTMLButtonElement | null>(null);
+  const fullscreenDialogRef = useRef<HTMLDivElement | null>(null);
   const latestTokensRef = useRef(effectiveTokens);
-  const lastPatchedRef = useRef<{ key: string; css: string } | null>(null);
+  const latestPatternRef = useRef(activePattern.id);
+  const latestToneRef = useRef(effectiveTone);
+  const latestPaletteFlagRef = useRef(hasCustomPalette);
+  const latestPrimaryFlagRef = useRef(hasPrimaryOverride);
+  const latestEffectLevelRef = useRef(effectLevel);
+  const latestRadiusPresetRef = useRef(radiusPreset);
+  const lastPatchedRef = useRef<{
+    key: string;
+    css: string;
+    bridgeCss: string;
+    mode: "light" | "dark";
+  } | null>(null);
+  const lastPatternPatchedRef = useRef<{
+    key: string;
+    pattern: string;
+    tone: DesignBackgroundPatternTone;
+  } | null>(null);
   const pendingJumpRef = useRef<string | null>(null);
 
   useEffect(() => {
     latestTokensRef.current = effectiveTokens;
-  }, [effectiveTokens]);
+    latestPatternRef.current = activePattern.id;
+    latestToneRef.current = effectiveTone;
+    latestPaletteFlagRef.current = hasCustomPalette;
+    latestPrimaryFlagRef.current = hasPrimaryOverride;
+    latestEffectLevelRef.current = effectLevel;
+    latestRadiusPresetRef.current = radiusPreset;
+  }, [
+    effectiveTokens,
+    activePattern.id,
+    effectiveTone,
+    hasCustomPalette,
+    hasPrimaryOverride,
+    effectLevel,
+    radiusPreset,
+  ]);
 
   useEffect(() => {
     if (!styleMenuOpen) return;
@@ -223,9 +349,40 @@ export function StyleShowcaseStage({
     };
   }, [styleMenuOpen]);
 
+  const handleToggleFullscreen = useCallback((next: boolean) => {
+    setErrorState(null);
+    setLoadedKey(null);
+    pendingJumpRef.current = null;
+    lastPatchedRef.current = null;
+    lastPatternPatchedRef.current = null;
+    if (!next) {
+      setStyleMenuOpen(false);
+    }
+    setIsFullscreen(next);
+    if (!next) {
+      window.requestAnimationFrame(() => {
+        fullscreenBtnRef.current?.focus();
+      });
+    }
+  }, []);
+
   useEffect(() => {
     if (!isFullscreen) return;
+    window.requestAnimationFrame(() => {
+      const dialogEl = fullscreenDialogRef.current;
+      if (!dialogEl) return;
+      const focusables = getDialogFocusableElements(dialogEl);
+      if (focusables.length > 0) {
+        focusables[0]!.focus();
+      } else {
+        dialogEl.focus();
+      }
+    });
     function handleFullscreenKeyDown(ev: KeyboardEvent) {
+      if (ev.key === "Tab") {
+        trapDialogTabKey(fullscreenDialogRef.current, ev);
+        return;
+      }
       if (ev.key === "Escape") {
         ev.preventDefault();
         ev.stopPropagation();
@@ -233,20 +390,17 @@ export function StyleShowcaseStage({
           setStyleMenuOpen(false);
           return;
         }
-        setIsFullscreen(false);
-        window.requestAnimationFrame(() => {
-          fullscreenBtnRef.current?.focus();
-        });
+        handleToggleFullscreen(false);
       }
     }
     window.addEventListener("keydown", handleFullscreenKeyDown, true);
     return () => {
       window.removeEventListener("keydown", handleFullscreenKeyDown, true);
     };
-  }, [isFullscreen, styleMenuOpen]);
+  }, [isFullscreen, styleMenuOpen, handleToggleFullscreen]);
 
   const activeJumpSection =
-    activeJump.key === docKey ? activeJump.sectionId : "identitas";
+    activeJump.key === docKey ? activeJump.sectionId : "foundation";
   const activeError =
     docSnapshot.error ??
     (errorState?.key === docKey ? errorState.message : null);
@@ -269,28 +423,92 @@ export function StyleShowcaseStage({
       effectiveTokens,
       stagePlatform,
       styleDef.slug,
+      {
+        effectLevel,
+        radiusPreset,
+        hasCustomPalette,
+        hasPrimaryOverride,
+      },
     );
     if (
       lastPatchedRef.current?.key === docKey &&
-      lastPatchedRef.current.css === patch.css
+      lastPatchedRef.current.css === patch.css &&
+      lastPatchedRef.current.bridgeCss === patch.bridgeCss &&
+      lastPatchedRef.current.mode === patch.mode
     ) {
       return;
     }
     const win = iframeRef.current?.contentWindow;
     if (!win) return;
     win.postMessage(patch, "*");
-    lastPatchedRef.current = { key: docKey, css: patch.css };
+    lastPatchedRef.current = {
+      key: docKey,
+      css: patch.css,
+      bridgeCss: patch.bridgeCss,
+      mode: patch.mode,
+    };
   }, [
     activeError,
     docKey,
+    effectLevel,
     effectiveTokens,
+    hasCustomPalette,
+    hasPrimaryOverride,
     loadedKey,
+    radiusPreset,
     stagePlatform,
+    styleDef.slug,
+  ]);
+
+  useEffect(() => {
+    if (loadedKey !== docKey || activeError) return;
+    const patPatch = buildPatternPatchMessage(
+      styleDef.slug,
+      activePattern.id,
+      effectiveTone,
+    );
+    if (
+      lastPatternPatchedRef.current?.key === docKey &&
+      lastPatternPatchedRef.current.pattern === patPatch.pattern &&
+      lastPatternPatchedRef.current.tone === patPatch.tone
+    ) {
+      return;
+    }
+    const win = iframeRef.current?.contentWindow;
+    if (!win) return;
+    win.postMessage(patPatch, "*");
+    lastPatternPatchedRef.current = {
+      key: docKey,
+      pattern: patPatch.pattern,
+      tone: patPatch.tone,
+    };
+  }, [
+    activeError,
+    activePattern.id,
+    effectiveTone,
+    docKey,
+    loadedKey,
     styleDef.slug,
   ]);
 
   function handleDeviceChange(next: DeviceViewportKey) {
     setDeviceSelection({ platform, value: next });
+  }
+
+  function handlePatternChange(nextPattern: string) {
+    if (onChangeBackgroundPattern) {
+      onChangeBackgroundPattern(nextPattern);
+    } else {
+      setLocalPatternOverride(nextPattern);
+    }
+  }
+
+  function handleToneChange(nextTone: DesignBackgroundPatternTone) {
+    if (onChangeBackgroundPatternTone) {
+      onChangeBackgroundPatternTone(nextTone);
+    } else {
+      setLocalToneOverride(nextTone);
+    }
   }
 
   function handleIframeLoad() {
@@ -300,11 +518,33 @@ export function StyleShowcaseStage({
       latestTokensRef.current,
       stagePlatform,
       styleDef.slug,
+      {
+        effectLevel: latestEffectLevelRef.current,
+        radiusPreset: latestRadiusPresetRef.current,
+        hasCustomPalette: latestPaletteFlagRef.current,
+        hasPrimaryOverride: latestPrimaryFlagRef.current,
+      },
     );
-    if (patch.css !== docSnapshot.initialVarsCss) {
-      iframeRef.current?.contentWindow?.postMessage(patch, "*");
-    }
-    lastPatchedRef.current = { key: docKey, css: patch.css };
+    iframeRef.current?.contentWindow?.postMessage(patch, "*");
+    lastPatchedRef.current = {
+      key: docKey,
+      css: patch.css,
+      bridgeCss: patch.bridgeCss,
+      mode: patch.mode,
+    };
+
+    const patPatch = buildPatternPatchMessage(
+      styleDef.slug,
+      latestPatternRef.current,
+      latestToneRef.current,
+    );
+    iframeRef.current?.contentWindow?.postMessage(patPatch, "*");
+    lastPatternPatchedRef.current = {
+      key: docKey,
+      pattern: patPatch.pattern,
+      tone: patPatch.tone,
+    };
+
     if (pendingJumpRef.current) {
       const targetSection = pendingJumpRef.current;
       pendingJumpRef.current = null;
@@ -327,27 +567,25 @@ export function StyleShowcaseStage({
     setLoadedKey(null);
     pendingJumpRef.current = null;
     lastPatchedRef.current = null;
+    lastPatternPatchedRef.current = null;
     setSimulationRevision((count) => count + 1);
   }
 
   function handleSelectFullscreenStyle(nextSlug: DesignUiStyleSlug) {
+    setStyleMenuOpen(false);
+    if (!resolveShouldResetFrameOnFullscreenStyle(styleDef.slug, nextSlug)) {
+      return;
+    }
     setErrorState(null);
     setLoadedKey(null);
     pendingJumpRef.current = null;
     lastPatchedRef.current = null;
-    setStyleMenuOpen(false);
+    lastPatternPatchedRef.current = null;
     if (onChangeStyle) {
       onChangeStyle(nextSlug);
     } else {
       setLocalSlugOverride(nextSlug);
     }
-  }
-
-  function handleToggleFullscreen(next: boolean) {
-    if (!next) {
-      setStyleMenuOpen(false);
-    }
-    setIsFullscreen(next);
   }
 
   function handleJumpTo(sectionId: string) {
@@ -363,6 +601,9 @@ export function StyleShowcaseStage({
   }
 
   const hideSecondaryBars = isFullscreen && fullscreenControlsCollapsed;
+  const paletteLabel = foundation
+    ? `Palet: ${foundation.name}`
+    : "Warna Asli Gaya";
 
   const stageContent = (
     <>
@@ -373,11 +614,15 @@ export function StyleShowcaseStage({
               {styleDef.number}. {styleDef.name}
             </h3>
             <Badge variant="neutral" className="text-foreground">
-              {styleDef.category}
+              .{styleDef.cssPrefix}-*
             </Badge>
-            <Badge variant="accent">
-              {foundation.name} x {styleDef.name}
-            </Badge>
+            <Badge variant="accent">{paletteLabel}</Badge>
+            {activePattern.id !== "none" && (
+              <Badge variant="neutral" className="text-foreground">
+                Pola: {activePattern.label} (
+                {effectiveTone === "colored" ? "Berwarna" : "Netral"})
+              </Badge>
+            )}
           </div>
           {!hideSecondaryBars && (
             <p className="text-[11px] sm:text-xs text-muted leading-snug">
@@ -401,7 +646,7 @@ export function StyleShowcaseStage({
             className="inline-flex items-center gap-1.5 min-h-[44px] sm:min-h-[30px] rounded-[8px] border border-border bg-surface px-2.5 py-1 text-[11px] font-medium text-foreground transition-colors cursor-pointer hover:border-accent/60 hover:bg-surface-elevated focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-accent"
           >
             <RotateCcw className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-            <span>Muat ulang simulasi</span>
+            <span>Muat ulang</span>
           </button>
           {isFullscreen && (
             <button
@@ -409,8 +654,8 @@ export function StyleShowcaseStage({
               aria-expanded={!fullscreenControlsCollapsed}
               aria-label={
                 fullscreenControlsCollapsed
-                  ? "Tampilkan bar navigasi dan ciri gaya"
-                  : "Ringkas bar navigasi dan ciri gaya"
+                  ? "Tampilkan bar navigasi dan pola latar"
+                  : "Ringkas bar navigasi dan pola latar"
               }
               onClick={() => setFullscreenControlsCollapsed((prev) => !prev)}
               className="inline-flex items-center gap-1.5 min-h-[44px] sm:min-h-[30px] rounded-[8px] border border-border bg-surface px-2.5 py-1 text-[11px] font-medium text-foreground transition-colors cursor-pointer hover:border-accent/60 hover:bg-surface-elevated focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-accent"
@@ -460,7 +705,7 @@ export function StyleShowcaseStage({
           <div className="flex flex-wrap items-center justify-between gap-2 shrink-0">
             <div
               role="group"
-              aria-label="Lompat ke bagian sampel"
+              aria-label="Lompat ke bagian katalog kit"
               className="flex flex-nowrap overflow-x-auto no-scrollbar pb-0.5 sm:flex-wrap items-center gap-1.5 min-w-0"
             >
               {SHOWCASE_QUICK_JUMPS.map((item) => {
@@ -537,11 +782,7 @@ export function StyleShowcaseStage({
                 </button>
 
                 {styleMenuOpen && (
-                  <div
-                    role="listbox"
-                    aria-label="Pilih gaya UI/UX"
-                    className="absolute right-0 top-[calc(100%+6px)] z-30 flex w-[min(320px,calc(100vw-24px))] flex-col gap-1.5 rounded-[10px] border border-border bg-surface p-2 shadow-xl"
-                  >
+                  <div className="absolute right-0 top-[calc(100%+6px)] z-30 flex w-[min(320px,calc(100vw-24px))] flex-col gap-1.5 rounded-[10px] border border-border bg-surface p-2 shadow-xl">
                     <div className="relative">
                       <Search
                         className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted"
@@ -554,10 +795,14 @@ export function StyleShowcaseStage({
                         onChange={(e) => setStyleMenuQuery(e.target.value)}
                         placeholder={`Cari ${DESIGN_UI_STYLES.length} gaya UI/UX...`}
                         aria-label="Cari gaya UI/UX"
-                        className="w-full min-h-[34px] rounded-[7px] border border-border bg-background pl-8 pr-2.5 text-xs text-foreground placeholder:text-muted focus-visible:outline-2 focus-visible:outline-accent"
+                        className="w-full min-h-[44px] sm:min-h-[34px] rounded-[7px] border border-border bg-background pl-8 pr-2.5 text-xs text-foreground placeholder:text-muted focus-visible:outline-2 focus-visible:outline-accent"
                       />
                     </div>
-                    <div className="max-h-[290px] overflow-y-auto space-y-0.5 pr-0.5">
+                    <div
+                      role="listbox"
+                      aria-label="Pilih gaya UI/UX"
+                      className="max-h-[290px] overflow-y-auto space-y-0.5 pr-0.5"
+                    >
                       {filteredStyles.length === 0 ? (
                         <p className="px-2 py-3 text-center text-xs text-muted">
                           Gaya tidak ditemukan.
@@ -587,7 +832,7 @@ export function StyleShowcaseStage({
                               </span>
                               <span className="flex items-center gap-1.5 shrink-0">
                                 <span className="text-[10px] text-muted">
-                                  {item.category}
+                                  {item.fontDisplayName}
                                 </span>
                                 {selected && (
                                   <Check
@@ -607,18 +852,16 @@ export function StyleShowcaseStage({
             )}
           </div>
 
-          <div className="flex flex-wrap items-center gap-x-3 gap-y-1 rounded-[8px] border border-border/80 bg-background/80 px-2.5 py-1.5 text-[11px] text-muted shrink-0">
-            <span className="font-semibold text-foreground">Ciri pembeda:</span>
-            <span>Radius {kit.dna.shape.family}</span>
-            <span>·</span>
-            <span>Tepi {kit.dna.edge.width} {kit.dna.edge.style}</span>
-            <span>·</span>
-            <span>Gerak {kit.motion.enter} ({kit.motion.easeName})</span>
-            <span>·</span>
-            <span>Grafik {kit.dna.chart.barShape}</span>
-            <span>·</span>
-            <span>Modal {kit.dna.composition.modalVariant}</span>
-          </div>
+          <BackgroundPatternPicker
+            uiStyle={styleDef.slug}
+            value={activePattern.id}
+            onChange={handlePatternChange}
+            tone={effectiveTone}
+            onChangeTone={handleToneChange}
+            colorMode={effectiveTokens.mode}
+            compact
+            className="rounded-[8px] border border-border/80 bg-background/80 px-2.5 py-2 shrink-0"
+          />
         </>
       )}
 
@@ -666,7 +909,7 @@ export function StyleShowcaseStage({
               <iframe
                 key={docKey}
                 ref={iframeRef}
-                title={`Sampel hidup ${styleDef.name} dengan fondasi ${foundation.name}`}
+                title={`Katalog resmi ${styleDef.name}${foundation ? ` dengan palet ${foundation.name}` : " (warna asli)"}`}
                 sandbox="allow-scripts"
                 srcDoc={docSnapshot.html}
                 width={stagePlatform === "mobile" ? 390 : 960}
@@ -675,7 +918,7 @@ export function StyleShowcaseStage({
                 onError={handleIframeError}
                 className={cn(
                   "block w-full border-0 bg-transparent transition-opacity duration-150 motion-reduce:transition-none",
-                  isFullscreen ? "flex-1 min-h-0 h-full" : "h-[380px] sm:h-[460px]",
+                  isFullscreen ? "flex-1 min-h-0 h-full" : "h-[400px] sm:h-[480px]",
                   isLoading ? "opacity-35" : "opacity-100",
                 )}
               />
@@ -691,7 +934,7 @@ export function StyleShowcaseStage({
                       aria-hidden="true"
                       className="h-3.5 w-3.5 rounded-full border-2 border-border border-t-accent animate-spin motion-reduce:animate-none"
                     />
-                    <span>Menyiapkan sampel {styleDef.name}...</span>
+                    <span>Menyiapkan katalog {styleDef.name}...</span>
                   </div>
                 </div>
               )}
@@ -709,11 +952,10 @@ export function StyleShowcaseStage({
             onClick={() => setRationaleOpen((open) => !open)}
             className="flex w-full min-h-[44px] sm:min-h-[38px] items-center justify-between gap-2 px-3 py-2 text-left text-xs font-semibold text-foreground hover:bg-surface-elevated/60 transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-accent rounded-[10px]"
           >
-            <span>Kenapa tampil begini</span>
+            <span>Detail karakter kit</span>
             <span className="inline-flex items-center gap-2 text-[11px] font-normal text-muted">
               <span className="hidden sm:inline">
-                Energi {kit.dials.energy}/3 · Ritme {kit.dials.rhythm}/3 · Gerak{" "}
-                {kit.dials.motion}/3
+                Font {styleDef.fontDisplayName} · {styleDef.patterns.length - 1} pola latar
               </span>
               {rationaleOpen ? (
                 <ChevronUp className="h-4 w-4 text-muted" aria-hidden="true" />
@@ -752,7 +994,7 @@ export function StyleShowcaseStage({
     return (
       <>
         <section
-          aria-label={`Stage sampel hidup ${styleDef.name}`}
+          aria-label={`Stage katalog ${styleDef.name}`}
           className={cn(
             "flex min-w-0 items-center justify-between gap-2 rounded-[12px] border border-border bg-surface p-3 text-xs text-muted",
             className,
@@ -773,10 +1015,12 @@ export function StyleShowcaseStage({
         </section>
         {createPortal(
           <div
+            ref={fullscreenDialogRef}
+            tabIndex={-1}
             role="dialog"
             aria-modal="true"
-            aria-label={`Layar penuh sampel ${styleDef.name}`}
-            className="fixed inset-0 z-[120] flex flex-col gap-2.5 bg-surface p-3 sm:p-4 overflow-hidden"
+            aria-label={`Layar penuh katalog ${styleDef.name}`}
+            className="fixed inset-0 z-[120] flex flex-col gap-2.5 bg-surface p-3 sm:p-4 overflow-hidden focus:outline-none"
           >
             {stageContent}
           </div>,
@@ -788,7 +1032,7 @@ export function StyleShowcaseStage({
 
   return (
     <section
-      aria-label={`Stage sampel hidup ${styleDef.name}`}
+      aria-label={`Stage katalog ${styleDef.name}`}
       className={cn(
         "flex min-w-0 flex-col gap-2.5 rounded-[12px] border border-border bg-surface p-2.5 sm:p-3.5",
         className,

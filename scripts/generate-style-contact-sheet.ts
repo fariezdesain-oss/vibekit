@@ -1,6 +1,5 @@
 import { mkdirSync, writeFileSync } from "node:fs";
 import path from "node:path";
-import { DEFAULT_DESIGN_FOUNDATIONS } from "@/design/foundations/catalog";
 import { renderScopedStylePreviewCss } from "@/design/render";
 import { DESIGN_UI_STYLES } from "@/design/styles/catalog";
 import { renderChart } from "@/design/styles/kit/charts";
@@ -8,18 +7,14 @@ import { renderIconWithDna } from "@/design/styles/kit/icons";
 import { resolveStyleKit } from "@/design/styles/kit/registry";
 import { buildCatalogGoogleFontsHref, resolveDesignTokens } from "@/design/tokens";
 
-const foundation =
-  DEFAULT_DESIGN_FOUNDATIONS.find((f) => f.slug === "ramp") ??
-  DEFAULT_DESIGN_FOUNDATIONS[0]!;
-
-const fontsHref = buildCatalogGoogleFontsHref([foundation]);
+const fontsHref = buildCatalogGoogleFontsHref([]);
 
 const styleBlocks: string[] = [];
 const cards: string[] = [];
 
 for (const style of DESIGN_UI_STYLES) {
   const scopeClass = `vk-cs-${style.slug}`;
-  const tokens = resolveDesignTokens(foundation, null, style.slug);
+  const tokens = resolveDesignTokens(null, null, style.slug);
   const kit = resolveStyleKit(style.slug);
   styleBlocks.push(
     renderScopedStylePreviewCss({
@@ -27,6 +22,7 @@ for (const style of DESIGN_UI_STYLES) {
       platform: "web",
       uiStyle: style.slug,
       scopeClass,
+      hasCustomPalette: false,
     }),
   );
 
@@ -74,7 +70,7 @@ const html = `<!doctype html>
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
-  <title>DesignKit Style Kit v2 — Contact Sheet 37 Gaya</title>
+  <title>DesignKit Style Kit v3 — Contact Sheet ${DESIGN_UI_STYLES.length} Gaya Resmi</title>
   <link href="${fontsHref}" rel="stylesheet">
   <style>
     *, *::before, *::after { box-sizing: border-box; }
@@ -90,8 +86,8 @@ const html = `<!doctype html>
   </style>
 </head>
 <body>
-  <h1>DesignKit Style Kit v2: Contact Sheet 37 Gaya UI/UX</h1>
-  <p class="cs-sub">Fondasi acuan: ${foundation.name}. Alat tinjauan visual berdampingan untuk QA manusia (bukan fitur produk).</p>
+  <h1>DesignKit Style Kit v3: Contact Sheet ${DESIGN_UI_STYLES.length} Gaya UI/UX Resmi</h1>
+  <p class="cs-sub">Palet acuan: Warna Asli Gaya (Tanpa Palet Kustom). Alat tinjauan visual berdampingan untuk QA manusia (bukan fitur produk).</p>
   <main class="cs-grid">
     ${cards.join("\n")}
   </main>

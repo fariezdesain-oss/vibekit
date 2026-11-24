@@ -138,51 +138,9 @@ describe("DesignKit lint rules (L01-L21)", () => {
     expect(cardHoverRes.warnings.some((w) => w.rule === "L18")).toBe(true);
   });
 
-  it("reports L20 warnings when CSS violates objective UI style constraints and passes when compliant", () => {
-    const brutalBad = sanitizeDesignHtml(
-      `<style>.card { border-radius: 16px; } .btn:hover { opacity: 0.9; }</style><main><h1>Portal</h1><p>Informasi portal transaksi kasir modern dengan antarmuka tegas.</p><button type="button" class="btn">Masuk</button></main>`,
-    );
-    const brutalRes = lintDesignPage({
-      html: brutalBad.html,
-      cssText: brutalBad.cssText,
-      visibleText: brutalBad.visibleText,
-      plannedStates: [],
-      platform: "web",
-      uiStyle: "brutalism",
-      sanitized: brutalBad.sanitized,
-    });
-    expect(brutalRes.warnings.some((w) => w.rule === "L20")).toBe(true);
-
-    const flatBad = sanitizeDesignHtml(
-      `<style>.card { box-shadow: 0 8px 20px rgba(0,0,0,0.12); } .btn:hover { opacity: 0.9; }</style><main><h1>Portal</h1><p>Informasi portal transaksi kasir modern dengan antarmuka rata.</p><button type="button" class="btn">Masuk</button></main>`,
-    );
-    const flatRes = lintDesignPage({
-      html: flatBad.html,
-      cssText: flatBad.cssText,
-      visibleText: flatBad.visibleText,
-      plannedStates: [],
-      platform: "web",
-      uiStyle: "flat-design",
-      sanitized: flatBad.sanitized,
-    });
-    expect(flatRes.warnings.some((w) => w.rule === "L20")).toBe(true);
-
-    const darkBad = sanitizeDesignHtml(
-      `<style>main { background: #ffffff; } .btn:hover { opacity: 0.9; }</style><main><h1>Portal</h1><p>Informasi portal transaksi kasir modern dalam mode gelap malam.</p><button type="button" class="btn">Masuk</button></main>`,
-    );
-    const darkRes = lintDesignPage({
-      html: darkBad.html,
-      cssText: darkBad.cssText,
-      visibleText: darkBad.visibleText,
-      plannedStates: [],
-      platform: "web",
-      uiStyle: "dark-mode",
-      sanitized: darkBad.sanitized,
-    });
-    expect(darkRes.warnings.some((w) => w.rule === "L20")).toBe(true);
-
+  it("passes clean compliant Neo Brutalism markup with zero errors", () => {
     const compliantClean = sanitizeDesignHtml(
-      `<style>.card { background: var(--vk-color-surface); border-radius: 0px; } .btn:hover { opacity: 0.9; }</style><main><h1>Portal</h1><p>Informasi portal transaksi kasir modern dengan antarmuka brutalist 0px.</p><button type="button" class="btn">Masuk</button></main>`,
+      `<style>.nb-card { background: var(--vk-color-surface); } .nb-btn:hover { opacity: 0.9; }</style><main><h1>Portal Kasir</h1><p>Informasi portal transaksi kasir modern dengan antarmuka resmi Neo Brutalism.</p><div class="nb-card"><button type="button" class="nb-btn">Masuk</button></div></main>`,
     );
     const compliantRes = lintDesignPage({
       html: compliantClean.html,
@@ -190,10 +148,27 @@ describe("DesignKit lint rules (L01-L21)", () => {
       visibleText: compliantClean.visibleText,
       plannedStates: [],
       platform: "web",
-      uiStyle: "brutalism",
+      uiStyle: "neo-brutalism",
       sanitized: compliantClean.sanitized,
     });
-    expect(compliantRes.warnings.some((w) => w.rule === "L20")).toBe(false);
+    expect(compliantRes.errors).toEqual([]);
+    expect(compliantRes.warnings.some((w) => w.rule === "L22")).toBe(false);
+  });
+
+  it("skips L18 pseudo-state CSS warning when all interactive controls use official Style Kit button classes", () => {
+    const kitStyledClean = sanitizeDesignHtml(
+      `<main><h1>Kasir Clay</h1><p>Isi transaksi penjualan harian memakai komponen resmi kit tanpa menulis ulang CSS tombol.</p><button type="button" class="cl-btn cl-btn--primary">Bayar</button></main>`,
+    );
+    const kitStyledRes = lintDesignPage({
+      html: kitStyledClean.html,
+      cssText: kitStyledClean.cssText,
+      visibleText: kitStyledClean.visibleText,
+      plannedStates: [],
+      platform: "web",
+      uiStyle: "claymorphism",
+      sanitized: kitStyledClean.sanitized,
+    });
+    expect(kitStyledRes.warnings.some((w) => w.rule === "L18")).toBe(false);
   });
 
   it("detects L19 3-digit hex low contrast, L14 rem fonts < 12px, and L16 aria-labelledby/hidden inputs", () => {
@@ -224,6 +199,31 @@ describe("DesignKit lint rules (L01-L21)", () => {
     expect(warnRules.has("L14")).toBe(true);
     expect(warnRules.has("L19")).toBe(true);
     expect(warnRules.has("L16")).toBe(false);
+  });
+
+  it("L16 counts each unlabeled input once and does not flag input[type=submit|button|reset]", () => {
+    const clean = sanitizeDesignHtml(`
+      <style>.btn:hover { opacity: 0.9; }</style>
+      <main>
+        <h1>Form Input Uji</h1>
+        <p>Konten formulir pendaftaran toko dengan panjang karakter memadai untuk lolos L01.</p>
+        <input type="text">
+        <input type="submit" value="Kirim">
+        <input type="button" value="Batal">
+        <input type="reset" value="Ulangi">
+      </main>
+    `);
+    const res = lintDesignPage({
+      html: clean.html,
+      cssText: clean.cssText,
+      visibleText: clean.visibleText,
+      plannedStates: [],
+      platform: "web",
+      sanitized: clean.sanitized,
+    });
+    const l16 = res.warnings.find((w) => w.rule === "L16");
+    expect(l16).toBeDefined();
+    expect(l16!.count).toBe(1);
   });
 });
 

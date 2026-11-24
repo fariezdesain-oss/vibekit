@@ -4,7 +4,12 @@ import { resolveDesignFoundationBySlug } from "@/db/repositories/design-foundati
 import { claimNextDesignWorkTx } from "@/db/repositories/design-pages-repo";
 import { getDesignProjectSummaryForUser } from "@/db/repositories/design-projects-repo";
 import { listDesignReferencesForProject } from "@/db/repositories/design-references-repo";
-import { resolveDesignUiStyleBySlug } from "@/design/styles/catalog";
+import { getProjectStructure } from "@/db/repositories/features-repo";
+import { buildResolvedDesignArtifacts } from "@/design/resolved-artifacts";
+import {
+  resolveDesignUiStylePattern,
+  resolveEffectivePagePattern,
+} from "@/design/styles/catalog";
 import {
   buildCompactClassContract,
   buildCompactDnaSummary,
@@ -13,7 +18,6 @@ import {
 } from "@/design/styles/kit/contract";
 import { buildMotionStackContract } from "@/design/styles/kit/motion-stack";
 import { resolveStyleKit, STYLE_KIT_VERSION } from "@/design/styles/kit/registry";
-import { resolveDesignTokens } from "@/design/tokens";
 import { projectIdInputSchema } from "@/lib/schemas/project";
 import {
   getDraftWorkNextSteps,
@@ -56,58 +60,84 @@ export const getNextDesignWorkTool: McpToolDefinition<
       });
     }
 
-    const [foundation, claimed, references] = await Promise.all([
-      summary.design
+    const [foundation, structureData, references] = await Promise.all([
+      summary.design?.foundationSlug
         ? resolveDesignFoundationBySlug(summary.design.foundationSlug)
         : Promise.resolve(null),
-      claimNextDesignWorkTx(ctx.auth.userId, summary.project.id),
+      getProjectStructure(ctx.auth.userId, summary.project.id),
       listDesignReferencesForProject(ctx.auth.userId, summary.project.id),
     ]);
+    if (summary.design?.foundationSlug && !foundation) {
+      return formatMcpError({
+        code: "NOT_FOUND",
+        problem: `Palet warna desain "${summary.design.foundationSlug}" tidak ditemukan.`,
+        fix: "Pilih ulang palet warna desain di halaman DesignKit.",
+      });
+    }
+
+    const claimed = await claimNextDesignWorkTx(
+      ctx.auth.userId,
+      summary.project.id,
+    );
     const referencePayload = buildMcpReferencePayload(references);
-    const uiStyleDef = resolveDesignUiStyleBySlug(summary.design?.uiStyle);
+    const artifacts = buildResolvedDesignArtifacts({
+      projectTitle: summary.project.title,
+      platform: summary.design?.platform ?? "web",
+      foundation,
+      uiStyle: summary.design?.uiStyle,
+      tokensOverride: summary.design?.tokensOverride,
+      featureNames: (structureData?.features ?? []).map((f) => f.title),
+      pages: summary.pages,
+      userBrief: summary.design?.userBrief,
+      references,
+      designNotes: summary.design?.designNotes,
+    });
+    const {
+      styleDef: uiStyleDef,
+      activePattern,
+      defaultPatternTone,
+      effectLevel: effectiveEffectLevel,
+      tokens: resolvedTokens,
+    } = artifacts;
     const styleKit = resolveStyleKit(uiStyleDef.slug);
-    const resolvedTokens = foundation
-      ? resolveDesignTokens(
-          foundation,
-          summary.design?.tokensOverride,
-          uiStyleDef.slug,
-        )
-      : null;
+    const patternCombo = (
+      summary.design?.tokensOverride?.backgroundPatternCombo ?? []
+    ).map((entry) => ({
+      ...resolveDesignUiStylePattern(uiStyleDef.slug, entry.pattern),
+      tone: entry.tone,
+    }));
     const designBrief = {
       platform: summary.design?.platform ?? "web",
+      using_style_native_palette: !foundation,
+      background_pattern: activePattern,
+      background_pattern_tone: defaultPatternTone,
+      background_pattern_combo: patternCombo,
       user_brief: summary.design?.userBrief ?? null,
-      references: referencePayload.items.map((item) => ({
-        id: item.id,
-        filename: item.filename,
-        mime_type: item.mime_type,
-        kind: item.kind,
-        size_bytes: item.size_bytes,
-        has_image_block: item.has_image_block,
-      })),
-      foundation: {
-        slug: summary.design?.foundationSlug ?? "ramp",
-        name: foundation?.name ?? summary.design?.foundationSlug ?? "Ramp",
-        mode: resolvedTokens?.mode ?? foundation?.tokens.mode ?? "light",
-        font_display: foundation?.fontDisplayName ?? "Inter",
-        font_stack_display:
-          resolvedTokens?.font.display ??
-          foundation?.tokens.font.display ??
-          "Inter, system-ui, sans-serif",
-      },
-      ...(resolvedTokens
+      references: referencePayload.items,
+      color_palette: foundation
         ? {
-            resolved_colors: {
-              bg: resolvedTokens.color.bg,
-              surface: resolvedTokens.color.surface,
-              surface_alt: resolvedTokens.color.surfaceAlt,
-              text: resolvedTokens.color.text,
-              primary: resolvedTokens.color.primary,
-              primary_contrast: resolvedTokens.color.primaryContrast,
-              accent: resolvedTokens.color.accent,
-            },
-            resolved_radius: resolvedTokens.radius,
+            slug: foundation.slug,
+            name: foundation.name,
+            mode: resolvedTokens.mode,
           }
-        : {}),
+        : null,
+      foundation: {
+        slug: foundation?.slug ?? null,
+        name: foundation?.name ?? "Warna Asli Gaya",
+        mode: resolvedTokens.mode,
+        font_display: uiStyleDef.fontDisplayName,
+        font_stack_display: resolvedTokens.font.display,
+      },
+      resolved_colors: {
+        bg: resolvedTokens.color.bg,
+        surface: resolvedTokens.color.surface,
+        surface_alt: resolvedTokens.color.surfaceAlt,
+        text: resolvedTokens.color.text,
+        primary: resolvedTokens.color.primary,
+        primary_contrast: resolvedTokens.color.primaryContrast,
+        accent: resolvedTokens.color.accent,
+      },
+      resolved_radius: resolvedTokens.radius,
       ui_style: {
         number: uiStyleDef.number,
         slug: uiStyleDef.slug,
@@ -123,11 +153,11 @@ export const getNextDesignWorkTool: McpToolDefinition<
           dna: buildCompactDnaSummary(uiStyleDef.slug),
           motion_stack: buildMotionStackContract(
             uiStyleDef.slug,
-            summary.design?.tokensOverride?.effectLevel ?? "balanced",
+            effectiveEffectLevel,
           ),
           effect_budget: buildEffectBudgetForStyle(
             uiStyleDef.slug,
-            summary.design?.tokensOverride?.effectLevel ?? "balanced",
+            effectiveEffectLevel,
           ),
           crud_patterns: buildCrudPatternsContract(uiStyleDef.slug),
           class_contract: buildCompactClassContract(uiStyleDef.slug),
@@ -178,6 +208,18 @@ export const getNextDesignWorkTool: McpToolDefinition<
     }
 
     const { type, page, comments } = claimed.work;
+    const pagePattern = resolveEffectivePagePattern({
+      uiStyle: uiStyleDef.slug,
+      tokensOverride: summary.design?.tokensOverride,
+      pageKey: page.key,
+    });
+    const pagePatternPayload = {
+      id: pagePattern.pattern.id,
+      label: pagePattern.pattern.label,
+      css_class: pagePattern.pattern.cssClass,
+      tone: pagePattern.tone,
+      source: pagePattern.source,
+    };
     if (type === "revise") {
       return formatMcpSuccess({
         summary: `Klaim revisi halaman "${page.key}" (${comments.length} komentar terbuka).`,
@@ -196,6 +238,7 @@ export const getNextDesignWorkTool: McpToolDefinition<
               notes: page.notes,
               version: page.version,
               html: page.html ?? "",
+              background_pattern: pagePatternPayload,
             },
             comments: comments.map((c) => ({
               id: c.id,
@@ -206,6 +249,10 @@ export const getNextDesignWorkTool: McpToolDefinition<
           },
         },
         nextSteps: getReviseWorkNextSteps(summary.project.language),
+        extraContent:
+          referencePayload.imageBlocks.length > 0
+            ? referencePayload.imageBlocks
+            : undefined,
       });
     }
 
@@ -224,10 +271,15 @@ export const getNextDesignWorkTool: McpToolDefinition<
             sections: page.sections,
             states: page.states,
             notes: page.notes,
+            background_pattern: pagePatternPayload,
           },
         },
       },
       nextSteps: getDraftWorkNextSteps(summary.project.language),
+      extraContent:
+        referencePayload.imageBlocks.length > 0
+          ? referencePayload.imageBlocks
+          : undefined,
     });
   },
 };

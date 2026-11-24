@@ -1,4 +1,5 @@
-import type { DesignUiStyleSlug } from "@/design/styles/catalog";
+import type { DesignKitAsset } from "@/design/kits";
+import type { DesignUiStylePattern, DesignUiStyleSlug } from "@/design/styles/catalog";
 
 export type StyleDial = 1 | 2 | 3;
 
@@ -493,11 +494,14 @@ export interface StyleDna {
 
 export interface StyleKitSpec {
   slug: DesignUiStyleSlug;
+  prefix: DesignKitAsset["prefix"];
   dials: { energy: StyleDial; rhythm: StyleDial; motion: StyleDial };
   iconDialect: IconDialect;
   motion: MotionProfile;
   dna: StyleDna;
   rationale: Record<"color" | "type" | "icon" | "depth" | "motion", string>;
   skinCss: string;
+  asset: DesignKitAsset;
+  patterns: readonly DesignUiStylePattern[];
   signatureBlocks: readonly string[];
 }

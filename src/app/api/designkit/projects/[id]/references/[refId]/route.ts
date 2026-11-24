@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { formatContentDisposition } from "@/core/design-references";
 import {
   deleteDesignReferenceTx,
   getDesignReferenceById,
@@ -8,15 +9,6 @@ import { requireSession } from "@/lib/auth";
 import { verifySameOriginMutation } from "@/lib/csrf";
 
 export const runtime = "nodejs";
-
-function formatContentDisposition(
-  disposition: "inline" | "attachment",
-  filename: string,
-): string {
-  const asciiFallback = filename.replace(/["\\\r\n]/g, "_");
-  const encoded = encodeURIComponent(filename);
-  return `${disposition}; filename="${asciiFallback}"; filename*=UTF-8''${encoded}`;
-}
 
 export async function GET(
   _request: Request,

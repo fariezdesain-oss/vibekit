@@ -7,18 +7,23 @@ import {
   Trash2,
   X,
 } from "lucide-react";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   formatReferenceBytes,
   MAX_DESIGN_REFERENCES,
   type DesignReferenceMeta,
 } from "@/core/design-references";
+import {
+  getDialogFocusableElements,
+  trapDialogTabKey,
+} from "@/design/focus-helpers";
 
 interface DesignReferenceStripProps {
   projectId: string;
   references: DesignReferenceMeta[];
   uploadingCount: number;
-  deletingId: string | null;
+  deletingId?: string | null;
+  deletingIds?: ReadonlySet<string>;
   onDelete: (refId: string) => void;
 }
 
@@ -35,18 +40,40 @@ export function DesignReferenceStrip({
   projectId,
   references,
   uploadingCount,
-  deletingId,
+  deletingId = null,
+  deletingIds,
   onDelete,
 }: DesignReferenceStripProps) {
-  const [previewRef, setPreviewRef] = useState<DesignReferenceMeta | null>(
-    null,
-  );
+  const [previewRefId, setPreviewRefId] = useState<string | null>(null);
+  const previewDialogRef = useRef<HTMLDivElement | null>(null);
+  const previewReturnFocusRef = useRef<HTMLElement | null>(null);
+
+  const previewRef = previewRefId
+    ? (references.find((r) => r.id === previewRefId) ?? null)
+    : null;
 
   useEffect(() => {
     if (!previewRef) return;
+    window.requestAnimationFrame(() => {
+      const dialogEl = previewDialogRef.current;
+      if (!dialogEl) return;
+      const focusables = getDialogFocusableElements(dialogEl);
+      if (focusables.length > 0) {
+        focusables[0]!.focus();
+      } else {
+        dialogEl.focus();
+      }
+    });
     function handleKeyDown(e: KeyboardEvent) {
+      if (e.key === "Tab") {
+        trapDialogTabKey(previewDialogRef.current, e);
+        return;
+      }
       if (e.key === "Escape") {
-        setPreviewRef(null);
+        setPreviewRefId(null);
+        const returnTo = previewReturnFocusRef.current;
+        previewReturnFocusRef.current = null;
+        window.requestAnimationFrame(() => returnTo?.focus());
       }
     }
     window.addEventListener("keydown", handleKeyDown);
@@ -77,7 +104,9 @@ export function DesignReferenceStrip({
 
         <div className="flex flex-wrap gap-2">
           {references.map((ref) => {
-            const isDeleting = deletingId === ref.id;
+            const isDeleting = Boolean(
+              deletingIds?.has(ref.id) || deletingId === ref.id,
+            );
             const fileUrl = `/api/designkit/projects/${projectId}/references/${ref.id}`;
             const extLabel = getFileExtensionLabel(ref.filename, ref.mimeType);
 
@@ -89,7 +118,11 @@ export function DesignReferenceStrip({
                 {ref.kind === "image" ? (
                   <button
                     type="button"
-                    onClick={() => setPreviewRef(ref)}
+                    onClick={() => {
+                      previewReturnFocusRef.current =
+                        document.activeElement as HTMLElement | null;
+                      setPreviewRefId(ref.id);
+                    }}
                     aria-label={`Lihat pratinjau gambar ${ref.filename}`}
                     className="shrink-0 overflow-hidden rounded-[7px] border border-border/80 bg-background focus-visible:outline-2 focus-visible:outline-accent"
                   >
@@ -154,15 +187,20 @@ export function DesignReferenceStrip({
 
       {previewRef && (
         <div
+          ref={previewDialogRef}
+          tabIndex={-1}
           role="dialog"
           aria-modal="true"
           aria-label={`Pratinjau ${previewRef.filename}`}
           onClick={(e) => {
             if (e.target === e.currentTarget) {
-              setPreviewRef(null);
+              setPreviewRefId(null);
+              const returnTo = previewReturnFocusRef.current;
+              previewReturnFocusRef.current = null;
+              window.requestAnimationFrame(() => returnTo?.focus());
             }
           }}
-          className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4 focus:outline-none"
         >
           <div className="relative w-full max-w-3xl rounded-[12px] border border-border bg-surface p-4 shadow-xl space-y-3">
             <div className="flex items-center justify-between gap-3">
@@ -177,7 +215,12 @@ export function DesignReferenceStrip({
               </div>
               <button
                 type="button"
-                onClick={() => setPreviewRef(null)}
+                onClick={() => {
+                  setPreviewRefId(null);
+                  const returnTo = previewReturnFocusRef.current;
+                  previewReturnFocusRef.current = null;
+                  window.requestAnimationFrame(() => returnTo?.focus());
+                }}
                 aria-label="Tutup pratinjau gambar"
                 className="inline-flex min-h-[44px] min-w-[44px] sm:min-h-[36px] sm:min-w-[36px] items-center justify-center rounded-[8px] text-muted hover:bg-surface-elevated hover:text-foreground focus-visible:outline-2 focus-visible:outline-accent"
               >

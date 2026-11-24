@@ -62,8 +62,17 @@ export function pickReadableContrast(
   };
 }
 
+function normalizeHex6(hex: string): string | null {
+  const trimmed = hex.trim();
+  if (HEX_COLOR_RE.test(trimmed)) return trimmed.toUpperCase();
+  if (/^#[0-9a-fA-F]{3}$/.test(trimmed)) {
+    return `#${trimmed[1]}${trimmed[1]}${trimmed[2]}${trimmed[2]}${trimmed[3]}${trimmed[3]}`.toUpperCase();
+  }
+  return null;
+}
+
 function hexToRgb(hex: string): [number, number, number] {
-  const normalized = hex.trim();
+  const normalized = normalizeHex6(hex) ?? "#000000";
   return [
     Number.parseInt(normalized.slice(1, 3), 16),
     Number.parseInt(normalized.slice(3, 5), 16),
@@ -72,7 +81,8 @@ function hexToRgb(hex: string): [number, number, number] {
 }
 
 function rgbToHex(r: number, g: number, b: number): string {
-  const clamp = (n: number) => Math.max(0, Math.min(255, Math.round(n)));
+  const clamp = (n: number) =>
+    Number.isFinite(n) ? Math.max(0, Math.min(255, Math.round(n))) : 0;
   return `#${[clamp(r), clamp(g), clamp(b)]
     .map((v) => v.toString(16).padStart(2, "0"))
     .join("")
@@ -80,8 +90,15 @@ function rgbToHex(r: number, g: number, b: number): string {
 }
 
 export function mixHex(hexA: string, hexB: string, ratioB: number): string {
-  const [r1, g1, b1] = hexToRgb(hexA);
-  const [r2, g2, b2] = hexToRgb(hexB);
+  const normA = normalizeHex6(hexA);
+  const normB = normalizeHex6(hexB);
+  if (!normA && !normB) return "#000000";
+  if (!normA) return normB!;
+  if (!normB) return normA;
+  if (!Number.isFinite(ratioB)) return normA;
+
+  const [r1, g1, b1] = hexToRgb(normA);
+  const [r2, g2, b2] = hexToRgb(normB);
   const t = Math.max(0, Math.min(1, ratioB));
   return rgbToHex(
     r1 + (r2 - r1) * t,

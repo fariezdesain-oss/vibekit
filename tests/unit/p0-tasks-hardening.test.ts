@@ -263,7 +263,7 @@ describe("P0-5: completeTaskTx, failTaskTx, and claimNextTaskTx designStale & st
                   projectId: "proj-1",
                   platform: "web",
                   foundationSlug: "netral-bersih",
-                  uiStyle: "minimalism",
+                  uiStyle: "neo-brutalism",
                   tokensOverride: null,
                   designNotes: null,
                 },

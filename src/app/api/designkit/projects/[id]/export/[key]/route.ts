@@ -1,11 +1,14 @@
 import { resolveDesignFoundationBySlug } from "@/db/repositories/design-foundations-repo";
 import { getDesignPageWithVersions } from "@/db/repositories/design-pages-repo";
 import { getDesignProjectSummaryForUser } from "@/db/repositories/design-projects-repo";
+import { getProjectStructure } from "@/db/repositories/features-repo";
 import {
   buildPlannedFallbackHtml,
   renderStandalonePageHtml,
   sanitizeExportPageKey,
 } from "@/design/export";
+import { resolveEffectivePagePattern } from "@/design/styles/catalog";
+import { resolveEffectiveEffectLevel } from "@/design/styles/kit/contract";
 import { resolveDesignTokens } from "@/design/tokens";
 import { apiError, isValidUuid } from "@/lib/api-response";
 import { requireSession } from "@/lib/auth";
@@ -25,20 +28,28 @@ export async function GET(
   if (!kebabKeySchema.safeParse(cleanKey).success) {
     return apiError("VALIDATION_FAILED", "Key halaman tidak valid.", 400);
   }
-  const [summary, pageData] = await Promise.all([
+  const [summary, pageData, structureData] = await Promise.all([
     getDesignProjectSummaryForUser(session.user.id, id),
     getDesignPageWithVersions(session.user.id, id, cleanKey),
+    getProjectStructure(session.user.id, id),
   ]);
 
   if (!summary || !summary.design || !pageData) {
     return apiError("NOT_FOUND", "Halaman desain tidak ditemukan.", 404);
   }
 
-  const foundation = await resolveDesignFoundationBySlug(
-    summary.design.foundationSlug,
-  );
-  if (!foundation) return apiError("NOT_FOUND", "Fondasi desain tidak ditemukan.", 404);
+  const foundation = summary.design.foundationSlug
+    ? await resolveDesignFoundationBySlug(summary.design.foundationSlug)
+    : null;
+  if (summary.design.foundationSlug && !foundation) {
+    return apiError("NOT_FOUND", "Palet warna desain tidak ditemukan.", 404);
+  }
 
+  const featureNames = (structureData?.features ?? []).map((f) => f.title);
+  const effectLevel = resolveEffectiveEffectLevel({
+    explicitLevel: summary.design.tokensOverride?.effectLevel,
+    featureNames,
+  });
   const tokens = resolveDesignTokens(
     foundation,
     summary.design.tokensOverride,
@@ -48,11 +59,22 @@ export async function GET(
     pageData.html && pageData.html.trim().length > 0
       ? pageData.html
       : buildPlannedFallbackHtml(pageData.page.title, pageData.page.purpose);
+  const effectivePagePattern = resolveEffectivePagePattern({
+    uiStyle: summary.design.uiStyle,
+    tokensOverride: summary.design.tokensOverride,
+    pageKey: cleanKey,
+  });
   const html = renderStandalonePageHtml({
     sanitizedHtml,
     tokens,
     platform: summary.design.platform,
     uiStyle: summary.design.uiStyle,
+    effectLevel,
+    radiusPreset: summary.design.tokensOverride?.radiusPreset,
+    backgroundPattern: effectivePagePattern.pattern.id,
+    backgroundPatternTone: effectivePagePattern.tone,
+    hasCustomPalette: Boolean(foundation),
+    hasPrimaryOverride: Boolean(summary.design.tokensOverride?.primary),
     language: summary.project.language,
   });
 
@@ -62,6 +84,10 @@ export async function GET(
     headers: {
       "Content-Type": "text/html; charset=utf-8",
       "Content-Disposition": `attachment; filename="${safeFilename}.html"`,
+      "X-Content-Type-Options": "nosniff",
+      "Content-Security-Policy":
+        "default-src 'none'; base-uri 'none'; form-action 'none'; style-src 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src data:; script-src 'none'",
+      "Cache-Control": "private, no-store",
     },
   });
 }

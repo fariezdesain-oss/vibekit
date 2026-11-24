@@ -9,8 +9,6 @@ import {
 import { Button } from "@/components/ui/button";
 import {
   DESIGN_UI_STYLES,
-  DESIGN_UI_STYLE_CATEGORIES,
-  type DesignUiStyleCategory,
   type DesignUiStyleSlug,
 } from "@/design/styles/catalog";
 import { cn } from "@/lib/utils";
@@ -27,15 +25,12 @@ export function StyleSwitcherList({
   className,
 }: StyleSwitcherListProps) {
   const [query, setQuery] = useState("");
-  const [categoryFilter, setCategoryFilter] = useState<
-    "all" | DesignUiStyleCategory
-  >("all");
   const searchInputRef = useRef<HTMLInputElement | null>(null);
   const rowRefs = useRef(new Map<DesignUiStyleSlug, HTMLButtonElement>());
 
   const filteredStyles = useMemo(
-    () => filterDesignUiStyles(DESIGN_UI_STYLES, query, categoryFilter),
-    [query, categoryFilter],
+    () => filterDesignUiStyles(DESIGN_UI_STYLES, query, "all"),
+    [query],
   );
 
   const filteredOrder = useMemo(
@@ -79,7 +74,6 @@ export function StyleSwitcherList({
 
   function handleResetFilters() {
     setQuery("");
-    setCategoryFilter("all");
     searchInputRef.current?.focus();
   }
 
@@ -111,67 +105,25 @@ export function StyleSwitcherList({
 
         <div className="flex items-center justify-between gap-2 text-[11px] text-muted">
           <span>
-            Menampilkan {filteredStyles.length} dari {DESIGN_UI_STYLES.length} gaya
+            {filteredStyles.length} dari {DESIGN_UI_STYLES.length} kit desain resmi
           </span>
-          {(trimmedQuery !== "" || categoryFilter !== "all") && (
+          {trimmedQuery !== "" && (
             <button
               type="button"
               onClick={handleResetFilters}
               className="min-h-[44px] sm:min-h-[24px] px-1.5 font-medium text-foreground underline underline-offset-2 hover:text-accent cursor-pointer focus-visible:outline-2 focus-visible:outline-accent rounded"
             >
-              Reset filter
+              Reset
             </button>
           )}
         </div>
       </div>
 
-      <div
-        role="group"
-        aria-label="Filter kategori gaya UI/UX"
-        className="flex flex-nowrap overflow-x-auto no-scrollbar pb-0.5 sm:flex-wrap gap-1.5"
-      >
-        <button
-          type="button"
-          aria-pressed={categoryFilter === "all"}
-          onClick={() => setCategoryFilter("all")}
-          className={cn(
-            "shrink-0 min-h-[44px] sm:min-h-[30px] rounded-full border px-2.5 py-1 text-[11px] font-medium transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-accent",
-            categoryFilter === "all"
-              ? "border-accent bg-accent text-accent-foreground font-semibold"
-              : "border-border bg-background text-muted hover:text-foreground hover:border-accent/50",
-          )}
-        >
-          Semua ({DESIGN_UI_STYLES.length})
-        </button>
-
-        {DESIGN_UI_STYLE_CATEGORIES.map((category) => {
-          const active = categoryFilter === category;
-          return (
-            <button
-              key={category}
-              type="button"
-              aria-pressed={active}
-              onClick={() => setCategoryFilter(category)}
-              className={cn(
-                "shrink-0 min-h-[44px] sm:min-h-[30px] rounded-full border px-2.5 py-1 text-[11px] font-medium transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-accent",
-                active
-                  ? "border-accent bg-accent text-accent-foreground font-semibold"
-                  : "border-border bg-background text-muted hover:text-foreground hover:border-accent/50",
-              )}
-            >
-              {category}
-            </button>
-          );
-        })}
-      </div>
-
-      <div className="min-h-0 flex-1 overflow-y-auto rounded-[10px] border border-border bg-background p-1.5 max-h-[220px] sm:max-h-[420px]">
+      <div className="min-h-0 flex-1 overflow-y-auto rounded-[10px] border border-border bg-background p-1.5 max-h-[240px] sm:max-h-[460px]">
         {filteredStyles.length === 0 ? (
           <div className="flex flex-col items-center justify-center gap-2.5 px-3 py-6 text-center">
             <p className="text-xs leading-relaxed text-muted">
-              {trimmedQuery
-                ? `Tidak ada gaya cocok dengan '${trimmedQuery}'. Hapus filter kategori untuk melihat semua ${DESIGN_UI_STYLES.length}.`
-                : `Tidak ada gaya pada kategori terpilih. Hapus filter kategori untuk melihat semua ${DESIGN_UI_STYLES.length}.`}
+              Tidak ada gaya cocok dengan &ldquo;{trimmedQuery}&rdquo;.
             </p>
             <Button
               type="button"
@@ -180,14 +132,14 @@ export function StyleSwitcherList({
               onClick={handleResetFilters}
               className="min-h-[44px] sm:min-h-[34px]"
             >
-              Hapus filter
+              Tampilkan semua
             </Button>
           </div>
         ) : (
           <ul
-            aria-label="Daftar gaya UI/UX bernomor"
+            aria-label="Daftar gaya UI/UX resmi"
             onKeyDown={handleListKeyDown}
-            className="space-y-1"
+            className="space-y-1.5"
           >
             {filteredStyles.map((style) => {
               const selected = style.slug === value;
@@ -233,16 +185,30 @@ export function StyleSwitcherList({
                           {style.name}
                         </span>
                         <span className="block truncate text-[10.5px] text-muted">
-                          {style.category}
+                          {style.fontDisplayName} · {style.patterns.length - 1} pola
                         </span>
                       </div>
                     </div>
 
-                    {selected && (
-                      <span className="inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-accent text-accent-foreground">
-                        <Check className="h-3 w-3" aria-hidden="true" />
+                    <div className="flex shrink-0 items-center gap-1.5">
+                      <span
+                        className="inline-flex items-center gap-0.5 rounded border border-border/60 bg-background/80 p-0.5"
+                        aria-hidden="true"
+                      >
+                        {style.swatches.slice(0, 3).map((hex, i) => (
+                          <span
+                            key={`${style.slug}-sw-${i}`}
+                            className="h-2.5 w-2.5 rounded-[2px] border border-black/10"
+                            style={{ backgroundColor: hex }}
+                          />
+                        ))}
                       </span>
-                    )}
+                      {selected && (
+                        <span className="inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-accent text-accent-foreground">
+                          <Check className="h-3 w-3" aria-hidden="true" />
+                        </span>
+                      )}
+                    </div>
                   </button>
                 </li>
               );

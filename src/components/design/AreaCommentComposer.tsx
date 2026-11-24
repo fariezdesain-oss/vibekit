@@ -5,6 +5,7 @@ import { useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import {
+  appendQuickRevisionChip,
   QUICK_REVISION_CHIPS,
   submitAreaComment,
 } from "@/design/comment-api";
@@ -153,9 +154,7 @@ export function AreaCommentComposer({
             key={chip}
             type="button"
             onClick={() =>
-              setDraft((prev) =>
-                prev.trim() ? `${prev.trim()}. ${chip}` : `${chip}: `,
-              )
+              setDraft((prev) => appendQuickRevisionChip(prev, chip))
             }
             className="rounded border border-border bg-surface px-2 py-0.5 text-[10px] text-muted hover:text-foreground hover:border-accent/50 transition-colors cursor-pointer"
           >

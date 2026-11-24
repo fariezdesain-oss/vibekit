@@ -92,6 +92,7 @@ const ALLOWED_TAGS = new Set([
   "lineargradient",
   "stop",
   "title",
+  "use",
 ]);
 
 const FORBIDDEN_DROP_SUBTREE_TAGS = new Set([
@@ -161,6 +162,7 @@ const ALLOWED_TAG_ATTRS: Record<string, Set<string>> = {
     "stroke-linejoin",
     "xmlns",
   ]),
+  use: new Set(["href", "x", "y", "width", "height"]),
   path: new Set([
     "d",
     "fill",
@@ -184,8 +186,30 @@ const ALLOWED_TAG_ATTRS: Record<string, Set<string>> = {
   meter: new Set(["value", "min", "max", "low", "high", "optimum"]),
 };
 
+const SAFE_LOCAL_SVG_USE_HREF_RE = /^#[A-Za-z_][A-Za-z0-9_.:-]*$/;
+
 function recordRemoval(counts: Map<string, number>, key: string) {
   counts.set(key, (counts.get(key) ?? 0) + 1);
+}
+
+function isSafeSvgPaintValue(rawVal: string): {
+  ok: boolean;
+  isExternalUrl: boolean;
+} {
+  const val = rawVal.trim();
+  if (!val) return { ok: false, isExternalUrl: false };
+  if (/^\s*url\s*\(/i.test(val)) {
+    const isLocalFragment = /^url\(\s*['"]?#[a-zA-Z0-9_-]+['"]?\s*\)$/i.test(val);
+    return { ok: isLocalFragment, isExternalUrl: !isLocalFragment };
+  }
+  if (
+    /(?:url|src|image|image-set|-webkit-image-set|-moz-image-set|expression)\s*\(|(?:javascript|vbscript|data):/i.test(
+      val,
+    )
+  ) {
+    return { ok: false, isExternalUrl: true };
+  }
+  return { ok: true, isExternalUrl: false };
 }
 
 /**
@@ -604,6 +628,7 @@ export function sanitizeDesignHtml(rawHtml: string): SanitizeHtmlResult {
       const allowedForTag = ALLOWED_TAG_ATTRS[tag];
       const cleanedAttrs: Array<{ name: string; value: string }> = [];
       let preservedTarget: string | null = null;
+      let hasValidSvgUseHref = false;
 
       for (const attr of child.attrs) {
         const attrName = attr.name.toLowerCase();
@@ -652,6 +677,17 @@ export function sanitizeDesignHtml(rawHtml: string): SanitizeHtmlResult {
 
         if (attrName === "href") {
           const val = attr.value.trim();
+          if (tag === "use") {
+            if (!SAFE_LOCAL_SVG_USE_HREF_RE.test(val)) {
+              if (/^(?:https?:|\/\/|(?:javascript|data|vbscript):)/i.test(val)) {
+                recordRemoval(counts, "external-url");
+              }
+              continue;
+            }
+            hasValidSvgUseHref = true;
+            cleanedAttrs.push({ name: "href", value: val });
+            continue;
+          }
           preservedTarget ??= extractSafeDesignTarget(val);
           if (val !== "#" && !val.startsWith("#")) {
             recordRemoval(counts, "href");
@@ -689,7 +725,25 @@ export function sanitizeDesignHtml(rawHtml: string): SanitizeHtmlResult {
           continue;
         }
 
+        if (attrName === "fill" || attrName === "stroke") {
+          const checked = isSafeSvgPaintValue(attr.value);
+          if (!checked.ok) {
+            recordRemoval(
+              counts,
+              checked.isExternalUrl ? "external-url" : attrName,
+            );
+            continue;
+          }
+          cleanedAttrs.push({ name: attrName, value: attr.value.trim() });
+          continue;
+        }
+
         cleanedAttrs.push({ name: attrName, value: attr.value });
+      }
+
+      if (tag === "use" && !hasValidSvgUseHref) {
+        recordRemoval(counts, "<use>");
+        continue;
       }
 
       if (preservedTarget && (tag === "a" || tag === "form" || tag === "button")) {

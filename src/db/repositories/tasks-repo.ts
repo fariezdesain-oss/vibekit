@@ -25,14 +25,14 @@ import { DEFAULT_STARTER_TEMPLATES } from "@/db/repositories/templates-repo";
 import {
   designPages,
   designProjects,
+  designReferences,
   features,
   prdSections,
   projects,
   tasks,
   templates,
 } from "@/db/schema";
-import { generateDesignMd } from "@/design/design-md";
-import { renderCssVariables, resolveDesignTokens } from "@/design/tokens";
+import { buildResolvedDesignArtifacts } from "@/design/resolved-artifacts";
 import type { FeaturePriority } from "@/lib/schemas/structure";
 import type {
   ManualTaskPatchInput,
@@ -533,36 +533,48 @@ export async function claimNextTaskTx(userId: string, projectId: string) {
         deletedDesignPageWarning = true;
       } else {
         claimedDesignVersion = matchedPage.version;
-        const foundation = await resolveDesignFoundationBySlug(
-          designProj.foundationSlug,
-          tx,
-        );
-        if (foundation) {
-          const tokens = resolveDesignTokens(
+        const foundation = designProj.foundationSlug
+          ? await resolveDesignFoundationBySlug(
+              designProj.foundationSlug,
+              tx,
+            )
+          : null;
+        if (!designProj.foundationSlug || foundation) {
+          const [featureRows, refRows] = await Promise.all([
+            tx
+              .select({ title: features.title })
+              .from(features)
+              .where(eq(features.projectId, projectId)),
+            tx
+              .select({
+                filename: designReferences.filename,
+                kind: designReferences.kind,
+                mimeType: designReferences.mimeType,
+                sizeBytes: designReferences.sizeBytes,
+              })
+              .from(designReferences)
+              .where(eq(designReferences.projectId, projectId)),
+          ]);
+          const artifacts = buildResolvedDesignArtifacts({
+            projectTitle: project.title,
+            platform: designProj.platform,
             foundation,
-            designProj.tokensOverride,
-            designProj.uiStyle,
-          );
+            uiStyle: designProj.uiStyle,
+            tokensOverride: designProj.tokensOverride,
+            featureNames: featureRows.map((f) => f.title),
+            pages: allDesignPages,
+            userBrief: designProj.userBrief,
+            references: refRows,
+            designNotes: designProj.designNotes,
+          });
           const rawHtml = matchedPage.html ?? "";
           const htmlBytes = Buffer.byteLength(rawHtml, "utf8");
           const omitHtml = htmlBytes > 40_960;
           designContext = {
             platform: designProj.platform,
             ui_style: designProj.uiStyle,
-            design_md: generateDesignMd({
-              projectTitle: project.title,
-              platform: designProj.platform,
-              foundation,
-              uiStyle: designProj.uiStyle,
-              tokens,
-              pages: allDesignPages,
-              designNotes: designProj.designNotes,
-            }),
-            css_variables: renderCssVariables(
-              tokens,
-              designProj.platform,
-              designProj.uiStyle,
-            ),
+            design_md: artifacts.designMd,
+            css_variables: artifacts.cssVariables,
             page: {
               key: matchedPage.key,
               title: matchedPage.title,

@@ -110,11 +110,9 @@ function wrapChartCard(
   ].join(" ");
 
   const shadowStyle =
-    kit.slug === "flat-design"
-      ? "box-shadow:none;"
-      : "box-shadow:var(--vk-dna-shadow-rest, var(--vk-card-shadow));";
+    "box-shadow:var(--vk-dna-shadow-rest, var(--vk-card-shadow));";
   const cardRadius =
-    kit.slug === "brutalism" || kit.slug === "pixel-art-8bit"
+    kit.slug === "neo-brutalism" || kit.slug === "maximalism"
       ? "0px"
       : "var(--vk-dna-radius-card, var(--vk-radius-md))";
 
@@ -132,7 +130,7 @@ function renderEmptyState(kindLabel: string): string {
 
 function barDecorationStyle(dna: ChartDna, idx: number, slug: string): string {
   const color = seriesToken(idx);
-  const zeroRadius = slug === "brutalism" || slug === "pixel-art-8bit";
+  const zeroRadius = slug === "neo-brutalism" || slug === "maximalism";
   switch (dna.barShape) {
     case "flat":
       return `background-color:${color};border-radius:${zeroRadius ? "0px" : "2px 2px 0 0"};`;
@@ -202,7 +200,7 @@ function renderBarChart(spec: ChartSpec, kit: StyleKitSpec): string {
     .join("");
 
   const chartRadius =
-    kit.slug === "brutalism" || kit.slug === "pixel-art-8bit"
+    kit.slug === "neo-brutalism" || kit.slug === "maximalism"
       ? "0px"
       : "var(--vk-dna-radius-card, var(--vk-radius-md))";
 
@@ -443,7 +441,7 @@ function renderLineChart(spec: ChartSpec, kit: StyleKitSpec): string {
     .join("");
 
   const wrapRadius =
-    kit.slug === "brutalism" || kit.slug === "pixel-art-8bit"
+    kit.slug === "neo-brutalism" || kit.slug === "maximalism"
       ? "0px"
       : "var(--vk-dna-radius-card, var(--vk-radius-md))";
 
@@ -516,14 +514,22 @@ function renderDonutChart(spec: ChartSpec, kit: StyleKitSpec): string {
     let offset = 0;
     const perimeter = 320;
     const rects: string[] = [];
+    const positiveCount = positivePoints.length;
+    const usableHeight = 92; // y = 14..106 inside 8..112 outer frame
+    const gap = positiveCount > 4 ? 4 : 6;
+    const barHeight = Math.max(
+      8,
+      Math.min(18, Math.floor((usableHeight - gap * Math.max(0, positiveCount - 1)) / positiveCount)),
+    );
+    const step = barHeight + gap;
     for (let i = 0; i < points.length; i += 1) {
       const p = points[i]!;
       if (p.value <= 0) continue;
       const segLen = (p.value / total) * perimeter;
       const barWidth = Math.max(4, Math.round((p.value / total) * 88));
-      const yPos = 18 + i * 28;
+      const yPos = 14 + rects.length * step;
       rects.push(
-        `<rect x="16" y="${yPos}" width="${barWidth}" height="18" fill="${seriesToken(i)}" stroke="var(--vk-color-surface)" stroke-width="2"/>`,
+        `<rect x="16" y="${yPos}" width="${barWidth}" height="${barHeight}" fill="${seriesToken(i)}" stroke="var(--vk-color-surface)" stroke-width="2"/>`,
       );
       offset += segLen;
     }
@@ -555,7 +561,9 @@ function renderDonutChart(spec: ChartSpec, kit: StyleKitSpec): string {
   }
 
   const swatchRadius =
-    dna.legend === "list-square" || kit.slug === "brutalism" || kit.slug === "pixel-art-8bit"
+    dna.legend === "list-square" ||
+    kit.slug === "neo-brutalism" ||
+    kit.slug === "maximalism"
       ? "0px"
       : "999px";
   const legendItems = points
@@ -657,8 +665,8 @@ function renderProgressChart(spec: ChartSpec, kit: StyleKitSpec): string {
     dna.progressStyle === "square" ||
     dna.progressStyle === "xp-blocks" ||
     dna.progressStyle === "mono-blocks" ||
-    kit.slug === "brutalism" ||
-    kit.slug === "pixel-art-8bit"
+    kit.slug === "neo-brutalism" ||
+    kit.slug === "maximalism"
       ? "0px"
       : "999px";
 
@@ -684,13 +692,11 @@ function renderProgressChart(spec: ChartSpec, kit: StyleKitSpec): string {
   return `<div class="vk-chart-progress" role="group" aria-label="${escapeHtml(buildAriaSummary(spec, points))}" style="display:flex;flex-direction:column;gap:var(--vk-space-3, 12px);">${rows}</div>`;
 }
 
-export function renderChart(
+export function renderChartWithKit(
   kind: ChartKind,
   spec: ChartSpec,
-  slug: string,
+  kit: StyleKitSpec,
 ): string {
-  const kit = resolveStyleKit(slug);
-
   let bodyHtml: string;
   switch (kind) {
     case "bar":
@@ -711,6 +717,14 @@ export function renderChart(
   }
 
   return wrapChartCard(kind, spec, kit, bodyHtml);
+}
+
+export function renderChart(
+  kind: ChartKind,
+  spec: ChartSpec,
+  slug: string,
+): string {
+  return renderChartWithKit(kind, spec, resolveStyleKit(slug));
 }
 
 const SHOWCASE_CHART_SPECS: Record<ChartKind, ChartSpec> = {

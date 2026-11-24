@@ -5,30 +5,13 @@ import type { DefaultTreeAdapterTypes } from "parse5";
 type Node = DefaultTreeAdapterTypes.Node;
 type Element = DefaultTreeAdapterTypes.Element;
 
-export const PILOT_STYLE_SLUGS = [
-  "minimalism",
-  "neubrutalism",
-  "glassmorphism",
-  "pixel-art-8bit",
-] as const;
-
-export type PilotStyleSlug = (typeof PILOT_STYLE_SLUGS)[number];
-
 export const SHOWCASE_SECTION_IDS = [
-  "identitas",
-  "tipografi",
-  "warna",
-  "tombol",
-  "form",
-  "kartu",
-  "navigasi",
-  "ikon",
-  "grafik",
-  "umpan-balik",
-  "state",
-  "gerak",
-  "tabel",
-  "crud",
+  "foundation",
+  "interface",
+  "layout",
+  "icons",
+  "diagram",
+  "motion",
 ] as const;
 
 export type ShowcaseSectionId = (typeof SHOWCASE_SECTION_IDS)[number];
@@ -41,74 +24,34 @@ export interface ShowcaseSectionMeta {
 
 export const SHOWCASE_SECTIONS: readonly ShowcaseSectionMeta[] = [
   {
-    id: "identitas",
-    label: "Identitas",
-    description: "Ringkasan gaya, dial energi/ritme/gerak, dan blok khas gaya.",
+    id: "foundation",
+    label: "A. Foundation",
+    description: "Token warna, tipografi, spasi, radius, dan elevasi bawaan kit.",
   },
   {
-    id: "tipografi",
-    label: "Tipografi",
-    description: "Skala huruf display, isi, dan monospace angka tabular.",
+    id: "interface",
+    label: "B. Interface",
+    description: "Tombol, form, kontrol pilihan, tabel, navigasi, tab, akordeon, dan dialog.",
   },
   {
-    id: "warna",
-    label: "Warna",
-    description: "Palet aktif fondasi dan rasio kontras WCAG terhitung.",
+    id: "layout",
+    label: "C. Card & Layout",
+    description: "Kartu, bento grid, split hero, dan susunan tata letak kit.",
   },
   {
-    id: "tombol",
-    label: "Tombol",
-    description: "Varian tombol primer, sekunder, ghost, bahaya, muat, dan nonaktif.",
+    id: "icons",
+    label: "D. Icon & Patterns",
+    description: "32 ikon SVG resmi kit beserta pilihan pola latar bawaan.",
   },
   {
-    id: "form",
-    label: "Form",
-    description: "Input teks, validasi error, pilihan, switch, dan penggeser.",
+    id: "diagram",
+    label: "E. Diagram",
+    description: "Timeline, hierarki, grafik batang, donat, dan garis.",
   },
   {
-    id: "kartu",
-    label: "Kartu",
-    description: "Permukaan standar, datar, dan terangkat sesuai elevasi gaya.",
-  },
-  {
-    id: "navigasi",
-    label: "Navigasi",
-    description: "Breadcrumb, menu bilah, sidebar, tab radio CSS, akordeon, dan halaman.",
-  },
-  {
-    id: "ikon",
-    label: "Ikon",
-    description: "Dua puluh empat glif inti sesuai dialek ikon gaya terpilih.",
-  },
-  {
-    id: "grafik",
-    label: "Grafik",
-    description: "Lima visualisasi data contoh dengan judul pertanyaan dan kontras aman.",
-  },
-  {
-    id: "umpan-balik",
-    label: "Umpan Balik",
-    description: "Peringatan semantik, badge, chip filter, tooltip, toast, dan dialog.",
-  },
-  {
-    id: "state",
-    label: "State",
-    description: "Kondisi kosong, memuat, gagal dengan solusi, dan berhasil.",
-  },
-  {
-    id: "gerak",
-    label: "Gerak",
-    description: "Profil durasi transisi, animasi masuk satu kali, dan mode hemat gerak.",
-  },
-  {
-    id: "tabel",
-    label: "Tabel",
-    description: "Tabel keputusan operasional dengan pembungkus gulir horizontal.",
-  },
-  {
-    id: "crud",
-    label: "Modal CRUD",
-    description: "Pola modal tambah, ubah, dan konfirmasi hapus selaras gaya tanpa JavaScript.",
+    id: "motion",
+    label: "F. Motion & Effects",
+    description: "Animasi, efek hover, efek teks, permukaan, dan scroll reveal.",
   },
 ] as const;
 
@@ -177,18 +120,11 @@ function escapeRegExp(text: string): string {
   return text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 }
 
-function inspectCssConformance(
-  cssText: string,
-  _slug: string | undefined,
-  violations: string[],
-): void {
+function inspectCssConformance(cssText: string, violations: string[]): void {
   if (!cssText.trim()) return;
   try {
     const ast = csstree.parse(cssText);
     let hasReducedMotion = false;
-    let reducedMotionDisablesAnimation = false;
-    let hasInfiniteLoadingAnimation = false;
-    let backdropCount = 0;
 
     csstree.walk(ast, {
       visit: "Atrule",
@@ -199,64 +135,13 @@ function inspectCssConformance(
           csstree.generate(node.prelude).includes("prefers-reduced-motion:reduce")
         ) {
           hasReducedMotion = true;
-          const blockText = node.block ? csstree.generate(node.block) : "";
-          if (blockText.includes("animation:none") && blockText.includes("transition:none")) {
-            reducedMotionDisablesAnimation = true;
-          }
         }
       },
     });
 
-    csstree.walk(ast, {
-      visit: "Rule",
-      enter(rule) {
-        if (rule.prelude.type !== "SelectorList") return;
-        const selectorText = csstree.generate(rule.prelude);
-        csstree.walk(rule.block, {
-          visit: "Declaration",
-          enter(decl) {
-            const prop = decl.property.toLowerCase();
-            const val = csstree.generate(decl.value).trim();
-
-            if (
-              (prop === "transition" || prop === "transition-property") &&
-              /\ball\b/i.test(val)
-            ) {
-              violations.push(`Dilarang memakai transition: all pada "${selectorText}".`);
-            }
-
-            if (
-              (prop === "animation" || prop === "animation-iteration-count") &&
-              /\binfinite\b/i.test(val)
-            ) {
-              if (/\.vk-spinner|\.vk-btn--loading/.test(selectorText)) {
-                hasInfiniteLoadingAnimation = true;
-              } else {
-                violations.push(
-                  `Animasi infinite hanya diizinkan pada indikator loading, bukan "${selectorText}".`,
-                );
-              }
-            }
-
-            if (
-              (prop === "backdrop-filter" || prop === "-webkit-backdrop-filter") &&
-              val.toLowerCase() !== "none"
-            ) {
-              backdropCount += 1;
-            }
-          },
-        });
-      },
-    });
-
-    if (!hasReducedMotion || (hasInfiniteLoadingAnimation && !reducedMotionDisablesAnimation)) {
+    if (!hasReducedMotion) {
       violations.push(
-        "CSS tidak menyertakan blok @media (prefers-reduced-motion: reduce) yang menonaktifkan animasi.",
-      );
-    }
-    if (backdropCount > 2) {
-      violations.push(
-        `Dokumen gaya memakai ${backdropCount} deklarasi backdrop-filter (maksimal 2 permukaan).`,
+        "CSS tidak menyertakan blok @media (prefers-reduced-motion: reduce).",
       );
     }
   } catch {
@@ -269,14 +154,22 @@ export function checkShowcaseConformance(
 ): ShowcaseConformanceResult {
   const violations: string[] = [];
 
-  if (input.html.includes(BANNED_EM_DASH) || input.visibleText.includes(BANNED_EM_DASH)) {
+  if (
+    input.html.includes(BANNED_EM_DASH) ||
+    input.visibleText.includes(BANNED_EM_DASH)
+  ) {
     violations.push("Terdapat karakter em dash yang dilarang.");
   }
-  if (BANNED_EMOJI_RE.test(input.html) || BANNED_EMOJI_RE.test(input.visibleText)) {
+  if (
+    BANNED_EMOJI_RE.test(input.html) ||
+    BANNED_EMOJI_RE.test(input.visibleText)
+  ) {
     violations.push("Terdapat karakter emoji yang dilarang.");
   }
   if (BANNED_TRUST_CLAIMS_RE.test(input.visibleText)) {
-    violations.push("Terdapat klaim metrik atau testimoni palsu pada teks showcase.");
+    violations.push(
+      "Terdapat klaim metrik atau testimoni palsu pada teks showcase.",
+    );
   }
 
   for (const cta of BANNED_CTAS) {
@@ -295,15 +188,11 @@ export function checkShowcaseConformance(
 
   const fragment = parseFragment(input.html);
   const foundIds = new Set<string>();
-  let hasSignatureBlock = false;
   let fakeButtonCount = 0;
 
   walkDom(fragment, (el) => {
     const id = getAttr(el, "id");
     if (id) foundIds.add(id);
-    if (getAttr(el, "data-vk-showcase-signature") !== undefined) {
-      hasSignatureBlock = true;
-    }
     const tag = el.tagName.toLowerCase();
     if (tag === "div" || tag === "span") {
       const cls = getAttr(el, "class") ?? "";
@@ -315,19 +204,18 @@ export function checkShowcaseConformance(
   });
 
   for (const sectionId of SHOWCASE_SECTION_IDS) {
-    if (!foundIds.has(`vk-sec-${sectionId}`)) {
-      violations.push(`Bagian wajib #vk-sec-${sectionId} belum ada.`);
+    if (!foundIds.has(sectionId) && !foundIds.has(`vk-sec-${sectionId}`)) {
+      violations.push(`Bagian wajib #${sectionId} belum ada.`);
     }
   }
-  if (!hasSignatureBlock) {
-    violations.push("Blok khas gaya [data-vk-showcase-signature] belum ditemukan.");
-  }
   if (fakeButtonCount > 0) {
-    violations.push(`Ditemukan ${fakeButtonCount} elemen div/span memakai kelas tombol.`);
+    violations.push(
+      `Ditemukan ${fakeButtonCount} elemen div/span memakai kelas tombol.`,
+    );
   }
 
   if (input.cssText) {
-    inspectCssConformance(input.cssText, input.slug, violations);
+    inspectCssConformance(input.cssText, violations);
   }
 
   return {
@@ -336,9 +224,13 @@ export function checkShowcaseConformance(
   };
 }
 
-export function assertShowcaseConformance(input: ShowcaseConformanceInput): void {
+export function assertShowcaseConformance(
+  input: ShowcaseConformanceInput,
+): void {
   const result = checkShowcaseConformance(input);
   if (!result.ok) {
-    throw new Error(`Showcase melanggar konformasi: ${result.violations.join(" | ")}`);
+    throw new Error(
+      `Showcase melanggar konformasi: ${result.violations.join(" | ")}`,
+    );
   }
 }

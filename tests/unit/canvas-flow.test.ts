@@ -115,6 +115,26 @@ describe("DesignKit Stitch canvas layout, flow connectors, and prompt builder", 
       false,
     );
     expect(edges.some((e) => e.label === "Bantuan")).toBe(false);
+
+    // Case-insensitive role="BUTTON" and <form> submit button without data-vk-target on form
+    const roleAndFormEdges = extractFlowEdges([
+      makePage({
+        key: "p1",
+        title: "P1",
+        route: "/p1",
+        html: `
+          <main>
+            <div role="BUTTON" data-vk-target="/p2" data-vk-id="v1">Buka P2</div>
+            <form data-vk-id="v2">
+              <button type="submit" data-vk-target="/p2" data-vk-id="v3">Kirim Form</button>
+            </form>
+          </main>
+        `,
+      }),
+      makePage({ key: "p2", title: "P2", route: "/p2", html: "<main></main>" }),
+    ]);
+    expect(roleAndFormEdges.some((e) => e.label === "Buka P2" && e.toPageKey === "p2")).toBe(true);
+    expect(roleAndFormEdges.some((e) => e.label === "Kirim Form" && e.kind === "submit")).toBe(true);
   });
 
   it("builds MCP agent prompts for targeted areas, whole screens, and missing destination routes", () => {

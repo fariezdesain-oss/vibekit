@@ -3,13 +3,15 @@ import {
   designComments,
   designPages,
   designProjects,
+  designReferences,
   projects,
 } from "@/db/schema";
 
-const { mockSelect, mockInsert, mockUpdate, mockExecute } = vi.hoisted(() => ({
+const { mockSelect, mockInsert, mockUpdate, mockDelete, mockExecute } = vi.hoisted(() => ({
   mockSelect: vi.fn(),
   mockInsert: vi.fn(),
   mockUpdate: vi.fn(),
+  mockDelete: vi.fn(),
   mockExecute: vi.fn(),
 }));
 
@@ -26,7 +28,7 @@ vi.mock("@/db/client", () => ({
       select: mockSelect,
       insert: mockInsert,
       update: mockUpdate,
-      delete: vi.fn(),
+      delete: mockDelete,
       execute: mockExecute,
     }),
 }));
@@ -68,8 +70,10 @@ vi.mock("@/db/repositories/design-foundations-repo", () => ({
 
 import {
   createDesignCommentTx,
+  deleteDesignCommentTx,
   resolveOrUpdateDesignCommentTx,
 } from "@/db/repositories/design-comments-repo";
+import { addDesignReferencesTx } from "@/db/repositories/design-references-repo";
 import {
   approveOrRejectPlanTx,
   completeOrReopenDesignTx,
@@ -418,6 +422,9 @@ describe("P1-11 / P1-12: DesignKit state transitions, row locking, and comment l
         }
         return {
           where: () => {
+            if (table === projects) {
+              return makeWhereResult([{ id: "proj-1" }]);
+            }
             if (table === designPages) {
               return makeWhereResult([{ id: "page-1", key: "beranda", status: "approved", html: "<main/>" }]);
             }
@@ -558,6 +565,9 @@ describe("P1-11 / P1-12: DesignKit state transitions, row locking, and comment l
         }
         return {
           where: () => {
+            if (table === projects) {
+              return makeWhereResult([{ id: "proj-1" }]);
+            }
             if (table === designProjects) {
               return makeWhereResult([{ id: "dp-1", status: "building" }]);
             }
@@ -593,5 +603,137 @@ describe("P1-11 / P1-12: DesignKit state transitions, row locking, and comment l
     expect(
       commentUpdates.find((u) => u.table === designComments)?.values.resolutionNote,
     ).toBe("Catatan lama");
+  });
+
+  it("keeps claimedAt while revising, clears it when resolving last comment, fails closed on missing UPDATE/DELETE row, and rolls back batch reference overflow", async () => {
+    // 1. addDesignReferencesTx atomic limit check (3 existing + 3 incoming > 5 -> 0 inserts)
+    mockSelect.mockImplementation(() => ({
+      from: (table: unknown) => ({
+        where: () => {
+          if (table === projects) return makeWhereResult([{ id: "proj-1" }]);
+          if (table === designReferences) return makeWhereResult([{ total: 3 }]);
+          return makeWhereResult([]);
+        },
+      }),
+    }));
+    const batchRes = await addDesignReferencesTx({
+      userId: "u-1",
+      projectId: "proj-1",
+      files: [
+        { filename: "a.png", mimeType: "image/png", kind: "image", sizeBytes: 10, dataBase64: "AA==", textContent: null },
+        { filename: "b.png", mimeType: "image/png", kind: "image", sizeBytes: 10, dataBase64: "AA==", textContent: null },
+        { filename: "c.png", mimeType: "image/png", kind: "image", sizeBytes: 10, dataBase64: "AA==", textContent: null },
+      ],
+    });
+    expect(batchRes).toMatchObject({ ok: false, code: "CONFLICT" });
+    expect(mockInsert).not.toHaveBeenCalled();
+
+    // 2. saveDesignPageTx preserves claimedAt when open comments remain (revising)
+    const pageSavePayloads: Array<Record<string, unknown>> = [];
+    mockSelect.mockImplementation(() => ({
+      from: (table: unknown) => ({
+        where: () => {
+          if (table === projects) return makeWhereResult([{ id: "proj-1", title: "App" }]);
+          if (table === designProjects) {
+            return makeWhereResult([{ id: "dp-1", projectId: "proj-1", status: "building", platform: "web" }]);
+          }
+          if (table === designComments) {
+            return makeWhereResult([{ id: "c-open" }]);
+          }
+          return makeWhereResult([]);
+        },
+      }),
+    }));
+    mockExecute.mockResolvedValueOnce({
+      rows: [
+        {
+          id: "page-1",
+          key: "beranda",
+          status: "revising",
+          version: 1,
+          states: [],
+          claimed_at: new Date(),
+        },
+      ],
+    });
+    mockUpdate.mockImplementation((table: unknown) => ({
+      set: (values: Record<string, unknown>) => {
+        if (table === designPages) pageSavePayloads.push(values);
+        return {
+          where: () => ({
+            returning: async () => [{ id: "page-1", key: "beranda", status: "revising", version: 2 }],
+          }),
+        };
+      },
+    }));
+
+    const saveRevRes = await saveDesignPageTx({
+      userId: "u-1",
+      projectId: "proj-1",
+      pageKey: "beranda",
+      rawHtml: `<style>.nb-btn:hover { opacity: 0.9; }</style><main><h1>Kasir</h1><p>Isi halaman kasir warung yang lengkap dan cukup panjang untuk lolos lint.</p><button type="button" class="nb-btn nb-btn--primary">Bayar</button></main>`,
+      summary: "Revisi tombol bayar.",
+    });
+    expect(saveRevRes.ok).toBe(true);
+    expect(pageSavePayloads[0]).not.toHaveProperty("claimedAt", null);
+
+    // 3. resolveOrUpdateDesignCommentTx returns null when concurrent delete emptied UPDATE returning
+    mockSelect.mockImplementation((cols?: Record<string, unknown>) => ({
+      from: (table: unknown) => {
+        const makeJoin = () => ({
+          innerJoin: () => makeJoin(),
+          where: () =>
+            makeWhereResult([
+              {
+                commentId: "c-1",
+                commentStatus: "open",
+                resolutionNote: null,
+                pageId: "page-1",
+                pageKey: "beranda",
+                pageStatus: "revising",
+              },
+            ]),
+        });
+        if (table === designComments && cols && "commentId" in cols) {
+          return makeJoin();
+        }
+        return {
+          where: () => {
+            if (table === projects) return makeWhereResult([{ id: "proj-1" }]);
+            if (table === designProjects) return makeWhereResult([{ id: "dp-1", status: "building" }]);
+            if (table === designPages) return makeWhereResult([{ id: "page-1", key: "beranda", status: "revising" }]);
+            return makeWhereResult([]);
+          },
+        };
+      },
+    }));
+    mockUpdate.mockImplementation(() => ({
+      set: () => ({
+        where: () => ({
+          returning: async () => [],
+        }),
+      }),
+    }));
+    const concurrentResolve = await resolveOrUpdateDesignCommentTx({
+      userId: "u-1",
+      projectId: "proj-1",
+      commentId: "c-1",
+      status: "resolved",
+      note: "Sudah.",
+    });
+    expect(concurrentResolve).toBeNull();
+
+    // 4. deleteDesignCommentTx returns null when concurrent delete already removed the row
+    mockDelete.mockImplementation(() => ({
+      where: () => ({
+        returning: async () => [],
+      }),
+    }));
+    const concurrentDelete = await deleteDesignCommentTx({
+      userId: "u-1",
+      projectId: "proj-1",
+      commentId: "c-1",
+    });
+    expect(concurrentDelete).toBeNull();
   });
 });

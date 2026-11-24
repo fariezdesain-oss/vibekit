@@ -3,7 +3,7 @@ import { summarizeStyleConformance } from "@/design/focus-helpers";
 import { lintDesignPage } from "@/design/lint";
 import { sanitizeDesignHtml } from "@/design/sanitize";
 
-function runLint(rawHtml: string, uiStyle = "minimalism") {
+function runLint(rawHtml: string, uiStyle = "neo-brutalism") {
   const sanitized = sanitizeDesignHtml(rawHtml);
   return lintDesignPage({
     html: sanitized.html,

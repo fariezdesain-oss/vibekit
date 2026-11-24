@@ -1,59 +1,43 @@
+import type { DesignTokens } from "@/design/foundations/catalog";
+import { DESIGN_KIT_ASSETS, type KitAssetSlug } from "@/design/kits";
+import type {
+  DesignBackgroundPatternTone,
+  DesignColorMode,
+  DesignPagePatternEntry,
+  DesignTokensOverride,
+} from "@/lib/schemas/design";
+
 export const DESIGN_UI_STYLE_SLUGS = [
-  "minimalism",
-  "flat-design",
-  "flat-2-0",
-  "swiss-typographic",
-  "skeuomorphism",
-  "neumorphism",
-  "glassmorphism",
+  "neo-brutalism",
   "claymorphism",
+  "glassmorphism",
   "liquid-glass",
-  "brutalism",
-  "neubrutalism",
   "maximalism",
-  "retro-y2k",
-  "cyberpunk-scifi",
-  "vaporwave-synthwave",
-  "pixel-art-8bit",
-  "bauhaus",
-  "bento-grid",
-  "material-design",
-  "fluent-design",
-  "spatial-ui",
-  "editorial-magazine",
-  "dark-mode",
-  "monochromatic",
-  "high-contrast",
-  "aurora-mesh-gradient",
-  "organic-hand-drawn",
-  "corporate-memphis",
-  "isometric-3d",
-  "collage-scrapbook",
-  "kinetic-typography",
-  "scrollytelling",
-  "gamified-ui",
-  "generative-ai-adaptive",
-  "material-you",
-  "terminal",
-  "manga",
+  "neumorphism",
 ] as const;
 
 export type DesignUiStyleSlug = (typeof DESIGN_UI_STYLE_SLUGS)[number];
 
+export const DEFAULT_DESIGN_UI_STYLE_SLUG: DesignUiStyleSlug = "neo-brutalism";
+
 export const DESIGN_UI_STYLE_CATEGORIES = [
-  "Clean & Modern",
+  "Expressive & Bold",
   "Tactile & Dimensional",
   "Translucent & Fluid",
-  "Expressive & Bold",
-  "Retro & Futuristic",
-  "Layout & Systems",
-  "Typographic & Editorial",
-  "Tone & Contrast",
-  "Craft & Organic",
-  "Motion & Narrative",
 ] as const;
 
-export type DesignUiStyleCategory = (typeof DESIGN_UI_STYLE_CATEGORIES)[number];
+export type DesignUiStyleCategory =
+  (typeof DESIGN_UI_STYLE_CATEGORIES)[number];
+
+export interface DesignUiStylePattern {
+  id: string;
+  label: string;
+  cssClass: string;
+  description: string;
+  previewBackground: string;
+  neutralPreviewBackground: string;
+  coloredPreviewBackground: string;
+}
 
 export interface DesignStyleTokenModifiers {
   forceMode?: "dark" | "light";
@@ -77,1213 +61,1053 @@ export interface DesignStyleTokenModifiers {
 
 export interface DesignUiStyleDefinition {
   number: number;
-  slug: DesignUiStyleSlug;
+  slug: KitAssetSlug;
   name: string;
   category: DesignUiStyleCategory;
+  cssPrefix: "nb" | "cl" | "gl" | "mx" | "nm";
+  fontDisplayName: string;
+  googleFontsUrl: string;
+  swatches: readonly string[];
   summary: string;
   visualTraits: readonly string[];
   cssRecipe: string;
   buttonRecipe: string;
   antiPatterns: readonly string[];
+  nativeTokens: DesignTokens;
+  patterns: readonly DesignUiStylePattern[];
   modifiers: DesignStyleTokenModifiers;
 }
+
+const DEFAULT_SPACE: DesignTokens["space"] = [4, 8, 12, 16, 24, 32, 48, 64];
+const DEFAULT_TEXT: DesignTokens["text"] = {
+  xs: 12,
+  sm: 14,
+  md: 16,
+  lg: 20,
+  xl: 24,
+  "2xl": 32,
+  "3xl": 44,
+};
+
+function patternOption(
+  prefix: "nb" | "cl" | "gl" | "mx" | "nm",
+  id: string,
+  label: string,
+  description: string,
+  neutralPreviewBackground: string,
+  coloredPreviewBackground: string,
+): DesignUiStylePattern {
+  return {
+    id,
+    label,
+    cssClass: `${prefix}-pattern-${id}`,
+    description,
+    previewBackground: neutralPreviewBackground,
+    neutralPreviewBackground,
+    coloredPreviewBackground,
+  };
+}
+
+const NONE_PATTERN: DesignUiStylePattern = {
+  id: "none",
+  label: "Polos / Bawaan",
+  cssClass: "",
+  description: "Latar bawaan asli gaya tanpa pola berulang.",
+  previewBackground: "transparent",
+  neutralPreviewBackground: "transparent",
+  coloredPreviewBackground: "transparent",
+};
 
 export const DESIGN_UI_STYLES: readonly DesignUiStyleDefinition[] = [
   {
     number: 1,
-    slug: "minimalism",
-    name: "Minimalism",
-    category: "Clean & Modern",
+    slug: "neo-brutalism",
+    name: "Neo Brutalism",
+    category: "Expressive & Bold",
+    cssPrefix: "nb",
+    fontDisplayName: "Space Grotesk",
+    googleFontsUrl: DESIGN_KIT_ASSETS["neo-brutalism"].googleFontsUrl,
+    swatches: ["#FFD93D", "#FF7AB6", "#6FA8FF", "#161616"],
     summary:
-      "Ruang kosong lega, hierarki tipografi jernih, dan komponen seperlunya tanpa ornamen berlebih.",
+      "Garis tepi 3px tebal, bayangan keras tanpa blur, blok warna primer cerah, dan sudut tajam 0px.",
     visualTraits: [
-      "Maksimalkan whitespace antarbagian (>= var(--vk-space-5)) dan batasi 1-2 warna aksen dari fondasi.",
-      "Gunakan kartu berlatar var(--vk-color-surface) dengan border 1px halus var(--vk-color-border).",
-      "Prioritaskan kejelasan isi teks dan fokus satu CTA utama per bagian.",
+      "Gunakan kelas resmi nb- (nb-card, nb-btn, nb-input, nb-badge, nb-nav) dengan border 3px solid #161616.",
+      "Terapkan bayangan keras offset tanpa blur (3px 3px 0 / 5px 5px 0 / 8px 8px 0) dan latar kertas hangat #FBF9F3.",
+      "Jaga kontras teks tinggi di atas blok warna cerah kuning, pink, biru, dan hijau.",
     ],
     cssRecipe:
-      ".card { background: var(--vk-color-surface); border: 1px solid var(--vk-color-border); border-radius: var(--vk-radius-md); padding: var(--vk-space-5); }",
+      ".nb-card { background: var(--nb-surface); border: var(--nb-border); box-shadow: var(--nb-shadow); padding: var(--nb-s5); }",
     buttonRecipe:
-      "Tombol bersih solid/outline dengan padding lapang, hover bergeser warna atau elevasi tipis, active mengecil halus scale(0.98).",
+      "Tombol nb-btn berborder 3px dengan bayangan keras nb-shadow-sm; hover terangkat (-2px,-2px), active menekan penuh translate(5px,5px).",
     antiPatterns: [
-      "Hindari bayangan tebal bertumpuk, badge berlebihan, dan dekorasi latar ramai.",
+      "Hindari sudut terlalu bulat dan bayangan kabur berblur besar.",
+    ],
+    nativeTokens: {
+      mode: "light",
+      color: {
+        bg: "#FBF9F3",
+        surface: "#FFFFFF",
+        surfaceAlt: "#E7E3D8",
+        text: "#161616",
+        muted: "#4F4B43",
+        border: "#161616",
+        primary: "#FFD93D",
+        primaryContrast: "#161616",
+        accent: "#6FA8FF",
+        success: "#15803D",
+        warning: "#B45309",
+        danger: "#B91C1C",
+      },
+      font: {
+        display: '"Space Grotesk", "Archivo Black", system-ui, sans-serif',
+        body: '"Work Sans", system-ui, -apple-system, sans-serif',
+        mono: '"Space Mono", ui-monospace, monospace',
+      },
+      radius: { sm: 0, md: 0, lg: 8 },
+      space: DEFAULT_SPACE,
+      shadow: {
+        s1: "3px 3px 0 #161616",
+        s2: "5px 5px 0 #161616",
+      },
+      text: DEFAULT_TEXT,
+    },
+    patterns: [
+      NONE_PATTERN,
+      patternOption(
+        "nb",
+        "dots",
+        "Titik",
+        "Pola bintik tinta teratur",
+        "radial-gradient(#16161644 1.5px, transparent 1.5px) 0 0 / 12px 12px, #FBF9F3",
+        "radial-gradient(#161616 1.5px, transparent 1.5px) 0 0 / 12px 12px, #FFD93D",
+      ),
+      patternOption(
+        "nb",
+        "grid",
+        "Grid",
+        "Kotak garis simetris",
+        "linear-gradient(#16161622 1.5px, transparent 1.5px), linear-gradient(90deg, #16161622 1.5px, transparent 1.5px) 0 0 / 16px 16px, #FBF9F3",
+        "linear-gradient(#FF7AB644 1.5px, transparent 1.5px), linear-gradient(90deg, #6FA8FF44 1.5px, transparent 1.5px) 0 0 / 16px 16px, #FBF9F3",
+      ),
+      patternOption(
+        "nb",
+        "stripes",
+        "Garis Miring",
+        "Garis diagonal kontras",
+        "repeating-linear-gradient(45deg, transparent 0 8px, #16161622 8px 16px), #FBF9F3",
+        "repeating-linear-gradient(45deg, #FFD93D 0 8px, #161616 8px 16px)",
+      ),
+      patternOption(
+        "nb",
+        "checker",
+        "Papan Catur",
+        "Kotak selang-seling tegas",
+        "conic-gradient(#16161622 25%, transparent 0 50%, #16161622 0 75%, transparent 0) 0 0 / 16px 16px, #FBF9F3",
+        "conic-gradient(#161616 25%, #FFD93D 0 50%, #161616 0 75%, #FFD93D 0) 0 0 / 16px 16px",
+      ),
+      patternOption(
+        "nb",
+        "zigzag",
+        "Zigzag",
+        "Pola zig-zag geometris",
+        "linear-gradient(135deg, #16161622 25%, transparent 25%) -8px 0 / 16px 16px, linear-gradient(225deg, #16161622 25%, transparent 25%) -8px 0 / 16px 16px, #FBF9F3",
+        "linear-gradient(135deg, #161616 25%, transparent 25%) -8px 0 / 16px 16px, linear-gradient(225deg, #161616 25%, transparent 25%) -8px 0 / 16px 16px, #FFD93D",
+      ),
+      patternOption(
+        "nb",
+        "plus",
+        "Bintik Rapat",
+        "Titik kontras berjarak seimbang",
+        "radial-gradient(circle, #16161633 1.5px, transparent 2px) 0 0 / 12px 12px, #FBF9F3",
+        "radial-gradient(circle, #161616 1.5px, transparent 2px) 0 0 / 12px 12px, #6FA8FF",
+      ),
+      patternOption(
+        "nb",
+        "lines",
+        "Garis Horizontal",
+        "Garis lurus berulang",
+        "repeating-linear-gradient(0deg, #16161622 0 2px, transparent 2px 9px), #FBF9F3",
+        "repeating-linear-gradient(0deg, #161616 0 2px, transparent 2px 9px), #FF7AB6",
+      ),
+      patternOption(
+        "nb",
+        "halftone",
+        "Halftone",
+        "Dot rapat gaya cetak komik",
+        "radial-gradient(circle, #16161624 28%, transparent 30%) 0 0 / 10px 10px, #FBF9F3",
+        "radial-gradient(circle, #161616 28%, transparent 30%) 0 0 / 10px 10px, #FFD93D",
+      ),
+      patternOption(
+        "nb",
+        "waves",
+        "Gelombang",
+        "Lengkung ombak geometris",
+        "radial-gradient(circle at 50% 0, transparent 7px, #16161626 8px 10px, transparent 11px) 0 0 / 18px 10px, #FBF9F3",
+        "radial-gradient(circle at 50% 0, transparent 7px, #161616 8px 10px, transparent 11px) 0 0 / 18px 10px, #5EE0A0",
+      ),
     ],
     modifiers: {
-      btnRadius: "var(--vk-radius-sm)",
-      btnBorder: "1px solid transparent",
-      btnShadow: "none",
-      btnShadowHover: "0 4px 12px rgba(15, 23, 42, 0.08)",
-      btnHoverTransform: "translateY(-1px)",
-      btnActiveTransform: "scale(0.98)",
-      cardBorder: "1px solid var(--vk-color-border)",
-      cardShadow: "var(--vk-shadow-1)",
+      radiusOverride: { sm: 0, md: 0, lg: 8 },
+      displayFontOverride: '"Space Grotesk", "Archivo Black", system-ui, sans-serif',
+      bodyFontOverride: '"Work Sans", system-ui, -apple-system, sans-serif',
+      btnRadius: "0px",
+      btnBorder: "3px solid var(--vk-color-border)",
+      btnShadow: "3px 3px 0 var(--vk-color-border)",
+      btnShadowHover: "5px 5px 0 var(--vk-color-border)",
+      btnHoverTransform: "translate(-2px, -2px)",
+      btnActiveTransform: "translate(3px, 3px)",
+      cardBorder: "3px solid var(--vk-color-border)",
+      cardShadow: "5px 5px 0 var(--vk-color-border)",
     },
   },
+
   {
     number: 2,
-    slug: "flat-design",
-    name: "Flat Design",
-    category: "Clean & Modern",
-    summary:
-      "Permukaan 2D murni tanpa bayangan, tanpa gradien, mengandalkan blok warna solid dan ikon tegas.",
-    visualTraits: [
-      "Nol box-shadow dan nol gradien pada kartu maupun tombol.",
-      "Pisahkan elemen memakai blok warna kontras var(--vk-color-surface) vs var(--vk-color-surface-alt).",
-      "Gunakan ikon vektor sederhana bertepi tegas dan bentuk geometris rata.",
-    ],
-    cssRecipe:
-      ".card { background: var(--vk-color-surface); border: 2px solid var(--vk-color-border); box-shadow: none; border-radius: var(--vk-radius-sm); }",
-    buttonRecipe:
-      "Tombol blok warna rata tanpa shadow; hover menggeser kontras latar/teks seketika, active memberi umpan balik tekan cepat.",
-    antiPatterns: [
-      "Dilarang memakai drop-shadow, bevel, glow, atau backdrop-blur.",
-    ],
-    modifiers: {
-      radiusScale: 0.75,
-      btnRadius: "var(--vk-radius-sm)",
-      btnBorder: "2px solid transparent",
-      btnShadow: "none",
-      btnShadowHover: "none",
-      btnHoverTransform: "none",
-      btnActiveTransform: "scale(0.97)",
-      cardBorder: "1px solid var(--vk-color-border)",
-      cardShadow: "none",
-    },
-  },
-  {
-    number: 3,
-    slug: "flat-2-0",
-    name: "Flat 2.0 (Semi-Flat)",
-    category: "Clean & Modern",
-    summary:
-      "Kesederhanaan flat ditambah bayangan elevasi lembut, radius nyaman, dan sorotan interaktif ringan.",
-    visualTraits: [
-      "Permukaan bersih dengan shadow mikro halus (var(--vk-shadow-1)) untuk menandai elemen interaktif.",
-      "Kartu memakai elevasi bertingkat halus saat di-hover dan radius sedang yang ramah.",
-      "Kontras warna jelas untuk membedakan aksi primer, sekunder, dan status.",
-    ],
-    cssRecipe:
-      ".card { background: var(--vk-color-surface); border: 1px solid var(--vk-color-border); box-shadow: var(--vk-shadow-1); border-radius: var(--vk-radius-md); }",
-    buttonRecipe:
-      "Tombol semi-flat dengan bayangan halus bawah; hover mengangkat tombol -1px dengan shadow lebih lembut, active memadat ke bawah.",
-    antiPatterns: [
-      "Hindari bevel 3D berat atau sudut kaku tanpa transisi interaktif.",
-    ],
-    modifiers: {
-      btnRadius: "var(--vk-radius-sm)",
-      btnBorder: "1px solid rgba(15, 23, 42, 0.08)",
-      btnShadow: "0 2px 4px rgba(15, 23, 42, 0.08)",
-      btnShadowHover: "0 6px 14px rgba(15, 23, 42, 0.14)",
-      btnHoverTransform: "translateY(-1px)",
-      btnActiveTransform: "translateY(1px)",
-      cardBorder: "1px solid var(--vk-color-border)",
-      cardShadow: "var(--vk-shadow-1)",
-    },
-  },
-  {
-    number: 4,
-    slug: "swiss-typographic",
-    name: "Swiss / International Typographic Style",
-    category: "Typographic & Editorial",
-    summary:
-      "Grid modular ketat, tipografi sans-serif besar asimetris, garis pemisah tegas, dan fokus informasi akurat.",
-    visualTraits: [
-      "Susun halaman dengan grid kolom matematika yang jelas dan garis aturan horizontal/vertikal 1px.",
-      "Judul <h1> berukuran besar (var(--vk-text-3xl)) dengan tracking rapat dan rata kiri ketat.",
-      "Minimalkan sudut membulat (0-4px) agar terasa presisi seperti poster Swiss.",
-    ],
-    cssRecipe:
-      ".swiss-grid { display: grid; grid-template-columns: repeat(12, 1fr); gap: var(--vk-space-4); border-top: 2px solid var(--vk-color-text); }",
-    buttonRecipe:
-      "Tombol siku tajam atau radius 2px, label tegas uppercase/semibold, hover membalik warna latar/teks atau menambah underline tebal.",
-    antiPatterns: [
-      "Hindari radius bulat berlebihan, kartu mengambang tanpa grid, atau ilustrasi acak.",
-    ],
-    modifiers: {
-      radiusOverride: { sm: 2, md: 4, lg: 6 },
-      btnRadius: "2px",
-      btnBorder: "1px solid var(--vk-color-text)",
-      btnShadow: "none",
-      btnShadowHover: "none",
-      btnHoverTransform: "translateY(-1px)",
-      btnActiveTransform: "translateY(1px)",
-      cardBorder: "1px solid var(--vk-color-text)",
-      cardShadow: "none",
-    },
-  },
-  {
-    number: 5,
-    slug: "skeuomorphism",
-    name: "Skeuomorphism",
-    category: "Tactile & Dimensional",
-    summary:
-      "Komponen bertekstur taktil menyerupai tombol fisik nyata dengan kilau atas, bezel dalam, dan elevasi dalam.",
-    visualTraits: [
-      "Beri highlight tipis di sisi atas dan shadow lembut di bawah untuk memberi kesan kedalaman fisik.",
-      "Gunakan panel berbingkai ganda (inner highlight + outer border) untuk kontrol dan kartu instrumen.",
-      "Indikator dan switch menyerupai tombol tekan fisik yang memuaskan.",
-    ],
-    cssRecipe:
-      ".panel { background: linear-gradient(180deg, var(--vk-color-surface) 0%, var(--vk-color-surface-alt) 100%); border: 1px solid var(--vk-color-border); box-shadow: inset 0 1px 0 rgba(255,255,255,0.6), 0 6px 14px rgba(15,23,42,0.12); }",
-    buttonRecipe:
-      "Tombol bevel fisik dengan highlight atas inset dan bayangan bawah; hover makin cerah, active tenggelam dengan inset shadow.",
-    antiPatterns: [
-      "Jangan merender kotak datar tanpa kedalaman atau highlight tepi atas.",
-    ],
-    modifiers: {
-      btnRadius: "var(--vk-radius-sm)",
-      btnBorder: "1px solid rgba(15, 23, 42, 0.2)",
-      btnShadow:
-        "inset 0 1px 0 rgba(255, 255, 255, 0.45), 0 3px 6px rgba(15, 23, 42, 0.18)",
-      btnShadowHover:
-        "inset 0 1px 0 rgba(255, 255, 255, 0.6), 0 5px 12px rgba(15, 23, 42, 0.22)",
-      btnHoverTransform: "translateY(-1px)",
-      btnActiveTransform: "translateY(2px)",
-      cardBorder: "1px solid var(--vk-color-border)",
-      cardShadow:
-        "inset 0 1px 0 rgba(255, 255, 255, 0.55), 0 8px 20px rgba(15, 23, 42, 0.12)",
-    },
-  },
-  {
-    number: 6,
-    slug: "neumorphism",
-    name: "Neumorphism (Soft UI)",
-    category: "Tactile & Dimensional",
-    summary:
-      "Permukaan menyatu lembut dengan latar melalui dual-shadow terang dan gelap tanpa garis border keras.",
-    visualTraits: [
-      "Kartu dan kontrol memakai warna latar yang seragam dengan var(--vk-color-surface).",
-      "Gunakan dua bayangan berlawanan arah (highlight kiri-atas + shadow kanan-bawah) untuk efek timbul lunak.",
-      "Field input atau tab aktif memakai bayangan inset lembut (tenggelam).",
-    ],
-    cssRecipe:
-      ".neu-card { background: var(--vk-color-surface); border: none; border-radius: var(--vk-radius-lg); box-shadow: 6px 6px 14px rgba(15,23,42,0.12), -6px -6px 14px rgba(255,255,255,0.75); }",
-    buttonRecipe:
-      "Tombol timbul empuk beradius besar; hover menguatkan kontras warna primer, active beralih menjadi inset shadow lembut.",
-    antiPatterns: [
-      "Hindari border hitam tebal atau sudut tajam 0px; pastikan teks tetap kontras >= 4.5:1.",
-    ],
-    modifiers: {
-      radiusOverride: { sm: 12, md: 18, lg: 26 },
-      btnRadius: "14px",
-      btnBorder: "1px solid transparent",
-      btnShadow:
-        "4px 4px 10px rgba(15, 23, 42, 0.14), -4px -4px 10px rgba(255, 255, 255, 0.5)",
-      btnShadowHover:
-        "6px 6px 14px rgba(15, 23, 42, 0.18), -4px -4px 12px rgba(255, 255, 255, 0.65)",
-      btnHoverTransform: "translateY(-1px)",
-      btnActiveTransform: "scale(0.97)",
-      cardBorder: "1px solid rgba(255, 255, 255, 0.35)",
-      cardShadow:
-        "8px 8px 18px rgba(15, 23, 42, 0.1), -6px -6px 16px rgba(255, 255, 255, 0.65)",
-    },
-  },
-  {
-    number: 7,
-    slug: "glassmorphism",
-    name: "Glassmorphism",
-    category: "Translucent & Fluid",
-    summary:
-      "Panel kaca tembus pandang dengan backdrop-filter blur, garis tepi cahaya tipis, dan latar lembut berlapis.",
-    visualTraits: [
-      "Berikan backdrop-filter: blur(16px) pada kartu, navigasi mengambang, dan panel utama.",
-      "Lapisi latar body dengan radial-gradient halus berbasis var(--vk-color-primary) & var(--vk-color-accent).",
-      "Beri border semi-transparan terang 1px agar lapisan kaca terlihat terpisah jelas.",
-    ],
-    cssRecipe:
-      ".glass { background: color-mix(in srgb, var(--vk-color-surface) 78%, transparent); backdrop-filter: blur(16px); border: 1px solid color-mix(in srgb, var(--vk-color-primary) 28%, rgba(255,255,255,0.45)); border-radius: var(--vk-radius-lg); }",
-    buttonRecipe:
-      "Tombol kaca mengilap atau aksen bercahaya lembut; hover menambah saturasi dan tepi cahaya, active menekan halus scale(0.97).",
-    antiPatterns: [
-      "Jangan menaruh teks kontras rendah di atas latar transparan; jaga keterbacaan teks utama.",
-    ],
-    modifiers: {
-      radiusOverride: { sm: 12, md: 16, lg: 24 },
-      btnRadius: "999px",
-      btnBorder:
-        "1px solid color-mix(in srgb, var(--vk-color-primary) 35%, rgba(255, 255, 255, 0.45))",
-      btnShadow: "0 4px 16px rgba(15, 23, 42, 0.14)",
-      btnShadowHover: "0 8px 24px rgba(15, 23, 42, 0.2)",
-      btnHoverTransform: "translateY(-1px)",
-      btnActiveTransform: "scale(0.97)",
-      cardBorder:
-        "1px solid color-mix(in srgb, var(--vk-color-border) 72%, rgba(255, 255, 255, 0.5))",
-      cardShadow: "0 10px 30px rgba(15, 23, 42, 0.14)",
-      surfaceTintCss:
-        "background-image: radial-gradient(circle at 12% 14%, color-mix(in srgb, var(--vk-color-primary) 18%, transparent), transparent 44%), radial-gradient(circle at 86% 18%, color-mix(in srgb, var(--vk-color-accent) 16%, transparent), transparent 42%);",
-    },
-  },
-  {
-    number: 8,
     slug: "claymorphism",
     name: "Claymorphism",
     category: "Tactile & Dimensional",
+    cssPrefix: "cl",
+    fontDisplayName: "Fredoka",
+    googleFontsUrl: DESIGN_KIT_ASSETS.claymorphism.googleFontsUrl,
+    swatches: ["#A99BFF", "#FF9EC7", "#8EC5FF", "#ECE8FA"],
     summary:
-      "Kartu dan tombol empuk membulat seperti tanah liat 3D dengan highlight dalam dan bayangan lembut melayang.",
+      "Permukaan empuk 3D seperti tanah liat: radius besar, 1 bayangan luar berwarna, serta 2 bayangan dalam terang & gelap.",
     visualTraits: [
-      "Gunakan radius besar (18-30px) untuk semua kartu, chip, dan wadah avatar/ikon.",
-      "Kombinasikan bayangan luar lembut dengan inner shadow terang di sisi dalam kartu.",
-      "Pertahankan jarak antarelemen yang lega agar tiap gumpalan clay terasa menggemaskan namun rapi.",
+      "Gunakan kelas resmi cl- (cl-card, cl-btn, cl-input, cl-badge, cl-nav) dengan radius besar 20px-44px.",
+      "Terapkan resep bayangan clay: bayangan luar lembut plus inset highlight kiri-atas dan inset gelap kanan-bawah.",
+      "Pasangkan huruf Fredoka untuk judul dan Nunito untuk isi agar nuansa ramah terjaga.",
     ],
     cssRecipe:
-      ".clay { background: var(--vk-color-surface); border-radius: 24px; box-shadow: 0 14px 28px rgba(15,23,42,0.12), inset 0 -6px 12px rgba(15,23,42,0.06), inset 0 4px 8px rgba(255,255,255,0.7); }",
+      ".cl-card { --cl-c: var(--cl-surface); background: var(--cl-c); border-radius: var(--cl-r-card); box-shadow: var(--cl-sh); padding: var(--cl-s5); }",
     buttonRecipe:
-      "Tombol pil tebal empuk dengan inner highlight atas; hover memantul naik -2px, active memadat ke dalam scale(0.96).",
+      "Tombol cl-btn menggembung beradius 20px tanpa border keras; hover membesar halus, active menekan ke dalam.",
     antiPatterns: [
-      "Hindari sudut lancip 0-4px atau garis border tipis kaku.",
+      "Hindari sudut kotak tajam 0px dan garis border hitam tebal tanpa bayangan dalam.",
+    ],
+    nativeTokens: {
+      mode: "light",
+      color: {
+        bg: "#ECE8FA",
+        surface: "#F5F2FF",
+        surfaceAlt: "#FBFAFF",
+        text: "#2D2760",
+        muted: "#585185",
+        border: "#DCD8F0",
+        primary: "#A99BFF",
+        primaryContrast: "#2D2760",
+        accent: "#8EC5FF",
+        success: "#15803D",
+        warning: "#B45309",
+        danger: "#B91C1C",
+      },
+      font: {
+        display: '"Fredoka", "Baloo 2", ui-rounded, system-ui, sans-serif',
+        body: '"Nunito", ui-rounded, system-ui, sans-serif',
+        mono: '"DM Mono", ui-monospace, monospace',
+      },
+      radius: { sm: 14, md: 20, lg: 32 },
+      space: DEFAULT_SPACE,
+      shadow: {
+        s1: "4px 6px 12px rgba(58, 42, 153, 0.18), inset -3px -3px 7px rgba(58, 42, 153, 0.14), inset 3px 3px 7px rgba(255, 255, 255, 0.72)",
+        s2: "8px 12px 24px rgba(58, 42, 153, 0.22), inset -6px -6px 12px rgba(58, 42, 153, 0.18), inset 6px 6px 12px rgba(255, 255, 255, 0.72)",
+      },
+      text: DEFAULT_TEXT,
+    },
+    patterns: [
+      NONE_PATTERN,
+      patternOption(
+        "cl",
+        "dots",
+        "Titik Lembut",
+        "Bintik lembut berjarak lapang",
+        "radial-gradient(rgba(45,39,96,0.22) 2px, transparent 2.5px) 0 0 / 12px 12px, #ECE8FA",
+        "radial-gradient(rgba(45,39,96,0.26) 2px, transparent 2.5px) 0 0 / 12px 12px, #A99BFF",
+      ),
+      patternOption(
+        "cl",
+        "grid",
+        "Grid Empuk",
+        "Kotak garis pastel",
+        "linear-gradient(rgba(45,39,96,0.12) 1.5px, transparent 1.5px), linear-gradient(90deg, rgba(45,39,96,0.12) 1.5px, transparent 1.5px) 0 0 / 16px 16px, #ECE8FA",
+        "linear-gradient(rgba(255,255,255,0.45) 1.5px, transparent 1.5px), linear-gradient(90deg, rgba(255,255,255,0.45) 1.5px, transparent 1.5px) 0 0 / 16px 16px, #8EC5FF",
+      ),
+      patternOption(
+        "cl",
+        "stripes",
+        "Pita Diagonal",
+        "Garis miring lembut",
+        "repeating-linear-gradient(135deg, transparent 0 10px, rgba(45,39,96,0.1) 10px 20px), #ECE8FA",
+        "repeating-linear-gradient(135deg, transparent 0 10px, rgba(255,255,255,0.48) 10px 20px), #FF9EC7",
+      ),
+      patternOption(
+        "cl",
+        "checker",
+        "Catur Pastel",
+        "Kotak transparan lembut",
+        "conic-gradient(rgba(45,39,96,0.1) 25%, transparent 0 50%, rgba(45,39,96,0.1) 0 75%, transparent 0) 0 0 / 20px 20px, #ECE8FA",
+        "conic-gradient(rgba(255,255,255,0.45) 25%, transparent 0 50%, rgba(255,255,255,0.45) 0 75%, transparent 0) 0 0 / 20px 20px, #8EC5FF",
+      ),
+      patternOption(
+        "cl",
+        "bubbles",
+        "Gelembung",
+        "Lingkaran gelembung berkilau",
+        "radial-gradient(circle at 25% 30%, rgba(45,39,96,0.12) 0 8px, transparent 9px), radial-gradient(circle at 72% 28%, rgba(45,39,96,0.08) 0 11px, transparent 12px), #ECE8FA",
+        "radial-gradient(circle at 25% 30%, rgba(255,255,255,0.6) 0 8px, transparent 9px), radial-gradient(circle at 72% 28%, rgba(255,255,255,0.48) 0 11px, transparent 12px), #7FE3B5",
+      ),
+      patternOption(
+        "cl",
+        "waves",
+        "Ombak Pastel",
+        "Lengkung ombak lembut",
+        "radial-gradient(circle at 50% 0, transparent 7px, rgba(45,39,96,0.14) 8px 11px, transparent 12px) 0 0 / 18px 10px, #ECE8FA",
+        "radial-gradient(circle at 50% 0, transparent 7px, rgba(255,255,255,0.52) 8px 11px, transparent 12px) 0 0 / 18px 10px, #FFD97A",
+      ),
     ],
     modifiers: {
-      radiusOverride: { sm: 16, md: 22, lg: 30 },
-      btnRadius: "999px",
-      btnBorder: "2px solid rgba(255, 255, 255, 0.45)",
+      radiusOverride: { sm: 14, md: 20, lg: 32 },
+      displayFontOverride: '"Fredoka", "Baloo 2", ui-rounded, system-ui, sans-serif',
+      bodyFontOverride: '"Nunito", ui-rounded, system-ui, sans-serif',
+      btnRadius: "20px",
+      btnBorder: "0px solid transparent",
       btnShadow:
-        "0 8px 18px rgba(15, 23, 42, 0.14), inset 0 -3px 6px rgba(15, 23, 42, 0.14), inset 0 3px 6px rgba(255, 255, 255, 0.35)",
+        "4px 6px 12px color-mix(in srgb, var(--vk-color-text) 18%, transparent), inset -3px -3px 7px color-mix(in srgb, var(--vk-color-text) 16%, transparent), inset 3px 3px 7px rgba(255,255,255,0.65)",
       btnShadowHover:
-        "0 12px 24px rgba(15, 23, 42, 0.18), inset 0 -2px 4px rgba(15, 23, 42, 0.12)",
-      btnHoverTransform: "translateY(-2px)",
-      btnActiveTransform: "scale(0.96)",
-      cardBorder: "2px solid rgba(255, 255, 255, 0.55)",
+        "8px 12px 24px color-mix(in srgb, var(--vk-color-text) 22%, transparent), inset -4px -4px 8px color-mix(in srgb, var(--vk-color-text) 18%, transparent), inset 4px 4px 8px rgba(255,255,255,0.7)",
+      btnHoverTransform: "translateY(-2px) scale(1.02)",
+      btnActiveTransform: "translateY(1px) scale(0.97)",
+      cardBorder: "0px solid transparent",
       cardShadow:
-        "0 14px 28px rgba(15, 23, 42, 0.1), inset 0 -6px 12px rgba(15, 23, 42, 0.05), inset 0 4px 10px rgba(255, 255, 255, 0.7)",
+        "8px 12px 24px color-mix(in srgb, var(--vk-color-text) 18%, transparent), inset -6px -6px 12px color-mix(in srgb, var(--vk-color-text) 14%, transparent), inset 6px 6px 12px rgba(255,255,255,0.7)",
     },
   },
+
   {
-    number: 9,
+    number: 3,
+    slug: "glassmorphism",
+    name: "Glassmorphism",
+    category: "Translucent & Fluid",
+    cssPrefix: "gl",
+    fontDisplayName: "Plus Jakarta Sans",
+    googleFontsUrl: DESIGN_KIT_ASSETS.glassmorphism.googleFontsUrl,
+    swatches: ["#3A59DB", "#6B4DE0", "#D63A8E", "#C4D3FF"],
+    summary:
+      "Panel kaca buram tembus pandang (backdrop-filter blur), tepi tipis terang, sorotan atas, dan latar gradasi berblob.",
+    visualTraits: [
+      "Gunakan kelas resmi gl- (gl-card, gl-btn, gl-nav, gl-input, gl-badge) di atas latar gradasi berwarna.",
+      "Jaga keterbacaan teks dengan menempatkan konten pada panel kaca --gl-glass atau --gl-glass-2 yang kontras.",
+      "Gunakan Plus Jakarta Sans untuk judul dan Inter untuk isi serta angka tabular.",
+    ],
+    cssRecipe:
+      ".gl-card { background: var(--gl-glass); border: 1px solid var(--gl-border); border-radius: var(--gl-radius); backdrop-filter: blur(var(--gl-blur)) saturate(1.5); box-shadow: var(--gl-shadow), var(--gl-hi); }",
+    buttonRecipe:
+      "Tombol gl-btn berkaca semi-transparan atau primer gradasi biru-violet; hover naik 2px dengan bayangan lembut.",
+    antiPatterns: [
+      "Hindari latar putih polos tanpa warna di belakang kaca karena efek buram tidak akan terlihat.",
+    ],
+    nativeTokens: {
+      mode: "light",
+      color: {
+        bg: "#C4D3FF",
+        surface: "#EEF2FF",
+        surfaceAlt: "#E5DDFB",
+        text: "#1B2340",
+        muted: "#434C6B",
+        border: "#FFFFFF",
+        primary: "#3A59DB",
+        primaryContrast: "#FFFFFF",
+        accent: "#6B4DE0",
+        success: "#0F8A6B",
+        warning: "#A96A00",
+        danger: "#CF3A2E",
+      },
+      font: {
+        display: '"Plus Jakarta Sans", "Inter", system-ui, sans-serif',
+        body: '"Inter", system-ui, -apple-system, sans-serif',
+        mono: '"JetBrains Mono", ui-monospace, monospace',
+      },
+      radius: { sm: 12, md: 20, lg: 30 },
+      space: DEFAULT_SPACE,
+      shadow: {
+        s1: "0 4px 16px rgba(40, 50, 140, 0.12)",
+        s2: "0 8px 32px rgba(40, 50, 140, 0.18)",
+      },
+      text: DEFAULT_TEXT,
+    },
+    patterns: [
+      NONE_PATTERN,
+      patternOption(
+        "gl",
+        "dots",
+        "Titik Kaca",
+        "Bintik halus semi-transparan",
+        "radial-gradient(rgba(27,35,64,0.16) 1.5px, transparent 1.6px) 0 0 / 12px 12px, #EEF2FF",
+        "radial-gradient(rgba(27,35,64,0.2) 1.5px, transparent 1.6px) 0 0 / 12px 12px, linear-gradient(135deg, #C4D3FF, #FBCFE5)",
+      ),
+      patternOption(
+        "gl",
+        "grid",
+        "Grid Tipis",
+        "Garis kisi transparan",
+        "linear-gradient(rgba(27,35,64,0.1) 1px, transparent 1px), linear-gradient(90deg, rgba(27,35,64,0.1) 1px, transparent 1px) 0 0 / 14px 14px, #EEF2FF",
+        "linear-gradient(rgba(27,35,64,0.14) 1px, transparent 1px), linear-gradient(90deg, rgba(27,35,64,0.14) 1px, transparent 1px) 0 0 / 14px 14px, linear-gradient(135deg, #C4D3FF, #DDD0FA)",
+      ),
+      patternOption(
+        "gl",
+        "stripes",
+        "Garis Kaca",
+        "Pita diagonal bening",
+        "repeating-linear-gradient(45deg, transparent 0 8px, rgba(27,35,64,0.1) 8px 16px), #EEF2FF",
+        "repeating-linear-gradient(45deg, transparent 0 8px, rgba(255,255,255,0.35) 8px 16px), linear-gradient(135deg, #C4D3FF, #FBCFE5)",
+      ),
+      patternOption(
+        "gl",
+        "checker",
+        "Catur Bening",
+        "Kotak silang semi-transparan",
+        "conic-gradient(rgba(27,35,64,0.1) 25%, transparent 0 50%, rgba(27,35,64,0.1) 0 75%, transparent 0) 0 0 / 16px 16px, #EEF2FF",
+        "conic-gradient(rgba(255,255,255,0.38) 25%, transparent 0 50%, rgba(255,255,255,0.38) 0 75%, transparent 0) 0 0 / 16px 16px, linear-gradient(135deg, #C4D3FF, #DDD0FA)",
+      ),
+      patternOption(
+        "gl",
+        "aurora",
+        "Aurora",
+        "Pendar cahaya biru, pink, dan sian",
+        "radial-gradient(circle at 20% 25%, rgba(27,35,64,0.12), transparent 50%), radial-gradient(circle at 80% 75%, rgba(27,35,64,0.08), transparent 50%), #EEF2FF",
+        "radial-gradient(circle at 20% 25%, rgba(58,89,219,0.58), transparent 52%), radial-gradient(circle at 80% 75%, rgba(214,58,142,0.52), transparent 52%), #C4D3FF",
+      ),
+      patternOption(
+        "gl",
+        "plus",
+        "Bintik Rapat",
+        "Titik simetris berjarak halus",
+        "radial-gradient(circle, rgba(27,35,64,0.22) 1.5px, transparent 2px) 0 0 / 12px 12px, #EEF2FF",
+        "radial-gradient(circle, rgba(67,76,107,0.38) 1.5px, transparent 2px) 0 0 / 12px 12px, linear-gradient(135deg, #DDD0FA, #FBCFE5)",
+      ),
+      patternOption(
+        "gl",
+        "lines",
+        "Garis Lurus",
+        "Garis horizontal tipis teratur",
+        "repeating-linear-gradient(0deg, rgba(27,35,64,0.12) 0 1px, transparent 1px 8px), #EEF2FF",
+        "repeating-linear-gradient(0deg, rgba(255,255,255,0.42) 0 1px, transparent 1px 8px), linear-gradient(135deg, #C4D3FF, #DDD0FA)",
+      ),
+      patternOption(
+        "gl",
+        "halftone",
+        "Halftone Kaca",
+        "Titik bergradasi halus",
+        "radial-gradient(circle, rgba(27,35,64,0.14) 28%, transparent 30%) 0 0 / 9px 9px, #EEF2FF",
+        "radial-gradient(circle, rgba(27,35,64,0.18) 28%, transparent 30%) 0 0 / 9px 9px, linear-gradient(135deg, #C4D3FF, #FBCFE5)",
+      ),
+      patternOption(
+        "gl",
+        "waves",
+        "Gelombang Kaca",
+        "Lengkung ombak tipis transparan",
+        "radial-gradient(circle at 50% 0, transparent 7px, rgba(27,35,64,0.14) 8px 9px, transparent 10px) 0 0 / 16px 9px, #EEF2FF",
+        "radial-gradient(circle at 50% 0, transparent 7px, rgba(255,255,255,0.45) 8px 9px, transparent 10px) 0 0 / 16px 9px, linear-gradient(135deg, #C4D3FF, #FBCFE5)",
+      ),
+    ],
+    modifiers: {
+      radiusOverride: { sm: 12, md: 20, lg: 30 },
+      displayFontOverride: '"Plus Jakarta Sans", "Inter", system-ui, sans-serif',
+      bodyFontOverride: '"Inter", system-ui, -apple-system, sans-serif',
+      btnRadius: "12px",
+      btnBorder: "1px solid rgba(255, 255, 255, 0.65)",
+      btnShadow: "0 4px 16px rgba(40, 50, 140, 0.12), inset 0 1px 0 rgba(255, 255, 255, 0.75)",
+      btnShadowHover: "0 8px 32px rgba(40, 50, 140, 0.18), inset 0 1px 0 rgba(255, 255, 255, 0.8)",
+      btnHoverTransform: "translateY(-2px)",
+      btnActiveTransform: "translateY(0px)",
+      cardBorder: "1px solid rgba(255, 255, 255, 0.65)",
+      cardShadow: "0 8px 32px rgba(40, 50, 140, 0.18), inset 0 1px 0 rgba(255, 255, 255, 0.75)",
+      surfaceTintCss:
+        "background-image: linear-gradient(135deg, color-mix(in srgb, var(--vk-color-primary) 16%, var(--vk-color-bg)), color-mix(in srgb, var(--vk-color-accent) 18%, var(--vk-color-bg)));",
+    },
+  },
+
+  {
+    number: 4,
     slug: "liquid-glass",
     name: "Liquid Glass / Fluid UI",
     category: "Translucent & Fluid",
+    cssPrefix: "nb",
+    fontDisplayName: "Manrope",
+    googleFontsUrl: DESIGN_KIT_ASSETS["liquid-glass"].googleFontsUrl,
+    swatches: ["#A9D8FF", "#D9CCFF", "#B8F0DF", "#17243B"],
     summary:
-      "Lapisan kaca cair dengan lengkung organik, pantulan specular tinggi, dan transisi meluncur lembut.",
+      "Kaca cair berlapis dengan pantulan specular putih, radius 20px mengalir, saturasi 155%, dan tipografi Manrope jernih.",
     visualTraits: [
-      "Gunakan border-radius besar berbentuk kapsul/kaca melengkung dan backdrop blur tinggi.",
-      "Tambahkan kilau tepi specular tipis di sisi atas kartu dan navbar mengambang.",
-      "Gunakan transisi cubic-bezier halus untuk hover elemen interaktif.",
+      "Memakai struktur kelas nb- yang telah ditimpa penuh menjadi estetika Liquid Glass / Fluid UI (panel kaca blur 22px + saturasi 155%).",
+      "Border putih tipis 1px dan highlight inset 1px menciptakan pantulan kaca cair di atas latar es biru-lavender.",
+      "Ikon outline halus dengan ujung membulat serta transisi meluncur lembut.",
     ],
     cssRecipe:
-      ".fluid-glass { border-radius: 24px; border: 1px solid rgba(255,255,255,0.38); backdrop-filter: blur(20px) saturate(150%); box-shadow: inset 0 1px 1px rgba(255,255,255,0.6), 0 12px 32px rgba(15,23,42,0.14); }",
+      ".nb-card { background: linear-gradient(145deg, rgba(255,255,255,.76), rgba(255,255,255,.38)); border: 1px solid rgba(255,255,255,.82); border-radius: 20px; backdrop-filter: blur(22px) saturate(155%); box-shadow: var(--nb-shadow); }",
     buttonRecipe:
-      "Tombol kapsul kaca bening/primari berkilau atas; hover menyala lembut dan melebar tipis, active membal scale(0.97).",
+      "Tombol kaca kapsul atau lembut beradius 14px-999px; hover naik lembut dengan pantulan putih lebih terang.",
     antiPatterns: [
-      "Hindari tepi kotak kaku, grid kasar tanpa sudut lembut, atau warna mati.",
+      "Hindari border hitam kasar 3px karena tema Liquid Glass mengutamakan tepi kaca bening dan kedalaman cair.",
+    ],
+    nativeTokens: {
+      mode: "light",
+      color: {
+        bg: "#EAF2FB",
+        surface: "#F4F9FF",
+        surfaceAlt: "#DCE8F3",
+        text: "#17243B",
+        muted: "#455670",
+        border: "#FFFFFF",
+        primary: "#2563EB",
+        primaryContrast: "#FFFFFF",
+        accent: "#0284C7",
+        success: "#0F8A6B",
+        warning: "#B45309",
+        danger: "#CF3A2E",
+      },
+      font: {
+        display: '"Manrope", "Inter", system-ui, sans-serif',
+        body: '"Inter", system-ui, -apple-system, sans-serif',
+        mono: '"IBM Plex Mono", ui-monospace, monospace',
+      },
+      radius: { sm: 16, md: 20, lg: 28 },
+      space: DEFAULT_SPACE,
+      shadow: {
+        s1: "0 4px 14px rgba(40, 75, 115, 0.08), inset 0 1px rgba(255, 255, 255, 0.9)",
+        s2: "0 12px 32px rgba(42, 74, 112, 0.12), inset 0 1px rgba(255, 255, 255, 0.9)",
+      },
+      text: DEFAULT_TEXT,
+    },
+    patterns: [
+      NONE_PATTERN,
+      patternOption(
+        "nb",
+        "dots",
+        "Embun Titik",
+        "Titik halus di atas kaca biru es",
+        "radial-gradient(rgba(23,36,59,0.18) 1.5px, transparent 1.6px) 0 0 / 12px 12px, #EAF2FB",
+        "radial-gradient(rgba(23,36,59,0.22) 1.5px, transparent 1.6px) 0 0 / 12px 12px, #A9D8FF",
+      ),
+      patternOption(
+        "nb",
+        "grid",
+        "Grid Cair",
+        "Kisi lembut di atas permukaan bening",
+        "linear-gradient(rgba(23,36,59,0.12) 1px, transparent 1px), linear-gradient(90deg, rgba(23,36,59,0.12) 1px, transparent 1px) 0 0 / 16px 16px, #EAF2FB",
+        "linear-gradient(rgba(255,255,255,0.55) 1px, transparent 1px), linear-gradient(90deg, rgba(255,255,255,0.55) 1px, transparent 1px) 0 0 / 16px 16px, linear-gradient(135deg, #A9D8FF, #D9CCFF)",
+      ),
+      patternOption(
+        "nb",
+        "stripes",
+        "Pita Es",
+        "Garis diagonal pastel bening",
+        "repeating-linear-gradient(45deg, transparent 0 8px, rgba(23,36,59,0.1) 8px 16px), #EAF2FB",
+        "repeating-linear-gradient(45deg, rgba(216,237,255,0.92) 0 9px, rgba(229,220,255,0.8) 9px 18px)",
+      ),
+      patternOption(
+        "nb",
+        "checker",
+        "Catur Kaca",
+        "Kotak lembut kontras ringan",
+        "conic-gradient(rgba(23,36,59,0.1) 25%, transparent 0 50%, rgba(23,36,59,0.1) 0 75%, transparent 0) 0 0 / 16px 16px, #EAF2FB",
+        "conic-gradient(rgba(169,216,255,0.75) 25%, rgba(255,255,255,0.6) 0 50%, rgba(217,204,255,0.75) 0 75%, rgba(255,255,255,0.6) 0) 0 0 / 16px 16px",
+      ),
+      patternOption(
+        "nb",
+        "zigzag",
+        "Zigzag Kristal",
+        "Pola zig-zag cair",
+        "linear-gradient(135deg, rgba(23,36,59,0.14) 25%, transparent 25%) -8px 0 / 16px 16px, linear-gradient(225deg, rgba(23,36,59,0.14) 25%, transparent 25%) -8px 0 / 16px 16px, #EAF2FB",
+        "linear-gradient(135deg, rgba(255,255,255,0.55) 25%, transparent 25%) -8px 0 / 16px 16px, linear-gradient(225deg, rgba(255,255,255,0.55) 25%, transparent 25%) -8px 0 / 16px 16px, #D8EDFF",
+      ),
+      patternOption(
+        "nb",
+        "plus",
+        "Titik Langit",
+        "Bintik teratur di atas sky pastel",
+        "radial-gradient(circle, rgba(23,36,59,0.2) 1.5px, transparent 2px) 0 0 / 12px 12px, #EAF2FB",
+        "radial-gradient(circle, rgba(23,36,59,0.26) 1.5px, transparent 2px) 0 0 / 12px 12px, #A9D8FF",
+      ),
+      patternOption(
+        "nb",
+        "lines",
+        "Garis Cair",
+        "Garis horizontal lembut",
+        "repeating-linear-gradient(0deg, rgba(23,36,59,0.12) 0 1.5px, transparent 1.5px 9px), #EAF2FB",
+        "repeating-linear-gradient(0deg, rgba(255,255,255,0.55) 0 1.5px, transparent 1.5px 9px), #D9CCFF",
+      ),
+      patternOption(
+        "nb",
+        "halftone",
+        "Halftone Es",
+        "Titik lembut di atas biru es",
+        "radial-gradient(circle, rgba(23,36,59,0.14) 26%, transparent 28%) 0 0 / 10px 10px, #EAF2FB",
+        "radial-gradient(circle, rgba(23,36,59,0.18) 26%, transparent 28%) 0 0 / 10px 10px, #B8F0DF",
+      ),
+      patternOption(
+        "nb",
+        "waves",
+        "Ombak Mint",
+        "Lengkung ombak di atas mint bening",
+        "radial-gradient(circle at 50% 0, transparent 7px, rgba(23,36,59,0.16) 8px 10px, transparent 11px) 0 0 / 18px 10px, #EAF2FB",
+        "radial-gradient(circle at 50% 0, transparent 7px, rgba(255,255,255,0.65) 8px 10px, transparent 11px) 0 0 / 18px 10px, #B8F0DF",
+      ),
     ],
     modifiers: {
-      radiusOverride: { sm: 16, md: 24, lg: 32 },
-      btnRadius: "999px",
-      btnBorder:
-        "1px solid color-mix(in srgb, var(--vk-color-primary) 38%, rgba(255, 255, 255, 0.5))",
-      btnShadow:
-        "inset 0 1px 1px rgba(255, 255, 255, 0.55), 0 6px 20px rgba(15, 23, 42, 0.15)",
-      btnShadowHover:
-        "inset 0 1px 2px rgba(255, 255, 255, 0.75), 0 10px 28px rgba(15, 23, 42, 0.22)",
-      btnHoverTransform: "translateY(-1px) scale(1.01)",
-      btnActiveTransform: "scale(0.97)",
-      cardBorder:
-        "1px solid color-mix(in srgb, var(--vk-color-primary) 28%, rgba(255, 255, 255, 0.42))",
-      cardShadow:
-        "inset 0 1px 1px rgba(255, 255, 255, 0.5), 0 14px 36px rgba(15, 23, 42, 0.14)",
+      radiusOverride: { sm: 16, md: 20, lg: 28 },
+      displayFontOverride: '"Manrope", "Inter", system-ui, sans-serif',
+      bodyFontOverride: '"Inter", system-ui, -apple-system, sans-serif',
+      btnRadius: "16px",
+      btnBorder: "1px solid rgba(255, 255, 255, 0.85)",
+      btnShadow: "0 4px 14px rgba(40, 75, 115, 0.08), inset 0 1px rgba(255, 255, 255, 0.9)",
+      btnShadowHover: "0 12px 28px rgba(42, 74, 112, 0.14), inset 0 1px rgba(255, 255, 255, 0.95)",
+      btnHoverTransform: "translateY(-2px)",
+      btnActiveTransform: "scale(0.98)",
+      cardBorder: "1px solid rgba(255, 255, 255, 0.82)",
+      cardShadow: "0 12px 32px rgba(42, 74, 112, 0.12), inset 0 1px rgba(255, 255, 255, 0.95)",
       surfaceTintCss:
-        "background-image: radial-gradient(ellipse at 20% 0%, color-mix(in srgb, var(--vk-color-primary) 20%, transparent), transparent 52%), radial-gradient(ellipse at 85% 95%, color-mix(in srgb, var(--vk-color-accent) 18%, transparent), transparent 48%);",
+        "background-image: radial-gradient(ellipse at 12% 8%, color-mix(in srgb, var(--vk-color-primary) 22%, transparent), transparent 40%), radial-gradient(ellipse at 88% 18%, color-mix(in srgb, var(--vk-color-accent) 22%, transparent), transparent 38%);",
     },
   },
+
   {
-    number: 10,
-    slug: "brutalism",
-    name: "Brutalism",
-    category: "Expressive & Bold",
-    summary:
-      "Estetika mentah tanpa kompromi, garis batas hitam/kontras tajam, sudut 0px, dan tipografi blak-blakan.",
-    visualTraits: [
-      "Sudut siku tajam 0px di seluruh kartu, tombol, dan input.",
-      "Gunakan garis batas tebal 2-3px berwarna teks utama (var(--vk-color-text)) tanpa blur.",
-      "Susunan blok tegas berimpitan rapat atau garis pembagi nyata antarseksi.",
-    ],
-    cssRecipe:
-      ".brutal-box { border: 2px solid var(--vk-color-text); border-radius: 0; box-shadow: none; background: var(--vk-color-surface); }",
-    buttonRecipe:
-      "Tombol kotak siku 0px berborder 2px; hover membalik warna instan dengan aksen keras, active menggeser blok 2px.",
-    antiPatterns: [
-      "Dilarang memakai sudut membulat lembut, drop-shadow kabur, atau gradien pastel.",
-    ],
-    modifiers: {
-      radiusOverride: { sm: 0, md: 0, lg: 0 },
-      btnRadius: "0px",
-      btnBorder: "2px solid var(--vk-color-text)",
-      btnShadow: "none",
-      btnShadowHover: "3px 3px 0 var(--vk-color-text)",
-      btnHoverTransform: "translate(-1px, -1px)",
-      btnActiveTransform: "translate(2px, 2px)",
-      cardBorder: "2px solid var(--vk-color-text)",
-      cardShadow: "none",
-    },
-  },
-  {
-    number: 11,
-    slug: "neubrutalism",
-    name: "Neubrutalism",
-    category: "Expressive & Bold",
-    summary:
-      "Paduan warna cerah modern dengan border tebal 2px dan offset hard-shadow solid tanpa blur.",
-    visualTraits: [
-      "Terapkan border 2px solid var(--vk-color-text) serta hard shadow 4px 4px 0 var(--vk-color-text) di kartu.",
-      "Pakai sudut kecil tegas (4-8px) dan warna aksen berani dari fondasi pilihan.",
-      "Badge, tag, dan header tabel dibuat tegas berbingkai hitam/teks utama.",
-    ],
-    cssRecipe:
-      ".neubrutal-card { background: var(--vk-color-surface); border: 2px solid var(--vk-color-text); border-radius: var(--vk-radius-sm); box-shadow: 4px 4px 0 var(--vk-color-text); }",
-    buttonRecipe:
-      "Tombol berborder tebal 2px + hard offset shadow 3px 3px 0; hover naik (-2px, -2px), active menekan shadow habis ke 0px.",
-    antiPatterns: [
-      "Hindari bayangan blur lembut atau border 1px abu-abu pudar.",
-    ],
-    modifiers: {
-      radiusOverride: { sm: 4, md: 6, lg: 8 },
-      btnRadius: "6px",
-      btnBorder: "2px solid var(--vk-color-text)",
-      btnShadow: "3px 3px 0 var(--vk-color-text)",
-      btnShadowHover: "5px 5px 0 var(--vk-color-text)",
-      btnHoverTransform: "translate(-2px, -2px)",
-      btnActiveTransform: "translate(3px, 3px)",
-      cardBorder: "2px solid var(--vk-color-text)",
-      cardShadow: "4px 4px 0 var(--vk-color-text)",
-    },
-  },
-  {
-    number: 12,
+    number: 5,
     slug: "maximalism",
     name: "Maximalism",
     category: "Expressive & Bold",
+    cssPrefix: "mx",
+    fontDisplayName: "Bungee",
+    googleFontsUrl: DESIGN_KIT_ASSETS.maximalism.googleFontsUrl,
+    swatches: ["#FFE14D", "#FF4FA3", "#36D6E7", "#21113D"],
     summary:
-      "Komposisi kaya informasi dan visual berlapis, memadukan warna primer/aksen berani, badge kaya, dan tipografi ekspresif.",
+      "Warna berani berlapis, tipografi display Bungee ekspresif, bayangan bertumpuk multi-warna, dan ikon medallion berwarna.",
     visualTraits: [
-      "Manfaatkan kepadatan visual terkurasi: kartu sorotan multi-lapis, pita status, dan angka besar.",
-      "Padukan warna primary dan accent fondasi secara berani pada header, tag, dan blok highlight.",
-      "Berikan kontras kuat antara blok judul display dan kartu metrik padat.",
+      "Gunakan kelas resmi mx- (mx-card, mx-btn, mx-badge, mx-nav, mx-input) dengan tinta ungu gelap #21113D.",
+      "Terapkan bayangan keras bertingkat dua hingga tiga lapis warna (pink, cyan, kuning) dan radius 18px.",
+      "Padukan judul display Bungee dengan DM Sans agar kepadatan visual tetap terbaca.",
     ],
     cssRecipe:
-      ".max-card { border: 2px solid var(--vk-color-primary); border-radius: var(--vk-radius-md); box-shadow: 0 10px 24px rgba(15,23,42,0.14); }",
+      ".mx-card { background: var(--mx-surface); border: var(--mx-border); border-radius: var(--mx-radius); box-shadow: var(--mx-shadow); padding: var(--mx-s5); }",
     buttonRecipe:
-      "Tombol tebal beraksen ganda (border aksen + bayangan nyata); hover membesar ringan, active menekan tegas.",
+      "Tombol mx-btn bertepi #21113D dengan bayangan warna ganda; active turun 4px dengan efek tekan 3D.",
     antiPatterns: [
-      "Hindari halaman kosong terlalu polos atau monokrom tanpa dinamika aksen.",
+      "Hindari tampilan datar serba abu-abu tanpa lapisan warna atau kontras tipografi display.",
     ],
-    modifiers: {
-      btnRadius: "var(--vk-radius-md)",
-      btnBorder: "2px solid var(--vk-color-text)",
-      btnShadow: "0 4px 14px rgba(15, 23, 42, 0.18)",
-      btnShadowHover: "0 8px 20px rgba(15, 23, 42, 0.24)",
-      btnHoverTransform: "translateY(-2px) scale(1.02)",
-      btnActiveTransform: "scale(0.97)",
-      cardBorder: "2px solid var(--vk-color-border)",
-      cardShadow: "var(--vk-shadow-2)",
-      surfaceTintCss:
-        "background-image: radial-gradient(circle at 90% 10%, color-mix(in srgb, var(--vk-color-accent) 16%, transparent), transparent 38%), radial-gradient(circle at 10% 85%, color-mix(in srgb, var(--vk-color-primary) 16%, transparent), transparent 38%);",
+    nativeTokens: {
+      mode: "light",
+      color: {
+        bg: "#FFF6E8",
+        surface: "#FFFFFF",
+        surfaceAlt: "#F2D9FF",
+        text: "#21113D",
+        muted: "#4F3878",
+        border: "#21113D",
+        primary: "#FFE14D",
+        primaryContrast: "#21113D",
+        accent: "#FF4FA3",
+        success: "#15803D",
+        warning: "#B45309",
+        danger: "#B91C1C",
+      },
+      font: {
+        display: '"Bungee", "Arial Black", sans-serif',
+        body: '"DM Sans", system-ui, -apple-system, sans-serif',
+        mono: '"Space Mono", ui-monospace, monospace',
+      },
+      radius: { sm: 12, md: 18, lg: 28 },
+      space: DEFAULT_SPACE,
+      shadow: {
+        s1: "4px 4px 0 #FF4FA3, 7px 7px 0 #21113D",
+        s2: "6px 6px 0 #36D6E7, 10px 10px 0 #21113D",
+      },
+      text: DEFAULT_TEXT,
     },
-  },
-  {
-    number: 13,
-    slug: "retro-y2k",
-    name: "Retro / Y2K Aesthetic",
-    category: "Retro & Futuristic",
-    summary:
-      "Nuansa awal tahun 2000 dengan efek krom/bevel mengilap, kapsul mengkilat, dan tata letak portal ikonik.",
-    visualTraits: [
-      "Gunakan gradien metalik halus, bezel ganda, dan label monospace bergaya portal retro.",
-      "Tombol kapsul atau kotak berpinggir perak/border 2px yang terasa klik-able.",
-      "Tambahkan blok status mini bergaya bar sistem retro di header.",
-    ],
-    cssRecipe:
-      ".y2k-panel { background: linear-gradient(180deg, var(--vk-color-surface) 0%, var(--vk-color-surface-alt) 100%); border: 2px solid var(--vk-color-border); border-radius: 16px; box-shadow: inset 0 2px 0 rgba(255,255,255,0.8), 0 6px 16px rgba(15,23,42,0.14); }",
-    buttonRecipe:
-      "Tombol kapsul/pil berbevel krom dengan kilau atas; hover mencerahkan gradien, active membalik kilau inset.",
-    antiPatterns: [
-      "Hindari gaya datar polos tanpa bingkai bevel atau label status retro.",
-    ],
-    modifiers: {
-      radiusOverride: { sm: 10, md: 16, lg: 24 },
-      btnRadius: "999px",
-      btnBorder: "2px solid var(--vk-color-text)",
-      btnShadow:
-        "inset 0 2px 0 rgba(255, 255, 255, 0.65), 0 4px 10px rgba(15, 23, 42, 0.2)",
-      btnShadowHover:
-        "inset 0 2px 0 rgba(255, 255, 255, 0.8), 0 6px 14px rgba(15, 23, 42, 0.25)",
-      btnHoverTransform: "translateY(-1px)",
-      btnActiveTransform: "translateY(1px)",
-      cardBorder: "2px solid var(--vk-color-border)",
-      cardShadow:
-        "inset 0 2px 0 rgba(255, 255, 255, 0.7), 0 8px 18px rgba(15, 23, 42, 0.12)",
-    },
-  },
-  {
-    number: 14,
-    slug: "cyberpunk-scifi",
-    name: "Cyberpunk / Sci-Fi UI",
-    category: "Retro & Futuristic",
-    summary:
-      "Antarmuka HUD futuristik bernuansa gelap dengan garis neon terukur, angka monospace, dan panel teknis bersudut tajam.",
-    visualTraits: [
-      "Gunakan mode gelap kontras tinggi dengan garis bingkai tipis menyala memakai var(--vk-color-primary).",
-      "Tampilkan data/angka metrik dengan var(--vk-font-mono) dan aksen sudut HUD bersih.",
-      "Jaga kontras teks utama tetap tajam agar data operasional mudah dibaca cepat.",
-    ],
-    cssRecipe:
-      ".hud-card { background: var(--vk-color-surface); border: 1px solid var(--vk-color-primary); border-radius: 2px; box-shadow: 0 0 18px color-mix(in srgb, var(--vk-color-primary) 24%, transparent); }",
-    buttonRecipe:
-      "Tombol HUD bersudut tajam dengan border bercahaya; hover menguatkan neon glow terukur, active menggeser tegas.",
-    antiPatterns: [
-      "Jangan gunakan teks neon pudar di atas latar terang atau sudut kapsul terlalu lembut.",
-    ],
-    modifiers: {
-      forceMode: "dark",
-      radiusOverride: { sm: 2, md: 4, lg: 6 },
-      btnRadius: "2px",
-      btnBorder: "1px solid var(--vk-color-primary)",
-      btnShadow: "0 0 12px color-mix(in srgb, var(--vk-color-primary) 34%, transparent)",
-      btnShadowHover: "0 0 22px color-mix(in srgb, var(--vk-color-primary) 54%, transparent)",
-      btnHoverTransform: "translateY(-1px)",
-      btnActiveTransform: "scale(0.97)",
-      cardBorder: "1px solid var(--vk-color-border)",
-      cardShadow: "0 0 18px color-mix(in srgb, var(--vk-color-primary) 18%, transparent)",
-      surfaceTintCss:
-        "background-image: linear-gradient(color-mix(in srgb, var(--vk-color-primary) 10%, transparent) 1px, transparent 1px), linear-gradient(90deg, color-mix(in srgb, var(--vk-color-accent) 10%, transparent) 1px, transparent 1px); background-size: 28px 28px;",
-    },
-  },
-  {
-    number: 15,
-    slug: "vaporwave-synthwave",
-    name: "Vaporwave / Synthwave UI",
-    category: "Retro & Futuristic",
-    summary:
-      "Atmosfer senja retro-futuristik gelap dengan garis grid perspektif, highlight magenta/cyan, dan nuansa 80-an.",
-    visualTraits: [
-      "Permukaan gelap keunguan/malam dipadukan sorotan warna aksen senja dan border berpendar halus.",
-      "Judul utama bertumpu pada kontras besar dengan subjudul monospace atau retro serif.",
-      "Gunakan gradien aksen terkendali pada banner hero dan CTA primer.",
-    ],
-    cssRecipe:
-      ".synth-card { background: var(--vk-color-surface); border: 1px solid var(--vk-color-accent); border-radius: 6px; box-shadow: 0 6px 24px color-mix(in srgb, var(--vk-color-accent) 26%, transparent); }",
-    buttonRecipe:
-      "Tombol retro neon berbingkai aksen tajam; hover menyala terang dengan elevasi naik, active menekan cepat.",
-    antiPatterns: [
-      "Hindari latar putih klinis atau kartu datar abu-abu polos.",
+    patterns: [
+      NONE_PATTERN,
+      patternOption(
+        "mx",
+        "dots",
+        "Konfeti Titik",
+        "Titik berjarak teratur",
+        "radial-gradient(#21113D33 2px, transparent 2px) 0 0 / 12px 12px, #FFF6E8",
+        "radial-gradient(#FF4FA3 2px, transparent 2px) 0 0 / 12px 12px, #FFF6E8",
+      ),
+      patternOption(
+        "mx",
+        "grid",
+        "Grid Neon",
+        "Garis kisi penuh energi",
+        "linear-gradient(#21113D20 1.5px, transparent 1.5px), linear-gradient(90deg, #21113D20 1.5px, transparent 1.5px) 0 0 / 16px 16px, #FFF6E8",
+        "linear-gradient(#A58BFF55 1.5px, transparent 1.5px), linear-gradient(90deg, #36D6E755 1.5px, transparent 1.5px) 0 0 / 16px 16px, #FFF6E8",
+      ),
+      patternOption(
+        "mx",
+        "stripes",
+        "Pita Pop",
+        "Garis miring berirama",
+        "repeating-linear-gradient(45deg, transparent 0 8px, #21113D1C 8px 16px), #FFF6E8",
+        "repeating-linear-gradient(45deg, #FFE14D 0 7px, #FF4FA3 7px 14px, #36D6E7 14px 21px)",
+      ),
+      patternOption(
+        "mx",
+        "checker",
+        "Catur Ungu",
+        "Kotak geometris kontras",
+        "conic-gradient(#21113D1E 25%, transparent 0 50%, #21113D1E 0 75%, transparent 0) 0 0 / 16px 16px, #FFF6E8",
+        "conic-gradient(#21113D 25%, #FFFFFF 0 50%, #21113D 0 75%, #FFFFFF 0) 0 0 / 16px 16px",
+      ),
+      patternOption(
+        "mx",
+        "zigzag",
+        "Zigzag Pop",
+        "Zig-zag ritmis berani",
+        "linear-gradient(135deg, #21113D20 25%, transparent 25%) -8px 0 / 16px 16px, linear-gradient(225deg, #21113D20 25%, transparent 25%) -8px 0 / 16px 16px, #FFF6E8",
+        "linear-gradient(135deg, #21113D 25%, transparent 25%) -8px 0 / 16px 16px, linear-gradient(225deg, #21113D 25%, transparent 25%) -8px 0 / 16px 16px, #FFE14D",
+      ),
+      patternOption(
+        "mx",
+        "plus",
+        "Bintik Sian",
+        "Titik ungu tua rapat",
+        "radial-gradient(circle, #21113D28 1.5px, transparent 2px) 0 0 / 12px 12px, #FFF6E8",
+        "radial-gradient(circle, #21113D 1.5px, transparent 2px) 0 0 / 12px 12px, #36D6E7",
+      ),
+      patternOption(
+        "mx",
+        "lines",
+        "Garis Pink",
+        "Garis horizontal tegas",
+        "repeating-linear-gradient(0deg, #21113D1E 0 2px, transparent 2px 9px), #FFF6E8",
+        "repeating-linear-gradient(0deg, #21113D 0 2px, transparent 2px 9px), #FF4FA3",
+      ),
+      patternOption(
+        "mx",
+        "halftone",
+        "Halftone Kuning",
+        "Dot komik rapat",
+        "radial-gradient(circle, #21113D24 28%, transparent 30%) 0 0 / 10px 10px, #FFF6E8",
+        "radial-gradient(circle, #21113D 28%, transparent 30%) 0 0 / 10px 10px, #FFE14D",
+      ),
+      patternOption(
+        "mx",
+        "waves",
+        "Ombak Lime",
+        "Gelombang penuh gaya",
+        "radial-gradient(circle at 50% 0, transparent 7px, #21113D24 8px 10px, transparent 11px) 0 0 / 18px 10px, #FFF6E8",
+        "radial-gradient(circle at 50% 0, transparent 7px, #21113D 8px 10px, transparent 11px) 0 0 / 18px 10px, #A7E635",
+      ),
     ],
     modifiers: {
-      forceMode: "dark",
-      radiusOverride: { sm: 4, md: 8, lg: 12 },
-      btnRadius: "6px",
-      btnBorder: "1px solid var(--vk-color-accent)",
-      btnShadow: "0 0 14px color-mix(in srgb, var(--vk-color-accent) 36%, transparent)",
-      btnShadowHover: "0 0 24px color-mix(in srgb, var(--vk-color-primary) 48%, transparent)",
-      btnHoverTransform: "translateY(-2px)",
-      btnActiveTransform: "scale(0.97)",
-      cardBorder: "1px solid var(--vk-color-border)",
-      cardShadow: "0 8px 24px color-mix(in srgb, var(--vk-color-accent) 24%, transparent)",
-      surfaceTintCss:
-        "background-image: linear-gradient(180deg, color-mix(in srgb, var(--vk-color-primary) 16%, transparent) 0%, transparent 45%), linear-gradient(color-mix(in srgb, var(--vk-color-accent) 10%, transparent) 1px, transparent 1px); background-size: 100% 100%, 100% 24px;",
-    },
-  },
-  {
-    number: 16,
-    slug: "pixel-art-8bit",
-    name: "Pixel Art / 8-Bit UI",
-    category: "Retro & Futuristic",
-    summary:
-      "Antarmuka gim retro 8-bit dengan sudut kotak 0px mutlak, border pixel bertingkat, dan font monospace tegas.",
-    visualTraits: [
-      "Seluruh border-radius wajib 0px dan bayangan memakai offset step tanpa blur (3px 3px 0).",
-      "Gunakan var(--vk-font-mono) pada heading/label/angka agar terasa seperti dialog RPG klasik.",
-      "Kartu dan bar progres dibuat bersegmen kotak tegas.",
-    ],
-    cssRecipe:
-      ".pixel-box { border: 3px solid var(--vk-color-text); border-radius: 0; box-shadow: 4px 4px 0 var(--vk-color-text); font-family: var(--vk-font-mono); }",
-    buttonRecipe:
-      "Tombol RPG 8-bit bersudut 0px berborder 3px + shadow pixel; hover mengangkat 1 langkah pixel, active menekan rata.",
-    antiPatterns: [
-      "Dilarang memakai sudut membulat (>0px), blur, atau font melengkung tipis.",
-    ],
-    modifiers: {
-      radiusOverride: { sm: 0, md: 0, lg: 0 },
-      displayFontOverride: "'JetBrains Mono', ui-monospace, monospace",
-      btnRadius: "0px",
-      btnBorder: "3px solid var(--vk-color-text)",
-      btnShadow: "3px 3px 0 var(--vk-color-text)",
-      btnShadowHover: "5px 5px 0 var(--vk-color-text)",
+      radiusOverride: { sm: 12, md: 18, lg: 28 },
+      displayFontOverride: '"Bungee", "Arial Black", sans-serif',
+      bodyFontOverride: '"DM Sans", system-ui, -apple-system, sans-serif',
+      btnRadius: "18px",
+      btnBorder: "2px solid var(--vk-color-border)",
+      btnShadow: "4px 4px 0 var(--vk-color-accent), 7px 7px 0 var(--vk-color-border)",
+      btnShadowHover: "6px 6px 0 var(--vk-color-accent), 9px 9px 0 var(--vk-color-border)",
       btnHoverTransform: "translate(-2px, -2px)",
-      btnActiveTransform: "translate(3px, 3px)",
-      cardBorder: "3px solid var(--vk-color-text)",
-      cardShadow: "4px 4px 0 var(--vk-color-text)",
+      btnActiveTransform: "translate(4px, 4px)",
+      cardBorder: "2px solid var(--vk-color-border)",
+      cardShadow: "6px 6px 0 var(--vk-color-accent), 10px 10px 0 var(--vk-color-border)",
     },
   },
+
   {
-    number: 17,
-    slug: "bauhaus",
-    name: "Bauhaus UI",
-    category: "Typographic & Editorial",
-    summary:
-      "Komposisi bentuk geometris murni (lingkaran, kotak, garis tegas), kontras primer kuat, dan grid seimbang.",
-    visualTraits: [
-      "Padukan blok kotak siku tegas dengan elemen pil/lingkaran aksen yang kontras secara geometris.",
-      "Gunakan garis pembagi solid var(--vk-color-text) untuk struktur header, kartu, dan footer.",
-      "Beri bobot judul geometris jelas dan keseimbangan simetris-asimetris bersih.",
-    ],
-    cssRecipe:
-      ".bauhaus-card { border: 2px solid var(--vk-color-text); border-radius: 0; background: var(--vk-color-surface); }",
-    buttonRecipe:
-      "Tombol geometris murni (pil penuh atau kotak murni berborder 2px); hover menukar warna tegas, active menekankan pergeseran posisi.",
-    antiPatterns: [
-      "Hindari bayangan blur acak, sudut tanggung tidak konsisten, atau gradien lembut.",
-    ],
-    modifiers: {
-      radiusOverride: { sm: 0, md: 0, lg: 16 },
-      btnRadius: "999px",
-      btnBorder: "2px solid var(--vk-color-text)",
-      btnShadow: "none",
-      btnShadowHover: "3px 3px 0 var(--vk-color-accent)",
-      btnHoverTransform: "translate(-1px, -1px)",
-      btnActiveTransform: "translate(1px, 1px)",
-      cardBorder: "2px solid var(--vk-color-text)",
-      cardShadow: "none",
-    },
-  },
-  {
-    number: 18,
-    slug: "bento-grid",
-    name: "Bento Grid UI",
-    category: "Layout & Systems",
-    summary:
-      "Tata letak ubin modular berbagai ukuran (1x1, 2x1, 2x2) rapi dengan sudut membulat seragam dan hierarki visual jelas.",
-    visualTraits: [
-      "Susun konten utama ke dalam grid ubin Bento dengan variasi span kolom/baris (2x1, 1x1, 1x2).",
-      "Setiap ubin memiliki radius besar konsisten, padding lapang, dan 1 fokus metrik atau aksi.",
-      "Gunakan perbedaan halus var(--vk-color-surface) vs var(--vk-color-surface-alt) antarubin.",
-    ],
-    cssRecipe:
-      ".bento-grid { display: grid; grid-template-columns: repeat(12, 1fr); gap: var(--vk-space-4); } .bento-tile { border-radius: var(--vk-radius-lg); border: 1px solid var(--vk-color-border); background: var(--vk-color-surface); }",
-    buttonRecipe:
-      "Tombol kapsul atau membulat bersih di dalam ubin; hover mengangkat elevasi lembut, active menekan scale(0.97).",
-    antiPatterns: [
-      "Jangan menumpuk seluruh isi sebagai daftar 1 kolom polos atau ubin bersudut beda-beda.",
-    ],
-    modifiers: {
-      radiusOverride: { sm: 10, md: 16, lg: 22 },
-      btnRadius: "10px",
-      btnBorder: "1px solid transparent",
-      btnShadow: "0 2px 6px rgba(15, 23, 42, 0.08)",
-      btnShadowHover: "0 6px 16px rgba(15, 23, 42, 0.14)",
-      btnHoverTransform: "translateY(-1px)",
-      btnActiveTransform: "scale(0.97)",
-      cardBorder: "1px solid var(--vk-color-border)",
-      cardShadow: "var(--vk-shadow-1)",
-    },
-  },
-  {
-    number: 19,
-    slug: "material-design",
-    name: "Material Design",
-    category: "Layout & Systems",
-    summary:
-      "Sistem permukaan bertingkat Material 3 dengan elevasi jelas, tombol pil penuh, dan umpan balik state berlapis.",
-    visualTraits: [
-      "Pisahkan lapisan UI memakai perbedaan permukaan tonal (surface vs surface-alt) dan elevasi shadow.",
-      "Tombol aksi utama berbentuk kapsul penuh dan FAB/kartu memiliki radius besar yang ramah.",
-      "Label kontrol, chip filter, dan tab memiliki indikator aktif yang tegas.",
-    ],
-    cssRecipe:
-      ".m3-card { background: var(--vk-color-surface); border-radius: 16px; border: 1px solid var(--vk-color-border); box-shadow: 0 2px 8px rgba(15,23,42,0.08); }",
-    buttonRecipe:
-      "Tombol kapsul M3 (rounded-full); hover menaikkan level elevasi shadow, active merapat cepat dengan umpan balik kontras.",
-    antiPatterns: [
-      "Hindari kontrol tanpa perbedaan level elevasi atau sudut tajam tidak konsisten.",
-    ],
-    modifiers: {
-      radiusOverride: { sm: 10, md: 16, lg: 24 },
-      btnRadius: "999px",
-      btnBorder: "1px solid transparent",
-      btnShadow: "0 2px 6px rgba(15, 23, 42, 0.14)",
-      btnShadowHover: "0 6px 14px rgba(15, 23, 42, 0.2)",
-      btnHoverTransform: "translateY(-1px)",
-      btnActiveTransform: "scale(0.97)",
-      cardBorder: "1px solid var(--vk-color-border)",
-      cardShadow: "0 2px 8px rgba(15, 23, 42, 0.08)",
-    },
-  },
-  {
-    number: 20,
-    slug: "fluent-design",
-    name: "Fluent Design",
-    category: "Layout & Systems",
-    summary:
-      "Desain permukaan akrilik halus dengan highlight tepi tipis, radius presisi, dan kejelasan fokus produktivitas.",
-    visualTraits: [
-      "Panel navigasi & kartu memakai lapisan acrylic/mica ringan dengan border halus 1px.",
-      "Gunakan radius konsisten 8px-12px dan indikator garis aksen kecil pada tab/menu aktif.",
-      "Pertahankan kepadatan informasi rapi ala aplikasi produktivitas desktop & web modern.",
-    ],
-    cssRecipe:
-      ".fluent-panel { background: var(--vk-color-surface); border: 1px solid var(--vk-color-border); border-radius: 10px; box-shadow: 0 4px 16px rgba(15,23,42,0.08); }",
-    buttonRecipe:
-      "Tombol rapi bersudut 8px dengan bingkai bawah mikro; hover menyalakan reveal border tipis, active scale(0.98).",
-    antiPatterns: [
-      "Hindari ornamen mencolok yang mengalihkan perhatian dari struktur navigasi kerja.",
-    ],
-    modifiers: {
-      radiusOverride: { sm: 6, md: 10, lg: 14 },
-      btnRadius: "6px",
-      btnBorder: "1px solid rgba(15, 23, 42, 0.12)",
-      btnShadow: "0 1px 3px rgba(15, 23, 42, 0.08)",
-      btnShadowHover: "0 4px 12px rgba(15, 23, 42, 0.14)",
-      btnHoverTransform: "translateY(-1px)",
-      btnActiveTransform: "scale(0.98)",
-      cardBorder: "1px solid var(--vk-color-border)",
-      cardShadow: "0 4px 16px rgba(15, 23, 42, 0.08)",
-    },
-  },
-  {
-    number: 21,
-    slug: "spatial-ui",
-    name: "Spatial UI",
-    category: "Translucent & Fluid",
-    summary:
-      "Jendela kaca mengambang berlapis di kedalaman Z, bilah kontrol melayang berbentuk kapsul, dan sorotan cahaya tepi.",
-    visualTraits: [
-      "Bungkus panel utama seperti window kaca mengambang dengan sudut besar (24-32px) dan shadow luas lembut.",
-      "Toolbar atau tab kontrol melayang terpisah (floating pill bar) di atas/bawah area konten.",
-      "Berikan tepi highlight cahaya halus di sekeliling window dan kartu aktif.",
-    ],
-    cssRecipe:
-      ".spatial-window { border-radius: 28px; backdrop-filter: blur(20px); border: 1px solid rgba(255,255,255,0.34); box-shadow: 0 20px 48px rgba(15,23,42,0.18), inset 0 1px 0 rgba(255,255,255,0.55); }",
-    buttonRecipe:
-      "Tombol kapsul melayang dengan hover cahaya membesar dan elevasi naik halus; active memantul scale(0.96).",
-    antiPatterns: [
-      "Hindari layout kotak menempel penuh ke tepi tanpa kesan ruang kedalaman.",
-    ],
-    modifiers: {
-      radiusOverride: { sm: 16, md: 24, lg: 32 },
-      btnRadius: "999px",
-      btnBorder: "1px solid rgba(255, 255, 255, 0.35)",
-      btnShadow: "0 4px 14px rgba(15, 23, 42, 0.16)",
-      btnShadowHover: "0 8px 22px rgba(15, 23, 42, 0.24)",
-      btnHoverTransform: "translateY(-1px) scale(1.02)",
-      btnActiveTransform: "scale(0.96)",
-      cardBorder: "1px solid rgba(255, 255, 255, 0.32)",
-      cardShadow: "0 18px 44px rgba(15, 23, 42, 0.16)",
-      surfaceTintCss:
-        "background-image: radial-gradient(circle at 50% 15%, color-mix(in srgb, var(--vk-color-primary) 16%, transparent), transparent 55%), radial-gradient(circle at 80% 85%, color-mix(in srgb, var(--vk-color-accent) 12%, transparent), transparent 45%);",
-    },
-  },
-  {
-    number: 22,
-    slug: "editorial-magazine",
-    name: "Editorial / Magazine Style",
-    category: "Typographic & Editorial",
-    summary:
-      "Ritme baca majalah premium dengan judul display bertingkat kuat, garis aturan tipis, dan kolom teks lapang.",
-    visualTraits: [
-      "Pakai var(--vk-font-display) berukuran besar untuk judul artikel/hero dan var(--vk-font-body) nyaman untuk isi.",
-      "Gunakan garis tipis pemisah (border-top / border-bottom 1px) daripada kartu kotak berat.",
-      "Terapkan penomoran atau kicker kategori ringkas di atas judul utama.",
-    ],
-    cssRecipe:
-      ".editorial-section { border-top: 1px solid var(--vk-color-text); padding-top: var(--vk-space-5); } .editorial-kicker { text-transform: uppercase; letter-spacing: 0.08em; font-size: var(--vk-text-xs); }",
-    buttonRecipe:
-      "Tombol bersudut tajam/kecil bergaya cetak editorial atau pill minimalis dengan border tipis; hover memberi pergeseran kontras elegan.",
-    antiPatterns: [
-      "Jangan menjejali kotak mengilap atau shadow berat ala aplikasi game.",
-    ],
-    modifiers: {
-      radiusOverride: { sm: 2, md: 4, lg: 8 },
-      btnRadius: "4px",
-      btnBorder: "1px solid var(--vk-color-text)",
-      btnShadow: "none",
-      btnShadowHover: "0 3px 10px rgba(15, 23, 42, 0.12)",
-      btnHoverTransform: "translateY(-1px)",
-      btnActiveTransform: "scale(0.98)",
-      cardBorder: "1px solid var(--vk-color-border)",
-      cardShadow: "none",
-    },
-  },
-  {
-    number: 23,
-    slug: "dark-mode",
-    name: "Dark Mode UI",
-    category: "Tone & Contrast",
-    summary:
-      "Permukaan gelap berlapis lembut yang nyaman di mata dengan aksen terukur dari fondasi dan kontras teks tajam.",
-    visualTraits: [
-      "Selalu render latar dan permukaan kartu dalam mode gelap bertingkat tanpa putih menyilaukan.",
-      "Bedakan elevasi kartu dengan kecerahan latar permukaan bertahap dan border tipis halus.",
-      "Pastikan warna primary/accent fondasi tetap menjaga kontras teks tombol >= 4.5:1.",
-    ],
-    cssRecipe:
-      ".dark-card { background: var(--vk-color-surface); border: 1px solid var(--vk-color-border); color: var(--vk-color-text); border-radius: var(--vk-radius-md); }",
-    buttonRecipe:
-      "Tombol terang-kontras memakai warna primary fondasi; hover mencerahkan tipis atau memberi cincin halus, active mengecil 0.98.",
-    antiPatterns: [
-      "Dilarang memakai latar putih polos (#FFFFFF) untuk permukaan body atau kartu utama.",
-    ],
-    modifiers: {
-      forceMode: "dark",
-      btnRadius: "var(--vk-radius-sm)",
-      btnBorder: "1px solid rgba(255, 255, 255, 0.14)",
-      btnShadow: "0 2px 10px rgba(0, 0, 0, 0.35)",
-      btnShadowHover: "0 6px 18px rgba(0, 0, 0, 0.48)",
-      btnHoverTransform: "translateY(-1px)",
-      btnActiveTransform: "scale(0.98)",
-      cardBorder: "1px solid var(--vk-color-border)",
-      cardShadow: "0 8px 24px rgba(0, 0, 0, 0.4)",
-    },
-  },
-  {
-    number: 24,
-    slug: "monochromatic",
-    name: "Monochromatic UI",
-    category: "Tone & Contrast",
-    summary:
-      "Satu keluarga warna tunggal dari gelap ke terang di seluruh layar, memisahkan hierarki lewat gradasi tonal dan ketebalan huruf.",
-    visualTraits: [
-      "Seragamkan aksen sekunder dan primer ke satu hue utama fondasi agar terasa kohesif total.",
-      "Pisahkan kartu, tabel, dan sidebar menggunakan tingkat terang/gelap tonal serta garis batas bersih.",
-      "Andalkan ukuran font, bobot font (400 vs 700), dan ruang kosong untuk menuntun mata.",
-    ],
-    cssRecipe:
-      ".mono-card { background: var(--vk-color-surface); border: 1px solid var(--vk-color-border); border-radius: var(--vk-radius-md); }",
-    buttonRecipe:
-      "Tombol solid tonal primer atau outline monokrom; hover membalik atau memperdalam saturasi satu nada, active menekan halus.",
-    antiPatterns: [
-      "Hindari mencampur banyak warna aksen pelangi yang memecah kesatuan nada.",
-    ],
-    modifiers: {
-      monochrome: true,
-      btnRadius: "var(--vk-radius-sm)",
-      btnBorder: "1px solid var(--vk-color-primary)",
-      btnShadow: "none",
-      btnShadowHover: "0 4px 12px rgba(15, 23, 42, 0.14)",
-      btnHoverTransform: "translateY(-1px)",
-      btnActiveTransform: "scale(0.98)",
-      cardBorder: "1px solid var(--vk-color-border)",
-      cardShadow: "var(--vk-shadow-1)",
-    },
-  },
-  {
-    number: 25,
-    slug: "high-contrast",
-    name: "High-Contrast UI",
-    category: "Tone & Contrast",
-    summary:
-      "Keterbacaan ekstrem dengan kontras warna maksimal, border nyata di setiap kontrol interaktif, dan indikator fokus sangat jelas.",
-    visualTraits: [
-      "Pastikan rasio kontras teks dan tombol melampaui WCAG AAA bila memungkinkan serta border 2px terlihat jelas.",
-      "Setiap input, kartu, dan tombol wajib memiliki batas tepi kontras tinggi agar mudah dikenali.",
-      "Gunakan ring fokus 3px yang jelas pada elemen interaktif saat menerima fokus keyboard.",
-    ],
-    cssRecipe:
-      ".hc-surface { border: 2px solid var(--vk-color-text); background: var(--vk-color-surface); color: var(--vk-color-text); }",
-    buttonRecipe:
-      "Tombol kontras tinggi berborder 2px tebal; hover menginversi atau menebalkan underline/ring, active menampakkan klik tegas.",
-    antiPatterns: [
-      "Dilarang memakai teks abu-abu pudar, transparansi lemah, atau tombol tanpa batas jelas.",
-    ],
-    modifiers: {
-      highContrast: true,
-      btnRadius: "var(--vk-radius-sm)",
-      btnBorder: "2px solid var(--vk-color-text)",
-      btnShadow: "0 2px 0 var(--vk-color-text)",
-      btnShadowHover: "0 4px 0 var(--vk-color-text)",
-      btnHoverTransform: "translateY(-1px)",
-      btnActiveTransform: "translateY(2px)",
-      cardBorder: "2px solid var(--vk-color-text)",
-      cardShadow: "none",
-    },
-  },
-  {
-    number: 26,
-    slug: "aurora-mesh-gradient",
-    name: "Aurora / Mesh Gradient UI",
-    category: "Translucent & Fluid",
-    summary:
-      "Latar mesh/aurora lembut multi-titik berpadu kartu bersih agar nuansa atmosferik berkelas tanpa mengorbankan keterbacaan.",
-    visualTraits: [
-      "Berikan latar aurora radial-gradient berlapis halus di hero atau kanvas utama memakai warna primary + accent fondasi.",
-      "Jaga kartu konten tetap solid/semi-solid bersih agar teks tetap punya kontras >= 4.5:1.",
-      "Gunakan sudut membulat lembut dan sorotan badge bercahaya halus.",
-    ],
-    cssRecipe:
-      ".aurora-hero { background: radial-gradient(circle at 15% 20%, color-mix(in srgb, var(--vk-color-primary) 24%, transparent), transparent 46%), radial-gradient(circle at 85% 25%, color-mix(in srgb, var(--vk-color-accent) 22%, transparent), transparent 46%), var(--vk-color-surface); }",
-    buttonRecipe:
-      "Tombol kapsul halus dengan glow lembut senada aurora; hover mengangkat tombol + menyala lembut, active scale(0.97).",
-    antiPatterns: [
-      "Jangan menaruh teks kecil langsung di atas area gradasi ramai tanpa backing permukaan.",
-    ],
-    modifiers: {
-      radiusOverride: { sm: 12, md: 18, lg: 26 },
-      btnRadius: "999px",
-      btnBorder:
-        "1px solid color-mix(in srgb, var(--vk-color-primary) 35%, rgba(255, 255, 255, 0.35))",
-      btnShadow: "0 6px 20px color-mix(in srgb, var(--vk-color-primary) 26%, transparent)",
-      btnShadowHover: "0 10px 28px color-mix(in srgb, var(--vk-color-accent) 34%, transparent)",
-      btnHoverTransform: "translateY(-2px)",
-      btnActiveTransform: "scale(0.97)",
-      cardBorder: "1px solid var(--vk-color-border)",
-      cardShadow: "0 12px 32px rgba(15, 23, 42, 0.1)",
-      surfaceTintCss:
-        "background-image: radial-gradient(circle at 12% 10%, color-mix(in srgb, var(--vk-color-primary) 22%, transparent), transparent 46%), radial-gradient(circle at 88% 12%, color-mix(in srgb, var(--vk-color-accent) 20%, transparent), transparent 44%), radial-gradient(circle at 50% 90%, color-mix(in srgb, var(--vk-color-primary) 12%, transparent), transparent 48%);",
-    },
-  },
-  {
-    number: 27,
-    slug: "organic-hand-drawn",
-    name: "Organic / Hand-Drawn UI",
-    category: "Craft & Organic",
-    summary:
-      "Gaya personal hangat dengan sudut melengkung organik asimetris, garis sketsa 2px ramah, dan aksen ilustrasi garis tangan.",
-    visualTraits: [
-      "Gunakan variasi radius organik pada kartu/kontainer serta garis SVG bergelombang atau sketsa tipis sebagai aksen.",
-      "Kartu memakai border 1.5-2px yang terasa seperti sketsa pulpen di kertas hangat.",
-      "Tombol dan tag dibuat ramah seperti catatan tempel atau label tulisan tangan.",
-    ],
-    cssRecipe:
-      ".organic-card { border: 2px solid var(--vk-color-text); border-radius: 18px 24px 20px 26px; background: var(--vk-color-surface); box-shadow: 3px 4px 0 var(--vk-color-border); }",
-    buttonRecipe:
-      "Tombol organik membulat asimetris tipis dengan border 2px; hover berayun/naik ringan, active menekan membulat.",
-    antiPatterns: [
-      "Hindari garis lurus klinis kaku dan sudut 0px ala terminal.",
-    ],
-    modifiers: {
-      radiusOverride: { sm: 12, md: 20, lg: 28 },
-      btnRadius: "16px 20px 18px 22px",
-      btnBorder: "2px solid var(--vk-color-text)",
-      btnShadow: "2px 3px 0 var(--vk-color-text)",
-      btnShadowHover: "4px 5px 0 var(--vk-color-text)",
-      btnHoverTransform: "translate(-1px, -2px)",
-      btnActiveTransform: "translate(2px, 2px)",
-      cardBorder: "2px solid var(--vk-color-text)",
-      cardShadow: "3px 4px 0 var(--vk-color-border)",
-    },
-  },
-  {
-    number: 28,
-    slug: "corporate-memphis",
-    name: "Corporate Memphis",
-    category: "Craft & Organic",
-    summary:
-      "Blok ilustrasi vektor datar penuh warna ceria, bentuk organik abstrak, dan kartu ramah yang komunikatif.",
-    visualTraits: [
-      "Sertakan elemen ilustrasi SVG vektor datar bergaya karakter/geometri ceria memakai warna primary + accent fondasi.",
-      "Kartu dan banner memakai radius nyaman (16-24px) dengan blok warna pastel/bersih tanpa bayangan gelap berat.",
-      "Tipografi judul bersahabat, bulat/tebal, berpadu dengan CTA menonjol.",
-    ],
-    cssRecipe:
-      ".memphis-banner { background: var(--vk-color-surface-alt); border-radius: 22px; border: 1px solid var(--vk-color-border); padding: var(--vk-space-6); }",
-    buttonRecipe:
-      "Tombol pil solid besar berkarakter ramah; hover mengembang ringan dan menaikkan saturasi, active scale(0.96).",
-    antiPatterns: [
-      "Jangan merender halaman gelap murung atau garis brutalistik penuh tepi keras.",
-    ],
-    modifiers: {
-      radiusOverride: { sm: 12, md: 18, lg: 26 },
-      btnRadius: "999px",
-      btnBorder: "2px solid transparent",
-      btnShadow: "0 4px 12px rgba(15, 23, 42, 0.1)",
-      btnShadowHover: "0 8px 18px rgba(15, 23, 42, 0.16)",
-      btnHoverTransform: "translateY(-2px) scale(1.02)",
-      btnActiveTransform: "scale(0.96)",
-      cardBorder: "1px solid var(--vk-color-border)",
-      cardShadow: "0 6px 20px rgba(15, 23, 42, 0.06)",
-    },
-  },
-  {
-    number: 29,
-    slug: "isometric-3d",
-    name: "3D Isometric UI",
+    number: 6,
+    slug: "neumorphism",
+    name: "Neumorphism",
     category: "Tactile & Dimensional",
+    cssPrefix: "nm",
+    fontDisplayName: "Nunito",
+    googleFontsUrl: DESIGN_KIT_ASSETS.neumorphism.googleFontsUrl,
+    swatches: ["#E0E5EC", "#4C6BEA", "#E0538A", "#3D4852"],
     summary:
-      "Kartu, ikon, dan ilustrasi berperspektif 3D isometrik berlapis dengan ketebalan sisi bawah dan aksen volume nyata.",
+      "Soft UI dengan satu warna permukaan dasar yang membentuk efek timbul (raised) dan cekung (inset) lewat dua bayangan berlawanan.",
     visualTraits: [
-      "Berikan efek ketebalan bawah pada kartu/tombol (box-shadow bertingkat padat 0 5px 0) untuk kesan volume 3D.",
-      "Tambahkan ilustrasi atau diagram mini isometrik SVG inline pada blok hero/ringkasan.",
-      "Gunakan hierarki lapisan yang jelas antara elemen depan yang menonjol dan latar datar.",
+      "Gunakan kelas resmi nm- (nm-card, nm-btn, nm-input, nm-inset, nm-nav) di atas permukaan seragam --nm-bg.",
+      "Elemen timbul memakai bayangan ganda terang kiri-atas dan gelap kanan-bawah; input & wadah memakai bayangan inset.",
+      "Selalu sertakan teks, ikon, atau aksen warna yang kontras karena bayangan lembut berkontras rendah.",
     ],
     cssRecipe:
-      ".iso-card { background: var(--vk-color-surface); border: 1px solid var(--vk-color-border); border-bottom-width: 4px; border-radius: var(--vk-radius-md); box-shadow: 0 10px 24px rgba(15,23,42,0.12); }",
+      ".nm-card { background: var(--nm-bg); color: var(--nm-fg); border-radius: var(--nm-radius); box-shadow: var(--nm-raised); padding: var(--nm-s5); }",
     buttonRecipe:
-      "Tombol 3D bertingkat dengan sisi bawah tebal (0 4px 0); hover naik -1px, active tertekan penuh ke bawah (+3px).",
+      "Tombol nm-btn timbul lunak di permukaan dasar; saat aktif berubah ke bayangan inset cekung tanpa garis keras.",
     antiPatterns: [
-      "Hindari tombol pipih tanpa dimensi kedalaman sama sekali.",
+      "Hindari border hitam tebal dan hindari hanya mengandalkan bayangan untuk menandai status aktif/error.",
+    ],
+    nativeTokens: {
+      mode: "light",
+      color: {
+        bg: "#E0E5EC",
+        surface: "#E0E5EC",
+        surfaceAlt: "#D5DCE6",
+        text: "#3D4852",
+        muted: "#525E6E",
+        border: "#A3B1C6",
+        primary: "#4C6BEA",
+        primaryContrast: "#FFFFFF",
+        accent: "#E0538A",
+        success: "#1F9D74",
+        warning: "#C98A12",
+        danger: "#D6483B",
+      },
+      font: {
+        display: '"Nunito", ui-rounded, system-ui, sans-serif',
+        body: '"Nunito Sans", "Nunito", ui-rounded, system-ui, sans-serif',
+        mono: '"DM Mono", ui-monospace, monospace',
+      },
+      radius: { sm: 10, md: 18, lg: 28 },
+      space: DEFAULT_SPACE,
+      shadow: {
+        s1: "4px 4px 8px #A3B1C6, -4px -4px 8px #FFFFFF",
+        s2: "8px 8px 16px #A3B1C6, -8px -8px 16px #FFFFFF",
+      },
+      text: DEFAULT_TEXT,
+    },
+    patterns: [
+      NONE_PATTERN,
+      patternOption(
+        "nm",
+        "dots",
+        "Titik Timbul",
+        "Bintik bayangan lembut di atas permukaan",
+        "radial-gradient(#A3B1C6 1.5px, transparent 1.6px) 0 0 / 12px 12px, #E0E5EC",
+        "radial-gradient(#4C6BEA66 1.5px, transparent 1.6px) 0 0 / 12px 12px, #DCE2F3",
+      ),
+      patternOption(
+        "nm",
+        "grid",
+        "Grid Halus",
+        "Kotak garis lembut senada bayangan",
+        "linear-gradient(rgba(163,177,198,0.45) 1px, transparent 1px), linear-gradient(90deg, rgba(163,177,198,0.45) 1px, transparent 1px) 0 0 / 14px 14px, #E0E5EC",
+        "linear-gradient(rgba(76,107,234,0.22) 1px, transparent 1px), linear-gradient(90deg, rgba(224,83,138,0.22) 1px, transparent 1px) 0 0 / 14px 14px, #E3E7F2",
+      ),
+      patternOption(
+        "nm",
+        "stripes",
+        "Garis Miring Soft",
+        "Garis miring transparan lembut",
+        "repeating-linear-gradient(45deg, transparent 0 8px, rgba(163,177,198,0.45) 8px 16px), #E0E5EC",
+        "repeating-linear-gradient(45deg, transparent 0 8px, rgba(224,83,138,0.22) 8px 16px), #ECDFEA",
+      ),
+      patternOption(
+        "nm",
+        "checker",
+        "Catur Soft",
+        "Kotak bayangan lembut selang-seling",
+        "conic-gradient(rgba(163,177,198,0.4) 25%, transparent 0 50%, rgba(163,177,198,0.4) 0 75%, transparent 0) 0 0 / 16px 16px, #E0E5EC",
+        "conic-gradient(rgba(76,107,234,0.2) 25%, transparent 0 50%, rgba(76,107,234,0.2) 0 75%, transparent 0) 0 0 / 16px 16px, #DAE1F0",
+      ),
+      patternOption(
+        "nm",
+        "zigzag",
+        "Zigzag Soft",
+        "Garis zig-zag lembut",
+        "linear-gradient(135deg, rgba(163,177,198,0.42) 25%, transparent 25%) -8px 0 / 16px 16px, linear-gradient(225deg, rgba(163,177,198,0.42) 25%, transparent 25%) -8px 0 / 16px 16px, #E0E5EC",
+        "linear-gradient(135deg, rgba(123,95,224,0.24) 25%, transparent 25%) -8px 0 / 16px 16px, linear-gradient(225deg, rgba(123,95,224,0.24) 25%, transparent 25%) -8px 0 / 16px 16px, #E4DFF0",
+      ),
+      patternOption(
+        "nm",
+        "plus",
+        "Bintik Soft",
+        "Titik lembut berjarak seimbang",
+        "radial-gradient(circle, #A3B1C6 1.5px, transparent 2px) 0 0 / 12px 12px, #E0E5EC",
+        "radial-gradient(circle, #1F9D7466 1.5px, transparent 2px) 0 0 / 12px 12px, #DAE8E6",
+      ),
+      patternOption(
+        "nm",
+        "lines",
+        "Garis Soft",
+        "Garis horizontal tipis bernuansa lunak",
+        "repeating-linear-gradient(0deg, rgba(163,177,198,0.45) 0 1.5px, transparent 1.5px 9px), #E0E5EC",
+        "repeating-linear-gradient(0deg, rgba(201,138,18,0.24) 0 1.5px, transparent 1.5px 9px), #ECE7DC",
+      ),
+      patternOption(
+        "nm",
+        "halftone",
+        "Halftone Soft",
+        "Dot teratur lembut",
+        "radial-gradient(circle, #A3B1C6 26%, transparent 28%) 0 0 / 9px 9px, #E0E5EC",
+        "radial-gradient(circle, rgba(224,83,138,0.24) 26%, transparent 28%) 0 0 / 9px 9px, #EBDFE9",
+      ),
+      patternOption(
+        "nm",
+        "waves",
+        "Ombak Soft",
+        "Lengkung ombak halus",
+        "radial-gradient(circle at 50% 0, transparent 7px, rgba(163,177,198,0.45) 8px 10px, transparent 11px) 0 0 / 18px 10px, #E0E5EC",
+        "radial-gradient(circle at 50% 0, transparent 7px, rgba(31,157,116,0.26) 8px 10px, transparent 11px) 0 0 / 18px 10px, #DBEAE7",
+      ),
     ],
     modifiers: {
-      btnRadius: "10px",
-      btnBorder: "1px solid rgba(15, 23, 42, 0.22)",
-      btnShadow: "0 4px 0 rgba(15, 23, 42, 0.28), 0 6px 12px rgba(15, 23, 42, 0.12)",
-      btnShadowHover: "0 5px 0 rgba(15, 23, 42, 0.3), 0 8px 16px rgba(15, 23, 42, 0.16)",
+      radiusOverride: { sm: 10, md: 18, lg: 28 },
+      displayFontOverride: '"Nunito", ui-rounded, system-ui, sans-serif',
+      bodyFontOverride: '"Nunito Sans", "Nunito", ui-rounded, system-ui, sans-serif',
+      btnRadius: "18px",
+      btnBorder: "0px solid transparent",
+      btnShadow: "4px 4px 8px var(--vk-fx-shadow), -4px -4px 8px var(--vk-fx-highlight)",
+      btnShadowHover: "6px 6px 12px var(--vk-fx-shadow), -6px -6px 12px var(--vk-fx-highlight)",
       btnHoverTransform: "translateY(-1px)",
-      btnActiveTransform: "translateY(3px)",
-      cardBorder: "1px solid var(--vk-color-border)",
-      cardShadow: "0 6px 0 rgba(15, 23, 42, 0.08), 0 12px 24px rgba(15, 23, 42, 0.1)",
-    },
-  },
-  {
-    number: 30,
-    slug: "collage-scrapbook",
-    name: "Collage / Scrapbook UI",
-    category: "Craft & Organic",
-    summary:
-      "Susunan tempelan kartu kertas, label selotip/stiker, sudut rotasi kecil ekspresif, dan lapisan bayangan kertas.",
-    visualTraits: [
-      "Beri rotasi miring halus (-1.5deg s.d. 1.5deg) pada kartu highlight/stiker catatan (bukan pada teks utama tabel).",
-      "Gunakan badge berborder putus-putus atau gaya label kertas ditempel dengan shadow tipis tajam.",
-      "Padukan warna surface kertas hangat dengan elemen visual kolase bertumpuk ringan.",
-    ],
-    cssRecipe:
-      ".scrap-card { background: var(--vk-color-surface); border: 1.5px solid var(--vk-color-text); box-shadow: 4px 4px 0 rgba(15,23,42,0.16); transform: rotate(-0.8deg); }",
-    buttonRecipe:
-      "Tombol stiker kertas berborder tegas dengan shadow tempelan; hover meluruskan sudut & naik, active menekan rapat ke kertas.",
-    antiPatterns: [
-      "Jangan memiringkan seluruh formulir/tabel panjang hingga sulit dibaca.",
-    ],
-    modifiers: {
-      radiusOverride: { sm: 4, md: 8, lg: 12 },
-      btnRadius: "6px",
-      btnBorder: "1.5px solid var(--vk-color-text)",
-      btnShadow: "3px 3px 0 rgba(15, 23, 42, 0.22)",
-      btnShadowHover: "5px 5px 0 rgba(15, 23, 42, 0.28)",
-      btnHoverTransform: "translate(-1px, -2px) rotate(-0.5deg)",
-      btnActiveTransform: "translate(2px, 2px)",
-      cardBorder: "1.5px solid var(--vk-color-text)",
-      cardShadow: "4px 4px 0 rgba(15, 23, 42, 0.15)",
-    },
-  },
-  {
-    number: 31,
-    slug: "kinetic-typography",
-    name: "Kinetic Typography UI",
-    category: "Motion & Narrative",
-    summary:
-      "Tipografi display raksasa sebagai elemen hero utama, kontras skala huruf ekstrem, dan irama gerak huruf CSS.",
-    visualTraits: [
-      "Jadikan judul <h1> dan metrik angka sangat besar serta dominan memenuhi komposisi layar.",
-      "Gunakan variasi bobot, huruf aksen disorot badge/underline, dan spasi baris rapat (line-height ~1.05) untuk display.",
-      "Tambahkan animasi CSS halus yang menghormati prefers-reduced-motion pada sorotan teks atau CTA.",
-    ],
-    cssRecipe:
-      ".kinetic-title { font-family: var(--vk-font-display); font-size: clamp(2rem, 5vw, 3.5rem); line-height: 1.05; letter-spacing: -0.03em; }",
-    buttonRecipe:
-      "Tombol tipografi tegas (teks tracking dinamis + panah/indikator geser saat hover); active menekan presisi.",
-    antiPatterns: [
-      "Hindari judul kecil tenggelam di antara kotak-kotak kartu seragam.",
-    ],
-    modifiers: {
-      btnRadius: "999px",
-      btnBorder: "1.5px solid var(--vk-color-text)",
-      btnShadow: "none",
-      btnShadowHover: "0 6px 18px rgba(15, 23, 42, 0.16)",
-      btnHoverTransform: "translateY(-1px) scale(1.03)",
-      btnActiveTransform: "scale(0.97)",
-      cardBorder: "1px solid var(--vk-color-border)",
-      cardShadow: "var(--vk-shadow-1)",
-    },
-  },
-  {
-    number: 32,
-    slug: "scrollytelling",
-    name: "Scrollytelling",
-    category: "Motion & Narrative",
-    summary:
-      "Alur bercerita berurutan dari atas ke bawah dengan bab bernomor jelas, ringkasan lengket, dan progres visual tiap tahapan.",
-    visualTraits: [
-      "Bagi halaman menjadi bab/tahap bernomor jelas (01, 02, 03) dengan garis alur penghubung vertikal.",
-      "Sediakan header atau panel ringkasan naratif yang menuntun user dari masalah hingga aksi akhir.",
-      "Setiap bab diakhiri kartu pratinjau/metrik atau tombol transisi menuju tahap berikutnya.",
-    ],
-    cssRecipe:
-      ".story-step { border-left: 3px solid var(--vk-color-primary); padding-left: var(--vk-space-5); margin-bottom: var(--vk-space-6); }",
-    buttonRecipe:
-      "Tombol lanjutan naratif berbentuk pil elegan dengan indikator arah; hover menggeser lembut ke depan, active menekan.",
-    antiPatterns: [
-      "Jangan memecah alur menjadi grid dashboard terpotong-potong tanpa urutan cerita.",
-    ],
-    modifiers: {
-      btnRadius: "999px",
-      btnBorder: "1px solid transparent",
-      btnShadow: "0 4px 12px rgba(15, 23, 42, 0.1)",
-      btnShadowHover: "0 8px 20px rgba(15, 23, 42, 0.16)",
-      btnHoverTransform: "translateY(-1px)",
-      btnActiveTransform: "scale(0.97)",
-      cardBorder: "1px solid var(--vk-color-border)",
-      cardShadow: "var(--vk-shadow-1)",
-    },
-  },
-  {
-    number: 33,
-    slug: "gamified-ui",
-    name: "Gamified UI",
-    category: "Motion & Narrative",
-    summary:
-      "Antarmuka penuh motivasi dengan progress bar XP, streak/lencana pencapaian, kartu misi, dan tombol taktil memuaskan.",
-    visualTraits: [
-      "Tampilkan elemen progres (bar XP, level, streak, lencana pencapaian) secara kontekstual sesuai fitur PRD.",
-      "Kartu misi/tugas dibuat mengundang interaksi dengan indikator status selesai dan hadiah poin/progres.",
-      "Gunakan tombol tebal berdimensi bawah 3D sehingga setiap klik terasa memuaskan.",
-    ],
-    cssRecipe:
-      ".quest-card { background: var(--vk-color-surface); border: 2px solid var(--vk-color-border); border-bottom-width: 5px; border-radius: 16px; }",
-    buttonRecipe:
-      "Tombol taktil bergaya gim dengan tepi bawah 4px solid; hover naik -1px, active tertekan penuh rata ke dasar.",
-    antiPatterns: [
-      "Hindari antarmuka kaku tanpa umpan balik progres atau pencapaian.",
-    ],
-    modifiers: {
-      radiusOverride: { sm: 12, md: 16, lg: 22 },
-      btnRadius: "14px",
-      btnBorder: "2px solid rgba(15, 23, 42, 0.22)",
-      btnShadow: "0 4px 0 rgba(15, 23, 42, 0.28)",
-      btnShadowHover: "0 5px 0 rgba(15, 23, 42, 0.32)",
-      btnHoverTransform: "translateY(-1px)",
-      btnActiveTransform: "translateY(3px)",
-      cardBorder: "2px solid var(--vk-color-border)",
-      cardShadow: "0 5px 0 rgba(15, 23, 42, 0.08), 0 10px 20px rgba(15, 23, 42, 0.08)",
-    },
-  },
-  {
-    number: 34,
-    slug: "generative-ai-adaptive",
-    name: "Generative / AI-Adaptive UI",
-    category: "Motion & Narrative",
-    summary:
-      "Antarmuka cerdas adaptif dengan prompt/command bar sentral, kartu rekomendasi kontekstual, chip aksi cepat, dan status berpikir AI.",
-    visualTraits: [
-      "Sediakan command/prompt composer kontekstual beserta chip saran 1-klik yang adaptif terhadap tugas halaman.",
-      "Tampilkan kartu respons terstruktur (ringkasan + perbandingan opsi + tombol terapkan/simpan) dengan border aksen bercahaya lembut.",
-      "Gunakan badge status cerdas dan aksen gradasi halus pada elemen sorotan AI.",
-    ],
-    cssRecipe:
-      ".ai-card { background: var(--vk-color-surface); border: 1px solid var(--vk-color-accent); border-radius: 16px; box-shadow: 0 8px 28px color-mix(in srgb, var(--vk-color-accent) 18%, transparent); }",
-    buttonRecipe:
-      "Tombol aksi cerdas beradius membulat nyaman + glow aksen halus; hover menyalakan ring aksen, active memadat scale(0.97).",
-    antiPatterns: [
-      "Jangan hanya menyalin kotak chat kosong biasa; hadirkan kontrol adaptif dan saran terstruktur.",
-    ],
-    modifiers: {
-      radiusOverride: { sm: 10, md: 16, lg: 22 },
-      btnRadius: "12px",
-      btnBorder:
-        "1px solid color-mix(in srgb, var(--vk-color-accent) 42%, var(--vk-color-border))",
-      btnShadow: "0 4px 14px color-mix(in srgb, var(--vk-color-accent) 22%, transparent)",
-      btnShadowHover: "0 8px 24px color-mix(in srgb, var(--vk-color-primary) 32%, transparent)",
-      btnHoverTransform: "translateY(-1px)",
-      btnActiveTransform: "scale(0.97)",
-      cardBorder: "1px solid var(--vk-color-border)",
-      cardShadow: "0 10px 28px rgba(15, 23, 42, 0.1)",
-      surfaceTintCss:
-        "background-image: radial-gradient(circle at 80% 10%, color-mix(in srgb, var(--vk-color-primary) 16%, transparent), transparent 42%), radial-gradient(circle at 18% 85%, color-mix(in srgb, var(--vk-color-accent) 14%, transparent), transparent 42%);",
-    },
-  },
-  {
-    number: 35,
-    slug: "material-you",
-    name: "Material You",
-    category: "Layout & Systems",
-    summary:
-      "Ekspresi tonal dinamis yang menurunkan variasi permukaan, container, dan state layer langsung dari warna utama fondasi.",
-    visualTraits: [
-      "Turunkan kontainer tonal lembut memakai color-mix() dari var(--vk-color-primary) di atas permukaan fondasi.",
-      "Gunakan tombol kapsul penuh, chip adaptif, dan FAB beradius besar yang ramah sentuhan.",
-      "Terapkan state layer halus saat hover dan aktif tanpa menumpuk shadow berat.",
-    ],
-    cssRecipe:
-      ".m3y-tonal { background: color-mix(in srgb, var(--vk-color-primary) 12%, var(--vk-color-surface)); border-radius: 20px; border: 1px solid var(--vk-color-border); }",
-    buttonRecipe:
-      "Tombol pil ekspresif dengan state layer tonal; hover mengangkat lembut -1px, active merapat scale(0.97).",
-    antiPatterns: [
-      "Jangan mengunci palet bawaan Google; seluruh warna tonal wajib diturunkan dari fondasi pilihan user.",
-    ],
-    modifiers: {
-      radiusOverride: { sm: 12, md: 20, lg: 28 },
-      btnRadius: "999px",
-      btnBorder: "1px solid transparent",
-      btnShadow: "0 2px 8px rgba(15, 23, 42, 0.1)",
-      btnShadowHover: "0 6px 14px rgba(15, 23, 42, 0.16)",
-      btnHoverTransform: "translateY(-1px)",
-      btnActiveTransform: "scale(0.97)",
-      cardBorder: "1px solid var(--vk-color-border)",
-      cardShadow: "0 3px 10px rgba(15, 23, 42, 0.06)",
-    },
-  },
-  {
-    number: 36,
-    slug: "terminal",
-    name: "Terminal",
-    category: "Retro & Futuristic",
-    summary:
-      "Antarmuka baris perintah fungsional gelap dengan tipografi monospace, baris prompt terstruktur, dan tabel log padat.",
-    visualTraits: [
-      "Gunakan mode gelap dengan tipografi monospace di seluruh label, input prompt, dan tabel log.",
-      "Pisahkan panel memakai garis 1px tegas bersudut tajam (0-4px) tanpa efek blur.",
-      "Sajikan perintah dan status sistem dalam format terstruktur tanpa jendela lampu lalu lintas tiruan.",
-    ],
-    cssRecipe:
-      ".term-panel { background: var(--vk-color-surface); border: 1px solid var(--vk-color-border); border-radius: 2px; font-family: var(--vk-font-mono); }",
-    buttonRecipe:
-      "Tombol perintah monospace bersudut tajam 2px; hover menyorot border primer, active menekan 1px.",
-    antiPatterns: [
-      "Dilarang memasang titik lampu lalu lintas jendela palsu atau animasi mengetik tanpa henti.",
-    ],
-    modifiers: {
-      forceMode: "dark",
-      radiusOverride: { sm: 0, md: 2, lg: 4 },
-      displayFontOverride: "'JetBrains Mono', ui-monospace, monospace",
-      bodyFontOverride: "'JetBrains Mono', ui-monospace, monospace",
-      btnRadius: "2px",
-      btnBorder: "1px solid var(--vk-color-primary)",
-      btnShadow: "none",
-      btnShadowHover: "0 0 0 1px var(--vk-color-primary)",
-      btnHoverTransform: "none",
-      btnActiveTransform: "translateY(1px)",
-      cardBorder: "1px solid var(--vk-color-border)",
-      cardShadow: "none",
-    },
-  },
-  {
-    number: 37,
-    slug: "manga",
-    name: "Manga",
-    category: "Expressive & Bold",
-    summary:
-      "Panel berbingkai tinta tebal kontras tinggi, gelembung tooltip ekspresif, dan aksen halftone grafis terukur.",
-    visualTraits: [
-      "Bingkai panel, kartu, dan tombol dengan garis tinta 2-3px warna var(--vk-color-text) dan sudut tajam.",
-      "Gunakan bayangan offset keras tanpa blur serta gelembung dialog atau badge berbingkai tegas.",
-      "Batasi pola titik halftone hanya pada satu panel aksen agar teks utama tetap tajam terbaca.",
-    ],
-    cssRecipe:
-      ".manga-panel { background: var(--vk-color-surface); border: 3px solid var(--vk-color-text); border-radius: 2px; box-shadow: 4px 4px 0 var(--vk-color-text); }",
-    buttonRecipe:
-      "Tombol panel tinta tebal berborder 2px dan shadow keras; hover mengangkat (-2px, -2px), active menutup offset.",
-    antiPatterns: [
-      "Jangan meniru karakter atau IP komik tertentu dan hindari halftone di belakang paragraf kecil.",
-    ],
-    modifiers: {
-      radiusOverride: { sm: 0, md: 2, lg: 4 },
-      btnRadius: "2px",
-      btnBorder: "2px solid var(--vk-color-text)",
-      btnShadow: "3px 3px 0 var(--vk-color-text)",
-      btnShadowHover: "5px 5px 0 var(--vk-color-text)",
-      btnHoverTransform: "translate(-2px, -2px)",
-      btnActiveTransform: "translate(3px, 3px)",
-      cardBorder: "3px solid var(--vk-color-text)",
-      cardShadow: "4px 4px 0 var(--vk-color-text)",
+      btnActiveTransform: "scale(0.98)",
+      cardBorder: "0px solid transparent",
+      cardShadow: "8px 8px 16px var(--vk-fx-shadow), -8px -8px 16px var(--vk-fx-highlight)",
     },
   },
 ] as const;
 
-const STYLE_MAP = new Map<string, DesignUiStyleDefinition>(
+const DESIGN_UI_STYLE_BY_SLUG = new Map<string, DesignUiStyleDefinition>(
   DESIGN_UI_STYLES.map((style) => [style.slug, style]),
 );
+
+const LEGACY_STYLE_SLUG_ALIASES: Record<string, DesignUiStyleSlug> = {
+  neubrutalism: "neo-brutalism",
+  "liquid-glass-fluid": "liquid-glass",
+};
 
 export function resolveDesignUiStyleBySlug(
   slug: string | null | undefined,
 ): DesignUiStyleDefinition {
-  if (slug) {
-    const found = STYLE_MAP.get(slug.trim());
-    if (found) return found;
+  const normalized = slug?.trim().toLowerCase() ?? "";
+  const mapped = LEGACY_STYLE_SLUG_ALIASES[normalized] ?? normalized;
+  return (
+    DESIGN_UI_STYLE_BY_SLUG.get(mapped) ??
+    DESIGN_UI_STYLE_BY_SLUG.get(DEFAULT_DESIGN_UI_STYLE_SLUG)!
+  );
+}
+
+export function resolveDesignUiStylePattern(
+  slug: string | null | undefined,
+  patternId: string | null | undefined,
+): DesignUiStylePattern {
+  const style = resolveDesignUiStyleBySlug(slug);
+  const normalized = patternId?.trim().toLowerCase() ?? "none";
+  return (
+    style.patterns.find((p) => p.id === normalized) ??
+    style.patterns[0] ??
+    NONE_PATTERN
+  );
+}
+
+export interface ResolvedPagePattern {
+  pattern: DesignUiStylePattern;
+  tone: DesignBackgroundPatternTone;
+  source: "page" | "project";
+}
+
+export function resolveEffectivePagePattern(params: {
+  uiStyle: string | null | undefined;
+  tokensOverride?: DesignTokensOverride | null;
+  pageKey?: string | null;
+}): ResolvedPagePattern {
+  const style = resolveDesignUiStyleBySlug(params.uiStyle);
+  const pageEntry =
+    params.pageKey && params.tokensOverride?.pageBackgroundPatterns
+      ? params.tokensOverride.pageBackgroundPatterns[params.pageKey]
+      : undefined;
+
+  if (pageEntry) {
+    return {
+      pattern: resolveDesignUiStylePattern(style.slug, pageEntry.pattern),
+      tone: pageEntry.tone ?? "neutral",
+      source: "page",
+    };
   }
-  return DESIGN_UI_STYLES[0]!;
+
+  return {
+    pattern: resolveDesignUiStylePattern(
+      style.slug,
+      params.tokensOverride?.backgroundPattern,
+    ),
+    tone: params.tokensOverride?.backgroundPatternTone ?? "neutral",
+    source: "project",
+  };
+}
+
+export function mergePageBackgroundPatternOverride(
+  tokensOverride: DesignTokensOverride | null | undefined,
+  pageKey: string,
+  entry: DesignPagePatternEntry | null,
+): DesignTokensOverride {
+  const nextPageMap: Record<string, DesignPagePatternEntry> = {
+    ...(tokensOverride?.pageBackgroundPatterns ?? {}),
+  };
+  if (entry) {
+    nextPageMap[pageKey] = entry;
+  } else {
+    delete nextPageMap[pageKey];
+  }
+
+  const nextOverride: DesignTokensOverride = {
+    ...(tokensOverride ?? {}),
+  };
+  if (Object.keys(nextPageMap).length > 0) {
+    nextOverride.pageBackgroundPatterns = nextPageMap;
+  } else {
+    delete nextOverride.pageBackgroundPatterns;
+  }
+  return nextOverride;
+}
+
+const DARK_SWATCH_BASE_BY_STYLE: Record<
+  DesignUiStyleSlug,
+  { bg: string; accent: string; accent2: string }
+> = {
+  "neo-brutalism": { bg: "#1B1B1F", accent: "#FFD93D", accent2: "#FF7AB6" },
+  claymorphism: { bg: "#25223F", accent: "#A99BFF", accent2: "#8EC5FF" },
+  glassmorphism: { bg: "#1D1A48", accent: "#8DA2FF", accent2: "#FF86BE" },
+  "liquid-glass": { bg: "#0C1525", accent: "#5AA8EE", accent2: "#8CC8FF" },
+  maximalism: { bg: "#21113D", accent: "#FFE14D", accent2: "#FF4FA3" },
+  neumorphism: { bg: "#292D35", accent: "#7C93FF", accent2: "#FF7FAE" },
+};
+
+/**
+ * Resolves a single `background` shorthand string for tiny pattern swatches
+ * (never emits separate `backgroundSize`) across light & dark modes.
+ */
+export function resolvePatternSwatchBackground(
+  uiStyle: DesignUiStyleSlug | string | null | undefined,
+  pattern: DesignUiStylePattern,
+  tone: DesignBackgroundPatternTone,
+  colorMode: DesignColorMode = "light",
+): string {
+  if (colorMode !== "dark") {
+    return tone === "colored"
+      ? pattern.coloredPreviewBackground
+      : pattern.neutralPreviewBackground;
+  }
+
+  const style = resolveDesignUiStyleBySlug(uiStyle);
+  const { bg, accent, accent2 } = DARK_SWATCH_BASE_BY_STYLE[style.slug];
+  if (pattern.id === "none") {
+    return bg;
+  }
+
+  const isColored = tone === "colored";
+  const ink = isColored ? accent : "#FFFFFF33";
+  const inkSoft = isColored ? `${accent}44` : "#FFFFFF22";
+  const surfaceTint = isColored ? `${accent}30` : bg;
+
+  switch (pattern.id) {
+    case "dots":
+    case "plus":
+    case "halftone":
+      return `radial-gradient(${ink} 1.6px, transparent 1.6px) 0 0 / 8px 8px, ${surfaceTint}`;
+    case "grid":
+      return `linear-gradient(${inkSoft} 1px, transparent 1px), linear-gradient(90deg, ${isColored ? `${accent2}44` : "#FFFFFF22"} 1px, transparent 1px) 0 0 / 8px 8px, ${bg}`;
+    case "stripes":
+      return `repeating-linear-gradient(45deg, ${bg} 0 4px, ${inkSoft} 4px 8px)`;
+    case "checker":
+      return `conic-gradient(${inkSoft} 25%, ${bg} 0 50%, ${inkSoft} 0 75%, ${bg} 0) 0 0 / 10px 10px`;
+    case "zigzag":
+      return `linear-gradient(135deg, ${inkSoft} 25%, transparent 25%) -4px 0 / 8px 8px, linear-gradient(225deg, ${inkSoft} 25%, transparent 25%) -4px 0 / 8px 8px, ${bg}`;
+    case "lines":
+      return `repeating-linear-gradient(0deg, ${inkSoft} 0 1.5px, transparent 1.5px 5px), ${surfaceTint}`;
+    case "waves":
+    case "bubbles":
+      return `radial-gradient(circle at 30% 35%, ${inkSoft} 0 4px, transparent 4.5px), radial-gradient(circle at 75% 65%, ${isColored ? `${accent2}38` : "#FFFFFF24"} 0 3px, transparent 3.5px), ${bg}`;
+    case "aurora":
+      return `radial-gradient(circle at 20% 25%, ${accent}66, transparent 58%), radial-gradient(circle at 80% 75%, ${accent2}55, transparent 58%), ${bg}`;
+    default:
+      return bg;
+  }
 }

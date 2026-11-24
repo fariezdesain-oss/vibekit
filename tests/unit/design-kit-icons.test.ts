@@ -178,11 +178,11 @@ describe("DesignKit icon engine (24 glyphs x 9 dialects)", () => {
   });
 
   it("buildIconLibrary has 24 entries, maps slug to its IconDna, and stays compact & sanitizer-clean", () => {
-    const minimalLib = buildIconLibrary("minimalism");
-    const pixelLib = buildIconLibrary("pixel-art-8bit");
-    const neoLib = buildIconLibrary("neubrutalism");
+    const glassLib = buildIconLibrary("glassmorphism");
+    const clayLib = buildIconLibrary("claymorphism");
+    const neoLib = buildIconLibrary("neo-brutalism");
 
-    for (const lib of [minimalLib, pixelLib, neoLib]) {
+    for (const lib of [glassLib, clayLib, neoLib]) {
       const keys = Object.keys(lib);
       expect(keys).toHaveLength(24);
       for (const name of ICON_NAMES) {
@@ -193,9 +193,6 @@ describe("DesignKit icon engine (24 glyphs x 9 dialects)", () => {
       }
     }
 
-    expect(minimalLib.cari).toContain('stroke-width="1.25"');
-    expect(pixelLib.cari).toContain('viewBox="0 0 12 12"');
-    expect(neoLib.cari).toContain('stroke-width="2.25"');
-    expect(new Set([minimalLib.cari, pixelLib.cari, neoLib.cari]).size).toBe(3);
+    expect(new Set([glassLib.cari, clayLib.cari, neoLib.cari]).size).toBe(3);
   });
 });

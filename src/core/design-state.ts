@@ -94,7 +94,12 @@ export function assertAllowedDesignStage(
     }
 
     default:
-      return { allowed: true };
+      return {
+        allowed: false,
+        code: "FORBIDDEN_STAGE",
+        problem: `Tool "${toolName}" tidak dikenali dalam state machine DesignKit.`,
+        fix: "Gunakan daftar tool DesignKit resmi dan periksa get_design_status.",
+      };
   }
 }
 

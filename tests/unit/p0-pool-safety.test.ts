@@ -85,7 +85,7 @@ describe("P0-1: no inner getDb() or outbound HTTP inside withTransaction", () =>
                   projectId: "proj-1",
                   platform: "web",
                   foundationSlug: "netral-bersih",
-                  uiStyle: "minimalism",
+                  uiStyle: "neo-brutalism",
                   tokensOverride: null,
                   designNotes: null,
                 },

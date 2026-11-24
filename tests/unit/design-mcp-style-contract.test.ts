@@ -1,9 +1,10 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { DEFAULT_DESIGN_FOUNDATIONS } from "@/design/foundations/catalog";
 import { generateDesignMd } from "@/design/design-md";
+import { resolveDesignUiStyleBySlug } from "@/design/styles/catalog";
 import { CHART_KINDS } from "@/design/styles/kit/charts";
 import { ICON_NAMES } from "@/design/styles/kit/icons";
-import { STYLE_KIT_VERSION } from "@/design/styles/kit/registry";
+import { STYLE_KIT_VERSION, resolveStyleKit } from "@/design/styles/kit/registry";
 import { resolveDesignTokens } from "@/design/tokens";
 
 const {
@@ -55,6 +56,7 @@ import {
 } from "@/mcp/designkit/resources";
 import { getDesignContextTool } from "@/mcp/designkit/tools/get-design-context";
 import { getNextDesignWorkTool } from "@/mcp/designkit/tools/get-next-design-work";
+import { getTaskDesignTool } from "@/mcp/tools/get-task-design";
 import type { McpToolExecutionContext } from "@/mcp/types";
 
 const PROJECT_ID = "11111111-1111-4111-8111-111111111111";
@@ -97,7 +99,7 @@ describe("DesignKit MCP Style Kit contract & resources", () => {
         status: "building",
         platform: "web",
         foundationSlug: ramp.slug,
-        uiStyle: "manga",
+        uiStyle: "neo-brutalism",
         tokensOverride: null,
         userBrief: null,
         designNotes: null,
@@ -133,12 +135,12 @@ describe("DesignKit MCP Style Kit contract & resources", () => {
     ).data;
 
     const kit = data.ui_style.kit;
-    expect(data.ui_style.slug).toBe("manga");
+    expect(data.ui_style.slug).toBe("neo-brutalism");
     expect(kit.version).toBe(STYLE_KIT_VERSION);
     expect(kit.class_contract.classes.length).toBeGreaterThanOrEqual(5);
     expect(Object.keys(kit.icon_library)).toHaveLength(ICON_NAMES.length);
     expect(Object.keys(kit.chart_snippets)).toHaveLength(CHART_KINDS.length);
-    expect(kit.dials).toEqual({ energy: 3, rhythm: 3, motion: 2 });
+    expect(kit.dials).toEqual(resolveStyleKit("neo-brutalism").dials);
     expect(Object.keys(kit.rationale)).toEqual([
       "color",
       "type",
@@ -216,8 +218,8 @@ describe("DesignKit MCP Style Kit contract & resources", () => {
       createCtx().auth,
     );
     expect(resource.contents[0]?.mimeType).toBe("text/html");
-    expect(resource.contents[0]?.text).toContain("vk-sec-identitas");
-    expect(resource.contents[0]?.text).toContain("Manga");
+    expect(resource.contents[0]?.text).toContain('id="foundation"');
+    expect(resource.contents[0]?.text).toContain("NB Kit");
 
     const combined = createCombinedMcpServer(createCtx());
     const handlers = (
@@ -234,22 +236,26 @@ describe("DesignKit MCP Style Kit contract & resources", () => {
       method: "resources/read",
       params: { uri: `vibekit://project/${PROJECT_ID}/design/style-reference` },
     })) as { contents: Array<{ text: string }> };
-    expect(readRes.contents[0]?.text).toContain("vk-sec-tabel");
+    expect(readRes.contents[0]?.text).toContain('id="diagram"');
   });
 
-  it("generateDesignMd includes ## Style Kit table and html_contract rule 10 forbids invented stats while allowing data-sample", () => {
-    const tokens = resolveDesignTokens(ramp, null, "material-you");
+  it("generateDesignMd includes ## Style Kit table and supports null optional Color Palette", () => {
+    const tokens = resolveDesignTokens(null, null, "claymorphism");
     const md = generateDesignMd({
       projectTitle: "Kasir Warung",
       platform: "web",
-      foundation: ramp,
-      uiStyle: "material-you",
+      foundation: null,
+      uiStyle: "claymorphism",
+      backgroundPattern: "bubbles",
       tokens,
       pages: [],
     });
     expect(md).toContain("## Style Kit");
     expect(md).toContain(STYLE_KIT_VERSION);
-    expect(md).toContain(".vk-btn");
+    expect(md).toContain("Warna Asli Gaya");
+    expect(md).toContain("Gelembung (`bubbles`)");
+    expect(md).toContain("**Pola Latar Aktif:** `bubbles`");
+    expect(md).toContain(".cl-btn");
 
     const idContract = getHtmlContract("web", "id");
     const enContract = getHtmlContract("web", "en");
@@ -259,5 +265,117 @@ describe("DesignKit MCP Style Kit contract & resources", () => {
     expect(enContract).toContain("data-sample");
     expect(enContract).toContain("FORBIDDEN");
     expect(enContract).toContain("SOC 2");
+  });
+
+  it("keeps effectLevel, css_variables, and DESIGN.md consistent across get_design_context, get_next_design_work, get_task_design, and design-md resource", async () => {
+    mockGetStructure.mockResolvedValue({
+      features: [{ title: "Kasir & Transaksi Harian", key: "kasir" }],
+    });
+    mockListReferences.mockResolvedValue([
+      {
+        id: "ref-1",
+        filename: "kasir-ref.md",
+        mimeType: "text/markdown",
+        kind: "text",
+        sizeBytes: 32,
+        dataBase64: null,
+        textContent: "Tabel kasir ringkas.",
+        createdAt: "2026-11-22T00:00:00.000Z",
+      },
+    ]);
+    mockGetSummary.mockResolvedValue({
+      project: {
+        id: PROJECT_ID,
+        title: "Kasir Warung",
+        language: "id",
+      },
+      prdComplete: true,
+      prdCompleteness: { done: ["overview"], missing: [] },
+      design: {
+        status: "building",
+        platform: "web",
+        foundationSlug: ramp.slug,
+        uiStyle: "neo-brutalism",
+        tokensOverride: { backgroundPattern: "dots", backgroundPatternTone: "colored" },
+        userBrief: "Prioritaskan alur kasir 1 layar.",
+        designNotes: "Pakai tabel rapat.",
+      },
+      pages: [
+        {
+          key: "kasir",
+          title: "Layar Kasir",
+          route: "/kasir",
+          purpose: "Catat transaksi",
+          status: "approved",
+          version: 1,
+          sections: ["Ringkasan"],
+          states: ["empty"],
+          html: "<main><h1>Kasir</h1></main>",
+        },
+      ],
+      counts: { planned: 1, drafted: 0, revising: 0, approved: 1 },
+    });
+    mockClaimWork.mockResolvedValue({
+      ok: true,
+      work: {
+        type: "draft",
+        page: {
+          key: "laporan",
+          title: "Laporan",
+          purpose: "Rekap harian",
+          route: "/laporan",
+          featureKeys: ["kasir"],
+          sections: ["Ringkasan"],
+          states: ["empty"],
+          notes: null,
+        },
+        comments: [],
+      },
+    });
+
+    const ctx = createCtx();
+    const [contextRes, workRes, taskDesignRes, mdRes] = await Promise.all([
+      getDesignContextTool.execute({ project_id: PROJECT_ID }, ctx),
+      getNextDesignWorkTool.execute({ project_id: PROJECT_ID }, ctx),
+      getTaskDesignTool.execute({ project_id: PROJECT_ID }, ctx),
+      readDesignKitResource(`vibekit://project/${PROJECT_ID}/design-md`, ctx.auth),
+    ]);
+
+    const contextData = (contextRes.structuredContent as {
+      data: {
+        foundation: { css_variables: string; font_display_name: string };
+        color_palette: { font_display_name: string } | null;
+        design_md_base: string;
+        ui_style: { kit: { effect_budget: { level: string } } };
+      };
+    }).data;
+    const workData = (workRes.structuredContent as {
+      data: {
+        work: {
+          design_brief: {
+            foundation: { font_display: string };
+            ui_style: { kit: { effect_budget: { level: string } } };
+          };
+        };
+      };
+    }).data;
+    const taskData = (taskDesignRes.structuredContent as { data: { css_variables: string; design_md: string } }).data;
+    const resourceMd = mdRes.contents[0]!.text;
+    const nbStyle = resolveDesignUiStyleBySlug("neo-brutalism");
+
+    expect(contextData.ui_style.kit.effect_budget.level).toBe("calm");
+    expect(workData.work.design_brief.ui_style.kit.effect_budget.level).toBe("calm");
+    expect(contextData.foundation.font_display_name).toBe(nbStyle.fontDisplayName);
+    if (contextData.color_palette) {
+      expect(contextData.color_palette.font_display_name).toBe(nbStyle.fontDisplayName);
+    }
+    expect(workData.work.design_brief.foundation.font_display).toBe(nbStyle.fontDisplayName);
+    expect(taskData.css_variables).toBe(contextData.foundation.css_variables);
+    expect(taskData.design_md).toBe(contextData.design_md_base);
+    expect(taskData.design_md).toContain(`font display \`${nbStyle.fontDisplayName}\``);
+    expect(taskData.design_md).toContain("**Pola Latar Aktif:** `dots`");
+    expect(resourceMd).toBe(contextData.design_md_base);
+    expect(taskData.design_md).toContain("Prioritaskan alur kasir 1 layar.");
+    expect(taskData.design_md).toContain("`kasir-ref.md`");
   });
 });

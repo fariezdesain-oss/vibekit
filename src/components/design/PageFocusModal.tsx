@@ -13,15 +13,19 @@ import {
   Trash2,
   X,
 } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import {
   DEVICE_DIMENSIONS,
   type DeviceViewportKey,
 } from "@/components/design/DeviceToggle";
+import { PagePatternOverrideControl } from "@/components/design/PagePatternOverrideControl";
 import type { DesignPageViewItem } from "@/components/design/PlanEditor";
+import { useMotionRuntimeCode } from "@/components/design/use-motion-runtime-url";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
+  STYLE_CONFORMANCE_RULE_RANGE_LABEL,
+  buildDeleteVersionConfirmMessage,
   getDesignPageStatusLabel,
   summarizeLintIssues,
   summarizeStyleConformance,
@@ -32,9 +36,16 @@ import {
   vkActionMessageSchema,
   type DummyActionPayload,
 } from "@/design/inspector-helpers";
+import { injectMotionRuntimeIntoSrcDoc } from "@/design/motion-inject";
+import type { DesignUiStyleSlug } from "@/design/styles/catalog";
 import { formatDateTimeId } from "@/lib/format-date";
 import { readApiErrorMessage, readJsonSafe } from "@/lib/http-client";
-import type { DesignPlatform } from "@/lib/schemas/design";
+import type {
+  DesignBackgroundPatternTone,
+  DesignColorMode,
+  DesignPagePatternEntry,
+  DesignPlatform,
+} from "@/lib/schemas/design";
 
 interface VersionItem {
   id: string;
@@ -60,6 +71,15 @@ interface PageFocusModalProps {
   platform: DesignPlatform;
   viewport: DeviceViewportKey;
   actionError: string | null;
+  uiStyle?: DesignUiStyleSlug;
+  defaultBackgroundPattern?: string;
+  defaultBackgroundPatternTone?: DesignBackgroundPatternTone;
+  colorMode?: DesignColorMode;
+  patternCombo?: readonly DesignPagePatternEntry[];
+  pagePatternOverride?: DesignPagePatternEntry | null;
+  onChangePagePatternOverride?: (
+    next: DesignPagePatternEntry | null,
+  ) => Promise<boolean> | boolean;
   onSwitchPage?: (pageKey: string) => void;
   onApprove: (pageKey: string) => Promise<boolean>;
   onRequestRevision: (pageKey: string) => Promise<boolean>;
@@ -74,6 +94,13 @@ export function PageFocusModal({
   platform,
   viewport,
   actionError,
+  uiStyle,
+  defaultBackgroundPattern = "none",
+  defaultBackgroundPatternTone = "neutral",
+  colorMode = "light",
+  patternCombo = [],
+  pagePatternOverride = null,
+  onChangePagePatternOverride,
   onSwitchPage,
   onApprove,
   onRequestRevision,
@@ -82,6 +109,7 @@ export function PageFocusModal({
   const queryClient = useQueryClient();
   const [selectedVersion, setSelectedVersion] = useState<number | null>(null);
   const [actionBusy, setActionBusy] = useState(false);
+  const [patternSaving, setPatternSaving] = useState<boolean>(false);
   const [versionClearing, setVersionClearing] = useState(false);
   const [versionActionError, setVersionActionError] = useState<string | null>(null);
   const [focusDummyAction, setFocusDummyAction] =
@@ -179,9 +207,17 @@ export function PageFocusModal({
   const activeVersion =
     versionQuery.data?.version ?? requestedVersion ?? page.version;
   const activeLint = versionQuery.data?.lint ?? page.lint;
+  const motionRuntimeCode = useMotionRuntimeCode();
   const activeRenderedHtml =
     versionQuery.data?.renderedHtml ??
     (requestedVersion === null ? initialRenderedHtml : null);
+  const enhancedRenderedHtml = useMemo(
+    () =>
+      activeRenderedHtml
+        ? injectMotionRuntimeIntoSrcDoc(activeRenderedHtml, motionRuntimeCode)
+        : null,
+    [activeRenderedHtml, motionRuntimeCode],
+  );
 
   const dims = DEVICE_DIMENSIONS[viewport];
   const lintSummary = summarizeLintIssues(activeLint);
@@ -202,16 +238,35 @@ export function PageFocusModal({
     }
   }
 
+  async function handleChangePagePattern(
+    next: DesignPagePatternEntry | null,
+  ): Promise<void> {
+    if (!onChangePagePatternOverride || patternSaving) return;
+    setPatternSaving(true);
+    try {
+      const ok = await onChangePagePatternOverride(next);
+      if (ok) {
+        await queryClient.invalidateQueries({
+          queryKey: ["designkit-page-version", projectId, page.key],
+        });
+      }
+    } finally {
+      setPatternSaving(false);
+    }
+  }
+
   async function handleClearVersions(
     versionId?: string,
     versionNumber?: number,
   ) {
-    if (!versionId) {
-      const confirmed = window.confirm(
-        `Hapus permanen seluruh ${versions.length} snapshot riwayat versi HTML untuk halaman "${page.title}" dari database? Versi aktif halaman tetap tersimpan.`,
-      );
-      if (!confirmed) return;
-    }
+    const confirmed = window.confirm(
+      buildDeleteVersionConfirmMessage({
+        pageTitle: page.title,
+        versionNumber,
+        totalVersions: versions.length,
+      }),
+    );
+    if (!confirmed) return;
 
     setVersionActionError(null);
     setVersionClearing(true);
@@ -439,7 +494,7 @@ export function PageFocusModal({
                     ref={focusIframeRef}
                     title={`Mode fokus ${page.title}`}
                     sandbox="allow-scripts"
-                    srcDoc={activeRenderedHtml}
+                    srcDoc={enhancedRenderedHtml ?? activeRenderedHtml}
                     width={dims.width}
                     height={dims.height}
                     onLoad={() => {
@@ -461,6 +516,32 @@ export function PageFocusModal({
           </div>
 
           <aside className="w-full shrink-0 overflow-y-auto border-t border-border bg-surface p-4 space-y-5 lg:w-80 lg:border-l lg:border-t-0">
+            {uiStyle && onChangePagePatternOverride && (
+              <section className="space-y-2">
+                <div className="flex items-center justify-between gap-2">
+                  <h3 className="text-xs font-semibold uppercase tracking-wider text-muted">
+                    Pola Latar Halaman
+                  </h3>
+                  {patternSaving && (
+                    <span role="status" className="text-[11px] text-muted">
+                      Menyimpan...
+                    </span>
+                  )}
+                </div>
+                <PagePatternOverrideControl
+                  uiStyle={uiStyle}
+                  defaultPattern={defaultBackgroundPattern}
+                  defaultTone={defaultBackgroundPatternTone}
+                  colorMode={colorMode}
+                  patternCombo={patternCombo}
+                  override={pagePatternOverride}
+                  disabled={actionBusy || patternSaving}
+                  onChange={(next) => {
+                    void handleChangePagePattern(next);
+                  }}
+                />
+              </section>
+            )}
             <section className="space-y-2">
               <div className="flex items-center justify-between gap-2">
                 <h3 className="text-xs font-semibold uppercase tracking-wider text-muted">
@@ -477,7 +558,7 @@ export function PageFocusModal({
               </div>
               {styleConformance.ok ? (
                 <p className="rounded-[10px] border border-border bg-background p-3 text-xs text-muted">
-                  Komponen, dialek ikon, gerak, dan salinan memenuhi aturan Style Kit (L20, L22 sampai L26).
+                  Komponen, dialek ikon, gerak, dan salinan memenuhi aturan Style Kit ({STYLE_CONFORMANCE_RULE_RANGE_LABEL}).
                 </p>
               ) : (
                 <div className="space-y-1.5">
@@ -636,6 +717,7 @@ export function PageFocusModal({
                             void handleClearVersions(v.id, v.version)
                           }
                           aria-label={`Hapus versi ${v.version}`}
+                          title={`Hapus arsip riwayat versi ${v.version} (tidak me-rollback halaman aktif)`}
                           className="inline-flex min-h-[44px] min-w-[44px] sm:min-h-7 sm:min-w-7 shrink-0 items-center justify-center rounded text-danger hover:bg-danger/15 disabled:opacity-40 cursor-pointer focus-visible:outline-2 focus-visible:outline-accent"
                         >
                           <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />

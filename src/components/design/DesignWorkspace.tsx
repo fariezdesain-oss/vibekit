@@ -9,9 +9,11 @@ import {
   FileArchive,
   Maximize2,
   MessageSquare,
+  Moon,
   MousePointerClick,
   Palette,
   RotateCcw,
+  Sun,
   Trash2,
   X,
   ZoomIn,
@@ -24,6 +26,7 @@ import {
   TransformWrapper,
   type ReactZoomPanPinchContentRef,
 } from "react-zoom-pan-pinch";
+import { BackgroundPatternPicker } from "@/components/design/BackgroundPatternPicker";
 import { CanvasPromptBar } from "@/components/design/CanvasPromptBar";
 import { CanvasToolbar } from "@/components/design/CanvasToolbar";
 import {
@@ -52,6 +55,13 @@ import { Button, buttonVariants } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { canCompleteDesignWorkspace } from "@/core/design-state";
 import {
+  isElementCommentVkId,
+} from "@/design/comment-api";
+import {
+  getDialogFocusableElements,
+  trapDialogTabKey,
+} from "@/design/focus-helpers";
+import {
   buildStitchAgentPrompt,
   buildStitchQueuePrompt,
   computeFrameLayout,
@@ -68,10 +78,7 @@ import {
   CANVAS_MIN_SCALE,
   clampCanvasPanPosition,
 } from "@/design/canvas-transform";
-import {
-  DEFAULT_DESIGN_FOUNDATIONS,
-  type DesignFoundationSeed,
-} from "@/design/foundations/catalog";
+import { type DesignFoundationSeed } from "@/design/foundations/catalog";
 import {
   buildDummyActionPreviewEntries,
   describeSemanticAreaLabel,
@@ -81,7 +88,11 @@ import {
   type IframePanPayload,
 } from "@/design/inspector-helpers";
 import {
+  DEFAULT_DESIGN_UI_STYLE_SLUG,
   DESIGN_UI_STYLES,
+  mergePageBackgroundPatternOverride,
+  resolveDesignUiStyleBySlug,
+  resolveDesignUiStylePattern,
   type DesignUiStyleSlug,
 } from "@/design/styles/catalog";
 import {
@@ -96,6 +107,9 @@ import { useProjectEvents } from "@/hooks/useProjectEvents";
 import { useSmoothCanvasWheel } from "@/hooks/useSmoothCanvasWheel";
 import { readApiErrorMessage } from "@/lib/http-client";
 import type {
+  DesignBackgroundPatternTone,
+  DesignColorMode,
+  DesignPagePatternEntry,
   DesignPlatform,
   DesignProjectStatus,
   DesignTokensOverride,
@@ -104,7 +118,7 @@ import type {
 interface DesignWorkspaceProps {
   projectId: string;
   platform: DesignPlatform;
-  foundationSlug?: string;
+  foundationSlug?: string | null;
   foundationName: string;
   tokensOverride?: DesignTokensOverride | null;
   uiStyle?: DesignUiStyleSlug;
@@ -120,10 +134,10 @@ interface DesignWorkspaceProps {
 export function DesignWorkspace({
   projectId,
   platform,
-  foundationSlug = "ramp",
+  foundationSlug = null,
   foundationName,
   tokensOverride = null,
-  uiStyle = "minimalism",
+  uiStyle = DEFAULT_DESIGN_UI_STYLE_SLUG,
   uiStyleName,
   foundations = [],
   status,
@@ -178,9 +192,32 @@ export function DesignWorkspace({
   const [commentsMinimized, setCommentsMinimized] = useState(false);
   const [iframePanning, setIframePanning] = useState(false);
   const [setupEditorOpen, setSetupEditorOpen] = useState(false);
+  const [patternEditorOpen, setPatternEditorOpen] = useState(false);
   const [styleRefOpen, setStyleRefOpen] = useState(false);
-  const [draftFoundationSlug, setDraftFoundationSlug] = useState(foundationSlug);
+  const [draftFoundationSlug, setDraftFoundationSlug] = useState<string | null>(
+    foundationSlug ?? null,
+  );
   const [draftUiStyle, setDraftUiStyle] = useState<DesignUiStyleSlug>(uiStyle);
+  const [draftBackgroundPattern, setDraftBackgroundPattern] = useState<string>(
+    tokensOverride?.backgroundPattern ?? "none",
+  );
+  const [draftBackgroundPatternTone, setDraftBackgroundPatternTone] =
+    useState<DesignBackgroundPatternTone>(
+      tokensOverride?.backgroundPatternTone ?? "neutral",
+    );
+  const [draftPatternCombo, setDraftPatternCombo] = useState<
+    DesignPagePatternEntry[]
+  >(() => [...(tokensOverride?.backgroundPatternCombo ?? [])]);
+  const [draftColorMode, setDraftColorMode] = useState<DesignColorMode>(
+    () =>
+      resolveDesignTokens(
+        foundationSlug
+          ? (foundations.find((f) => f.slug === foundationSlug) ?? null)
+          : null,
+        tokensOverride,
+        uiStyle,
+      ).mode,
+  );
   const [promptAnchor, setPromptAnchor] =
     useState<RevisionPopoverPosition | null>(null);
   const canvasViewportRef = useRef<HTMLDivElement | null>(null);
@@ -191,6 +228,57 @@ export function DesignWorkspace({
   const iframePanRef = useRef<{ lastX: number; lastY: number } | null>(null);
   const panStartPosRef = useRef<{ x: number; y: number } | null>(null);
   const justPannedUntilRef = useRef(0);
+  const copiedMissingTimerRef = useRef<number | null>(null);
+  const copiedQueueTimerRef = useRef<number | null>(null);
+  const styleRefDialogRef = useRef<HTMLDivElement | null>(null);
+  const styleRefReturnFocusRef = useRef<HTMLElement | null>(null);
+
+  const savedFoundationSlug = foundationSlug ?? null;
+  const savedBackgroundPattern = tokensOverride?.backgroundPattern ?? "none";
+  const savedBackgroundPatternTone: DesignBackgroundPatternTone =
+    tokensOverride?.backgroundPatternTone ?? "neutral";
+  const savedPatternCombo = useMemo(
+    () => tokensOverride?.backgroundPatternCombo ?? [],
+    [tokensOverride?.backgroundPatternCombo],
+  );
+  const savedColorMode: DesignColorMode = useMemo(
+    () =>
+      resolveDesignTokens(
+        savedFoundationSlug
+          ? (foundations.find((f) => f.slug === savedFoundationSlug) ?? null)
+          : null,
+        tokensOverride,
+        uiStyle,
+      ).mode,
+    [foundations, savedFoundationSlug, tokensOverride, uiStyle],
+  );
+
+  const syncSetupDraftToSaved = useCallback(() => {
+    setDraftFoundationSlug(savedFoundationSlug);
+    setDraftUiStyle(uiStyle);
+    setDraftBackgroundPattern(savedBackgroundPattern);
+    setDraftBackgroundPatternTone(savedBackgroundPatternTone);
+    setDraftPatternCombo([...savedPatternCombo]);
+    setDraftColorMode(savedColorMode);
+  }, [
+    savedBackgroundPattern,
+    savedBackgroundPatternTone,
+    savedColorMode,
+    savedFoundationSlug,
+    savedPatternCombo,
+    uiStyle,
+  ]);
+
+  useEffect(() => {
+    return () => {
+      if (copiedMissingTimerRef.current !== null) {
+        window.clearTimeout(copiedMissingTimerRef.current);
+      }
+      if (copiedQueueTimerRef.current !== null) {
+        window.clearTimeout(copiedQueueTimerRef.current);
+      }
+    };
+  }, []);
 
   const commentMode = activeTool === "comment";
   const canvasActive = tab === "canvas" && pages.length > 0;
@@ -380,9 +468,26 @@ export function DesignWorkspace({
 
   useEffect(() => {
     if (!styleRefOpen) return;
+    window.requestAnimationFrame(() => {
+      const dialogEl = styleRefDialogRef.current;
+      if (!dialogEl) return;
+      const focusables = getDialogFocusableElements(dialogEl);
+      if (focusables.length > 0) {
+        focusables[0]!.focus();
+      } else {
+        dialogEl.focus();
+      }
+    });
     function onKeyDown(e: KeyboardEvent) {
+      if (e.key === "Tab") {
+        trapDialogTabKey(styleRefDialogRef.current, e);
+        return;
+      }
       if (e.key === "Escape") {
         setStyleRefOpen(false);
+        const returnTo = styleRefReturnFocusRef.current;
+        styleRefReturnFocusRef.current = null;
+        window.requestAnimationFrame(() => returnTo?.focus());
       }
     }
     window.addEventListener("keydown", onKeyDown);
@@ -671,7 +776,6 @@ export function DesignWorkspace({
   });
 
   const canEditSetup =
-    foundations.length > 0 &&
     (status === "planning" || status === "plan_ready") &&
     pages.every((p) => p.status === "planned");
 
@@ -685,23 +789,42 @@ export function DesignWorkspace({
 
   const draftFoundation = useMemo(
     () =>
-      foundations.find((f) => f.slug === draftFoundationSlug) ??
-      foundations[0] ??
-      DEFAULT_DESIGN_FOUNDATIONS[0]!,
+      draftFoundationSlug
+        ? (foundations.find((f) => f.slug === draftFoundationSlug) ?? null)
+        : null,
     [foundations, draftFoundationSlug],
   );
 
+  const draftPattern = useMemo(
+    () => resolveDesignUiStylePattern(draftUiStyle, draftBackgroundPattern),
+    [draftUiStyle, draftBackgroundPattern],
+  );
+
   const draftPreviewTokens = useMemo(
-    () => resolveDesignTokens(draftFoundation, tokensOverride, draftUiStyle),
-    [draftFoundation, tokensOverride, draftUiStyle],
+    () =>
+      resolveDesignTokens(
+        draftFoundation,
+        { ...(tokensOverride ?? {}), colorMode: draftColorMode },
+        draftUiStyle,
+      ),
+    [draftFoundation, tokensOverride, draftColorMode, draftUiStyle],
   );
 
   const activeProjectFoundation = useMemo(
     () =>
-      foundations.find((f) => f.slug === foundationSlug) ??
-      foundations[0] ??
-      DEFAULT_DESIGN_FOUNDATIONS[0]!,
+      foundationSlug
+        ? (foundations.find((f) => f.slug === foundationSlug) ?? null)
+        : null,
     [foundations, foundationSlug],
+  );
+
+  const activeProjectPattern = useMemo(
+    () =>
+      resolveDesignUiStylePattern(
+        uiStyle,
+        tokensOverride?.backgroundPattern,
+      ),
+    [uiStyle, tokensOverride?.backgroundPattern],
   );
 
   const activeProjectTokens = useMemo(
@@ -709,34 +832,93 @@ export function DesignWorkspace({
     [activeProjectFoundation, tokensOverride, uiStyle],
   );
 
-  async function handleSaveSetupUpdate() {
+  function handleSelectDraftStyle(nextStyle: DesignUiStyleSlug) {
+    setDraftUiStyle(nextStyle);
+    const compatible = resolveDesignUiStylePattern(
+      nextStyle,
+      draftBackgroundPattern,
+    );
+    if (compatible.id !== draftBackgroundPattern) {
+      setDraftBackgroundPattern(compatible.id);
+    }
+  }
+
+  async function patchDesignSetup(
+    payload: Record<string, unknown>,
+    fallbackError: string,
+  ): Promise<boolean> {
     setBusy(true);
     setActionError(null);
     try {
       const res = await fetch(`/api/designkit/projects/${projectId}`, {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          foundation_slug: draftFoundationSlug,
-          ui_style: draftUiStyle,
-        }),
+        body: JSON.stringify(payload),
       });
       if (!res.ok) {
-        setActionError(
-          await readApiErrorMessage(
-            res,
-            "Gagal memperbarui Foundation dan Gaya UI/UX.",
-          ),
-        );
-        return;
+        setActionError(await readApiErrorMessage(res, fallbackError));
+        return false;
       }
-      setSetupEditorOpen(false);
       router.refresh();
+      return true;
     } catch {
       setActionError("Gagal terhubung ke server.");
+      return false;
     } finally {
       setBusy(false);
     }
+  }
+
+  async function handleSaveSetupUpdate() {
+    const nextOverride: DesignTokensOverride = {
+      ...(tokensOverride ?? {}),
+      colorMode: draftColorMode,
+      backgroundPattern: draftPattern.id,
+      backgroundPatternTone: draftBackgroundPatternTone,
+      backgroundPatternCombo: draftPatternCombo,
+    };
+    const ok = await patchDesignSetup(
+      {
+        foundation_slug: draftFoundationSlug,
+        ui_style: draftUiStyle,
+        tokens_override: nextOverride,
+      },
+      "Gagal memperbarui Palet Warna, Gaya UI/UX, dan Pola Latar.",
+    );
+    if (ok) {
+      setSetupEditorOpen(false);
+    }
+  }
+
+  async function handleSavePatternOnlyUpdate() {
+    const nextOverride: DesignTokensOverride = {
+      ...(tokensOverride ?? {}),
+      backgroundPattern: draftPattern.id,
+      backgroundPatternTone: draftBackgroundPatternTone,
+      backgroundPatternCombo: draftPatternCombo,
+    };
+    const ok = await patchDesignSetup(
+      { tokens_override: nextOverride },
+      "Gagal memperbarui Pola Latar proyek.",
+    );
+    if (ok) {
+      setPatternEditorOpen(false);
+    }
+  }
+
+  async function handleSavePagePatternOverride(
+    pageKey: string,
+    nextEntry: DesignPagePatternEntry | null,
+  ): Promise<boolean> {
+    const nextOverride = mergePageBackgroundPatternOverride(
+      tokensOverride,
+      pageKey,
+      nextEntry,
+    );
+    return patchDesignSetup(
+      { tokens_override: nextOverride },
+      "Gagal memperbarui Pola Latar halaman.",
+    );
   }
 
   const turnState = getDesignWorkspaceTurnState({
@@ -753,7 +935,7 @@ export function DesignWorkspace({
         status={turnState.bannerStatus}
         statusLabel={turnState.statusLabel}
         title={turnState.title}
-        description={`Platform: ${platform.toUpperCase()} · Fondasi: ${foundationName}${uiStyleName ? ` · Gaya: ${uiStyleName}` : ""}`}
+        description={`Platform: ${platform.toUpperCase()} · Palet: ${foundationName}${uiStyleName ? ` · Gaya: ${uiStyleName}` : ""} · Latar: ${activeProjectPattern.label}`}
         showPrompt={turnState.showPrompt}
         promptText={turnState.promptText}
         isDisconnected={isDisconnected}
@@ -796,22 +978,45 @@ export function DesignWorkspace({
               variant={styleRefOpen ? "primary" : "secondary"}
               size="compact"
               className="shrink-0"
-              onClick={() => setStyleRefOpen(true)}
+              onClick={() => {
+                styleRefReturnFocusRef.current =
+                  document.activeElement as HTMLElement | null;
+                setStyleRefOpen(true);
+              }}
             >
               <BookOpen className="h-3 w-3" aria-hidden="true" />
               Acuan gaya
             </Button>
 
-            {canEditSetup && (
+            {canEditSetup ? (
               <Button
                 variant={setupEditorOpen ? "primary" : "secondary"}
                 size="compact"
                 className="shrink-0"
                 disabled={busy}
-                onClick={() => setSetupEditorOpen((prev) => !prev)}
+                onClick={() => {
+                  syncSetupDraftToSaved();
+                  setPatternEditorOpen(false);
+                  setSetupEditorOpen((prev) => !prev);
+                }}
               >
                 <Palette className="h-3 w-3" aria-hidden="true" />
-                Fondasi &amp; Gaya
+                Palet &amp; Gaya
+              </Button>
+            ) : (
+              <Button
+                variant={patternEditorOpen ? "primary" : "secondary"}
+                size="compact"
+                className="shrink-0"
+                disabled={busy}
+                onClick={() => {
+                  syncSetupDraftToSaved();
+                  setSetupEditorOpen(false);
+                  setPatternEditorOpen((prev) => !prev);
+                }}
+              >
+                <Palette className="h-3 w-3" aria-hidden="true" />
+                Pola Latar
               </Button>
             )}
 
@@ -877,6 +1082,52 @@ export function DesignWorkspace({
           </p>
         )}
 
+        {patternEditorOpen && !canEditSetup && (
+          <Card className="p-4 space-y-4 border-accent/40 bg-surface">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <h2 className="text-sm font-semibold text-foreground">
+                  Ubah Pola Latar Proyek &amp; Kombinasi
+                </h2>
+                <p className="text-xs text-muted">
+                  Platform, palet warna, gaya, dan mode terang/gelap terkunci setelah halaman pertama dibuat, namun pola latar tetap dapat disesuaikan.
+                </p>
+              </div>
+              <div className="flex items-center gap-2">
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  disabled={busy}
+                  onClick={() => {
+                    syncSetupDraftToSaved();
+                    setPatternEditorOpen(false);
+                  }}
+                >
+                  Batal
+                </Button>
+                <Button
+                  variant="primary"
+                  size="sm"
+                  disabled={busy}
+                  onClick={() => void handleSavePatternOnlyUpdate()}
+                >
+                  {busy ? "Menyimpan..." : "Simpan Pola"}
+                </Button>
+              </div>
+            </div>
+            <BackgroundPatternPicker
+              uiStyle={uiStyle}
+              value={draftPattern.id}
+              onChange={setDraftBackgroundPattern}
+              tone={draftBackgroundPatternTone}
+              onChangeTone={setDraftBackgroundPatternTone}
+              combo={draftPatternCombo}
+              onChangeCombo={setDraftPatternCombo}
+              colorMode={savedColorMode}
+            />
+          </Card>
+        )}
+
         {setupEditorOpen && canEditSetup && (
           <Card className="p-4 space-y-4 border-accent/40 bg-surface">
             {catalogFontsHref && (
@@ -885,7 +1136,7 @@ export function DesignWorkspace({
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div>
                 <h2 className="text-sm font-semibold text-foreground">
-                  Ubah Foundation &amp; Gaya UI/UX (Sebelum Halaman Pertama Dibuat)
+                  Ubah Palet Warna, Gaya UI/UX &amp; Pola Latar (Sebelum Halaman Pertama Dibuat)
                 </h2>
                 <p className="text-xs text-muted">
                   Perubahan otomatis memperbarui token desain &amp; DESIGN.md sebelum AI agent merancang halaman.
@@ -896,7 +1147,10 @@ export function DesignWorkspace({
                   variant="ghost"
                   size="sm"
                   disabled={busy}
-                  onClick={() => setSetupEditorOpen(false)}
+                  onClick={() => {
+                    syncSetupDraftToSaved();
+                    setSetupEditorOpen(false);
+                  }}
                 >
                   Batal
                 </Button>
@@ -914,30 +1168,100 @@ export function DesignWorkspace({
             <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
               <div className="space-y-2">
                 <h3 className="text-xs font-semibold text-foreground">
-                  Foundation ({foundations.length} Pilihan)
+                  Palet Warna Opsional ({foundations.length} Pilihan)
                 </h3>
-                <div className="max-h-[320px] overflow-y-auto rounded-[12px] border border-border bg-background p-2 space-y-1">
+                <button
+                  type="button"
+                  aria-pressed={draftFoundationSlug === null}
+                  onClick={() => {
+                    setDraftFoundationSlug(null);
+                    setDraftColorMode(
+                      resolveDesignUiStyleBySlug(draftUiStyle).nativeTokens.mode,
+                    );
+                  }}
+                  className={`flex w-full items-center justify-between gap-2 rounded-[10px] border px-3 py-2 text-left text-xs transition-colors cursor-pointer min-h-[44px] ${
+                    draftFoundationSlug === null
+                      ? "border-accent bg-accent/15 text-foreground font-semibold"
+                      : "border-border bg-background text-muted hover:text-foreground hover:border-accent/40"
+                  }`}
+                >
+                  <span>Gunakan Warna Asli Gaya (Tanpa Palet Kustom)</span>
+                  <span className="text-[11px] opacity-75">Bawaan</span>
+                </button>
+                <div className="max-h-[280px] overflow-y-auto rounded-[12px] border border-border bg-background p-2 space-y-1">
                   {foundations.map((f) => (
                     <FoundationCard
                       key={f.slug}
                       foundation={f}
                       selected={draftFoundationSlug === f.slug}
-                      onSelect={() => setDraftFoundationSlug(f.slug)}
+                      onSelect={() => {
+                        setDraftFoundationSlug(f.slug);
+                        setDraftColorMode(f.tokens.mode);
+                      }}
                     />
                   ))}
                 </div>
               </div>
 
-              <div className="space-y-2">
-                <h3 className="text-xs font-semibold text-foreground">
-                  Gaya UI/UX ({DESIGN_UI_STYLES.length} Pilihan)
-                </h3>
+              <div className="space-y-3">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <h3 className="text-xs font-semibold text-foreground">
+                    Gaya UI/UX ({DESIGN_UI_STYLES.length} Pilihan)
+                  </h3>
+                  <div
+                    role="group"
+                    aria-label="Mode tampilan terang atau gelap"
+                    className="inline-flex items-center gap-1 rounded-[8px] border border-border bg-background p-0.5"
+                  >
+                    {(
+                      [
+                        { value: "light", label: "Terang", Icon: Sun },
+                        { value: "dark", label: "Gelap", Icon: Moon },
+                      ] as const
+                    ).map(({ value, label, Icon }) => {
+                      const active = draftColorMode === value;
+                      return (
+                        <button
+                          key={value}
+                          type="button"
+                          aria-pressed={active}
+                          onClick={() => setDraftColorMode(value)}
+                          className={`inline-flex min-h-[44px] sm:min-h-[28px] items-center gap-1 rounded-[6px] px-2.5 py-1 text-[11px] font-medium transition-colors cursor-pointer ${
+                            active
+                              ? "bg-accent text-white shadow-xs"
+                              : "text-muted hover:text-foreground"
+                          }`}
+                        >
+                          <Icon className="h-3 w-3" aria-hidden="true" />
+                          <span>{label}</span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
                 <UiStylePicker
                   value={draftUiStyle}
-                  onChange={setDraftUiStyle}
+                  onChange={handleSelectDraftStyle}
                   foundation={draftFoundation}
                   tokens={draftPreviewTokens}
                   platform={platform}
+                  effectLevel={tokensOverride?.effectLevel}
+                  radiusPreset={tokensOverride?.radiusPreset}
+                  backgroundPattern={draftPattern.id}
+                  onChangeBackgroundPattern={setDraftBackgroundPattern}
+                  backgroundPatternTone={draftBackgroundPatternTone}
+                  onChangeBackgroundPatternTone={setDraftBackgroundPatternTone}
+                  hasPrimaryOverride={Boolean(tokensOverride?.primary)}
+                />
+                <BackgroundPatternPicker
+                  uiStyle={draftUiStyle}
+                  value={draftPattern.id}
+                  onChange={setDraftBackgroundPattern}
+                  tone={draftBackgroundPatternTone}
+                  onChangeTone={setDraftBackgroundPatternTone}
+                  combo={draftPatternCombo}
+                  onChangeCombo={setDraftPatternCombo}
+                  colorMode={draftColorMode}
                 />
               </div>
             </div>
@@ -1110,16 +1434,19 @@ export function DesignWorkspace({
                                 openCommentCount,
                                 plannedCount,
                               });
-                              void navigator.clipboard
-                                ?.writeText(queuePrompt)
-                                .then(() => {
-                                  setCopiedQueuePrompt(true);
-                                  setTimeout(
-                                    () => setCopiedQueuePrompt(false),
-                                    1800,
-                                  );
-                                })
-                                .catch(() => { });
+                                void navigator.clipboard
+                                  ?.writeText(queuePrompt)
+                                  .then(() => {
+                                    setCopiedQueuePrompt(true);
+                                    if (copiedQueueTimerRef.current !== null) {
+                                      window.clearTimeout(copiedQueueTimerRef.current);
+                                    }
+                                    copiedQueueTimerRef.current = window.setTimeout(
+                                      () => setCopiedQueuePrompt(false),
+                                      1800,
+                                    );
+                                  })
+                                  .catch(() => { });
                             }}
                           >
                             {copiedQueuePrompt ? (
@@ -1301,7 +1628,10 @@ export function DesignWorkspace({
                                         ?.writeText(promptText)
                                         .then(() => {
                                           setCopiedMissingPrompt(true);
-                                          setTimeout(
+                                          if (copiedMissingTimerRef.current !== null) {
+                                            window.clearTimeout(copiedMissingTimerRef.current);
+                                          }
+                                          copiedMissingTimerRef.current = window.setTimeout(
                                             () => setCopiedMissingPrompt(false),
                                             1800,
                                           );
@@ -1399,8 +1729,7 @@ export function DesignWorkspace({
                                 pendingTarget?.pageKey === page.key
                                   ? pendingTarget.element.vk_id
                                   : activeComment?.pageKey === page.key &&
-                                      activeComment.vkId &&
-                                      activeComment.vkId !== "__page__"
+                                      isElementCommentVkId(activeComment.vkId)
                                     ? activeComment.vkId
                                     : null
                               }
@@ -1474,15 +1803,20 @@ export function DesignWorkspace({
 
       {styleRefOpen && (
         <div
+          ref={styleRefDialogRef}
+          tabIndex={-1}
           role="dialog"
           aria-modal="true"
           aria-labelledby="style-ref-modal-title"
           onClick={(e) => {
             if (e.target === e.currentTarget) {
               setStyleRefOpen(false);
+              const returnTo = styleRefReturnFocusRef.current;
+              styleRefReturnFocusRef.current = null;
+              window.requestAnimationFrame(() => returnTo?.focus());
             }
           }}
-          className="fixed inset-0 z-50 flex items-center justify-center bg-black/65 p-3 sm:p-5"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/65 p-3 sm:p-5 focus:outline-none"
         >
           <Card className="flex w-full max-w-5xl max-h-[90vh] flex-col overflow-hidden p-3.5 sm:p-5">
             <div className="flex items-center justify-between gap-3 border-b border-border pb-3">
@@ -1491,8 +1825,8 @@ export function DesignWorkspace({
                   id="style-ref-modal-title"
                   className="text-sm sm:text-base font-bold text-foreground truncate"
                 >
-                  Acuan Gaya Desain: {activeProjectFoundation.name} x{" "}
-                  {uiStyleName ?? uiStyle}
+                  Acuan Gaya Desain: {uiStyleName ?? uiStyle} ·{" "}
+                  {activeProjectFoundation ? activeProjectFoundation.name : "Warna Asli Gaya"}
                 </h2>
                 <p className="text-[11px] text-muted">
                   Lembar spesimen acuan komponen, ikon, grafik, dan gerak untuk proyek ini.
@@ -1500,7 +1834,12 @@ export function DesignWorkspace({
               </div>
               <button
                 type="button"
-                onClick={() => setStyleRefOpen(false)}
+                onClick={() => {
+                  setStyleRefOpen(false);
+                  const returnTo = styleRefReturnFocusRef.current;
+                  styleRefReturnFocusRef.current = null;
+                  window.requestAnimationFrame(() => returnTo?.focus());
+                }}
                 aria-label="Tutup modal acuan gaya"
                 className="inline-flex min-h-[44px] min-w-[44px] sm:min-h-[36px] sm:min-w-[36px] shrink-0 items-center justify-center rounded-lg text-muted hover:bg-surface-elevated hover:text-foreground cursor-pointer focus-visible:outline-2 focus-visible:outline-accent"
               >
@@ -1513,6 +1852,13 @@ export function DesignWorkspace({
                 foundation={activeProjectFoundation}
                 tokens={activeProjectTokens}
                 platform={platform}
+                effectLevel={tokensOverride?.effectLevel}
+                radiusPreset={tokensOverride?.radiusPreset}
+                backgroundPattern={activeProjectPattern.id}
+                backgroundPatternTone={
+                  tokensOverride?.backgroundPatternTone ?? "neutral"
+                }
+                hasPrimaryOverride={Boolean(tokensOverride?.primary)}
               />
             </div>
           </Card>
@@ -1529,6 +1875,19 @@ export function DesignWorkspace({
           platform={platform}
           viewport={viewport}
           actionError={actionError}
+          uiStyle={uiStyle}
+          defaultBackgroundPattern={activeProjectPattern.id}
+          defaultBackgroundPatternTone={
+            tokensOverride?.backgroundPatternTone ?? "neutral"
+          }
+          colorMode={activeProjectTokens.mode}
+          patternCombo={tokensOverride?.backgroundPatternCombo ?? []}
+          pagePatternOverride={
+            tokensOverride?.pageBackgroundPatterns?.[focusedPage.key] ?? null
+          }
+          onChangePagePatternOverride={(next) =>
+            handleSavePagePatternOverride(focusedPage.key, next)
+          }
           onSwitchPage={(k) => setFocusedPageKey(k)}
           onApprove={(k) => handlePageAction(k, "approve")}
           onRequestRevision={(k) => handlePageAction(k, "request-revision")}

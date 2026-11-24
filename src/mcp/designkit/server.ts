@@ -102,11 +102,15 @@ export function createDesignKitMcpServer(
 
     try {
       return await tool.execute(parsed.data, ctx);
-    } catch {
+    } catch (err) {
+      console.error("[designkit/mcp] tool execution error", {
+        tool: request.params.name,
+        err,
+      });
       return formatMcpError({
         code: "CONFLICT",
         problem: `Terjadi kesalahan internal saat menjalankan tool "${request.params.name}".`,
-        fix: "Periksa input lalu ulangi pemanggilan tool.",
+        fix: "Periksa input lalu ulangi pemanggilan tool; jika berulang, periksa log server.",
       });
     }
   });

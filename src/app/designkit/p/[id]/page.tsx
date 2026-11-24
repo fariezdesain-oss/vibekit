@@ -17,12 +17,11 @@ import {
   listDesignReferencesForProject,
   toDesignReferenceMeta,
 } from "@/db/repositories/design-references-repo";
+import { getProjectStructure } from "@/db/repositories/features-repo";
 import { hasUserConnectedScope } from "@/db/repositories/tokens-repo";
-import { generateDesignMd } from "@/design/design-md";
-import { DEFAULT_DESIGN_FOUNDATIONS } from "@/design/foundations/catalog";
 import { renderFrameHtml } from "@/design/render";
-import { resolveDesignUiStyleBySlug } from "@/design/styles/catalog";
-import { resolveDesignTokens } from "@/design/tokens";
+import { buildResolvedDesignArtifacts } from "@/design/resolved-artifacts";
+import { resolveEffectivePagePattern } from "@/design/styles/catalog";
 import { isValidUuid } from "@/lib/api-response";
 import { requireSession } from "@/lib/auth";
 
@@ -95,43 +94,56 @@ export default async function DesignKitProjectPage({
     );
   }
 
-  const [foundation, comments] = await Promise.all([
-    resolveDesignFoundationBySlug(summary.design.foundationSlug),
+  const design = summary.design;
+
+  const [foundation, comments, structureData] = await Promise.all([
+    design.foundationSlug
+      ? resolveDesignFoundationBySlug(design.foundationSlug)
+      : Promise.resolve(null),
     listDesignCommentsForProject({
       userId: session.user.id,
       projectId: summary.project.id,
     }),
+    getProjectStructure(session.user.id, summary.project.id),
   ]);
 
-  const activeFoundation =
-    foundation ?? foundations[0] ?? DEFAULT_DESIGN_FOUNDATIONS[0];
-  if (!activeFoundation) notFound();
-  const activeStyle = resolveDesignUiStyleBySlug(summary.design.uiStyle);
-  const tokens = resolveDesignTokens(
-    activeFoundation,
-    summary.design.tokensOverride,
-    activeStyle.slug,
-  );
-  const designMd = generateDesignMd({
-    projectTitle: summary.project.title,
-    platform: summary.design.platform,
-    foundation: activeFoundation,
-    uiStyle: activeStyle.slug,
-    tokens,
-    pages: summary.pages,
-    userBrief: summary.design.userBrief,
-    references,
-    designNotes: summary.design.designNotes,
-  });
+  const activeFoundation = design.foundationSlug
+    ? (foundation ?? foundations.find((f) => f.slug === design.foundationSlug) ?? null)
+    : null;
+  const featureNames = (structureData?.features ?? []).map((f) => f.title);
+  const { styleDef: activeStyle, effectLevel, tokens, designMd } =
+    buildResolvedDesignArtifacts({
+      projectTitle: summary.project.title,
+      platform: design.platform,
+      foundation: activeFoundation,
+      uiStyle: design.uiStyle,
+      tokensOverride: design.tokensOverride,
+      featureNames,
+      pages: summary.pages,
+      userBrief: design.userBrief,
+      references,
+      designNotes: design.designNotes,
+    });
 
   const renderedFrames: Record<string, string> = {};
   for (const page of summary.pages) {
     if (page.html) {
+      const effectivePagePattern = resolveEffectivePagePattern({
+        uiStyle: activeStyle.slug,
+        tokensOverride: design.tokensOverride,
+        pageKey: page.key,
+      });
       renderedFrames[page.key] = renderFrameHtml({
         sanitizedHtml: page.html,
         tokens,
-        platform: summary.design.platform,
+        platform: design.platform,
         uiStyle: activeStyle.slug,
+        effectLevel,
+        radiusPreset: design.tokensOverride?.radiusPreset,
+        backgroundPattern: effectivePagePattern.pattern.id,
+        backgroundPatternTone: effectivePagePattern.tone,
+        hasCustomPalette: Boolean(activeFoundation),
+        hasPrimaryOverride: Boolean(design.tokensOverride?.primary),
         language: summary.project.language,
         includeInspector: true,
       }).html;
@@ -146,14 +158,14 @@ export default async function DesignKitProjectPage({
       />
       <DesignWorkspace
         projectId={summary.project.id}
-        platform={summary.design.platform}
-        foundationSlug={activeFoundation.slug}
-        foundationName={activeFoundation.name}
-        tokensOverride={summary.design.tokensOverride}
+        platform={design.platform}
+        foundationSlug={activeFoundation?.slug ?? null}
+        foundationName={activeFoundation ? activeFoundation.name : "Warna Asli Gaya"}
+        tokensOverride={design.tokensOverride}
         uiStyle={activeStyle.slug}
         uiStyleName={`${activeStyle.number}. ${activeStyle.name}`}
         foundations={foundations}
-        status={summary.design.status}
+        status={design.status}
         pages={summary.pages}
         renderedFrames={renderedFrames}
         comments={(comments ?? []).map((c) => ({

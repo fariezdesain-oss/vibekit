@@ -37,7 +37,6 @@ const MIME_SPEC_MAP = new Map<string, AllowedTypeSpec>([
   ["text/css", { mimeType: "text/css", kind: "text" }],
   ["application/json", { mimeType: "application/json", kind: "text" }],
   ["image/svg+xml", { mimeType: "image/svg+xml", kind: "text" }],
-  ["application/pdf", { mimeType: "application/pdf", kind: "binary" }],
 ]);
 
 const EXT_SPEC_MAP = new Map<string, AllowedTypeSpec>([
@@ -54,16 +53,28 @@ const EXT_SPEC_MAP = new Map<string, AllowedTypeSpec>([
   [".css", { mimeType: "text/css", kind: "text" }],
   [".json", { mimeType: "application/json", kind: "text" }],
   [".svg", { mimeType: "image/svg+xml", kind: "text" }],
-  [".pdf", { mimeType: "application/pdf", kind: "binary" }],
 ]);
 
 export const ACCEPT_REFERENCE_FILE_ATTR =
-  "image/png,image/jpeg,image/webp,image/svg+xml,application/pdf,text/plain,text/markdown,text/html,text/css,application/json,.md,.markdown,.txt,.html,.htm,.css,.json,.svg,.pdf";
+  "image/png,image/jpeg,image/webp,image/svg+xml,text/plain,text/markdown,text/html,text/css,application/json,.md,.markdown,.txt,.html,.htm,.css,.json,.svg";
 
 export function formatReferenceBytes(bytes: number): string {
   if (bytes < 1024) return `${bytes} B`;
   if (bytes < 1024 * 1024) return `${Math.max(1, Math.round(bytes / 1024))} KB`;
   return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
+}
+
+export function formatContentDisposition(
+  disposition: "inline" | "attachment",
+  filename: string,
+): string {
+  const asciiFallback =
+    filename
+      .replace(/[^\x20-\x7E]/g, "_")
+      .replace(/["\\]/g, "_")
+      .trim() || "referensi";
+  const encoded = encodeURIComponent(filename);
+  return `${disposition}; filename="${asciiFallback}"; filename*=UTF-8''${encoded}`;
 }
 
 export function sanitizeReferenceFilename(rawName: string): string {
@@ -156,7 +167,7 @@ export function validateAndExtractReferenceFile(params: {
     return {
       ok: false,
       code: "VALIDATION_FAILED",
-      message: `Format file "${safeName}" belum didukung. Gunakan PNG, JPEG, WebP, SVG, PDF, HTML, CSS, Markdown, TXT, atau JSON.`,
+      message: `Format file "${safeName}" belum didukung. Gunakan PNG, JPEG, WebP, SVG, HTML, CSS, Markdown, TXT, atau JSON.`,
     };
   }
 
@@ -196,15 +207,6 @@ export function validateAndExtractReferenceFile(params: {
         message: `Isi file "${safeName}" tidak cocok dengan format WebP asli.`,
       };
     }
-  } else if (spec.mimeType === "application/pdf") {
-    const header = new TextDecoder("ascii").decode(params.bytes.subarray(0, 1024));
-    if (!header.includes("%PDF-")) {
-      return {
-        ok: false,
-        code: "VALIDATION_FAILED",
-        message: `Isi file "${safeName}" tidak cocok dengan dokumen PDF asli.`,
-      };
-    }
   }
 
   if (spec.kind === "text") {
@@ -226,10 +228,13 @@ export function validateAndExtractReferenceFile(params: {
       };
     }
 
-    const trimmedContent =
-      decoded.length > MAX_DESIGN_REFERENCE_TEXT_CHARS
-        ? `${decoded.slice(0, MAX_DESIGN_REFERENCE_TEXT_CHARS)}\n\n...[konten dipotong di ${MAX_DESIGN_REFERENCE_TEXT_CHARS} karakter]`
-        : decoded;
+    if (decoded.length > MAX_DESIGN_REFERENCE_TEXT_CHARS) {
+      return {
+        ok: false,
+        code: "VALIDATION_FAILED",
+        message: `Isi teks file "${safeName}" (${decoded.length.toLocaleString("id-ID")} karakter) melebihi batas maksimal ${MAX_DESIGN_REFERENCE_TEXT_CHARS.toLocaleString("id-ID")} karakter.`,
+      };
+    }
 
     return {
       ok: true,
@@ -238,7 +243,7 @@ export function validateAndExtractReferenceFile(params: {
       kind: "text",
       sizeBytes: params.bytes.byteLength,
       dataBase64: null,
-      textContent: trimmedContent,
+      textContent: decoded,
     };
   }
 
@@ -262,6 +267,7 @@ export interface McpDesignReferenceItem {
   has_image_block: boolean;
   text_content?: string;
   truncated?: boolean;
+  unreadable_binary?: boolean;
 }
 
 export interface McpDesignImageBlock {
@@ -300,6 +306,8 @@ export function buildMcpReferencePayload(
       } else {
         item.text_content = ref.textContent;
       }
+    } else if (ref.kind === "binary") {
+      item.unreadable_binary = true;
     }
 
     items.push(item);
@@ -314,4 +322,15 @@ export function buildMcpReferencePayload(
   }
 
   return { items, imageBlocks };
+}
+
+export function computeRemainingReferenceSlots(
+  currentCount: number,
+  uploadingCount: number,
+  maxReferences = MAX_DESIGN_REFERENCES,
+): number {
+  return Math.max(
+    0,
+    maxReferences - Math.max(0, currentCount) - Math.max(0, uploadingCount),
+  );
 }

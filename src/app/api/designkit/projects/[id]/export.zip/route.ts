@@ -1,6 +1,9 @@
 import { resolveDesignFoundationBySlug } from "@/db/repositories/design-foundations-repo";
 import { getDesignProjectSummaryForUser } from "@/db/repositories/design-projects-repo";
+import { listDesignReferencesForProject } from "@/db/repositories/design-references-repo";
+import { getProjectStructure } from "@/db/repositories/features-repo";
 import { buildDesignExportZip } from "@/design/export";
+import { resolveEffectiveEffectLevel } from "@/design/styles/kit/contract";
 import { resolveDesignTokens } from "@/design/tokens";
 import { apiError, isValidUuid } from "@/lib/api-response";
 import { requireSession } from "@/lib/auth";
@@ -20,11 +23,22 @@ export async function GET(
     return apiError("NOT_FOUND", "Desain tidak ditemukan.", 404);
   }
 
-  const foundation = await resolveDesignFoundationBySlug(
-    summary.design.foundationSlug,
-  );
-  if (!foundation) return apiError("NOT_FOUND", "Fondasi desain tidak ditemukan.", 404);
+  const [foundation, references, structureData] = await Promise.all([
+    summary.design.foundationSlug
+      ? resolveDesignFoundationBySlug(summary.design.foundationSlug)
+      : Promise.resolve(null),
+    listDesignReferencesForProject(session.user.id, id),
+    getProjectStructure(session.user.id, id),
+  ]);
+  if (summary.design.foundationSlug && !foundation) {
+    return apiError("NOT_FOUND", "Palet warna desain tidak ditemukan.", 404);
+  }
 
+  const featureNames = (structureData?.features ?? []).map((f) => f.title);
+  const effectLevel = resolveEffectiveEffectLevel({
+    explicitLevel: summary.design.tokensOverride?.effectLevel,
+    featureNames,
+  });
   const tokens = resolveDesignTokens(
     foundation,
     summary.design.tokensOverride,
@@ -35,8 +49,20 @@ export async function GET(
     platform: summary.design.platform,
     foundation,
     uiStyle: summary.design.uiStyle,
+    effectLevel,
+    radiusPreset: summary.design.tokensOverride?.radiusPreset,
+    featureNames,
+    backgroundPattern: summary.design.tokensOverride?.backgroundPattern,
+    backgroundPatternTone: summary.design.tokensOverride?.backgroundPatternTone,
+    backgroundPatternCombo:
+      summary.design.tokensOverride?.backgroundPatternCombo,
+    pageBackgroundPatterns:
+      summary.design.tokensOverride?.pageBackgroundPatterns,
+    hasPrimaryOverride: Boolean(summary.design.tokensOverride?.primary),
     tokens,
     pages: summary.pages,
+    userBrief: summary.design.userBrief,
+    references,
     designNotes: summary.design.designNotes,
     language: summary.project.language,
   });
@@ -46,6 +72,8 @@ export async function GET(
     headers: {
       "Content-Type": "application/zip",
       "Content-Disposition": `attachment; filename="designkit-${summary.project.id.slice(0, 8)}.zip"`,
+      "X-Content-Type-Options": "nosniff",
+      "Cache-Control": "private, no-store",
     },
   });
 }

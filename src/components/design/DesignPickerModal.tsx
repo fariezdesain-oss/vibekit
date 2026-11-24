@@ -1,7 +1,8 @@
 "use client";
 
-import { Layers, Palette, Search, SlidersHorizontal, X } from "lucide-react";
+import { Layers, Moon, Palette, Search, SlidersHorizontal, Sun, X } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
+import { BackgroundPatternPicker } from "@/components/design/BackgroundPatternPicker";
 import { FoundationCard } from "@/components/design/FoundationCard";
 import { StyleShowcaseStage } from "@/components/design/StyleShowcaseStage";
 import { UiStylePicker } from "@/components/design/UiStylePicker";
@@ -14,11 +15,15 @@ import type {
 } from "@/design/foundations/catalog";
 import {
   DESIGN_UI_STYLES,
+  resolveDesignUiStylePattern,
   type DesignUiStyleDefinition,
   type DesignUiStyleSlug,
 } from "@/design/styles/catalog";
 import type {
+  DesignBackgroundPatternTone,
+  DesignColorMode,
   DesignEffectLevel,
+  DesignPagePatternEntry,
   DesignPlatform,
   DesignRadiusPreset,
 } from "@/lib/schemas/design";
@@ -31,8 +36,8 @@ interface DesignPickerModalProps {
   onChangeMode: (mode: DesignPickerMode) => void;
   onClose: () => void;
   foundations: DesignFoundationSeed[];
-  foundationSlug: string;
-  onSelectFoundation: (slug: string) => void;
+  foundationSlug: string | null;
+  onSelectFoundation: (slug: string | null) => void;
   uiStyle: DesignUiStyleSlug;
   onSelectStyle: (slug: DesignUiStyleSlug) => void;
   primaryOverride: string;
@@ -41,7 +46,15 @@ interface DesignPickerModalProps {
   onChangeRadiusPreset: (preset: DesignRadiusPreset) => void;
   effectLevel?: DesignEffectLevel;
   onChangeEffectLevel?: (level: DesignEffectLevel) => void;
-  activeFoundation: DesignFoundationSeed;
+  colorMode?: DesignColorMode;
+  onChangeColorMode?: (mode: DesignColorMode) => void;
+  backgroundPattern?: string;
+  onChangeBackgroundPattern?: (patternId: string) => void;
+  backgroundPatternTone?: DesignBackgroundPatternTone;
+  onChangeBackgroundPatternTone?: (tone: DesignBackgroundPatternTone) => void;
+  backgroundPatternCombo?: DesignPagePatternEntry[];
+  onChangeBackgroundPatternCombo?: (combo: DesignPagePatternEntry[]) => void;
+  activeFoundation: DesignFoundationSeed | null;
   activeStyle: DesignUiStyleDefinition;
   previewTokens: DesignTokens;
   platform?: DesignPlatform;
@@ -63,12 +76,21 @@ const EFFECT_LEVEL_OPTIONS: Array<{
   { value: "expressive", label: "Ekspresif", hint: "Lebih hidup untuk landing & onboarding" },
 ];
 
+const COLOR_MODE_OPTIONS: Array<{
+  value: DesignColorMode;
+  label: string;
+  icon: typeof Sun;
+}> = [
+  { value: "light", label: "Terang", icon: Sun },
+  { value: "dark", label: "Gelap", icon: Moon },
+];
+
 const MODAL_TABS: Array<{
   id: DesignPickerMode;
   label: string;
   icon: typeof Palette;
 }> = [
-  { id: "foundation", label: "Fondasi", icon: Palette },
+  { id: "foundation", label: "Palet Warna (Opsional)", icon: Palette },
   { id: "style", label: `Gaya UI/UX (${DESIGN_UI_STYLES.length})`, icon: Layers },
   { id: "customize", label: "Pratinjau & Kustomisasi", icon: SlidersHorizontal },
 ];
@@ -88,6 +110,14 @@ export function DesignPickerModal({
   onChangeRadiusPreset,
   effectLevel = "balanced",
   onChangeEffectLevel,
+  colorMode,
+  onChangeColorMode,
+  backgroundPattern = "none",
+  onChangeBackgroundPattern,
+  backgroundPatternTone = "neutral",
+  onChangeBackgroundPatternTone,
+  backgroundPatternCombo,
+  onChangeBackgroundPatternCombo,
   activeFoundation,
   activeStyle,
   previewTokens,
@@ -103,7 +133,7 @@ export function DesignPickerModal({
   );
 
   const [foundationTab, setFoundationTab] = useState<"brand" | "classic">(
-    activeFoundation.category === "classic" && classicFoundations.length > 0
+    activeFoundation?.category === "classic" && classicFoundations.length > 0
       ? "classic"
       : "brand",
   );
@@ -148,6 +178,10 @@ export function DesignPickerModal({
   const colorPickerValue = /^#[0-9a-fA-F]{6}$/.test(trimmedPrimary)
     ? trimmedPrimary
     : previewTokens.color.primary;
+  const activePattern = resolveDesignUiStylePattern(uiStyle, backgroundPattern);
+  const effectiveColorMode: DesignColorMode = colorMode ?? previewTokens.mode;
+  const paletteLabel = activeFoundation ? activeFoundation.name : "Warna Asli Gaya";
+  const fontDisplayLabel = activeStyle.fontDisplayName;
 
   return (
     <div
@@ -162,18 +196,25 @@ export function DesignPickerModal({
       className="fixed inset-0 z-50 flex items-center justify-center bg-black/65 p-3 sm:p-4"
     >
       <Card className="flex w-full max-w-6xl max-h-[90vh] flex-col overflow-hidden p-3.5 sm:p-6">
-        <div className="flex items-start justify-between gap-3 border-b border-border pb-3">
+        <div className="flex shrink-0 items-start justify-between gap-3 border-b border-border pb-3">
           <div className="min-w-0">
             <h2
               id="design-picker-modal-title"
               className="text-base sm:text-lg font-bold text-foreground"
             >
-              Atur Fondasi &amp; Gaya Desain
+              Atur Palet Warna, Gaya UI/UX &amp; Pola Latar
             </h2>
             <p className="mt-0.5 text-xs text-muted truncate">
-              Paduan aktif: <strong className="text-foreground">{activeFoundation.name}</strong> x{" "}
+              Paduan aktif:{" "}
               <strong className="text-foreground">
                 {activeStyle.number}. {activeStyle.name}
+              </strong>{" "}
+              · <strong className="text-foreground">{paletteLabel}</strong> · Latar:{" "}
+              <strong className="text-foreground">
+                {activePattern.label}
+                {activePattern.id !== "none"
+                  ? ` (${backgroundPatternTone === "colored" ? "Berwarna" : "Netral"})`
+                  : ""}
               </strong>
             </p>
           </div>
@@ -190,7 +231,7 @@ export function DesignPickerModal({
         <div
           role="tablist"
           aria-label="Bagian pengaturan desain"
-          className="mt-3 flex flex-nowrap overflow-x-auto no-scrollbar sm:flex-wrap gap-1.5 border-b border-border/70 pb-3"
+          className="mt-3 flex shrink-0 flex-nowrap overflow-x-auto no-scrollbar sm:flex-wrap sm:overflow-visible gap-1.5 border-b border-border/70 pb-3"
         >
           {MODAL_TABS.map((tab) => {
             const Icon = tab.icon;
@@ -216,13 +257,44 @@ export function DesignPickerModal({
           })}
         </div>
 
-        <div className="mt-3.5 flex-1 overflow-y-auto overflow-x-hidden pr-0.5 space-y-4">
+        <div className="mt-3.5 min-h-0 flex-1 overflow-y-auto overflow-x-hidden pr-0.5 space-y-4">
           {mode === "foundation" && (
             <div className="space-y-3">
+              <button
+                type="button"
+                aria-pressed={foundationSlug === null}
+                onClick={() => onSelectFoundation(null)}
+                className={cn(
+                  "flex w-full items-center justify-between gap-3 rounded-[10px] border p-3 text-left transition-colors cursor-pointer min-h-[44px] focus-visible:outline-2 focus-visible:outline-accent",
+                  foundationSlug === null
+                    ? "border-accent bg-accent/15 text-foreground"
+                    : "border-border bg-background text-muted hover:border-accent/40 hover:text-foreground",
+                )}
+              >
+                <div className="min-w-0">
+                  <p className="text-xs font-semibold text-foreground">
+                    Gunakan Warna Asli Gaya (Tanpa Palet Kustom)
+                  </p>
+                  <p className="mt-0.5 text-[11px] text-muted">
+                    Memakai skema warna &amp; tipografi autentik bawaan{" "}
+                    {activeStyle.number}. {activeStyle.name}.
+                  </p>
+                </div>
+                <span className="inline-flex shrink-0 items-center gap-1" aria-hidden="true">
+                  {activeStyle.swatches.slice(0, 4).map((hex, idx) => (
+                    <span
+                      key={`${activeStyle.slug}-native-swatch-${idx}`}
+                      className="h-3.5 w-3.5 rounded-full border border-black/15"
+                      style={{ backgroundColor: hex }}
+                    />
+                  ))}
+                </span>
+              </button>
+
               <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
                 <div
                   role="tablist"
-                  aria-label="Kategori Foundation"
+                  aria-label="Kategori Palet Warna"
                   className="inline-flex rounded-[10px] border border-border bg-background p-1 self-start"
                 >
                   <button
@@ -237,7 +309,7 @@ export function DesignPickerModal({
                         : "text-muted hover:text-foreground",
                     )}
                   >
-                    Foundation ({brandFoundations.length})
+                    Palet Brand ({brandFoundations.length})
                   </button>
                   <button
                     type="button"
@@ -251,7 +323,7 @@ export function DesignPickerModal({
                         : "text-muted hover:text-foreground",
                     )}
                   >
-                    Klasik ({classicFoundations.length})
+                    Palet Klasik ({classicFoundations.length})
                   </button>
                 </div>
 
@@ -264,8 +336,8 @@ export function DesignPickerModal({
                     type="search"
                     value={foundationQuery}
                     onChange={(e) => setFoundationQuery(e.target.value)}
-                    placeholder="Cari foundation atau font..."
-                    aria-label="Cari foundation"
+                    placeholder="Cari palet warna..."
+                    aria-label="Cari palet warna"
                     className="min-h-[44px] sm:min-h-[38px] w-full rounded-[10px] border border-border bg-background pl-8 pr-3 py-1 text-xs text-foreground placeholder:text-muted focus-visible:outline-2 focus-visible:outline-accent"
                   />
                 </div>
@@ -273,7 +345,7 @@ export function DesignPickerModal({
 
               {visibleFoundations.length === 0 ? (
                 <p className="py-8 text-center text-xs text-muted">
-                  Tidak ada foundation yang cocok dengan kata kunci &ldquo;{foundationQuery}&rdquo;.
+                  Tidak ada palet warna yang cocok dengan kata kunci &ldquo;{foundationQuery}&rdquo;.
                 </p>
               ) : (
                 <div className="space-y-1">
@@ -297,6 +369,13 @@ export function DesignPickerModal({
               foundation={activeFoundation}
               tokens={previewTokens}
               platform={platform}
+              effectLevel={effectLevel}
+              radiusPreset={radiusPreset}
+              backgroundPattern={backgroundPattern}
+              onChangeBackgroundPattern={onChangeBackgroundPattern}
+              backgroundPatternTone={backgroundPatternTone}
+              onChangeBackgroundPatternTone={onChangeBackgroundPatternTone}
+              hasPrimaryOverride={/^#[0-9a-fA-F]{6}$/.test(trimmedPrimary)}
             />
           )}
 
@@ -320,7 +399,7 @@ export function DesignPickerModal({
                     />
                     <Input
                       id="design-primary-override"
-                      placeholder="#2563EB (kosongkan untuk bawaan fondasi)"
+                      placeholder="#2563EB (kosongkan untuk bawaan gaya/palet)"
                       value={primaryOverride}
                       onChange={(e) => onChangePrimaryOverride(e.target.value)}
                       className="min-h-[44px] sm:min-h-[40px] flex-1 min-w-0"
@@ -374,6 +453,37 @@ export function DesignPickerModal({
                   </div>
                 </div>
 
+                {onChangeColorMode && (
+                  <div className="space-y-1.5 sm:col-span-2">
+                    <span className="block text-xs font-medium text-foreground">
+                      Mode Tampilan (Terang / Gelap)
+                    </span>
+                    <div className="flex flex-wrap items-center gap-2">
+                      {COLOR_MODE_OPTIONS.map((opt) => {
+                        const active = effectiveColorMode === opt.value;
+                        const ModeIcon = opt.icon;
+                        return (
+                          <button
+                            key={opt.value}
+                            type="button"
+                            aria-pressed={active}
+                            onClick={() => onChangeColorMode(opt.value)}
+                            className={cn(
+                              "inline-flex min-h-[44px] sm:min-h-[38px] items-center gap-1.5 rounded-[10px] border px-3.5 py-1.5 text-xs font-medium transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-accent",
+                              active
+                                ? "border-accent bg-accent/15 text-foreground font-semibold"
+                                : "border-border bg-surface text-muted hover:text-foreground",
+                            )}
+                          >
+                            <ModeIcon className="h-3.5 w-3.5 text-accent" aria-hidden="true" />
+                            <span>{opt.label}</span>
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+                )}
+
                 {onChangeEffectLevel && (
                   <div className="space-y-1.5 sm:col-span-2">
                     <span className="block text-xs font-medium text-foreground">
@@ -405,6 +515,21 @@ export function DesignPickerModal({
                     </p>
                   </div>
                 )}
+
+                {onChangeBackgroundPattern && (
+                  <div className="sm:col-span-2">
+                    <BackgroundPatternPicker
+                      uiStyle={uiStyle}
+                      value={backgroundPattern}
+                      onChange={onChangeBackgroundPattern}
+                      tone={backgroundPatternTone}
+                      onChangeTone={onChangeBackgroundPatternTone}
+                      colorMode={effectiveColorMode}
+                      combo={backgroundPatternCombo}
+                      onChangeCombo={onChangeBackgroundPatternCombo}
+                    />
+                  </div>
+                )}
               </div>
 
               <StyleShowcaseStage
@@ -413,15 +538,25 @@ export function DesignPickerModal({
                 foundation={activeFoundation}
                 tokens={previewTokens}
                 platform={platform}
+                effectLevel={effectLevel}
+                radiusPreset={radiusPreset}
+                backgroundPattern={backgroundPattern}
+                onChangeBackgroundPattern={onChangeBackgroundPattern}
+                backgroundPatternTone={backgroundPatternTone}
+                onChangeBackgroundPatternTone={onChangeBackgroundPatternTone}
+                hasPrimaryOverride={/^#[0-9a-fA-F]{6}$/.test(trimmedPrimary)}
               />
             </div>
           )}
         </div>
 
-        <div className="mt-4 flex flex-wrap items-center justify-between gap-2 border-t border-border pt-3">
+        <div className="mt-4 flex shrink-0 flex-wrap items-center justify-between gap-2 border-t border-border pt-3">
           <span className="text-xs text-muted">
-            {activeFoundation.name} ({activeFoundation.fontDisplayName}) ·{" "}
-            {activeStyle.number}. {activeStyle.name}
+            {activeStyle.number}. {activeStyle.name} · {paletteLabel} ({fontDisplayLabel}) · Latar:{" "}
+            {activePattern.label}
+            {activePattern.id !== "none"
+              ? ` (${backgroundPatternTone === "colored" ? "Berwarna" : "Netral"})`
+              : ""}
           </span>
           <Button
             size="sm"

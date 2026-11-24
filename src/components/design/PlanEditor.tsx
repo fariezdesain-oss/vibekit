@@ -80,14 +80,17 @@ export function PlanEditor({
     if (!confirmed) return;
 
     const previousPages = pages;
+    const previousDirty = dirty;
     const nextPages = pages.filter((_, idx) => idx !== index);
     setPages(nextPages);
-    void persistPlan(nextPages, previousPages);
+    setDirty(true);
+    void persistPlan(nextPages, previousPages, previousDirty);
   }
 
   async function persistPlan(
     nextPages: DesignPageViewItem[],
     rollbackPages?: DesignPageViewItem[],
+    rollbackDirty?: boolean,
   ): Promise<boolean> {
     setBusy(true);
     setError(null);
@@ -111,6 +114,9 @@ export function PlanEditor({
       if (!res.ok) {
         if (rollbackPages) {
           setPages(rollbackPages);
+          if (typeof rollbackDirty === "boolean") {
+            setDirty(rollbackDirty);
+          }
         }
         setError(
           await readApiErrorMessage(res, "Gagal menyimpan perubahan rencana."),
@@ -123,6 +129,9 @@ export function PlanEditor({
     } catch {
       if (rollbackPages) {
         setPages(rollbackPages);
+        if (typeof rollbackDirty === "boolean") {
+          setDirty(rollbackDirty);
+        }
       }
       setError("Gagal terhubung ke server.");
       return false;
@@ -206,7 +215,11 @@ export function PlanEditor({
         </div>
       </div>
 
-      {error && <p className="text-xs text-danger">{error}</p>}
+      {error && (
+        <p role="alert" className="text-xs text-danger">
+          {error}
+        </p>
+      )}
 
       <div className="space-y-2 sm:space-y-2.5">
         {pages.map((page, idx) => (

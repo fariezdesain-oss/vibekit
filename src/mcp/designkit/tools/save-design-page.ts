@@ -10,7 +10,7 @@ export const saveDesignPageTool: McpToolDefinition<
 > = {
   name: "save_design_page",
   description:
-    "Menyimpan HTML halaman desain (disanitasi allowlist, disuntik data-vk-id, di-lint L01-L21, dan disimpan sebagai versi baru).",
+    "Menyimpan HTML halaman desain (disanitasi allowlist, disuntik data-vk-id, di-lint L01-L29, dan disimpan sebagai versi baru).",
   inputSchema: saveDesignPageSchema,
   fixHint:
     "Berikan project_id UUID, page_key yang ada di rencana, html (100..204800 karakter), dan summary (5..500 karakter).",

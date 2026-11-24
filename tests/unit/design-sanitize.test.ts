@@ -212,5 +212,42 @@ describe("DesignKit HTML/CSS allowlist sanitizer (XSS corpus)", () => {
     expect(result.html).not.toMatch(/onload=/i);
     expect(result.sanitized.some((s) => s.removed === "stroke-dasharray")).toBe(true);
   });
+
+  it("strips external url(...) in SVG fill and stroke attributes while allowing local #id and tokens", () => {
+    const raw = `
+      <main>
+        <svg viewBox="0 0 24 24" width="24" height="24">
+          <defs><linearGradient id="local-grad"><stop offset="0" stop-color="#fff"/></linearGradient></defs>
+          <rect width="10" height="10" fill="url(https://evil.example/leak.svg#p)" stroke="url(http://evil.example/s#1)" />
+          <circle cx="12" cy="12" r="5" fill="url(#local-grad)" stroke="var(--vk-color-primary)" />
+        </svg>
+      </main>
+    `;
+
+    const result = sanitizeDesignHtml(raw);
+    expect(result.html).not.toMatch(/evil\.example/i);
+    expect(result.html).toContain('fill="url(#local-grad)"');
+    expect(result.html).toContain('stroke="var(--vk-color-primary)"');
+    expect(result.sanitized.some((s) => s.removed === "external-url")).toBe(true);
+  });
+
+  it("allows local SVG <use href='#i-...'> sprite references while dropping external or empty <use>", () => {
+    const raw = `
+      <main>
+        <svg class="nb-icon" viewBox="0 0 24 24"><use href="#i-home" x="0" y="0" width="24" height="24" /></svg>
+        <svg class="nb-icon" viewBox="0 0 24 24"><use href="https://evil.example/sprite.svg#i-home" /></svg>
+        <svg class="nb-icon" viewBox="0 0 24 24"><use href="javascript:alert(1)" /></svg>
+        <svg class="nb-icon" viewBox="0 0 24 24"><use href="#" /></svg>
+        <svg class="nb-icon" viewBox="0 0 24 24"><use /></svg>
+      </main>
+    `;
+
+    const result = sanitizeDesignHtml(raw);
+    expect(result.html).toContain('<use href="#i-home"');
+    expect(result.html).not.toMatch(/evil\.example/i);
+    expect(result.html).not.toMatch(/javascript:/i);
+    expect(result.html).not.toContain('<use href="#"');
+    expect(result.sanitized.some((s) => s.removed === "<use>")).toBe(true);
+  });
 });
 

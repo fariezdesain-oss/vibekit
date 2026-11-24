@@ -6,7 +6,7 @@ import {
   validateAndExtractReferenceFile,
 } from "@/core/design-references";
 import {
-  addDesignReferenceTx,
+  addDesignReferencesTx,
   listDesignReferencesForProject,
   toDesignReferenceMeta,
 } from "@/db/repositories/design-references-repo";
@@ -64,6 +64,24 @@ export async function POST(
     return apiError("VALIDATION_FAILED", "ID project tidak valid.", 400);
   }
 
+  const maxRequestBytes = MAX_DESIGN_REFERENCES * MAX_DESIGN_REFERENCE_BYTES + 2 * 1024 * 1024;
+  const contentLengthRaw = request.headers.get("content-length");
+  if (contentLengthRaw) {
+    const contentLength = Number(contentLengthRaw);
+    if (Number.isFinite(contentLength) && contentLength > maxRequestBytes) {
+      return apiError(
+        "VALIDATION_FAILED",
+        `Ukuran total unggahan melebihi batas maksimal ${formatReferenceBytes(maxRequestBytes)}.`,
+        413,
+      );
+    }
+  }
+
+  const project = await getProjectForUser(session.user.id, id);
+  if (!project) {
+    return apiError("NOT_FOUND", "Project tidak ditemukan.", 404);
+  }
+
   let formData: FormData;
   try {
     formData = await request.formData();
@@ -117,30 +135,28 @@ export async function POST(
     parsedFiles.push(parsed);
   }
 
-  const savedReferences = [];
-  for (const parsed of parsedFiles) {
-    const added = await addDesignReferenceTx({
-      userId: session.user.id,
-      projectId: id,
+  const added = await addDesignReferencesTx({
+    userId: session.user.id,
+    projectId: id,
+    files: parsedFiles.map((parsed) => ({
       filename: parsed.filename,
       mimeType: parsed.mimeType,
       kind: parsed.kind,
       sizeBytes: parsed.sizeBytes,
       dataBase64: parsed.dataBase64,
       textContent: parsed.textContent,
-    });
+    })),
+  });
 
-    if (!added.ok) {
-      const status = added.code === "NOT_FOUND" ? 404 : 409;
-      return apiError(added.code, added.message, status);
-    }
-    savedReferences.push(added.reference);
+  if (!added.ok) {
+    const status = added.code === "NOT_FOUND" ? 404 : 409;
+    return apiError(added.code, added.message, status);
   }
 
   return NextResponse.json(
     {
-      reference: savedReferences[0],
-      references: savedReferences,
+      reference: added.references[0],
+      references: added.references,
     },
     { status: 201 },
   );

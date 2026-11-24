@@ -99,15 +99,19 @@ export async function getDesignReferenceById(
   return row ? mapRowToRecord(row) : null;
 }
 
-export async function addDesignReferenceTx(params: {
-  userId: string;
-  projectId: string;
+export interface AddDesignReferenceInput {
   filename: string;
   mimeType: string;
   kind: DesignReferenceKind;
   sizeBytes: number;
   dataBase64: string | null;
   textContent: string | null;
+}
+
+export async function addDesignReferencesTx(params: {
+  userId: string;
+  projectId: string;
+  files: ReadonlyArray<AddDesignReferenceInput>;
 }) {
   return withTransaction(async (tx) => {
     const [project] = await awaitForUpdate(
@@ -136,46 +140,79 @@ export async function addDesignReferenceTx(params: {
       .from(designReferences)
       .where(eq(designReferences.projectId, params.projectId));
 
-    if (Number(totalRow?.total ?? 0) >= MAX_DESIGN_REFERENCES) {
+    const currentTotal = Number(totalRow?.total ?? 0);
+    if (currentTotal + params.files.length > MAX_DESIGN_REFERENCES) {
       return {
         ok: false as const,
         code: "CONFLICT" as const,
-        message: `Maksimal ${MAX_DESIGN_REFERENCES} file referensi per project telah tercapai. Hapus salah satu file untuk mengunggah yang baru.`,
+        message: `Maksimal ${MAX_DESIGN_REFERENCES} file referensi per project telah tercapai (${currentTotal}/${MAX_DESIGN_REFERENCES}). Hapus salah satu file untuk mengunggah yang baru.`,
       };
     }
 
-    const [created] = await tx
-      .insert(designReferences)
-      .values({
-        projectId: params.projectId,
+    const saved: DesignReferenceMeta[] = [];
+    for (const file of params.files) {
+      const [created] = await tx
+        .insert(designReferences)
+        .values({
+          projectId: params.projectId,
+          filename: file.filename,
+          mimeType: file.mimeType,
+          kind: file.kind,
+          sizeBytes: file.sizeBytes,
+          dataBase64: file.dataBase64,
+          textContent: file.textContent,
+        })
+        .returning();
+
+      if (!created) {
+        throw new Error("Gagal menyimpan file referensi.");
+      }
+
+      await recordEventInTx(tx, params.projectId, "design.reference_added", {
+        refId: created.id,
+        filename: created.filename,
+        kind: created.kind,
+      });
+
+      saved.push(toDesignReferenceMeta(mapRowToRecord(created)));
+    }
+
+    return {
+      ok: true as const,
+      references: saved,
+    };
+  });
+}
+
+export async function addDesignReferenceTx(params: {
+  userId: string;
+  projectId: string;
+  filename: string;
+  mimeType: string;
+  kind: DesignReferenceKind;
+  sizeBytes: number;
+  dataBase64: string | null;
+  textContent: string | null;
+}) {
+  const res = await addDesignReferencesTx({
+    userId: params.userId,
+    projectId: params.projectId,
+    files: [
+      {
         filename: params.filename,
         mimeType: params.mimeType,
         kind: params.kind,
         sizeBytes: params.sizeBytes,
         dataBase64: params.dataBase64,
         textContent: params.textContent,
-      })
-      .returning();
-
-    if (!created) {
-      return {
-        ok: false as const,
-        code: "CONFLICT" as const,
-        message: "Gagal menyimpan file referensi.",
-      };
-    }
-
-    await recordEventInTx(tx, params.projectId, "design.reference_added", {
-      refId: created.id,
-      filename: created.filename,
-      kind: created.kind,
-    });
-
-    return {
-      ok: true as const,
-      reference: toDesignReferenceMeta(mapRowToRecord(created)),
-    };
+      },
+    ],
   });
+  if (!res.ok) return res;
+  return {
+    ok: true as const,
+    reference: res.references[0]!,
+  };
 }
 
 export async function deleteDesignReferenceTx(

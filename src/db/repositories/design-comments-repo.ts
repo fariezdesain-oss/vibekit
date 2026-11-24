@@ -197,27 +197,16 @@ export async function resolveOrUpdateDesignCommentTx(params: {
   note?: string;
 }) {
   return withTransaction(async (tx) => {
-    const [row] = await tx
-      .select({
-        commentId: designComments.id,
-        commentStatus: designComments.status,
-        resolutionNote: designComments.resolutionNote,
-        pageId: designComments.pageId,
-        pageKey: designPages.key,
-      })
-      .from(designComments)
-      .innerJoin(designPages, eq(designComments.pageId, designPages.id))
-      .innerJoin(projects, eq(designPages.projectId, projects.id))
-      .where(
-        and(
-          eq(designComments.id, params.commentId),
-          eq(projects.id, params.projectId),
-          eq(projects.userId, params.userId),
-        ),
-      )
-      .limit(1);
-
-    if (!row) return null;
+    const [project] = await awaitForUpdate(
+      tx
+        .select({ id: projects.id })
+        .from(projects)
+        .where(
+          and(eq(projects.id, params.projectId), eq(projects.userId, params.userId)),
+        )
+        .limit(1),
+    );
+    if (!project) return null;
 
     const [design] = await awaitForUpdate(
       tx
@@ -226,6 +215,30 @@ export async function resolveOrUpdateDesignCommentTx(params: {
         .where(eq(designProjects.projectId, params.projectId))
         .limit(1),
     );
+
+    const [row] = await awaitForUpdate(
+      tx
+        .select({
+          commentId: designComments.id,
+          commentStatus: designComments.status,
+          resolutionNote: designComments.resolutionNote,
+          pageId: designComments.pageId,
+          pageKey: designPages.key,
+          pageStatus: designPages.status,
+        })
+        .from(designComments)
+        .innerJoin(designPages, eq(designComments.pageId, designPages.id))
+        .innerJoin(projects, eq(designPages.projectId, projects.id))
+        .where(
+          and(
+            eq(designComments.id, params.commentId),
+            eq(projects.id, params.projectId),
+            eq(projects.userId, params.userId),
+          ),
+        )
+        .limit(1),
+    );
+    if (!row) return null;
 
     const [page] = await awaitForUpdate(
       tx
@@ -302,6 +315,8 @@ export async function resolveOrUpdateDesignCommentTx(params: {
       .where(eq(designComments.id, row.commentId))
       .returning();
 
+    if (!updated) return null;
+
     const [remainingOpen] = await tx
       .select({ total: count() })
       .from(designComments)
@@ -326,7 +341,9 @@ export async function resolveOrUpdateDesignCommentTx(params: {
         .update(designPages)
         .set({
           status: nextPageStatus,
-          ...(params.status === "open" ? { claimedAt: null } : {}),
+          ...(params.status === "open" || nextPageStatus === "drafted"
+            ? { claimedAt: null }
+            : {}),
           updatedAt: now,
         })
         .where(eq(designPages.id, row.pageId));
@@ -355,23 +372,36 @@ export async function deleteDesignCommentTx(params: {
   commentId: string;
 }) {
   return withTransaction(async (tx) => {
-    const [row] = await tx
-      .select({
-        commentId: designComments.id,
-        commentStatus: designComments.status,
-        pageId: designComments.pageId,
-      })
-      .from(designComments)
-      .innerJoin(designPages, eq(designComments.pageId, designPages.id))
-      .innerJoin(projects, eq(designPages.projectId, projects.id))
-      .where(
-        and(
-          eq(designComments.id, params.commentId),
-          eq(projects.id, params.projectId),
-          eq(projects.userId, params.userId),
-        ),
-      )
-      .limit(1);
+    const [project] = await awaitForUpdate(
+      tx
+        .select({ id: projects.id })
+        .from(projects)
+        .where(
+          and(eq(projects.id, params.projectId), eq(projects.userId, params.userId)),
+        )
+        .limit(1),
+    );
+    if (!project) return null;
+
+    const [row] = await awaitForUpdate(
+      tx
+        .select({
+          commentId: designComments.id,
+          commentStatus: designComments.status,
+          pageId: designComments.pageId,
+        })
+        .from(designComments)
+        .innerJoin(designPages, eq(designComments.pageId, designPages.id))
+        .innerJoin(projects, eq(designPages.projectId, projects.id))
+        .where(
+          and(
+            eq(designComments.id, params.commentId),
+            eq(projects.id, params.projectId),
+            eq(projects.userId, params.userId),
+          ),
+        )
+        .limit(1),
+    );
     if (!row) return null;
 
     const [page] = await awaitForUpdate(
@@ -382,9 +412,15 @@ export async function deleteDesignCommentTx(params: {
         .limit(1),
     );
 
-    await tx
+    const [deleted] = await tx
       .delete(designComments)
-      .where(eq(designComments.id, row.commentId));
+      .where(eq(designComments.id, row.commentId))
+      .returning({
+        id: designComments.id,
+        status: designComments.status,
+      });
+
+    if (!deleted) return null;
 
     await deleteDesignCommentEventsInTx(tx, params.projectId, row.commentId);
 
@@ -399,13 +435,13 @@ export async function deleteDesignCommentTx(params: {
       );
 
     if (
-      row.commentStatus !== "resolved" &&
+      deleted.status !== "resolved" &&
       Number(remainingOpen?.total ?? 0) === 0 &&
       page?.status === "revising"
     ) {
       await tx
         .update(designPages)
-        .set({ status: "drafted", updatedAt: new Date() })
+        .set({ status: "drafted", claimedAt: null, updatedAt: new Date() })
         .where(eq(designPages.id, row.pageId));
     }
 

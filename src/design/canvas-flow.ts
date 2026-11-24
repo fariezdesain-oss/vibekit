@@ -149,10 +149,10 @@ export function extractFlowEdgesFromPage(
   const edges: FlowEdge[] = [];
   const dedupe = new Set<string>();
 
-  const visit = (node: Node, activeFormTarget: string | null) => {
+  const visit = (node: Node, activeFormTarget: string | null, insideForm: boolean) => {
     if (!isElement(node)) {
       if ("childNodes" in node && Array.isArray(node.childNodes)) {
-        for (const child of node.childNodes) visit(child, activeFormTarget);
+        for (const child of node.childNodes) visit(child, activeFormTarget, insideForm);
       }
       return;
     }
@@ -160,6 +160,7 @@ export function extractFlowEdgesFromPage(
     const tag = node.tagName.toLowerCase();
     const ownTarget = getAttr(node, "data-vk-target") ?? getAttr(node, "data-link");
     const nextFormTarget = tag === "form" ? ownTarget : activeFormTarget;
+    const nextInsideForm = insideForm || tag === "form";
 
     const isSubmitControl =
       (tag === "button" && (getAttr(node, "type") ?? "submit").toLowerCase() === "submit") ||
@@ -169,13 +170,13 @@ export function extractFlowEdgesFromPage(
       tag === "a" ||
       tag === "button" ||
       isSubmitControl ||
-      getAttr(node, "role") === "button";
+      (getAttr(node, "role") ?? "").toLowerCase() === "button";
 
     if (isTrigger) {
       const target = ownTarget ?? (isSubmitControl ? activeFormTarget : null);
       const label = extractCompactText(node) || (tag === "a" ? "Tautan" : "Tombol");
       const kind: FlowEdge["kind"] =
-        tag === "a" ? "link" : isSubmitControl && activeFormTarget !== null ? "submit" : "button";
+        tag === "a" ? "link" : isSubmitControl && insideForm ? "submit" : "button";
       const resolved = resolveDummyTargetPage(
         { target, label, kind },
         allPages,
@@ -208,12 +209,12 @@ export function extractFlowEdgesFromPage(
 
     if (Array.isArray(node.childNodes)) {
       for (const child of node.childNodes) {
-        visit(child, nextFormTarget);
+        visit(child, nextFormTarget, nextInsideForm);
       }
     }
   };
 
-  visit(fragment, null);
+  visit(fragment, null, false);
   return edges;
 }
 

@@ -1,8 +1,8 @@
 import { resolveDesignFoundationBySlug } from "@/db/repositories/design-foundations-repo";
 import { getDesignProjectSummaryForUser } from "@/db/repositories/design-projects-repo";
 import { listDesignReferencesForProject } from "@/db/repositories/design-references-repo";
-import { generateDesignMd } from "@/design/design-md";
-import { resolveDesignTokens } from "@/design/tokens";
+import { getProjectStructure } from "@/db/repositories/features-repo";
+import { buildResolvedDesignArtifacts } from "@/design/resolved-artifacts";
 import { apiError, isValidUuid } from "@/lib/api-response";
 import { requireSession } from "@/lib/auth";
 
@@ -21,23 +21,24 @@ export async function GET(
     return apiError("NOT_FOUND", "Desain tidak ditemukan.", 404);
   }
 
-  const [foundation, references] = await Promise.all([
-    resolveDesignFoundationBySlug(summary.design.foundationSlug),
+  const [foundation, references, structureData] = await Promise.all([
+    summary.design.foundationSlug
+      ? resolveDesignFoundationBySlug(summary.design.foundationSlug)
+      : Promise.resolve(null),
     listDesignReferencesForProject(session.user.id, id),
+    getProjectStructure(session.user.id, id),
   ]);
-  if (!foundation) return apiError("NOT_FOUND", "Fondasi desain tidak ditemukan.", 404);
+  if (summary.design.foundationSlug && !foundation) {
+    return apiError("NOT_FOUND", "Palet warna desain tidak ditemukan.", 404);
+  }
 
-  const tokens = resolveDesignTokens(
-    foundation,
-    summary.design.tokensOverride,
-    summary.design.uiStyle,
-  );
-  const markdown = generateDesignMd({
+  const { designMd: markdown } = buildResolvedDesignArtifacts({
     projectTitle: summary.project.title,
     platform: summary.design.platform,
     foundation,
     uiStyle: summary.design.uiStyle,
-    tokens,
+    tokensOverride: summary.design.tokensOverride,
+    featureNames: (structureData?.features ?? []).map((f) => f.title),
     pages: summary.pages,
     userBrief: summary.design.userBrief,
     references,
@@ -49,6 +50,8 @@ export async function GET(
     headers: {
       "Content-Type": "text/markdown; charset=utf-8",
       "Content-Disposition": 'attachment; filename="DESIGN.md"',
+      "X-Content-Type-Options": "nosniff",
+      "Cache-Control": "private, no-store",
     },
   });
 }

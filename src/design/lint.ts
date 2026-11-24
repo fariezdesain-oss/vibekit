@@ -5,7 +5,6 @@ import type { DesignLintResultJson } from "@/db/schema";
 import {
   contrastRatio,
   isValidHexColor,
-  relativeLuminance,
 } from "@/design/contrast";
 import type { SanitizedItemReport } from "@/design/sanitize";
 import {
@@ -20,7 +19,11 @@ import {
   BANNED_TRUST_CLAIMS_RE,
 } from "@/design/styles/kit/conformance";
 import { resolveStyleKit } from "@/design/styles/kit/registry";
-import type { DesignPageState, DesignPlatform } from "@/lib/schemas/design";
+import type {
+  DesignPageState,
+  DesignPlatform,
+  DesignRadiusPreset,
+} from "@/lib/schemas/design";
 
 type Node = DefaultTreeAdapterTypes.Node;
 type Element = DefaultTreeAdapterTypes.Element;
@@ -31,8 +34,6 @@ const PLACEHOLDER_RE =
 const INTERACTIVE_SELECTOR_RE =
   /(^|[\s,+>~])(button|a|input|\[role=['"]?button['"]?\]|\.[a-z0-9_-]*(?:btn|button|cta|nav-link)[a-z0-9_-]*)(?=[:.\[#\s,+>~]|$)/i;
 const INTERACTIVE_PSEUDO_RE = /:(?:hover|active|focus-visible)\b/i;
-const DARK_SURFACE_SELECTOR_RE =
-  /(^|[\s,+>~])(body|html|main|\.vk-screen|\.card|section|article|header|nav|\[data-vk-card)(?=[:.\[#\s,+>~\]]|$)/i;
 
 function expandHex6(rawHex: string): string | null {
   const hex = rawHex.trim();
@@ -51,20 +52,11 @@ function hasPositiveBorderRadius(val: string): boolean {
   if (trimmed.includes("var(")) {
     return false;
   }
+  if (/^(?:999\d*px|50%|100%)$/.test(trimmed)) {
+    return false;
+  }
   const matches = [...trimmed.matchAll(/(\d+(?:\.\d+)?)(px|rem|em|%)/gi)];
   return matches.some((m) => Number(m[1]) > 0);
-}
-
-function hasLightLiteralBackground(val: string): boolean {
-  const trimmed = val.trim().toLowerCase();
-  if (!trimmed || trimmed.includes("var(")) return false;
-  if (/\bwhite\b/i.test(trimmed)) return true;
-  const hexMatches = trimmed.match(/#[0-9a-fA-F]{3,6}\b/g);
-  if (!hexMatches) return false;
-  return hexMatches.some((h) => {
-    const hex6 = expandHex6(h);
-    return hex6 ? relativeLuminance(hex6) > 0.7 : false;
-  });
 }
 
 function isElement(node: Node): node is Element {
@@ -93,6 +85,7 @@ export function lintDesignPage(params: {
   plannedStates: readonly DesignPageState[];
   platform: DesignPlatform;
   uiStyle?: DesignUiStyleSlug | string | null;
+  radiusPreset?: DesignRadiusPreset | null;
   sanitized: readonly SanitizedItemReport[];
 }): DesignLintResultJson {
   const errors: DesignLintResultJson["errors"] = [];
@@ -134,27 +127,35 @@ export function lintDesignPage(params: {
   const activeStyleDef = params.uiStyle
     ? resolveDesignUiStyleBySlug(params.uiStyle)
     : null;
-  const isZeroRadiusStyle =
-    activeStyleDef?.slug === "brutalism" ||
-    activeStyleDef?.slug === "pixel-art-8bit";
-  const isFlatNoShadowStyle = activeStyleDef?.slug === "flat-design";
-  const isForcedDarkStyle = activeStyleDef?.modifiers.forceMode === "dark";
   const activeStyleKit = activeStyleDef
     ? resolveStyleKit(activeStyleDef.slug)
     : null;
+  const isZeroRadiusStyle =
+    activeStyleKit?.dna.shape.card === "0px" &&
+    params.radiusPreset !== "round";
 
   let kitControlViolations = 0;
+  let kitStyledInteractiveCount = 0;
+  let kitStyledFieldCount = 0;
+  let kitStyledCardCount = 0;
   let svgDialectViolations = 0;
   const seenIconModes = new Set<string>();
   let inlineBackdropFilterCount = 0;
   let inlineAccentGlowCount = 0;
 
   const hasAnyClassPrefix = (cls: string, re: RegExp) => re.test(cls);
-  const KIT_BTN_CLASS_RE = /\bvk-(?:btn|chip|dropdown-option)\b/;
-  const KIT_FIELD_CTRL_CLASS_RE =
-    /\bvk-(?:input|select|textarea|check|radio|switch|range|tab-input)\b/;
-  const KIT_CARD_SAFE_CLASS_RE =
-    /\bvk-(?:card|showcase|chart|state|alert|toast|dialog-preview|accordion|tab-panel|sidebar|table-wrap|sig-)/;
+  const kitPrefixPattern = activeStyleKit
+    ? activeStyleKit.prefix
+    : "(?:nb|cl|gl|mx|nm)";
+  const KIT_BTN_CLASS_RE = new RegExp(
+    `\\b(?:vk-(?:btn|chip|dropdown-option)|${kitPrefixPattern}-(?:btn|chip))\\b`,
+  );
+  const KIT_FIELD_CTRL_CLASS_RE = new RegExp(
+    `\\b(?:vk-(?:input|select|textarea|check|radio|switch|range|tab-input)|${kitPrefixPattern}-(?:input|select|textarea|check|radio|switch|range))\\b`,
+  );
+  const KIT_CARD_SAFE_CLASS_RE = new RegExp(
+    `\\b(?:vk-(?:card|showcase|chart|state|alert|toast|dialog-preview|accordion|tab-panel|sidebar|table-wrap|sig-)|${kitPrefixPattern}-(?:card|stat|alert|toast|accordion|sidebar|bento|split|section|panel))\\b`,
+  );
 
   const collectLabels = (node: Node) => {
     if (isElement(node) && node.tagName.toLowerCase() === "label") {
@@ -180,23 +181,6 @@ export function lintDesignPage(params: {
       if (tag === "img" && !getAttr(node, "alt")?.trim()) {
         imgWithoutAlt += 1;
       }
-      if (tag === "input" || tag === "textarea" || tag === "select") {
-        const id = getAttr(node, "id");
-        const aria = getAttr(node, "aria-label")?.trim();
-        const ariaLabelledBy = getAttr(node, "aria-labelledby")?.trim();
-        const type = getAttr(node, "type")?.toLowerCase();
-        const isHidden = getAttr(node, "hidden") !== undefined;
-        if (
-          type !== "hidden" &&
-          !isHidden &&
-          !aria &&
-          !ariaLabelledBy &&
-          !insideLabel &&
-          !(id && labelForSet.has(id))
-        ) {
-          inputWithoutLabel += 1;
-        }
-      }
       if (tag === "button") {
         semanticInteractiveCount += 1;
         const text = getTextContent(node).trim();
@@ -205,7 +189,9 @@ export function lintDesignPage(params: {
           buttonWithoutText += 1;
         }
         const cls = getAttr(node, "class") ?? "";
-        if (!hasAnyClassPrefix(cls, KIT_BTN_CLASS_RE)) {
+        if (hasAnyClassPrefix(cls, KIT_BTN_CLASS_RE)) {
+          kitStyledInteractiveCount += 1;
+        } else {
           kitControlViolations += 1;
         }
       }
@@ -215,10 +201,14 @@ export function lintDesignPage(params: {
         const ariaLabelledBy = getAttr(node, "aria-labelledby")?.trim();
         const type = getAttr(node, "type")?.toLowerCase();
         const isHidden = getAttr(node, "hidden") !== undefined;
+        const isActionInput =
+          tag === "input" &&
+          (type === "submit" || type === "button" || type === "reset");
         const cls = getAttr(node, "class") ?? "";
         if (
           type !== "hidden" &&
           !isHidden &&
+          !isActionInput &&
           !aria &&
           !ariaLabelledBy &&
           !insideLabel &&
@@ -226,12 +216,19 @@ export function lintDesignPage(params: {
         ) {
           inputWithoutLabel += 1;
         }
-        if (tag === "input" && (type === "submit" || type === "button")) {
-          if (!hasAnyClassPrefix(cls, KIT_BTN_CLASS_RE)) {
-            kitControlViolations += 1;
+        if (isActionInput) {
+          if (type === "submit" || type === "button") {
+            semanticInteractiveCount += 1;
+            if (hasAnyClassPrefix(cls, KIT_BTN_CLASS_RE)) {
+              kitStyledInteractiveCount += 1;
+            } else {
+              kitControlViolations += 1;
+            }
           }
         } else if (type !== "hidden" && !isHidden) {
-          if (!hasAnyClassPrefix(cls, KIT_FIELD_CTRL_CLASS_RE)) {
+          if (hasAnyClassPrefix(cls, KIT_FIELD_CTRL_CLASS_RE)) {
+            kitStyledFieldCount += 1;
+          } else {
             kitControlViolations += 1;
           }
         }
@@ -240,10 +237,11 @@ export function lintDesignPage(params: {
         const cls = getAttr(node, "class") ?? "";
         const inlineBg =
           /(?:^|;)\s*background(?:-color)?\s*:/i.test(getAttr(node, "style") ?? "");
-        if (
-          (/\bcard\b/i.test(cls) ||
-            (tag === "article" && inlineBg)) &&
-          !hasAnyClassPrefix(cls, KIT_CARD_SAFE_CLASS_RE)
+        if (hasAnyClassPrefix(cls, KIT_CARD_SAFE_CLASS_RE)) {
+          kitStyledCardCount += 1;
+        } else if (
+          /\bcard\b/i.test(cls) ||
+          (tag === "article" && inlineBg)
         ) {
           kitControlViolations += 1;
         }
@@ -309,6 +307,9 @@ export function lintDesignPage(params: {
         (getAttr(node, "data-vk-target") || getAttr(node, "data-link"))
       ) {
         semanticInteractiveCount += 1;
+        if (hasAnyClassPrefix(getAttr(node, "class") ?? "", KIT_BTN_CLASS_RE)) {
+          kitStyledInteractiveCount += 1;
+        }
       }
       if (tag === "div" || tag === "span") {
         const cls = getAttr(node, "class") ?? "";
@@ -367,25 +368,6 @@ export function lintDesignPage(params: {
             inlineStyleViolations += 1;
           }
         }
-        if (isFlatNoShadowStyle) {
-          const shadowMatch =
-            /(?:^|;)\s*(box-shadow|backdrop-filter|-webkit-backdrop-filter)\s*:\s*([^;]+)/i.exec(
-              inlineStyle,
-            );
-          if (shadowMatch && shadowMatch[2]!.trim().toLowerCase() !== "none") {
-            inlineStyleViolations += 1;
-          }
-        }
-        if (
-          isForcedDarkStyle &&
-          ["main", "section", "article", "header", "nav", "div"].includes(tag)
-        ) {
-          const bgLiteralMatch =
-            /(?:^|;)\s*background(?:-color)?\s*:\s*([^;]+)/i.exec(inlineStyle);
-          if (bgLiteralMatch && hasLightLiteralBackground(bgLiteralMatch[1]!)) {
-            inlineStyleViolations += 1;
-          }
-        }
         const inlineBackdropMatch =
           /(?:^|;)\s*(?:-webkit-)?backdrop-filter\s*:\s*([^;]+)/i.exec(inlineStyle);
         if (
@@ -398,16 +380,14 @@ export function lintDesignPage(params: {
           /(?:^|;)\s*box-shadow\s*:\s*([^;]+)/i.exec(inlineStyle);
         if (inlineShadowMatch) {
           const sVal = inlineShadowMatch[1]!;
-          const blurMatch = /\b(\d+(?:\.\d+)?)px\s+[^;]*(?:--vk-color-(?:accent|primary)|rgba?\(|#[0-9a-f]{3,8})/i.exec(
-            sVal,
-          );
-          if (
-            blurMatch &&
-            !/\binset\b/i.test(sVal) &&
-            Number(blurMatch[1]) >= 24 &&
-            /(?:--vk-color-(?:accent|primary))/i.test(sVal)
-          ) {
-            inlineAccentGlowCount += 1;
+          if (!/\binset\b/i.test(sVal) && /--vk-color-(?:accent|primary)/i.test(sVal)) {
+            const pxVals = [...sVal.matchAll(/(-?\d+(?:\.\d+)?)px/gi)].map((m) =>
+              Number(m[1]),
+            );
+            const blurPx = pxVals.length >= 3 ? pxVals[2]! : 0;
+            if (blurPx >= 24) {
+              inlineAccentGlowCount += 1;
+            }
           }
         }
       }
@@ -622,21 +602,6 @@ export function lintDesignPage(params: {
             }
           },
         });
-
-        if (isForcedDarkStyle && selectors.some((s) => DARK_SURFACE_SELECTOR_RE.test(s))) {
-          csstree.walk(rule.block, {
-            visit: "Declaration",
-            enter(decl) {
-              const prop = decl.property.toLowerCase();
-              if (prop === "background" || prop === "background-color") {
-                const val = csstree.generate(decl.value);
-                if (hasLightLiteralBackground(val)) {
-                  cssStyleViolations += 1;
-                }
-              }
-            },
-          });
-        }
       },
     });
 
@@ -770,17 +735,6 @@ export function lintDesignPage(params: {
             cssStyleViolations += 1;
           }
         }
-
-        if (
-          isFlatNoShadowStyle &&
-          (prop === "box-shadow" ||
-            prop === "backdrop-filter" ||
-            prop === "-webkit-backdrop-filter")
-        ) {
-          if (val.trim().toLowerCase() !== "none") {
-            cssStyleViolations += 1;
-          }
-        }
       },
     });
   } catch {
@@ -863,7 +817,14 @@ export function lintDesignPage(params: {
       hint: "Ganti elemen tombol palsu tersebut menjadi <button type=\"button\"> atau <a href=\"#\" data-link=\"page_key\"> agar dapat di-klik, difokus keyboard, dan disimulasikan.",
     });
   }
-  if (semanticInteractiveCount > 0 && !hasInteractiveButtonPseudo) {
+  const allInteractiveUseKit =
+    semanticInteractiveCount > 0 &&
+    kitStyledInteractiveCount === semanticInteractiveCount;
+  if (
+    semanticInteractiveCount > 0 &&
+    !allInteractiveUseKit &&
+    !hasInteractiveButtonPseudo
+  ) {
     warnings.push({
       rule: "L18",
       message:
@@ -887,16 +848,10 @@ export function lintDesignPage(params: {
 
   // L20: objective UI style compliance
   const totalStyleViolations = inlineStyleViolations + cssStyleViolations;
-  if (activeStyleDef && totalStyleViolations > 0) {
-    const styleMessage = isZeroRadiusStyle
-      ? `Ditemukan ${totalStyleViolations} aturan border-radius > 0px yang bertentangan dengan gaya ${activeStyleDef.name}.`
-      : isFlatNoShadowStyle
-        ? `Ditemukan ${totalStyleViolations} aturan box-shadow/blur yang bertentangan dengan gaya Flat Design.`
-        : `Ditemukan ${totalStyleViolations} latar terang eksplisit pada permukaan utama yang bertentangan dengan gaya mode gelap ${activeStyleDef.name}.`;
-
+  if (activeStyleDef && isZeroRadiusStyle && totalStyleViolations > 0) {
     warnings.push({
       rule: "L20",
-      message: styleMessage,
+      message: `Ditemukan ${totalStyleViolations} aturan border-radius > 0px yang bertentangan dengan gaya ${activeStyleDef.name}.`,
       count: totalStyleViolations,
       hint: activeStyleDef.antiPatterns.join(" "),
     });
@@ -915,11 +870,21 @@ export function lintDesignPage(params: {
 
   // L22: Style Kit semantic class conformance
   if (kitControlViolations > 0) {
-    warnings.push({
+    const activePrefixHint = activeStyleKit
+      ? `(.${activeStyleKit.prefix}-* atau .vk-*)`
+      : "(.vk-* atau prefiks kit .nb-*/.cl-*/.gl-*/.mx-*/.nm-*)";
+    const totalKitStyledControls =
+      kitStyledInteractiveCount + kitStyledFieldCount + kitStyledCardCount;
+    const isSevereKitMiss =
+      Boolean(activeStyleKit) &&
+      kitControlViolations >= 2 &&
+      totalKitStyledControls === 0;
+    const targetBucket = isSevereKitMiss ? errors : warnings;
+    targetBucket.push({
       rule: "L22",
-      message: `${kitControlViolations} tombol, kontrol form, atau kartu belum memakai kelas Style Kit (.vk-btn, .vk-input/.vk-field, .vk-card).`,
+      message: `${kitControlViolations} tombol, kontrol form, atau kartu belum memakai kelas Style Kit aktif ${activePrefixHint}.`,
       count: kitControlViolations,
-      hint: "Gunakan kelas kit (.vk-btn*, .vk-input/.vk-select/.vk-textarea, .vk-card) agar hasil identik dengan sampel gaya.",
+      hint: `Gunakan kelas kit aktif ${activePrefixHint} agar hasil identik dengan sampel gaya.`,
     });
   }
 

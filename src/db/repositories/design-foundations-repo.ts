@@ -11,10 +11,12 @@ const SEED_BY_SLUG = new Map<string, DesignFoundationSeed>(
 );
 
 export async function listActiveDesignFoundations(
-  db: AppDatabase | DbTransaction = getDb(),
+  db?: AppDatabase | DbTransaction,
 ): Promise<DesignFoundationSeed[]> {
+  const isExternalTx = db !== undefined;
+  const conn = db ?? getDb();
   try {
-    const dbRows = await db
+    const dbRows = await conn
       .select()
       .from(designFoundations)
       .orderBy(asc(designFoundations.sortOrder));
@@ -48,7 +50,14 @@ export async function listActiveDesignFoundations(
       });
     }
     return [...bySlug.values()].sort((a, b) => a.sortOrder - b.sortOrder);
-  } catch {
+  } catch (err) {
+    const isPgError =
+      typeof err === "object" &&
+      err !== null &&
+      ("code" in err || "severity" in err || "sqlState" in err);
+    if (isExternalTx && isPgError) {
+      throw err;
+    }
     return DEFAULT_DESIGN_FOUNDATIONS;
   }
 }

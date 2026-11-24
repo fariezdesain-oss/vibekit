@@ -4,11 +4,15 @@ import { designPages, designProjects, projects } from "@/db/schema";
 const {
   mockSelect,
   mockDelete,
+  mockInsert,
+  mockUpdate,
   mockGetPrdCompleteness,
   mockEnsureFoundation,
 } = vi.hoisted(() => ({
   mockSelect: vi.fn(),
   mockDelete: vi.fn(),
+  mockInsert: vi.fn(),
+  mockUpdate: vi.fn(),
   mockGetPrdCompleteness: vi.fn(),
   mockEnsureFoundation: vi.fn(),
 }));
@@ -19,8 +23,8 @@ vi.mock("@/db/client", () => ({
     fn({
       select: mockSelect,
       delete: mockDelete,
-      insert: vi.fn(),
-      update: vi.fn(),
+      insert: mockInsert,
+      update: mockUpdate,
     }),
 }));
 
@@ -64,7 +68,10 @@ vi.mock("@/db/repositories/design-foundations-repo", () => ({
 }));
 
 import { saveDesignPlanTx } from "@/db/repositories/design-pages-repo";
-import { startDesignProjectTx } from "@/db/repositories/design-projects-repo";
+import {
+  startDesignProjectTx,
+  updateDesignSetupTx,
+} from "@/db/repositories/design-projects-repo";
 
 const VALID_PAGES = [
   {
@@ -202,5 +209,90 @@ describe("DesignKit setup IDOR & plan edit guards", () => {
     expect(result.ok).toBe(false);
     expect(result.code).toBe("CONFLICT");
     expect(mockDelete).not.toHaveBeenCalled();
+  });
+
+  it("rejects colorMode changes in updateDesignSetupTx once any page is drafted, while allowing pattern-only updates", async () => {
+    const existingDesign = {
+      id: "dp-1",
+      projectId: "proj-1",
+      platform: "web" as const,
+      foundationSlug: null,
+      uiStyle: "neo-brutalism" as const,
+      tokensOverride: {
+        colorMode: "light" as const,
+        effectLevel: "balanced" as const,
+        backgroundPattern: "none",
+      },
+      userBrief: null,
+      status: "building" as const,
+    };
+
+    mockSelect.mockImplementation(() => ({
+      from: (table: unknown) => ({
+        where: () => {
+          if (table === projects) {
+            return { limit: async () => [{ id: "proj-1" }] };
+          }
+          if (table === designProjects) {
+            return { limit: async () => [existingDesign] };
+          }
+          if (table === designPages) {
+            return Promise.resolve([{ status: "draft" }]);
+          }
+          return Promise.resolve([]);
+        },
+      }),
+    }));
+
+    mockUpdate.mockImplementation(() => ({
+      set: (values: Record<string, unknown>) => ({
+        where: () => ({
+          returning: async () => [{ ...existingDesign, ...values }],
+        }),
+      }),
+    }));
+    mockInsert.mockImplementation(() => ({
+      values: () => ({
+        returning: async () => [{ id: "ev-1", projectId: "proj-1" }],
+      }),
+    }));
+
+    const rejected = await updateDesignSetupTx({
+      userId: "user-1",
+      projectId: "proj-1",
+      tokensOverride: {
+        colorMode: "dark",
+        effectLevel: "balanced",
+        backgroundPattern: "dots",
+      },
+    });
+
+    expect(rejected.ok).toBe(false);
+    if (!rejected.ok) {
+      expect(rejected.code).toBe("CONFLICT");
+    }
+
+    const allowedPatternOnly = await updateDesignSetupTx({
+      userId: "user-1",
+      projectId: "proj-1",
+      tokensOverride: {
+        colorMode: "light",
+        effectLevel: "balanced",
+        backgroundPattern: "dots",
+        backgroundPatternTone: "colored",
+        pageBackgroundPatterns: {
+          kasir: { pattern: "grid", tone: "neutral" },
+        },
+      },
+    });
+
+    expect(allowedPatternOnly.ok).toBe(true);
+    if (allowedPatternOnly.ok) {
+      expect(allowedPatternOnly.design.tokensOverride?.backgroundPattern).toBe("dots");
+      expect(allowedPatternOnly.design.tokensOverride?.pageBackgroundPatterns?.kasir).toEqual({
+        pattern: "grid",
+        tone: "neutral",
+      });
+    }
   });
 });

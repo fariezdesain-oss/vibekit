@@ -2,12 +2,17 @@ import { NextResponse } from "next/server";
 import { saveDesignPlanTx } from "@/db/repositories/design-pages-repo";
 import { apiError, isValidUuid, parseJsonBody } from "@/lib/api-response";
 import { requireSession } from "@/lib/auth";
+import { verifySameOriginMutation } from "@/lib/csrf";
 import { dashboardSaveDesignPlanSchema } from "@/lib/schemas/design";
 
 export async function PUT(
   request: Request,
   context: { params: Promise<{ id: string }> },
 ) {
+  if (!verifySameOriginMutation(request.headers, request)) {
+    return apiError("FORBIDDEN", "Permintaan dari origin lain ditolak.", 403);
+  }
+
   const session = await requireSession();
   if (!session) return apiError("UNAUTHORIZED", "Silakan masuk terlebih dahulu.", 401);
 

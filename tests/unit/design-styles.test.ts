@@ -1,14 +1,19 @@
 import { describe, expect, it } from "vitest";
-import { contrastRatio } from "@/design/contrast";
+import { contrastRatio, relativeLuminance } from "@/design/contrast";
 import { DEFAULT_DESIGN_FOUNDATIONS } from "@/design/foundations/catalog";
+import { DESIGN_KIT_ASSETS } from "@/design/kits";
 import {
   buildInteractiveStyleCss,
+  renderBackgroundPatternCss,
   renderFrameHtml,
+  renderKitPaletteBridgeCss,
   renderScopedStylePreviewCss,
 } from "@/design/render";
 import {
+  DEFAULT_DESIGN_UI_STYLE_SLUG,
   DESIGN_UI_STYLES,
   resolveDesignUiStyleBySlug,
+  resolveDesignUiStylePattern,
 } from "@/design/styles/catalog";
 import {
   buildCatalogGoogleFontsHref,
@@ -16,160 +21,251 @@ import {
   resolveDesignTokens,
 } from "@/design/tokens";
 
-describe("DesignKit 37 UI/UX styles & Foundation fusion", () => {
-  it("defines all 37 requested UI/UX styles in exact numbered order with recipes and anti-patterns", () => {
-    expect(DESIGN_UI_STYLES).toHaveLength(37);
+describe("DesignKit 6 Official UI/UX Styles, Optional Color Palettes & Patterns", () => {
+  it("defines all 6 official kit styles matching design/*.zip with native tokens and patterns", () => {
+    expect(DESIGN_UI_STYLES).toHaveLength(6);
     expect(DESIGN_UI_STYLES.map((s) => `${s.number}. ${s.name}`)).toEqual([
-      "1. Minimalism",
-      "2. Flat Design",
-      "3. Flat 2.0 (Semi-Flat)",
-      "4. Swiss / International Typographic Style",
-      "5. Skeuomorphism",
-      "6. Neumorphism (Soft UI)",
-      "7. Glassmorphism",
-      "8. Claymorphism",
-      "9. Liquid Glass / Fluid UI",
-      "10. Brutalism",
-      "11. Neubrutalism",
-      "12. Maximalism",
-      "13. Retro / Y2K Aesthetic",
-      "14. Cyberpunk / Sci-Fi UI",
-      "15. Vaporwave / Synthwave UI",
-      "16. Pixel Art / 8-Bit UI",
-      "17. Bauhaus UI",
-      "18. Bento Grid UI",
-      "19. Material Design",
-      "20. Fluent Design",
-      "21. Spatial UI",
-      "22. Editorial / Magazine Style",
-      "23. Dark Mode UI",
-      "24. Monochromatic UI",
-      "25. High-Contrast UI",
-      "26. Aurora / Mesh Gradient UI",
-      "27. Organic / Hand-Drawn UI",
-      "28. Corporate Memphis",
-      "29. 3D Isometric UI",
-      "30. Collage / Scrapbook UI",
-      "31. Kinetic Typography UI",
-      "32. Scrollytelling",
-      "33. Gamified UI",
-      "34. Generative / AI-Adaptive UI",
-      "35. Material You",
-      "36. Terminal",
-      "37. Manga",
+      "1. Neo Brutalism",
+      "2. Claymorphism",
+      "3. Glassmorphism",
+      "4. Liquid Glass / Fluid UI",
+      "5. Maximalism",
+      "6. Neumorphism",
     ]);
-
-    const uniqueSlugs = new Set(DESIGN_UI_STYLES.map((s) => s.slug));
-    expect(uniqueSlugs.size).toBe(37);
+    expect(DEFAULT_DESIGN_UI_STYLE_SLUG).toBe("neo-brutalism");
 
     for (const style of DESIGN_UI_STYLES) {
+      expect(DESIGN_KIT_ASSETS[style.slug]).toBeDefined();
+      expect(DESIGN_KIT_ASSETS[style.slug].baseCss.length).toBeGreaterThan(1000);
+      expect(DESIGN_KIT_ASSETS[style.slug].catalogBodyHtml).toContain('id="foundation"');
       expect(style.summary.trim().length).toBeGreaterThan(10);
       expect(style.visualTraits.length).toBeGreaterThanOrEqual(2);
       expect(style.cssRecipe.trim().length).toBeGreaterThan(10);
       expect(style.buttonRecipe.trim().length).toBeGreaterThan(10);
       expect(style.antiPatterns.length).toBeGreaterThanOrEqual(1);
+      expect(style.patterns[0]?.id).toBe("none");
+      expect(style.patterns.length).toBeGreaterThanOrEqual(7);
+      expect(
+        contrastRatio(
+          style.nativeTokens.color.text,
+          style.nativeTokens.color.bg,
+        ),
+      ).toBeGreaterThanOrEqual(4.5);
+      expect(
+        contrastRatio(
+          style.nativeTokens.color.text,
+          style.nativeTokens.color.surface,
+        ),
+      ).toBeGreaterThanOrEqual(4.5);
+      expect(
+        contrastRatio(
+          style.nativeTokens.color.primaryContrast,
+          style.nativeTokens.color.primary,
+        ),
+      ).toBeGreaterThanOrEqual(4.5);
     }
+
+    expect(resolveDesignUiStyleBySlug("neubrutalism").slug).toBe("neo-brutalism");
+    expect(resolveDesignUiStyleBySlug("unknown-style").slug).toBe("neo-brutalism");
   });
 
-  it("fuses foundation palette/fonts with UI style modifiers and renders interactive button CSS", () => {
+  it("uses native style colors & typography when palette is null and adapts smoothly when palette is provided", () => {
+    const neoNative = resolveDesignTokens(null, null, "neo-brutalism");
+    expect(neoNative.color.bg).toBe("#FBF9F3");
+    expect(neoNative.color.primary).toBe("#FFD93D");
+    expect(neoNative.font.display).toContain("Space Grotesk");
+
+    const glassNative = resolveDesignTokens(null, null, "glassmorphism");
+    expect(glassNative.mode).toBe("light");
+    expect(glassNative.font.display).toContain("Plus Jakarta Sans");
+
+    const railwayDark = DEFAULT_DESIGN_FOUNDATIONS.find((f) => f.tokens.mode === "dark")!;
+    const glassDark = resolveDesignTokens(railwayDark, null, "glassmorphism");
+    expect(glassDark.mode).toBe("dark");
+
     const ramp = DEFAULT_DESIGN_FOUNDATIONS.find((f) => f.slug === "ramp")!;
+    const adaptedNeo = resolveDesignTokens(ramp, null, "neo-brutalism");
+    expect(adaptedNeo.color.primary).toBe(ramp.tokens.color.primary);
+    expect(adaptedNeo.font.display).toContain("Space Grotesk");
 
-    const pixelTokens = resolveDesignTokens(ramp, null, "pixel-art-8bit");
-    expect(pixelTokens.radius).toEqual({ sm: 0, md: 0, lg: 0 });
-    expect(pixelTokens.font.display).toContain("JetBrains Mono");
-
-    const darkTokens = resolveDesignTokens(ramp, null, "dark-mode");
-    expect(darkTokens.mode).toBe("dark");
-    expect(darkTokens.color.primary).toBe(ramp.tokens.color.primary);
-
-    const monoTokens = resolveDesignTokens(ramp, null, "monochromatic");
-    expect(monoTokens.color.accent).toBe(monoTokens.color.primary);
-
-    const neubrutalCss = renderCssVariables(
-      resolveDesignTokens(ramp, null, "neubrutalism"),
-      "web",
-      "neubrutalism",
-    );
-    expect(neubrutalCss).toContain("--vk-btn-shadow: 3px 3px 0 var(--vk-color-text);");
-
-    const rendered = renderFrameHtml({
-      sanitizedHtml:
-        '<main data-vk-id="v1"><h1>Ramp</h1><button type="button" data-vk-id="v2">Mulai</button></main>',
-      tokens: darkTokens,
-      platform: "web",
-      uiStyle: "glassmorphism",
+    const bridgeCss = renderKitPaletteBridgeCss({
+      uiStyle: "neo-brutalism",
+      tokens: adaptedNeo,
+      hasCustomPalette: true,
     });
-    expect(rendered.html).toContain('class="vk-web vk-style-glassmorphism"');
-    expect(rendered.html).toContain('id="vk-style"');
-    expect(rendered.html).toContain(".vk-btn-pressed");
-    expect(rendered.html).toContain(":hover:not(:disabled)");
-    expect(rendered.html).toContain(":focus-visible");
-    expect(resolveDesignUiStyleBySlug("unknown-style").slug).toBe("minimalism");
+    expect(bridgeCss).toContain(`--nb-primary: ${adaptedNeo.color.primary};`);
+    expect(bridgeCss).toContain(`--nb-bg: ${adaptedNeo.color.bg};`);
+    expect(
+      renderKitPaletteBridgeCss({
+        uiStyle: "neo-brutalism",
+        tokens: neoNative,
+        hasCustomPalette: false,
+      }),
+    ).toBe("");
   });
 
-  it("maintains WCAG AA text/button contrast across all 25 foundations x 37 styles (925 pairs), including dark-primary foundations forced dark", () => {
-    for (const foundation of DEFAULT_DESIGN_FOUNDATIONS) {
+  it("maintains WCAG AA contrast across all 25 optional color palettes x 6 styles (150 pairs)", () => {
+    for (const palette of DEFAULT_DESIGN_FOUNDATIONS) {
       for (const style of DESIGN_UI_STYLES) {
-        const tokens = resolveDesignTokens(foundation, null, style.slug);
-        expect(
-          contrastRatio(tokens.color.text, tokens.color.bg),
-        ).toBeGreaterThanOrEqual(4.5);
+        const tokens = resolveDesignTokens(palette, null, style.slug);
+        expect(contrastRatio(tokens.color.text, tokens.color.bg)).toBeGreaterThanOrEqual(
+          4.5,
+        );
         expect(
           contrastRatio(tokens.color.text, tokens.color.surface),
         ).toBeGreaterThanOrEqual(4.5);
         expect(
           contrastRatio(tokens.color.primaryContrast, tokens.color.primary),
         ).toBeGreaterThanOrEqual(4.5);
-
-        if (style.modifiers.forceMode === "dark") {
-          expect(tokens.mode).toBe("dark");
-          if (foundation.tokens.mode === "light") {
-            expect(
-              contrastRatio(tokens.color.primary, tokens.color.surface),
-            ).toBeGreaterThanOrEqual(3.5);
-          }
-        }
       }
     }
-
-    const calCom = DEFAULT_DESIGN_FOUNDATIONS.find((f) => f.slug === "cal-com")!;
-    const ditto = DEFAULT_DESIGN_FOUNDATIONS.find((f) => f.slug === "ditto")!;
-    expect(resolveDesignTokens(calCom, null, "dark-mode").color.primary).toBe("#F4F4F6");
-    expect(resolveDesignTokens(ditto, null, "cyberpunk-scifi").color.primary).toBe("#F5D016");
   });
 
-  it("loads authentic brand Google Fonts for catalog, uses :where() specificity & color-mix() tinting, and scopes setup preview CSS", () => {
+  it("renders background pattern CSS and valid frame HTML with pattern & Google Fonts", () => {
     const fontsHref = buildCatalogGoogleFontsHref(DEFAULT_DESIGN_FOUNDATIONS);
-    expect(fontsHref).toContain("Cal%20Sans:wght@400");
-    expect(fontsHref).toContain("Geist:wght@400;500;600;700");
-    expect(fontsHref).toContain("IBM%20Plex%20Serif");
-    expect(fontsHref).toContain("Barlow%20Condensed");
+    expect(fontsHref).toContain("Space%20Grotesk");
+    expect(fontsHref).toContain("Bungee:wght@400");
+    expect(fontsHref).not.toContain("Bungee:wght@400;600");
+
+    const pattern = resolveDesignUiStylePattern("claymorphism", "bubbles");
+    expect(pattern.id).toBe("bubbles");
+    expect(resolveDesignUiStylePattern("claymorphism", "nonexistent").id).toBe("none");
+
+    const patternCss = renderBackgroundPatternCss({
+      uiStyle: "claymorphism",
+      patternId: "bubbles",
+    });
+    expect(patternCss).toContain("background-image");
 
     const glassCss = buildInteractiveStyleCss("glassmorphism");
-    expect(glassCss).toContain(":where(button,");
+    expect(glassCss).toContain(":where(button");
     expect(glassCss).toContain("color-mix(in srgb, var(--vk-color-primary)");
-    expect(glassCss).not.toContain("rgba(56, 189, 248");
 
-    const auroraCss = buildInteractiveStyleCss("aurora-mesh-gradient");
-    expect(auroraCss).toContain("color-mix(in srgb, var(--vk-color-accent)");
-    expect(auroraCss).not.toContain("rgba(168, 85, 247");
-
-    const ramp = DEFAULT_DESIGN_FOUNDATIONS.find((f) => f.slug === "ramp")!;
-    const scoped = renderScopedStylePreviewCss({
-      tokens: resolveDesignTokens(ramp, null, "cyberpunk-scifi"),
+    const railwayPalette = DEFAULT_DESIGN_FOUNDATIONS.find(
+      (f) => f.tokens.mode === "dark",
+    )!;
+    const darkGlassTokens = resolveDesignTokens(
+      railwayPalette,
+      null,
+      "glassmorphism",
+    );
+    const rendered = renderFrameHtml({
+      sanitizedHtml:
+        '<main data-vk-id="v1"><h1>Glass</h1><button type="button" class="gl-btn gl-btn--primary" data-vk-id="v2">Mulai</button></main>',
+      tokens: darkGlassTokens,
       platform: "web",
-      uiStyle: "cyberpunk-scifi",
+      uiStyle: "glassmorphism",
+      backgroundPattern: "aurora",
+      hasCustomPalette: true,
+    });
+    expect(rendered.html).toContain('data-theme="dark"');
+    expect(rendered.html).toContain('data-vk-pattern="aurora"');
+    expect(rendered.html).toContain('id="vk-pattern"');
+    expect(rendered.html).toContain('id="vk-style"');
+
+    const scoped = renderScopedStylePreviewCss({
+      tokens: darkGlassTokens,
+      platform: "web",
+      uiStyle: "glassmorphism",
+      backgroundPattern: "aurora",
+      hasCustomPalette: true,
       scopeClass: "vk-setup-preview",
     });
     expect(scoped).toContain(".vk-setup-preview {");
-    expect(scoped).toContain(".vk-setup-preview.vk-style-cyberpunk-scifi");
+    expect(scoped).toContain(".vk-setup-preview.vk-style-glassmorphism");
 
-    // Ensures --vk-shadow-1 never creates a self-referential CSS variable cycle
     for (const style of DESIGN_UI_STYLES) {
-      const resolved = resolveDesignTokens(ramp, null, style.slug);
+      const resolved = resolveDesignTokens(null, null, style.slug);
       expect(resolved.shadow.s1).not.toContain("var(--vk-shadow-");
       const varsCss = renderCssVariables(resolved, "web", style.slug);
       expect(varsCss).not.toContain("--vk-shadow-1: var(--vk-shadow-1)");
+    }
+
+    const catalogHref = buildCatalogGoogleFontsHref([]);
+    expect(catalogHref).toContain("Space%20Grotesk:wght@500;700");
+    expect(catalogHref).toContain("Fredoka:wght@400;500;600;700");
+    expect(catalogHref).toContain("Manrope:wght@400;500;600;700;800");
+    expect(catalogHref).toContain("DM%20Sans:wght@400;500;600;700;800");
+    expect(catalogHref).toContain("JetBrains%20Mono:wght@400;500");
+    expect(catalogHref).toContain("Plus%20Jakarta%20Sans:wght@600;700;800");
+    expect(catalogHref).toContain("Bungee:wght@400");
+  });
+
+  it("supports dark and light colorMode overrides across all 6 styles with WCAG AA contrast", () => {
+    const lightFoundation = DEFAULT_DESIGN_FOUNDATIONS.find((f) => f.tokens.mode === "light")!;
+    const darkFoundation = DEFAULT_DESIGN_FOUNDATIONS.find((f) => f.tokens.mode === "dark")!;
+
+    for (const style of DESIGN_UI_STYLES) {
+      const darkNative = resolveDesignTokens(null, { colorMode: "dark" }, style.slug);
+      expect(darkNative.mode).toBe("dark");
+      expect(relativeLuminance(darkNative.color.bg)).toBeLessThan(0.18);
+      expect(contrastRatio(darkNative.color.text, darkNative.color.bg)).toBeGreaterThanOrEqual(4.5);
+      expect(contrastRatio(darkNative.color.text, darkNative.color.surface)).toBeGreaterThanOrEqual(
+        4.5,
+      );
+      expect(
+        contrastRatio(darkNative.color.primaryContrast, darkNative.color.primary),
+      ).toBeGreaterThanOrEqual(4.5);
+
+      const forcedDarkPalette = resolveDesignTokens(
+        lightFoundation,
+        { colorMode: "dark" },
+        style.slug,
+      );
+      expect(forcedDarkPalette.mode).toBe("dark");
+      expect(
+        contrastRatio(forcedDarkPalette.color.text, forcedDarkPalette.color.bg),
+      ).toBeGreaterThanOrEqual(4.5);
+      expect(
+        contrastRatio(forcedDarkPalette.color.text, forcedDarkPalette.color.surface),
+      ).toBeGreaterThanOrEqual(4.5);
+
+      const forcedLightPalette = resolveDesignTokens(
+        darkFoundation,
+        { colorMode: "light" },
+        style.slug,
+      );
+      expect(forcedLightPalette.mode).toBe("light");
+      expect(
+        contrastRatio(forcedLightPalette.color.text, forcedLightPalette.color.bg),
+      ).toBeGreaterThanOrEqual(4.5);
+      expect(
+        contrastRatio(forcedLightPalette.color.text, forcedLightPalette.color.surface),
+      ).toBeGreaterThanOrEqual(4.5);
+    }
+  });
+
+  it("generates both light and dark adaptive background pattern CSS across all 6 styles (neutral & colored)", () => {
+    for (const style of DESIGN_UI_STYLES) {
+      const nonNonePatterns = style.patterns.filter((p) => p.id !== "none");
+      expect(nonNonePatterns.length).toBeGreaterThan(0);
+
+      for (const pat of nonNonePatterns) {
+        for (const tone of ["neutral", "colored"] as const) {
+          const fullCss = renderBackgroundPatternCss({
+            uiStyle: style.slug,
+            patternId: pat.id,
+            tone,
+          });
+          expect(fullCss).toContain(
+            `body[data-vk-pattern="${pat.id}"][data-vk-pattern-tone="${tone}"]`,
+          );
+          expect(fullCss).toContain(
+            `html[data-theme="dark"] body[data-vk-pattern="${pat.id}"][data-vk-pattern-tone="${tone}"]`,
+          );
+
+          const scopedCss = renderBackgroundPatternCss({
+            uiStyle: style.slug,
+            patternId: pat.id,
+            tone,
+            scopeSelector: ".vk-setup-preview",
+          });
+          expect(scopedCss).toContain(`.vk-setup-preview[data-vk-pattern="${pat.id}"]`);
+          expect(scopedCss).toContain(
+            `.vk-setup-preview[data-theme="dark"][data-vk-pattern="${pat.id}"]`,
+          );
+        }
+      }
     }
   });
 });

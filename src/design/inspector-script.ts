@@ -13,13 +13,40 @@ export function getFrameInspectorScript(): string {
 
   var protoGetAttr = typeof Element !== 'undefined' && Element.prototype && Element.prototype.getAttribute;
   var protoQuerySel = typeof Element !== 'undefined' && Element.prototype && Element.prototype.querySelector;
+  var protoDocQuerySel = typeof Document !== 'undefined' && Document.prototype && Document.prototype.querySelector;
+  var protoQuerySelAll = typeof Element !== 'undefined' && Element.prototype && Element.prototype.querySelectorAll;
+  var protoDocQuerySelAll = typeof Document !== 'undefined' && Document.prototype && Document.prototype.querySelectorAll;
+  var protoTagNameDesc = typeof Element !== 'undefined' && Element.prototype && Object.getOwnPropertyDescriptor ? Object.getOwnPropertyDescriptor(Element.prototype, 'tagName') : null;
+  var protoTagNameGet = protoTagNameDesc && typeof protoTagNameDesc.get === 'function' ? protoTagNameDesc.get : null;
   function getAttr(el, name) {
     if (!el || !protoGetAttr) return null;
     try { return protoGetAttr.call(el, name); } catch (_e) { return null; }
   }
+  function getTagName(el) {
+    if (!el) return '';
+    if (protoTagNameGet) {
+      try {
+        var tn = protoTagNameGet.call(el);
+        return typeof tn === 'string' ? tn.toLowerCase() : '';
+      } catch (_e) { /* fallback below */ }
+    }
+    return typeof el.tagName === 'string' ? el.tagName.toLowerCase() : '';
+  }
   function querySel(root, sel) {
-    if (!root || !protoQuerySel) return null;
+    if (!root) return null;
+    if (root === document && protoDocQuerySel) {
+      try { return protoDocQuerySel.call(root, sel); } catch (_e) { return null; }
+    }
+    if (!protoQuerySel) return null;
     try { return protoQuerySel.call(root, sel); } catch (_e) { return null; }
+  }
+  function querySelAll(root, sel) {
+    if (!root) return [];
+    if (root === document && protoDocQuerySelAll) {
+      try { return protoDocQuerySelAll.call(root, sel); } catch (_e) { return []; }
+    }
+    if (!protoQuerySelAll) return [];
+    try { return protoQuerySelAll.call(root, sel); } catch (_e) { return []; }
   }
 
   function makeBoxStyle(borderColor, bgColor, zIdx) {
@@ -78,7 +105,7 @@ export function getFrameInspectorScript(): string {
   }
 
   function isStructuralDiv(el) {
-    if (!el || !el.tagName || el.tagName.toLowerCase() !== 'div') return false;
+    if (getTagName(el) !== 'div') return false;
     if (el.classList && el.classList.contains('vk-screen')) return false;
     if (isOversizedWrapper(el)) return false;
     var r = el.getBoundingClientRect();
@@ -87,17 +114,17 @@ export function getFrameInspectorScript(): string {
   }
 
   function getAreaLabel(el) {
-    if (!el || !el.tagName) return 'Elemen';
-    var tag = el.tagName.toLowerCase();
+    var tag = getTagName(el);
+    if (!tag) return 'Elemen';
     if (SEMANTIC_TAGS[tag]) return SEMANTIC_TAGS[tag];
     if (INTERACTIVE_TAGS[tag]) return INTERACTIVE_TAGS[tag];
-    var role = (el.getAttribute && el.getAttribute('role') || '').toLowerCase();
+    var role = (getAttr(el, 'role') || '').toLowerCase();
     if (role === 'banner') return 'Area Header';
     if (role === 'navigation') return 'Area Navigasi';
     if (role === 'contentinfo') return 'Area Footer';
     if (role === 'dialog') return 'Area Dialog';
     if (role === 'button') return 'Tombol';
-    var cls = (el.getAttribute && el.getAttribute('class') || '').toLowerCase();
+    var cls = (getAttr(el, 'class') || '').toLowerCase();
     if (/header|topbar|navbar|appbar/.test(cls)) return 'Area Header';
     if (/hero|banner/.test(cls)) return 'Area Hero';
     if (/sidebar|drawer/.test(cls)) return 'Area Sidebar';
@@ -111,10 +138,10 @@ export function getFrameInspectorScript(): string {
   }
 
   function isSemanticContainer(el) {
-    if (!el || !el.tagName) return false;
+    var tag = getTagName(el);
+    if (!tag) return false;
     if (el.classList && el.classList.contains('vk-screen')) return false;
     if (isOversizedWrapper(el)) return false;
-    var tag = el.tagName.toLowerCase();
     if (tag === 'main') return false;
     if (SEMANTIC_TAGS[tag]) return true;
     var role = (getAttr(el, 'role') || '').toLowerCase();
@@ -136,13 +163,13 @@ export function getFrameInspectorScript(): string {
   function resolveAreaTarget(target) {
     var rawEl = findVkEl(target);
     if (!rawEl) return null;
-    var rawTag = rawEl.tagName.toLowerCase();
+    var rawTag = getTagName(rawEl);
     if (INTERACTIVE_TAGS[rawTag] || (getAttr(rawEl, 'role') || '').toLowerCase() === 'button') {
       return rawEl;
     }
     var cur = rawEl;
     while (cur && cur !== document.body && cur !== document.documentElement) {
-      var curTag = cur.tagName ? cur.tagName.toLowerCase() : '';
+      var curTag = getTagName(cur);
       if (
         getAttr(cur, 'data-vk-id') &&
         (INTERACTIVE_TAGS[curTag] ||
@@ -158,7 +185,7 @@ export function getFrameInspectorScript(): string {
 
   function extractSnippet(el) {
     if (!el) return '';
-    var aria = el.getAttribute && el.getAttribute('aria-label');
+    var aria = getAttr(el, 'aria-label');
     if (aria) return String(aria).trim().slice(0, 80);
     return (el.textContent || '').replace(/\\s+/g, ' ').trim().slice(0, 80);
   }
@@ -168,9 +195,9 @@ export function getFrameInspectorScript(): string {
     var seen = {};
     var cur = startEl;
     while (cur && cur !== document.body && cur !== document.documentElement && list.length < 8) {
-      var id = cur.getAttribute && cur.getAttribute('data-vk-id');
+      var id = getAttr(cur, 'data-vk-id');
       if (id && !seen[id]) {
-        var tag = cur.tagName.toLowerCase();
+        var tag = getTagName(cur);
         var keep = cur === startEl || isSemanticContainer(cur) || Boolean(INTERACTIVE_TAGS[tag]);
         if (keep) {
           seen[id] = true;
@@ -209,7 +236,7 @@ export function getFrameInspectorScript(): string {
 
     var labelText = getAreaLabel(targetEl);
     var snippet = extractSnippet(targetEl);
-    if (INTERACTIVE_TAGS[targetEl.tagName.toLowerCase()] && snippet) {
+    if (INTERACTIVE_TAGS[getTagName(targetEl)] && snippet) {
       labelText = labelText + ': ' + snippet.slice(0, 28);
     }
     labelEl.textContent = labelText;
@@ -221,8 +248,8 @@ export function getFrameInspectorScript(): string {
   }
 
   function makeDummyValue(field) {
-    var type = (field.getAttribute('type') || field.tagName || 'text').toLowerCase();
-    var hint = ((field.getAttribute('name') || '') + ' ' + (field.getAttribute('placeholder') || '')).toLowerCase();
+    var type = (getAttr(field, 'type') || getTagName(field) || 'text').toLowerCase();
+    var hint = ((getAttr(field, 'name') || '') + ' ' + (getAttr(field, 'placeholder') || '')).toLowerCase();
     if (type === 'password') return '••••••••';
     if (type === 'email' || /email|surel/.test(hint)) return 'admin@contoh.id';
     if (type === 'tel' || /hp|telp|phone|wa/.test(hint)) return '081234567890';
@@ -235,20 +262,20 @@ export function getFrameInspectorScript(): string {
   function collectDummyFormData(triggerEl, actionKind) {
     var form = triggerEl.closest ? triggerEl.closest('form') : null;
     if (!form && actionKind !== 'submit') return [];
-    var scope = form || (triggerEl.tagName && triggerEl.tagName.toLowerCase() === 'form' ? triggerEl : null) || (triggerEl.closest ? triggerEl.closest('section, article, main, div') : null);
+    var scope = form || (getTagName(triggerEl) === 'form' ? triggerEl : null) || (triggerEl.closest ? triggerEl.closest('section, article, main, div') : null);
     if (!scope) return [];
-    var fields = scope.querySelectorAll('input, select, textarea');
+    var fields = querySelAll(scope, 'input, select, textarea');
     var entries = [];
     for (var i = 0; i < fields.length && entries.length < 8; i++) {
       var f = fields[i];
-      var t = (f.getAttribute('type') || '').toLowerCase();
+      var t = (getAttr(f, 'type') || '').toLowerCase();
       if (t === 'hidden' || t === 'submit' || t === 'button' || t === 'reset' || t === 'image') continue;
       var val = '';
       if (t === 'file') {
         val = (f.files && f.files.length > 0 && f.files[0].name) ? f.files[0].name : 'contoh-berkas.pdf';
       } else if (t === 'checkbox' || t === 'radio') {
         val = f.checked ? 'Dipilih' : 'Tidak dipilih';
-      } else if (f.tagName.toLowerCase() === 'select') {
+      } else if (getTagName(f) === 'select') {
         var opt = f.options && f.selectedIndex >= 0 ? f.options[f.selectedIndex] : null;
         val = opt ? (opt.text || opt.value || 'Pilihan 1') : 'Pilihan 1';
       } else {
@@ -266,10 +293,10 @@ export function getFrameInspectorScript(): string {
           val = '••••••••';
         }
       }
-      var lbl = f.getAttribute('aria-label') || f.getAttribute('placeholder') || f.getAttribute('name') || ('Field #' + (i + 1));
-      var idAttr = f.getAttribute('id');
+      var lbl = getAttr(f, 'aria-label') || getAttr(f, 'placeholder') || getAttr(f, 'name') || ('Field #' + (i + 1));
+      var idAttr = getAttr(f, 'id');
       if (idAttr) {
-        var labelEl = scope.querySelector('label[for="' + escapeSelectorValue(idAttr) + '"]');
+        var labelEl = querySel(scope, 'label[for="' + escapeSelectorValue(idAttr) + '"]');
         if (labelEl && labelEl.textContent) {
           lbl = labelEl.textContent.replace(/\\s+/g, ' ').trim();
         }
@@ -286,7 +313,7 @@ export function getFrameInspectorScript(): string {
 
   function dispatchDummyAction(triggerEl, forcedKind) {
     var vkEl = findVkEl(triggerEl) || triggerEl;
-    var tag = triggerEl.tagName.toLowerCase();
+    var tag = getTagName(triggerEl);
     var form = triggerEl.closest ? triggerEl.closest('form') : null;
     var kind = forcedKind || (tag === 'a' ? 'link' : (form && (tag === 'form' || (getAttr(triggerEl, 'type') || 'submit').toLowerCase() === 'submit') ? 'submit' : 'button'));
     var rawAttr = (getAttr(triggerEl, 'data-vk-target') || getAttr(triggerEl, 'data-link')) || (form ? (getAttr(form, 'data-vk-target') || getAttr(form, 'data-link')) : null);
@@ -324,19 +351,17 @@ export function getFrameInspectorScript(): string {
     } else if (ev.data.type === 'vk-clear-selection') {
       paintBox(selectedBox, selectedLabel, null);
     } else if (ev.data.type === 'vk-highlight-target' && typeof ev.data.vk_id === 'string') {
-      var targetNode = querySel(document, '[data-vk-id="' + escapeSelectorValue(ev.data.vk_id) + '"]');
+      var targetNode = querySel(document.documentElement || document, '[data-vk-id="' + escapeSelectorValue(ev.data.vk_id) + '"]');
       paintBox(selectedBox, selectedLabel, targetNode);
     }
   });
 
   function closeOpenTargetModal() {
     var closed = false;
-    if (document.querySelectorAll) {
-      var openModals = document.querySelectorAll('.vk-modal[data-open="true"]');
-      for (var i = 0; i < openModals.length; i += 1) {
-        openModals[i].removeAttribute('data-open');
-        closed = true;
-      }
+    var openModals = querySelAll(document, '.vk-modal[data-open="true"]');
+    for (var i = 0; i < openModals.length; i += 1) {
+      openModals[i].removeAttribute('data-open');
+      closed = true;
     }
     var hash = window.location && window.location.hash ? window.location.hash.slice(1) : '';
     if (hash) {
@@ -354,7 +379,7 @@ export function getFrameInspectorScript(): string {
   }
 
   function handleInPageModalHashLink(trigger) {
-    if (!trigger || !trigger.tagName || trigger.tagName.toLowerCase() !== 'a') return false;
+    if (getTagName(trigger) !== 'a') return false;
     var href = (getAttr(trigger, 'href') || '').trim();
     if (!href || href.charAt(0) !== '#') return false;
     var id = href.slice(1);
@@ -420,8 +445,8 @@ export function getFrameInspectorScript(): string {
   var DRAG_PAN_THRESHOLD_PX = 5;
 
   function isEditableFormControl(el) {
-    if (!el || !el.tagName) return false;
-    var t = el.tagName.toLowerCase();
+    var t = getTagName(el);
+    if (!t) return false;
     return t === 'input' || t === 'textarea' || t === 'select' || t === 'option';
   }
 
@@ -524,8 +549,8 @@ export function getFrameInspectorScript(): string {
     ev.stopPropagation();
     if (commentMode) return;
     var form = ev.target;
-    if (form && form.tagName && form.tagName.toLowerCase() === 'form') {
-      var submitBtn = form.querySelector('button[type="submit"], button:not([type]), input[type="submit"]');
+    if (form && getTagName(form) === 'form') {
+      var submitBtn = querySel(form, 'button[type="submit"], button:not([type]), input[type="submit"]');
       dispatchDummyAction(submitBtn || form, 'submit');
     }
   }, true);
@@ -540,7 +565,7 @@ export function getFrameInspectorScript(): string {
 
   function closeOpenDropdowns(exceptEl) {
     var closed = false;
-    var openDds = document.querySelectorAll('.vk-dropdown[open]');
+    var openDds = querySelAll(document, '.vk-dropdown[open]');
     for (var i = 0; i < openDds.length; i += 1) {
       if (exceptEl && openDds[i] === exceptEl) continue;
       openDds[i].removeAttribute('open');
@@ -570,7 +595,7 @@ export function getFrameInspectorScript(): string {
           var valEl = querySel(ddOwner, '.vk-dropdown-value');
           if (valEl && labelTextVal) valEl.textContent = labelTextVal;
           if (optVal) ddOwner.setAttribute('data-value', optVal);
-          var allOpts = ddOwner.querySelectorAll('.vk-dropdown-option');
+          var allOpts = querySelAll(ddOwner, '.vk-dropdown-option');
           for (var oi = 0; oi < allOpts.length; oi += 1) {
             allOpts[oi].setAttribute('aria-selected', allOpts[oi] === ddOption ? 'true' : 'false');
           }
@@ -622,8 +647,8 @@ export function getFrameInspectorScript(): string {
     var r = el.getBoundingClientRect();
     window.parent.postMessage({
       type: 'vk-select',
-      vk_id: el.getAttribute('data-vk-id'),
-      tag: el.tagName.toLowerCase(),
+      vk_id: getAttr(el, 'data-vk-id'),
+      tag: getTagName(el),
       area_label: getAreaLabel(el),
       text: extractSnippet(el),
       rect: { x: Math.round(r.left), y: Math.round(r.top), width: Math.round(r.width), height: Math.round(r.height) },

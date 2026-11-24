@@ -224,7 +224,7 @@ async function main() {
   assert.ok(
     styleRefRes.contents[0] &&
       "text" in styleRefRes.contents[0] &&
-      styleRefRes.contents[0].text.includes("vk-sec-identitas"),
+      styleRefRes.contents[0].text.includes('id="foundation"'),
     "style-reference resource must return showcase specimen HTML",
   );
   console.log("[PASS] get_design_context ui_style.kit & style-reference resource verified");

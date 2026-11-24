@@ -5,7 +5,7 @@ import { useEffect, useState } from "react";
 let cachedRuntimeCode: string | null = null;
 let inflightPromise: Promise<string | null> | null = null;
 
-async function loadMotionRuntimeCode(): Promise<string | null> {
+export async function loadMotionRuntimeCode(): Promise<string | null> {
   if (cachedRuntimeCode) return cachedRuntimeCode;
   if (typeof window === "undefined" || typeof fetch !== "function") return null;
 
@@ -17,10 +17,18 @@ async function loadMotionRuntimeCode(): Promise<string | null> {
         cachedRuntimeCode = code;
         return cachedRuntimeCode;
       })
-      .catch(() => null);
+      .catch(() => null)
+      .finally(() => {
+        inflightPromise = null;
+      });
   }
 
   return inflightPromise;
+}
+
+export function resetMotionRuntimeCacheForTest(): void {
+  cachedRuntimeCode = null;
+  inflightPromise = null;
 }
 
 /**

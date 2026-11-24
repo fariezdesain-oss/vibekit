@@ -21,7 +21,10 @@ import {
   tasks,
 } from "@/db/schema";
 import { pickReadableContrast } from "@/design/contrast";
-import type { DesignUiStyleSlug } from "@/design/styles/catalog";
+import {
+  DEFAULT_DESIGN_UI_STYLE_SLUG,
+  type DesignUiStyleSlug,
+} from "@/design/styles/catalog";
 import type {
   DesignPlatform,
   DesignTokensOverride,
@@ -219,18 +222,25 @@ export async function startDesignProjectTx(params: {
   userId: string;
   projectId: string;
   platform: DesignPlatform;
-  foundationSlug: string;
+  foundationSlug?: string | null;
   uiStyle?: DesignUiStyleSlug;
   tokensOverride?: DesignTokensOverride | null;
   userBrief?: string | null;
 }) {
-  const foundation = await resolveDesignFoundationBySlug(params.foundationSlug);
-  if (!foundation) {
-    return {
-      ok: false as const,
-      code: "VALIDATION_FAILED" as const,
-      message: `Fondasi desain "${params.foundationSlug}" tidak ditemukan.`,
-    };
+  const normalizedFoundationSlug =
+    typeof params.foundationSlug === "string" && params.foundationSlug.trim().length > 0
+      ? params.foundationSlug.trim()
+      : null;
+
+  if (normalizedFoundationSlug) {
+    const foundation = await resolveDesignFoundationBySlug(normalizedFoundationSlug);
+    if (!foundation) {
+      return {
+        ok: false as const,
+        code: "VALIDATION_FAILED" as const,
+        message: `Palet warna "${normalizedFoundationSlug}" tidak ditemukan.`,
+      };
+    }
   }
 
   if (params.tokensOverride?.primary) {
@@ -288,9 +298,12 @@ export async function startDesignProjectTx(params: {
       };
     }
 
-    await ensureFoundationRowInDb(params.foundationSlug, tx);
+    if (normalizedFoundationSlug) {
+      await ensureFoundationRowInDb(normalizedFoundationSlug, tx);
+    }
 
-    const uiStyle: DesignUiStyleSlug = params.uiStyle ?? "minimalism";
+    const uiStyle: DesignUiStyleSlug =
+      params.uiStyle ?? DEFAULT_DESIGN_UI_STYLE_SLUG;
     let created;
     try {
       const [insertedRow] = await tx
@@ -298,7 +311,7 @@ export async function startDesignProjectTx(params: {
         .values({
           projectId: params.projectId,
           platform: params.platform,
-          foundationSlug: params.foundationSlug,
+          foundationSlug: normalizedFoundationSlug,
           uiStyle,
           tokensOverride: params.tokensOverride ?? null,
           userBrief: normalizeUserBrief(params.userBrief),
@@ -320,7 +333,7 @@ export async function startDesignProjectTx(params: {
     await recordEventInTx(tx, params.projectId, "design.status_changed", {
       status: "planning",
       platform: params.platform,
-      foundationSlug: params.foundationSlug,
+      foundationSlug: normalizedFoundationSlug,
       uiStyle,
     });
 
@@ -332,20 +345,24 @@ export async function updateDesignSetupTx(params: {
   userId: string;
   projectId: string;
   platform?: DesignPlatform;
-  foundationSlug?: string;
+  foundationSlug?: string | null;
   uiStyle?: DesignUiStyleSlug;
   tokensOverride?: DesignTokensOverride | null;
   userBrief?: string | null;
 }) {
-  if (params.foundationSlug) {
-    const foundation = await resolveDesignFoundationBySlug(
-      params.foundationSlug,
-    );
+  const hasFoundationUpdate = params.foundationSlug !== undefined;
+  const nextFoundationSlug =
+    typeof params.foundationSlug === "string" && params.foundationSlug.trim().length > 0
+      ? params.foundationSlug.trim()
+      : null;
+
+  if (hasFoundationUpdate && nextFoundationSlug) {
+    const foundation = await resolveDesignFoundationBySlug(nextFoundationSlug);
     if (!foundation) {
       return {
         ok: false as const,
         code: "VALIDATION_FAILED" as const,
-        message: `Fondasi desain "${params.foundationSlug}" tidak ditemukan.`,
+        message: `Palet warna "${nextFoundationSlug}" tidak ditemukan.`,
       };
     }
   }
@@ -401,13 +418,40 @@ export async function updateDesignSetupTx(params: {
       .from(designPages)
       .where(eq(designPages.projectId, params.projectId));
 
+    const hasPrimaryChange =
+      params.tokensOverride !== undefined &&
+      (params.tokensOverride?.primary ?? undefined) !==
+        (design.tokensOverride?.primary ?? undefined);
+    const hasRadiusChange =
+      params.tokensOverride !== undefined &&
+      (params.tokensOverride?.radiusPreset ?? undefined) !==
+        (design.tokensOverride?.radiusPreset ?? undefined);
+    const hasEffectChange =
+      params.tokensOverride !== undefined &&
+      (params.tokensOverride?.effectLevel ?? undefined) !==
+        (design.tokensOverride?.effectLevel ?? undefined);
+    const hasColorModeChange =
+      params.tokensOverride !== undefined &&
+      (params.tokensOverride?.colorMode ?? undefined) !==
+        (design.tokensOverride?.colorMode ?? undefined);
+
+    const isStructuralUpdate =
+      params.platform !== undefined ||
+      params.foundationSlug !== undefined ||
+      params.uiStyle !== undefined ||
+      params.userBrief !== undefined ||
+      hasPrimaryChange ||
+      hasRadiusChange ||
+      hasEffectChange ||
+      hasColorModeChange;
+
     const draftedCount = pages.filter((p) => p.status !== "planned").length;
-    if (!canModifyDesignSetup(draftedCount)) {
+    if (isStructuralUpdate && !canModifyDesignSetup(draftedCount)) {
       return {
         ok: false as const,
         code: "CONFLICT" as const,
         message:
-          "Platform dan fondasi terkunci karena sudah ada halaman yang dibuat. Hapus desain jika ingin mulai ulang.",
+          "Platform, palet warna, dan gaya terkunci karena sudah ada halaman yang dibuat. Hapus desain jika ingin mulai ulang.",
       };
     }
 
@@ -421,15 +465,17 @@ export async function updateDesignSetupTx(params: {
       };
     }
 
-    if (params.foundationSlug) {
-      await ensureFoundationRowInDb(params.foundationSlug, tx);
+    if (hasFoundationUpdate && nextFoundationSlug) {
+      await ensureFoundationRowInDb(nextFoundationSlug, tx);
     }
 
     const [updated] = await tx
       .update(designProjects)
       .set({
         platform: targetPlatform,
-        foundationSlug: params.foundationSlug ?? design.foundationSlug,
+        foundationSlug: hasFoundationUpdate
+          ? nextFoundationSlug
+          : design.foundationSlug,
         uiStyle: params.uiStyle ?? design.uiStyle,
         tokensOverride:
           params.tokensOverride !== undefined

@@ -2,8 +2,11 @@ import * as csstree from "css-tree";
 import { describe, expect, it } from "vitest";
 import { DEFAULT_DESIGN_FOUNDATIONS } from "@/design/foundations/catalog";
 import {
+  buildInteractiveStyleCss,
   renderFrameHtml,
   renderKitCss,
+  renderKitPaletteBridgeCss,
+  renderKitRadiusBridgeCss,
   renderScopedStylePreviewCss,
   scopeCssToSelector,
 } from "@/design/render";
@@ -83,13 +86,13 @@ describe("DesignKit Style Kit base/motion CSS and renderFrameHtml injection", ()
   const ramp = DEFAULT_DESIGN_FOUNDATIONS.find((f) => f.slug === "ramp")!;
 
   it("renderFrameHtml injects <style id=\"vk-kit\"> after #vk-base and before #vk-style", () => {
-    const tokens = resolveDesignTokens(ramp, null, "minimalism");
+    const tokens = resolveDesignTokens(ramp, null, "neo-brutalism");
     const rendered = renderFrameHtml({
       sanitizedHtml:
-        '<main data-vk-id="v1"><h1>Kasir</h1><button class="vk-btn vk-btn--primary" type="button">Simpan</button></main>',
+        '<main data-vk-id="v1"><h1>Kasir</h1><button class="nb-btn nb-btn--primary" type="button">Simpan</button></main>',
       tokens,
       platform: "web",
-      uiStyle: "minimalism",
+      uiStyle: "neo-brutalism",
     });
 
     const tokensIdx = rendered.html.indexOf('id="vk-tokens"');
@@ -140,11 +143,16 @@ describe("DesignKit Style Kit base/motion CSS and renderFrameHtml injection", ()
     expect(foundReducedMotionRule).toBe(true);
   });
 
-  it("all selectors in #vk-kit use :where(...) so class/state specificity stays 0", () => {
+  it("base, motion, dropdown, and sidebar-hover kit selectors use :where(...) so class/state specificity stays 0", () => {
     for (const style of DESIGN_UI_STYLES) {
+      const kit = resolveStyleKit(style.slug);
+      expect(kit.asset.baseCss.length).toBeGreaterThan(1000);
       for (const platform of ["web", "mobile"] as const) {
-        const css = renderKitCss(style.slug, platform);
-        const selectorNodes = collectRuleSelectorNodes(css);
+        const coreCss = [
+          renderBaseKitCss(platform),
+          renderMotionKitCss(kit.motion, kit.dials.motion),
+        ].join("\n");
+        const selectorNodes = collectRuleSelectorNodes(coreCss);
         expect(selectorNodes.length).toBeGreaterThan(20);
         for (const selNode of selectorNodes) {
           expect(hasZeroNonElementSpecificity(selNode)).toBe(true);
@@ -182,7 +190,7 @@ describe("DesignKit Style Kit base/motion CSS and renderFrameHtml injection", ()
   });
 
   it("includes all required base kit component classes and enter stagger rules", () => {
-    const css = renderKitCss("bento-grid", "web");
+    const css = renderKitCss("maximalism", "web");
     const requiredClasses = [
       ".vk-btn",
       ".vk-btn--primary",
@@ -243,19 +251,29 @@ describe("DesignKit Style Kit base/motion CSS and renderFrameHtml injection", ()
   });
 
   it("legacy frame without .vk-* kit classes preserves #vk-style and agent CSS overrides", () => {
-    const tokens = resolveDesignTokens(ramp, null, "neubrutalism");
+    const tokens = resolveDesignTokens(ramp, null, "neo-brutalism");
     const rendered = renderFrameHtml({
       sanitizedHtml:
         '<style>.card { border-radius: 2px; }</style><main data-vk-id="v1"><h1>Warung</h1><div class="card"><button type="button">Bayar</button></div></main>',
       tokens,
       platform: "web",
-      uiStyle: "neubrutalism",
+      uiStyle: "neo-brutalism",
     });
 
     expect(rendered.html).toContain('id="vk-kit"');
     expect(rendered.html).toContain('id="vk-style"');
     expect(rendered.html).toContain(".vk-btn-pressed");
     expect(rendered.html).toContain(".card { border-radius: 2px; }");
+  });
+
+  it("buildInteractiveStyleCss excludes .vk-btn and native kit button classes so #vk-style does not override #vk-kit button motion", () => {
+    const interactiveCss = buildInteractiveStyleCss("neumorphism");
+    expect(interactiveCss).toContain(":not(.vk-btn)");
+    expect(interactiveCss).toContain(":not(.nb-btn)");
+    expect(interactiveCss).toContain(":not(.cl-btn)");
+    expect(interactiveCss).toContain(":not(.gl-btn)");
+    expect(interactiveCss).toContain(":not(.mx-btn)");
+    expect(interactiveCss).toContain(":not(.nm-btn)");
   });
 
   it("renderScopedStylePreviewCss scopes kit selectors under scopeClass while preserving keyframes", () => {
@@ -306,5 +324,90 @@ describe("DesignKit Style Kit base/motion CSS and renderFrameHtml injection", ()
     expect(scoped).toContain(".vk-setup-preview.vk-style-brutalism :where(.vk-card)");
     expect(scoped).toContain(":where(.vk-setup-preview.vk-style-brutalism .vk-badge)");
     expect(scoped).toContain(".vk-setup-preview{--vk-test: 1}");
+
+    const darkAndHtml = scopeCssToSelector(
+      '[data-theme="dark"] .nb-btn { color: #fff; } html body { margin: 0; }',
+      ".vk-setup-preview",
+    );
+    expect(darkAndHtml).toContain('.vk-setup-preview[data-theme="dark"] .nb-btn');
+    expect(darkAndHtml).not.toContain('.vk-setup-preview [data-theme="dark"]');
+    expect(darkAndHtml).toContain(".vk-setup-preview{margin:0}");
+    expect(darkAndHtml).not.toContain(".vk-setup-preview .vk-setup-preview");
+
+    const darkBody = scopeCssToSelector(
+      '[data-theme="dark"] body { background: #0c1525; }',
+      ".vk-setup-preview",
+    );
+    expect(darkBody).toBe('.vk-setup-preview[data-theme="dark"]{background:#0c1525}');
+  });
+
+  it("renderKitPaletteBridgeCss preserves secondary white-variant button contrast on dark custom palettes", () => {
+    const railway = DEFAULT_DESIGN_FOUNDATIONS.find((f) => f.slug === "railway")!;
+    for (const slug of ["neo-brutalism", "claymorphism", "liquid-glass", "maximalism"] as const) {
+      const tokens = resolveDesignTokens(railway, null, slug);
+      const bridge = renderKitPaletteBridgeCss({
+        uiStyle: slug,
+        tokens,
+        hasCustomPalette: true,
+        scopeSelector: ".vk-setup-preview",
+      });
+      expect(bridge).toContain(`color: ${tokens.color.text}`);
+      expect(bridge).toMatch(/\.vk-setup-preview\s+\.(?:nb|cl|mx)-btn--white/);
+    }
+  });
+
+  it("renderScopedStylePreviewCss emits dark-mode pattern rule alongside light pattern rule", () => {
+    const tokens = resolveDesignTokens(null, { colorMode: "dark" }, "claymorphism");
+    const scoped = renderScopedStylePreviewCss({
+      tokens,
+      platform: "web",
+      uiStyle: "claymorphism",
+      backgroundPattern: "dots",
+      backgroundPatternTone: "colored",
+      scopeClass: "vk-setup-preview",
+    });
+    expect(scoped).toContain('.vk-setup-preview[data-vk-pattern="dots"]');
+    expect(scoped).toContain('.vk-setup-preview[data-theme="dark"][data-vk-pattern="dots"]');
+  });
+
+  it("renderKitRadiusBridgeCss and renderFrameHtml bridge sharp/round radiusPreset to all 6 official kits and keep medium empty", () => {
+    for (const style of DESIGN_UI_STYLES) {
+      const mediumTokens = resolveDesignTokens(null, { radiusPreset: "medium" }, style.slug);
+      expect(
+        renderKitRadiusBridgeCss({
+          uiStyle: style.slug,
+          tokens: mediumTokens,
+          radiusPreset: "medium",
+        }),
+      ).toBe("");
+
+      const sharpTokens = resolveDesignTokens(null, { radiusPreset: "sharp" }, style.slug);
+      const sharpBridge = renderKitRadiusBridgeCss({
+        uiStyle: style.slug,
+        tokens: sharpTokens,
+        radiusPreset: "sharp",
+      });
+      expect(sharpBridge.length).toBeGreaterThan(10);
+
+      const roundTokens = resolveDesignTokens(null, { radiusPreset: "round" }, style.slug);
+      expect(roundTokens.radius.md).toBeGreaterThan(0);
+      const roundBridge = renderKitRadiusBridgeCss({
+        uiStyle: style.slug,
+        tokens: roundTokens,
+        radiusPreset: "round",
+      });
+      expect(roundBridge).toContain(`${roundTokens.radius.md}px`);
+
+      const rendered = renderFrameHtml({
+        sanitizedHtml: `<main><h1>Uji Radius</h1><button class="${style.cssPrefix}-btn" type="button">Aksi</button></main>`,
+        tokens: roundTokens,
+        platform: "web",
+        uiStyle: style.slug,
+        radiusPreset: "round",
+      });
+      expect(rendered.html).toContain(`--vk-dna-radius-control: ${roundTokens.radius.sm}px;`);
+      expect(rendered.html).toContain(`--vk-dna-radius-card: ${roundTokens.radius.md}px;`);
+      expect(rendered.html).toContain(`${roundTokens.radius.md}px`);
+    }
   });
 });

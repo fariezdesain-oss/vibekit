@@ -70,20 +70,21 @@ export const getDesignStatusTool: McpToolDefinition<
         },
         nextSteps: isEn
           ? [
-              `Ask the user to open ${designUrl}, pick Web/Mobile, a Design Foundation, and 1 of ${DESIGN_UI_STYLES.length} UI/UX styles, then click "Mulai desain".`,
+              `Ask the user to open ${designUrl}, pick Web/Mobile, 1 of ${DESIGN_UI_STYLES.length} UI/UX styles, an optional Color Palette, and a Background Pattern, then click "Mulai desain".`,
               "Wait until the user confirms they have started the design, then call get_design_status again.",
             ]
           : [
-              `Minta user membuka ${designUrl}, memilih platform Web/Mobile, Foundation desain, dan 1 dari ${DESIGN_UI_STYLES.length} gaya UI/UX, lalu menekan tombol "Mulai desain".`,
+              `Minta user membuka ${designUrl}, memilih platform Web/Mobile, 1 dari ${DESIGN_UI_STYLES.length} gaya UI/UX, Palet Warna (opsional), dan Pola Latar, lalu menekan tombol "Mulai desain".`,
               "Berhenti sampai user bilang sudah memulai desain, lalu panggil get_design_status lagi.",
             ],
       });
     }
 
-    const foundation = await resolveDesignFoundationBySlug(
-      summary.design.foundationSlug,
-    );
-    const foundationLabel = foundation?.name ?? summary.design.foundationSlug;
+    const foundation = summary.design.foundationSlug
+      ? await resolveDesignFoundationBySlug(summary.design.foundationSlug)
+      : null;
+    const foundationLabel =
+      foundation?.name ?? summary.design.foundationSlug ?? "Warna Asli Gaya";
     const styleDef = resolveDesignUiStyleBySlug(summary.design.uiStyle);
     const status = summary.design.status;
     let nextSteps: string[];
@@ -126,12 +127,15 @@ export const getDesignStatusTool: McpToolDefinition<
     }
 
     return formatMcpSuccess({
-      summary: `Status DesignKit "${summary.project.title}": ${status} (Fondasi: ${foundationLabel} · Gaya: ${styleDef.number}. ${styleDef.name}).`,
+      summary: `Status DesignKit "${summary.project.title}": ${status} (Gaya: ${styleDef.number}. ${styleDef.name} · Palet: ${foundationLabel}).`,
       data: {
         status,
         platform: summary.design.platform,
         foundation: summary.design.foundationSlug,
         foundation_name: foundationLabel,
+        color_palette: summary.design.foundationSlug,
+        background_pattern:
+          summary.design.tokensOverride?.backgroundPattern ?? "none",
         ui_style: {
           number: styleDef.number,
           slug: styleDef.slug,

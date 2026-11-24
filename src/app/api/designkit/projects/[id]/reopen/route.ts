@@ -2,11 +2,16 @@ import { NextResponse } from "next/server";
 import { completeOrReopenDesignTx } from "@/db/repositories/design-pages-repo";
 import { apiError, isValidUuid } from "@/lib/api-response";
 import { requireSession } from "@/lib/auth";
+import { verifySameOriginMutation } from "@/lib/csrf";
 
 export async function POST(
-  _request: Request,
+  request: Request,
   context: { params: Promise<{ id: string }> },
 ) {
+  if (!verifySameOriginMutation(request.headers, request)) {
+    return apiError("FORBIDDEN", "Permintaan dari origin lain ditolak.", 403);
+  }
+
   const session = await requireSession();
   if (!session) return apiError("UNAUTHORIZED", "Silakan masuk terlebih dahulu.", 401);
 

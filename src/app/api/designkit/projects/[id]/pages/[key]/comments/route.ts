@@ -5,6 +5,7 @@ import {
 } from "@/db/repositories/design-comments-repo";
 import { apiError, isValidUuid, parseJsonBody } from "@/lib/api-response";
 import { requireSession } from "@/lib/auth";
+import { verifySameOriginMutation } from "@/lib/csrf";
 import { createDesignCommentSchema } from "@/lib/schemas/design";
 
 export async function GET(
@@ -31,6 +32,10 @@ export async function POST(
   request: Request,
   context: { params: Promise<{ id: string; key: string }> },
 ) {
+  if (!verifySameOriginMutation(request.headers, request)) {
+    return apiError("FORBIDDEN", "Permintaan dari origin lain ditolak.", 403);
+  }
+
   const session = await requireSession();
   if (!session) return apiError("UNAUTHORIZED", "Silakan masuk terlebih dahulu.", 401);
 

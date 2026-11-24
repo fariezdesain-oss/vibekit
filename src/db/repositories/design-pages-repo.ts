@@ -454,6 +454,7 @@ export async function saveDesignPageTx(params: {
       plannedStates: page.states,
       platform: design.platform,
       uiStyle: design.uiStyle,
+      radiusPreset: design.tokensOverride?.radiusPreset,
       sanitized: clean.sanitized,
     });
 
@@ -513,7 +514,8 @@ export async function saveDesignPageTx(params: {
         version: nextVersion,
         lint,
         status: nextPageStatus,
-        claimedAt: null,
+        // Keep active worker claim while open comments remain until resolve_design_comment completes.
+        ...(nextPageStatus === "revising" ? {} : { claimedAt: null }),
         updatedAt: now,
       })
       .where(eq(designPages.id, page.id))
@@ -985,6 +987,18 @@ export async function completeOrReopenDesignTx(params: {
           code: "CONFLICT" as const,
           message: "Masih ada komentar terbuka. Selesaikan seluruh komentar sebelum menyelesaikan desain.",
         };
+      }
+
+      if (pages.some((p) => p.status === "drafted")) {
+        await tx
+          .update(designPages)
+          .set({ status: "approved", claimedAt: null, updatedAt: new Date() })
+          .where(
+            and(
+              eq(designPages.projectId, params.projectId),
+              eq(designPages.status, "drafted"),
+            ),
+          );
       }
     } else if (design.status !== "done") {
       return {

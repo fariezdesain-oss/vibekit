@@ -42,7 +42,7 @@ describe("Adaptive Motion Stack (GSAP + ScrollTrigger, Motion, Lenis)", () => {
   });
 
   it("exposes motion_stack contract and DESIGN.md markdown section with all 3 libraries", () => {
-    const contract = buildMotionStackContract("scrollytelling", "balanced");
+    const contract = buildMotionStackContract("liquid-glass", "balanced");
     expect(contract.packages).toEqual(["gsap", "motion", "lenis"]);
     expect(contract.lenis.enabled).toBe(true);
     expect(contract.preview_attribute_hint).toContain('data-vk-reveal="words"');
@@ -67,11 +67,11 @@ describe("Adaptive Motion Stack (GSAP + ScrollTrigger, Motion, Lenis)", () => {
     const tokens = resolveDesignTokens(
       DEFAULT_DESIGN_FOUNDATIONS[0]!,
       null,
-      "scrollytelling",
+      "liquid-glass",
     );
 
     const staticDoc = renderStyleShowcaseDocument({
-      slug: "scrollytelling",
+      slug: "liquid-glass",
       tokens,
       platform: "web",
       interactive: false,
@@ -81,7 +81,7 @@ describe("Adaptive Motion Stack (GSAP + ScrollTrigger, Motion, Lenis)", () => {
     expect(staticDoc.html).not.toContain("vk-motion-runtime");
 
     const interactiveDoc = renderStyleShowcaseDocument({
-      slug: "scrollytelling",
+      slug: "liquid-glass",
       tokens,
       platform: "web",
       interactive: true,
@@ -99,7 +99,7 @@ describe("Adaptive Motion Stack (GSAP + ScrollTrigger, Motion, Lenis)", () => {
       sanitizedHtml: "<main><h1>Judul</h1></main>",
       tokens,
       platform: "web",
-      uiStyle: "minimalism",
+      uiStyle: "neo-brutalism",
       includeInspector: false,
       motionRuntimeCode: "",
     });
@@ -111,5 +111,75 @@ describe("Adaptive Motion Stack (GSAP + ScrollTrigger, Motion, Lenis)", () => {
     const bundlePath = path.join(process.cwd(), "public/vk-motion-runtime.js");
     expect(existsSync(bundlePath)).toBe(true);
     expect(statSync(bundlePath).size).toBeGreaterThan(10_000);
+  });
+
+  it("splitElementIntoWords preserves nested child elements and data-vk-id attributes inside headings", async () => {
+    const { splitElementIntoWords } = await import("@/design/motion/words");
+
+    const createTextNode = (text: string) => ({ nodeType: 3, textContent: text });
+    const childSpan = {
+      nodeType: 1,
+      tagName: "SPAN",
+      attrs: { "data-vk-id": "v2" },
+      childNodes: [createTextNode("Kasir")],
+      textContent: "Kasir",
+    };
+    const heading = {
+      nodeType: 1,
+      dataset: {} as Record<string, string>,
+      attrs: {} as Record<string, string>,
+      childNodes: [childSpan, createTextNode(" Pintar")] as unknown[],
+      textContent: "Kasir Pintar",
+      getAttribute(k: string) {
+        return this.attrs[k] ?? null;
+      },
+      setAttribute(k: string, v: string) {
+        this.attrs[k] = v;
+      },
+      querySelectorAll() {
+        return [];
+      },
+      replaceChild(newNode: unknown, oldNode: unknown) {
+        const idx = this.childNodes.indexOf(oldNode);
+        if (idx >= 0) this.childNodes.splice(idx, 1, newNode);
+      },
+      insertBefore(newNode: unknown, refNode: unknown) {
+        const idx = this.childNodes.indexOf(refNode);
+        if (idx >= 0) this.childNodes.splice(idx, 0, newNode);
+      },
+    };
+    const fakeDoc = {
+      createTextNode,
+      createDocumentFragment() {
+        const nodes: unknown[] = [];
+        return {
+          _nodes: nodes,
+          appendChild(n: unknown) {
+            nodes.push(n);
+          },
+        };
+      },
+      createElement(tag: string) {
+        return {
+          nodeType: 1,
+          tagName: tag.toUpperCase(),
+          className: "",
+          style: {} as Record<string, string>,
+          attrs: {} as Record<string, string>,
+          textContent: "",
+          setAttribute(k: string, v: string) {
+            this.attrs[k] = v;
+          },
+        };
+      },
+    };
+
+    const words = splitElementIntoWords(
+      heading as unknown as HTMLElement,
+      fakeDoc as unknown as Document,
+    );
+    expect(words.length).toBeGreaterThanOrEqual(2);
+    expect(heading.childNodes).toContain(childSpan);
+    expect(childSpan.attrs["data-vk-id"]).toBe("v2");
   });
 });

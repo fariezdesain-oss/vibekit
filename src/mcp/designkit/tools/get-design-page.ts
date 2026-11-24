@@ -1,5 +1,8 @@
 import { assertAllowedDesignStage } from "@/core/design-state";
-import { getDesignPageWithVersions } from "@/db/repositories/design-pages-repo";
+import {
+  getDesignPageWithVersions,
+  MAX_PAGE_VERSIONS,
+} from "@/db/repositories/design-pages-repo";
 import { getDesignProjectSummaryForUser } from "@/db/repositories/design-projects-repo";
 import { getDesignPageSchema } from "@/lib/schemas/design";
 import { formatMcpError, formatMcpSuccess } from "@/mcp/format";
@@ -43,6 +46,20 @@ export const getDesignPageTool: McpToolDefinition<typeof getDesignPageSchema> = 
       input.version,
     );
     if (!data) {
+      if (input.version !== undefined) {
+        const latest = await getDesignPageWithVersions(
+          ctx.auth.userId,
+          summary.project.id,
+          input.page_key,
+        );
+        if (latest) {
+          return formatMcpError({
+            code: "NOT_FOUND",
+            problem: `Versi ${input.version} untuk halaman desain "${input.page_key}" tidak ditemukan (riwayat menyimpan maks. ${MAX_PAGE_VERSIONS} versi; versi terbaru saat ini: v${latest.version}).`,
+            fix: `Panggil get_design_page tanpa parameter version untuk mengambil versi terbaru (v${latest.version}).`,
+          });
+        }
+      }
       return formatMcpError({
         code: "NOT_FOUND",
         problem: `Halaman desain "${input.page_key}" tidak ditemukan.`,

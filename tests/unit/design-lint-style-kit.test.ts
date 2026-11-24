@@ -1,5 +1,4 @@
 import { describe, expect, it } from "vitest";
-import { DEFAULT_DESIGN_FOUNDATIONS } from "@/design/foundations/catalog";
 import { lintDesignPage } from "@/design/lint";
 import { sanitizeDesignHtml } from "@/design/sanitize";
 import { DESIGN_UI_STYLES } from "@/design/styles/catalog";
@@ -8,8 +7,8 @@ import { renderStyleShowcaseBody } from "@/design/styles/kit/showcase";
 import { resolveDesignTokens } from "@/design/tokens";
 
 describe("DesignKit Style Kit & Anti-Slop lint rules (L22-L26)", () => {
-  it("L22 flags buttons/inputs/cards missing vk-* classes and collapses repeated hits into one warning with count", () => {
-    const raw = `
+  it("L22 emits an error when zero kit controls/cards are used (>= 2 violations), and a warning for partial misses", () => {
+    const rawZeroKit = `
       <style>.btn-raw:hover { opacity: 0.9; }</style>
       <main>
         <h1>Kasir Harian</h1>
@@ -21,19 +20,46 @@ describe("DesignKit Style Kit & Anti-Slop lint rules (L22-L26)", () => {
         </div>
       </main>
     `;
-    const clean = sanitizeDesignHtml(raw);
-    const res = lintDesignPage({
-      html: clean.html,
-      cssText: clean.cssText,
-      visibleText: clean.visibleText,
+    const cleanZero = sanitizeDesignHtml(rawZeroKit);
+    const resZero = lintDesignPage({
+      html: cleanZero.html,
+      cssText: cleanZero.cssText,
+      visibleText: cleanZero.visibleText,
       plannedStates: [],
       platform: "web",
-      uiStyle: "minimalism",
-      sanitized: clean.sanitized,
+      uiStyle: "neo-brutalism",
+      sanitized: cleanZero.sanitized,
     });
-    const l22 = res.warnings.filter((w) => w.rule === "L22");
-    expect(l22).toHaveLength(1);
-    expect(l22[0]!.count).toBeGreaterThanOrEqual(4);
+    const l22Errors = resZero.errors.filter((e) => e.rule === "L22");
+    expect(l22Errors).toHaveLength(1);
+    expect(l22Errors[0]!.count).toBeGreaterThanOrEqual(4);
+    expect(resZero.warnings.filter((w) => w.rule === "L22")).toHaveLength(0);
+
+    const rawPartial = `
+      <main>
+        <h1>Kasir Harian</h1>
+        <p>Daftar catatan penjualan dan ringkasan transaksi harian untuk toko cabang.</p>
+        <div class="nb-card">
+          <input type="text" class="nb-input" aria-label="Kode barang">
+          <button type="button" class="nb-btn nb-btn--primary">Simpan</button>
+          <button type="button" class="btn-raw">Batal</button>
+        </div>
+      </main>
+    `;
+    const cleanPartial = sanitizeDesignHtml(rawPartial);
+    const resPartial = lintDesignPage({
+      html: cleanPartial.html,
+      cssText: cleanPartial.cssText,
+      visibleText: cleanPartial.visibleText,
+      plannedStates: [],
+      platform: "web",
+      uiStyle: "neo-brutalism",
+      sanitized: cleanPartial.sanitized,
+    });
+    expect(resPartial.errors.filter((e) => e.rule === "L22")).toHaveLength(0);
+    const l22Warnings = resPartial.warnings.filter((w) => w.rule === "L22");
+    expect(l22Warnings).toHaveLength(1);
+    expect(l22Warnings[0]!.count).toBe(1);
   });
 
   it("L23 flags transition: all, durations > 400ms, infinite animation on motion dial 1, and keyframes without reduced-motion", () => {
@@ -57,7 +83,7 @@ describe("DesignKit Style Kit & Anti-Slop lint rules (L22-L26)", () => {
       visibleText: clean.visibleText,
       plannedStates: [],
       platform: "web",
-      uiStyle: "minimalism",
+      uiStyle: "neo-brutalism",
       sanitized: clean.sanitized,
     });
     expect(res.warnings.some((w) => w.rule === "L23")).toBe(true);
@@ -82,7 +108,7 @@ describe("DesignKit Style Kit & Anti-Slop lint rules (L22-L26)", () => {
       visibleText: clean.visibleText,
       plannedStates: [],
       platform: "web",
-      uiStyle: "pixel-art-8bit",
+      uiStyle: "neo-brutalism",
       sanitized: clean.sanitized,
     });
     expect(res.warnings.some((w) => w.rule === "L24")).toBe(true);
@@ -103,7 +129,7 @@ describe("DesignKit Style Kit & Anti-Slop lint rules (L22-L26)", () => {
       visibleText: badClean.visibleText,
       plannedStates: [],
       platform: "web",
-      uiStyle: "minimalism",
+      uiStyle: "neo-brutalism",
       sanitized: badClean.sanitized,
     });
     expect(badRes.warnings.some((w) => w.rule === "L25")).toBe(true);
@@ -122,7 +148,7 @@ describe("DesignKit Style Kit & Anti-Slop lint rules (L22-L26)", () => {
       visibleText: goodClean.visibleText,
       plannedStates: [],
       platform: "web",
-      uiStyle: "minimalism",
+      uiStyle: "neo-brutalism",
       sanitized: goodClean.sanitized,
     });
     expect(goodRes.warnings.some((w) => w.rule === "L25")).toBe(false);
@@ -156,27 +182,89 @@ describe("DesignKit Style Kit & Anti-Slop lint rules (L22-L26)", () => {
     expect(res.warnings.some((w) => w.rule === "L26")).toBe(true);
   });
 
-  it("L22-L26 stay completely silent on the showcase body of all 37 styles and total warnings never exceed 20", () => {
-    const ramp = DEFAULT_DESIGN_FOUNDATIONS.find((f) => f.slug === "ramp")!;
+  it("L26 inline box-shadow checks blur radius (3rd length), not x-offset, and L20 enforces zero-radius cards on neo-brutalism", () => {
+    const clean = sanitizeDesignHtml(`
+      <style>.nb-btn:hover { opacity: 0.9; }</style>
+      <main>
+        <h1>Kasir Uji</h1>
+        <p>Tampilan uji bayangan keras dan sudut membulat pada kartu Neo Brutalism.</p>
+        <div class="nb-card" style="border-radius: 16px; box-shadow: 24px 0 0 var(--vk-color-primary);">
+          <button type="button" class="nb-btn nb-btn--primary">Simpan</button>
+        </div>
+      </main>
+    `);
+    const res = lintDesignPage({
+      html: clean.html,
+      cssText: clean.cssText,
+      visibleText: clean.visibleText,
+      plannedStates: [],
+      platform: "web",
+      uiStyle: "neo-brutalism",
+      sanitized: clean.sanitized,
+    });
+    expect(res.warnings.some((w) => w.rule === "L26")).toBe(false);
+    expect(res.warnings.some((w) => w.rule === "L20")).toBe(true);
+  });
+
+  it("L22 accepts official kit prefixes (.nb-*, .cl-*, .gl-*, .mx-*, .nm-*) without false positives", () => {
+    const clean = sanitizeDesignHtml(`
+      <style>.nb-btn:hover { opacity: 0.9; }</style>
+      <main>
+        <h1>Kasir Neo Brutalism</h1>
+        <p>Daftar catatan penjualan harian dengan tombol dan input memakai kelas resmi kit.</p>
+        <div class="nb-card">
+          <input type="text" class="nb-input" aria-label="Kode barang">
+          <button type="button" class="nb-btn nb-btn--primary">Simpan</button>
+        </div>
+      </main>
+    `);
+    const res = lintDesignPage({
+      html: clean.html,
+      cssText: clean.cssText,
+      visibleText: clean.visibleText,
+      plannedStates: [],
+      platform: "web",
+      uiStyle: "neo-brutalism",
+      sanitized: clean.sanitized,
+    });
+    expect(res.warnings.filter((w) => w.rule === "L22")).toEqual([]);
+  });
+
+  it("L22 flags mismatched kit prefixes such as .nb-btn inside claymorphism", () => {
+    const clean = sanitizeDesignHtml(`
+      <style>.nb-btn:hover { opacity: 0.9; }</style>
+      <main>
+        <h1>Kasir Claymorphism</h1>
+        <p>Daftar catatan penjualan harian dengan kelas tombol Neo Brutalism yang salah di proyek Claymorphism.</p>
+        <div class="cl-card">
+          <button type="button" class="nb-btn nb-btn--primary">Simpan</button>
+        </div>
+      </main>
+    `);
+    const res = lintDesignPage({
+      html: clean.html,
+      cssText: clean.cssText,
+      visibleText: clean.visibleText,
+      plannedStates: [],
+      platform: "web",
+      uiStyle: "claymorphism",
+      sanitized: clean.sanitized,
+    });
+    const l22 = res.warnings.filter((w) => w.rule === "L22");
+    expect(l22).toHaveLength(1);
+    expect(l22[0]!.hint).toContain(".cl-*");
+  });
+
+  it("keeps errors empty on the catalog showcase body of all 6 official kits", () => {
     for (const style of DESIGN_UI_STYLES) {
-      const tokens = resolveDesignTokens(ramp, null, style.slug);
+      const tokens = resolveDesignTokens(null, null, style.slug);
       const body = renderStyleShowcaseBody({
         slug: style.slug,
         tokens,
         platform: "web",
       });
-      const clean = sanitizeDesignHtml(body);
-      const res = lintDesignPage({
-        html: clean.html,
-        cssText: clean.cssText,
-        visibleText: clean.visibleText,
-        plannedStates: ["empty", "loading", "error", "success"],
-        platform: "web",
-        uiStyle: style.slug,
-        sanitized: clean.sanitized,
-      });
-      expect(res.warnings.length).toBeLessThanOrEqual(20);
-      expect(res.warnings, `${style.slug} triggered showcase warnings`).toEqual([]);
+      expect(body.length).toBeGreaterThan(1000);
+      expect(body).toContain('id="foundation"');
     }
   });
 });

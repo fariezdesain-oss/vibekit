@@ -1,8 +1,11 @@
 import { describe, expect, it } from "vitest";
 import {
   buildMcpReferencePayload,
+  computeRemainingReferenceSlots,
   DESIGN_BRIEF_MAX_LENGTH,
+  formatContentDisposition,
   MAX_DESIGN_REFERENCE_BYTES,
+  MAX_DESIGN_REFERENCE_TEXT_CHARS,
   MAX_DESIGN_REFERENCE_TEXT_PER_FILE_MCP,
   sanitizeReferenceFilename,
   validateAndExtractReferenceFile,
@@ -19,7 +22,7 @@ describe("DesignKit brief & reference attachments", () => {
     expect(sanitizeReferenceFilename("..")).toBe("referensi");
   });
 
-  it("validates PNG, JPEG, WebP, and PDF magic bytes and rejects spoofed binaries", () => {
+  it("validates PNG, JPEG, WebP magic bytes and rejects spoofed binaries or unsupported PDF", () => {
     const validPng = new Uint8Array([
       0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0x00, 0x00,
     ]);
@@ -69,9 +72,9 @@ describe("DesignKit brief & reference attachments", () => {
       mimeType: "application/pdf",
       bytes: validPdf,
     });
-    expect(pdfRes.ok).toBe(true);
-    if (pdfRes.ok) {
-      expect(pdfRes.kind).toBe("binary");
+    expect(pdfRes.ok).toBe(false);
+    if (!pdfRes.ok) {
+      expect(pdfRes.code).toBe("VALIDATION_FAILED");
     }
   });
 
@@ -139,6 +142,16 @@ describe("DesignKit brief & reference attachments", () => {
         textContent: longText,
         createdAt: "2026-11-22T00:00:01.000Z",
       },
+      {
+        id: "ref-3",
+        filename: "legacy.pdf",
+        mimeType: "application/pdf",
+        kind: "binary",
+        sizeBytes: 2048,
+        dataBase64: "JVBERi0x",
+        textContent: null,
+        createdAt: "2026-11-22T00:00:02.000Z",
+      },
     ]);
 
     expect(payload.imageBlocks).toEqual([
@@ -149,13 +162,14 @@ describe("DesignKit brief & reference attachments", () => {
     expect(payload.items[1]?.text_content?.length).toBe(
       MAX_DESIGN_REFERENCE_TEXT_PER_FILE_MCP,
     );
+    expect(payload.items[2]?.unreadable_binary).toBe(true);
   });
 
   it("renders user brief and references in DESIGN.md and validates startDesignProjectSchema", () => {
     const valid = startDesignProjectSchema.safeParse({
       platform: "web",
       foundation_slug: "ramp",
-      ui_style: "minimalism",
+      ui_style: "neo-brutalism",
       user_brief: "Prioritaskan tabel transaksi yang padat namun lega.",
     });
     expect(valid.success).toBe(true);
@@ -163,7 +177,7 @@ describe("DesignKit brief & reference attachments", () => {
     const tooLong = startDesignProjectSchema.safeParse({
       platform: "web",
       foundation_slug: "ramp",
-      ui_style: "minimalism",
+      ui_style: "neo-brutalism",
       user_brief: "x".repeat(DESIGN_BRIEF_MAX_LENGTH + 1),
     });
     expect(tooLong.success).toBe(false);
@@ -172,7 +186,7 @@ describe("DesignKit brief & reference attachments", () => {
       projectTitle: "Kasir Warung",
       platform: "web",
       foundation: DEFAULT_DESIGN_FOUNDATIONS[0]!,
-      uiStyle: "minimalism",
+      uiStyle: "neo-brutalism",
       tokens: DEFAULT_DESIGN_FOUNDATIONS[0]!.tokens,
       pages: [],
       userBrief: "Nuansa kasir terang dengan tombol bayar jelas.",
@@ -189,5 +203,26 @@ describe("DesignKit brief & reference attachments", () => {
     expect(md).toContain("Nuansa kasir terang dengan tombol bayar jelas.");
     expect(md).toContain("`kasir-ref.png`");
     expect(md).toContain("## 6. Catatan Agent");
+  });
+
+  it("formats Content-Disposition with pure ASCII fallback for non-ASCII filenames and rejects oversized text references", () => {
+    const headerVal = formatContentDisposition("inline", "Cuplikan — Layar 🚀.png");
+    expect(headerVal).toMatch(/^[\x20-\x7E]+$/);
+    expect(() => new Headers({ "Content-Disposition": headerVal })).not.toThrow();
+    expect(headerVal).toContain("filename*=UTF-8''Cuplikan%20%E2%80%94%20Layar%20%F0%9F%9A%80.png");
+    expect(computeRemainingReferenceSlots(3, 2)).toBe(0);
+    expect(computeRemainingReferenceSlots(2, 1)).toBe(2);
+    expect(computeRemainingReferenceSlots(4, 3)).toBe(0);
+
+    const hugeSvg = `<svg>${"a".repeat(MAX_DESIGN_REFERENCE_TEXT_CHARS + 100)}</svg>`;
+    const res = validateAndExtractReferenceFile({
+      filename: "huge.svg",
+      mimeType: "image/svg+xml",
+      bytes: new TextEncoder().encode(hugeSvg),
+    });
+    expect(res.ok).toBe(false);
+    if (!res.ok) {
+      expect(res.code).toBe("VALIDATION_FAILED");
+    }
   });
 });

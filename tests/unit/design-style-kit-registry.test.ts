@@ -53,7 +53,7 @@ describe("DesignKit Style Kit registry & motion/chart tokens", () => {
     expect(resolveStyleKit("").slug).toBe(DESIGN_UI_STYLES[0]!.slug);
     expect(resolveStyleKit(null).slug).toBe(DESIGN_UI_STYLES[0]!.slug);
     expect(resolveStyleKit(undefined).slug).toBe(DESIGN_UI_STYLES[0]!.slug);
-    expect(resolveStyleKit("  neubrutalism  ").slug).toBe("neubrutalism");
+    expect(resolveStyleKit("  neubrutalism  ").slug).toBe("neo-brutalism");
   });
 
   it("every rationale entry is one sentence without em dash", () => {
@@ -90,18 +90,18 @@ describe("DesignKit Style Kit registry & motion/chart tokens", () => {
     }
   });
 
-  it("pixel-art-8bit uses a steps() ease", () => {
-    const pixelKit = resolveStyleKit("pixel-art-8bit");
-    expect(pixelKit.motion.ease).toContain("steps(");
+  it("neo-brutalism uses a fast snap easing curve and dark glassmorphism emits distinct highlight tokens", () => {
+    const neoKit = resolveStyleKit("neo-brutalism");
+    expect(neoKit.motion.fastMs).toBeLessThanOrEqual(160);
   });
 
   it("renderCssVariables emits --vk-dur-fast, --vk-ease, --vk-fx-highlight, --vk-chart-1, --vk-icon-stroke", () => {
-    const ramp = DEFAULT_DESIGN_FOUNDATIONS.find((f) => f.slug === "ramp")!;
-    const lightTokens = resolveDesignTokens(ramp, null, "minimalism");
-    const darkTokens = resolveDesignTokens(ramp, null, "cyberpunk-scifi");
+    const railwayDark = DEFAULT_DESIGN_FOUNDATIONS.find((f) => f.tokens.mode === "dark")!;
+    const lightTokens = resolveDesignTokens(null, null, "claymorphism");
+    const darkTokens = resolveDesignTokens(railwayDark, null, "glassmorphism");
 
-    const lightCss = renderCssVariables(lightTokens, "web", "minimalism");
-    const darkCss = renderCssVariables(darkTokens, "web", "cyberpunk-scifi");
+    const lightCss = renderCssVariables(lightTokens, "web", "claymorphism");
+    const darkCss = renderCssVariables(darkTokens, "web", "glassmorphism");
 
     for (const prop of [
       "--vk-dur-fast:",
@@ -130,11 +130,11 @@ describe("DesignKit Style Kit registry & motion/chart tokens", () => {
       extractVar(darkCss, "--vk-fx-shadow"),
     );
     expect(extractVar(darkCss, "--vk-ease")).toBe(
-      resolveStyleKit("cyberpunk-scifi").motion.ease,
+      resolveStyleKit("glassmorphism").motion.ease,
     );
   });
 
-  it("chart colors --vk-chart-1..4 maintain >= 3.0 contrast against surface and adjacent series across all 25 foundations x 37 styles", () => {
+  it("chart colors --vk-chart-1..4 maintain >= 3.0 contrast against surface and adjacent series across all 25 palettes x 6 styles", () => {
     for (const foundation of DEFAULT_DESIGN_FOUNDATIONS) {
       for (const style of DESIGN_UI_STYLES) {
         const tokens = resolveDesignTokens(foundation, null, style.slug);
@@ -176,7 +176,14 @@ describe("DesignKit Style Kit registry & motion/chart tokens", () => {
       (f) => f.slug === "netral-bersih",
     )!;
     for (const primary of ["#FACC15", "#09090B"]) {
-      for (const styleSlug of ["minimalism", "monochromatic", "high-contrast", "dark-mode"]) {
+      for (const styleSlug of [
+        "neo-brutalism",
+        "claymorphism",
+        "glassmorphism",
+        "liquid-glass",
+        "maximalism",
+        "neumorphism",
+      ]) {
         const tokens = resolveDesignTokens(netral, { primary }, styleSlug);
         const palette = resolveChartPalette(tokens);
         expect(contrastRatio(palette.chart1, tokens.color.surface)).toBeGreaterThanOrEqual(3.0);

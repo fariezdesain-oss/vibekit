@@ -61,7 +61,7 @@ export const resolveDesignCommentTool: McpToolDefinition<
       return formatMcpError({
         code: "CONFLICT",
         problem: result.message ?? "Konflik status komentar.",
-        fix: "Pastikan status desain sedang building/done, halaman tidak planned, dan jumlah komentar terbuka tidak melebihi batas.",
+        fix: "Pastikan status desain sedang building, halaman tidak planned, dan jumlah komentar terbuka tidak melebihi batas.",
       });
     }
 

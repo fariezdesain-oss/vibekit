@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { contrastRatio, pickReadableContrast } from "@/design/contrast";
+import { contrastRatio, mixHex, pickReadableContrast } from "@/design/contrast";
 import { DEFAULT_DESIGN_FOUNDATIONS } from "@/design/foundations/catalog";
 
 describe("DesignKit foundations (19 brand + 6 classic) & WCAG contrast", () => {
@@ -79,5 +79,11 @@ describe("DesignKit foundations (19 brand + 6 classic) & WCAG contrast", () => {
 
     const invalid = pickReadableContrast("not-a-color");
     expect(invalid.ok).toBe(false);
+  });
+
+  it("validates hex inputs and expands 3-digit hex in mixHex without producing #NANNANNAN", () => {
+    expect(mixHex("#FFF", "#000000", 0.5)).toBe("#808080");
+    expect(mixHex("var(--vk-color-bg)", "#000000", 0.5)).not.toContain("NAN");
+    expect(mixHex("#2563EB", "#FFFFFF", Number.NaN)).toBe("#2563EB");
   });
 });

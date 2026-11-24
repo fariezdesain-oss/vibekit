@@ -1,3 +1,4 @@
+import vm from "node:vm";
 import { describe, expect, it } from "vitest";
 import type { DesignPageViewItem } from "@/components/design/PlanEditor";
 import {
@@ -196,5 +197,148 @@ describe("DesignKit Stitch area inspector & dummy action helpers", () => {
     expect(script).toContain("if (t === 'file')");
     // Ensures JS syntax is valid by compiling with Function constructor
     expect(() => new Function(script)).not.toThrow();
+  });
+
+  it("handles vk-highlight-target on Document/Element and survives <form> DOM clobbering", () => {
+    const script = getFrameInspectorScript();
+
+    class FakeElement {
+      _tagName = "DIV";
+      get tagName() {
+        return this._tagName;
+      }
+      set tagName(val: string) {
+        this._tagName = val;
+      }
+      attrs: Record<string, string> = {};
+      style: { cssText: string; display: string; left: string; top: string; width: string; height: string } = {
+        cssText: "",
+        display: "none",
+        left: "0px",
+        top: "0px",
+        width: "0px",
+        height: "0px",
+      };
+      classList = {
+        contains: () => false,
+        add: () => {},
+        remove: () => {},
+      };
+      parentElement: FakeElement | null = null;
+      children: FakeElement[] = [];
+      textContent = "Tombol Simpan";
+      getBoundingClientRect() {
+        return { left: 12, top: 24, width: 140, height: 40 };
+      }
+      getAttribute(name: string) {
+        return this.attrs[name] ?? null;
+      }
+      setAttribute(name: string, val: string) {
+        this.attrs[name] = val;
+      }
+      removeAttribute(name: string) {
+        delete this.attrs[name];
+      }
+      querySelector(): FakeElement | null {
+        if (!(this instanceof FakeElement)) {
+          throw new TypeError("Illegal invocation");
+        }
+        return targetBtn;
+      }
+      querySelectorAll(): FakeElement[] {
+        if (!(this instanceof FakeElement)) {
+          throw new TypeError("Illegal invocation");
+        }
+        return [];
+      }
+      closest() {
+        return this;
+      }
+    }
+
+    const targetBtn = new FakeElement();
+    targetBtn.tagName = "BUTTON";
+    targetBtn.attrs["data-vk-id"] = "v42";
+
+    const docEl = new FakeElement();
+    docEl.tagName = "HTML";
+    (docEl as unknown as { appendChild: (c: FakeElement) => void }).appendChild = () => {};
+
+    const bodyEl = new FakeElement();
+    bodyEl.tagName = "BODY";
+
+    // Simulate a form whose named inputs clobber tagName, getAttribute, querySelector, querySelectorAll
+    const clobberedForm = new FakeElement();
+    clobberedForm.tagName = "FORM";
+    clobberedForm.attrs["data-vk-id"] = "v99";
+    Object.defineProperty(clobberedForm, "tagName", { value: { name: "tagName" }, configurable: true });
+    Object.defineProperty(clobberedForm, "getAttribute", { value: { name: "getAttribute" }, configurable: true });
+    Object.defineProperty(clobberedForm, "querySelector", { value: { name: "querySelector" }, configurable: true });
+    Object.defineProperty(clobberedForm, "querySelectorAll", { value: { name: "querySelectorAll" }, configurable: true });
+
+    let messageListener: ((ev: { source: unknown; data: unknown }) => void) | null = null;
+    let submitListener: ((ev: { target: unknown; preventDefault: () => void; stopPropagation: () => void }) => void) | null = null;
+    const posted: unknown[] = [];
+    const parentWin = {
+      postMessage(msg: unknown) {
+        posted.push(msg);
+      },
+    };
+    const fakeDocument = {
+      documentElement: docEl,
+      body: bodyEl,
+      querySelector(sel: string) {
+        return sel.includes("v42") ? targetBtn : null;
+      },
+      querySelectorAll() {
+        return [];
+      },
+      createElement(tag: string) {
+        const el = new FakeElement();
+        el.tagName = tag.toUpperCase();
+        return el;
+      },
+      addEventListener(type: string, cb: (ev: never) => void) {
+        if (type === "submit") submitListener = cb as typeof submitListener;
+      },
+    };
+
+    const sandbox = {
+      Element: FakeElement,
+      Document: function FakeDoc() {},
+      setTimeout,
+      clearTimeout,
+      window: {
+        parent: parentWin,
+        innerWidth: 1200,
+        innerHeight: 800,
+        addEventListener(type: string, cb: (ev: never) => void) {
+          if (type === "message") messageListener = cb as typeof messageListener;
+        },
+      },
+      document: fakeDocument,
+    };
+
+    vm.runInNewContext(script, sandbox);
+    expect(messageListener).not.toBeNull();
+    expect(submitListener).not.toBeNull();
+
+    // Highlight target must NOT silently fail due to Element.prototype.querySelector.call(document)
+    messageListener!({
+      source: parentWin,
+      data: { type: "vk-highlight-target", vk_id: "v42" },
+    });
+    // selectedBox is the 3rd created div; verify at least one overlay or no crash and check script uses documentElement or Document.prototype
+    expect(script).not.toContain("querySel(document,");
+
+    // Submitting a clobbered <form> must NOT throw TypeError
+    expect(() =>
+      submitListener!({
+        target: clobberedForm,
+        preventDefault: () => {},
+        stopPropagation: () => {},
+      }),
+    ).not.toThrow();
+    expect(posted.some((m) => (m as { type?: string }).type === "vk-action")).toBe(true);
   });
 });

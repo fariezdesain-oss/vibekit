@@ -1,7 +1,7 @@
 "use client";
 
 import { Check, Copy, Plug, Sparkles } from "lucide-react";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { CloudConnectorCard } from "@/components/connect/CloudConnectorCard";
 import { HarnessGuideTabs } from "@/components/connect/HarnessGuideTabs";
 import {
@@ -27,6 +27,15 @@ export function DesignConnectClient({
 }: DesignConnectClientProps) {
   const [freshToken, setFreshToken] = useState<string | null>(null);
   const [copiedPrompt, setCopiedPrompt] = useState(false);
+  const copiedTimerRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (copiedTimerRef.current !== null) {
+        window.clearTimeout(copiedTimerRef.current);
+      }
+    };
+  }, []);
 
   const normalizedOrigin = normalizeAppOrigin(appOrigin);
   const designMcpUrl = `${normalizedOrigin}/api/designkit/mcp`;
@@ -38,7 +47,13 @@ export function DesignConnectClient({
     try {
       await navigator.clipboard.writeText(starterPrompt);
       setCopiedPrompt(true);
-      setTimeout(() => setCopiedPrompt(false), 1800);
+      if (copiedTimerRef.current !== null) {
+        window.clearTimeout(copiedTimerRef.current);
+      }
+      copiedTimerRef.current = window.setTimeout(
+        () => setCopiedPrompt(false),
+        1800,
+      );
     } catch {
       // ignore clipboard errors
     }

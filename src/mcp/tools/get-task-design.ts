@@ -1,8 +1,9 @@
 import { resolveDesignFoundationBySlug } from "@/db/repositories/design-foundations-repo";
 import { getDesignProjectSummaryForUser } from "@/db/repositories/design-projects-repo";
-import { generateDesignMd } from "@/design/design-md";
-import { resolveDesignUiStyleBySlug } from "@/design/styles/catalog";
-import { renderCssVariables, resolveDesignTokens } from "@/design/tokens";
+import { listDesignReferencesForProject } from "@/db/repositories/design-references-repo";
+import { getProjectStructure } from "@/db/repositories/features-repo";
+import { buildResolvedDesignArtifacts } from "@/design/resolved-artifacts";
+import { resolveEffectivePagePattern } from "@/design/styles/catalog";
 import { getTaskDesignSchema } from "@/lib/schemas/design";
 import { formatMcpError, formatMcpSuccess } from "@/mcp/format";
 import type { McpToolDefinition } from "@/mcp/types";
@@ -28,23 +29,34 @@ export const getTaskDesignTool: McpToolDefinition<typeof getTaskDesignSchema> =
         });
       }
 
-      const foundation = await resolveDesignFoundationBySlug(
-        summary.design.foundationSlug,
-      );
-      if (!foundation) {
+      const [foundation, structureData, references] = await Promise.all([
+        summary.design.foundationSlug
+          ? resolveDesignFoundationBySlug(summary.design.foundationSlug)
+          : Promise.resolve(null),
+        getProjectStructure(ctx.auth.userId, summary.project.id),
+        listDesignReferencesForProject(ctx.auth.userId, summary.project.id),
+      ]);
+      if (summary.design.foundationSlug && !foundation) {
         return formatMcpError({
           code: "NOT_FOUND",
-          problem: "Fondasi desain tidak ditemukan.",
-          fix: "Periksa pengaturan fondasi di DesignKit.",
+          problem: "Palet warna desain tidak ditemukan.",
+          fix: "Periksa pengaturan palet warna di DesignKit.",
         });
       }
 
-      const styleDef = resolveDesignUiStyleBySlug(summary.design.uiStyle);
-      const tokens = resolveDesignTokens(
+      const artifacts = buildResolvedDesignArtifacts({
+        projectTitle: summary.project.title,
+        platform: summary.design.platform,
         foundation,
-        summary.design.tokensOverride,
-        styleDef.slug,
-      );
+        uiStyle: summary.design.uiStyle,
+        tokensOverride: summary.design.tokensOverride,
+        featureNames: (structureData?.features ?? []).map((f) => f.title),
+        pages: summary.pages,
+        userBrief: summary.design.userBrief,
+        references,
+        designNotes: summary.design.designNotes,
+      });
+      const { styleDef, cssVariables, designMd } = artifacts;
       const include = new Set(
         input.include ??
           (input.page_key ? ["design_md", "tokens", "html"] : ["design_md", "tokens"]),
@@ -68,39 +80,42 @@ export const getTaskDesignTool: McpToolDefinition<typeof getTaskDesignSchema> =
           : `Ringkasan DesignKit (${summary.pages.length} halaman, status: ${summary.design.status}).`,
         data: {
           platform: summary.design.platform,
-          foundation: foundation.slug,
+          foundation: foundation?.slug ?? null,
+          color_palette: foundation?.slug ?? null,
+          background_pattern:
+            summary.design.tokensOverride?.backgroundPattern ?? "none",
+          background_pattern_tone:
+            summary.design.tokensOverride?.backgroundPatternTone ?? "neutral",
+          background_pattern_combo:
+            summary.design.tokensOverride?.backgroundPatternCombo ?? [],
+          page_background_patterns:
+            summary.design.tokensOverride?.pageBackgroundPatterns ?? {},
           ui_style: styleDef.slug,
           ui_style_name: styleDef.name,
           status: summary.design.status,
-          pages: summary.pages.map((p) => ({
-            key: p.key,
-            title: p.title,
-            route: p.route,
-            status: p.status,
-            version: p.version,
-          })),
-          ...(include.has("design_md")
-            ? {
-                design_md: generateDesignMd({
-                  projectTitle: summary.project.title,
-                  platform: summary.design.platform,
-                  foundation,
-                  uiStyle: styleDef.slug,
-                  tokens,
-                  pages: summary.pages,
-                  designNotes: summary.design.designNotes,
-                }),
-              }
-            : {}),
-          ...(include.has("tokens")
-            ? {
-                css_variables: renderCssVariables(
-                  tokens,
-                  summary.design.platform,
-                  styleDef.slug,
-                ),
-              }
-            : {}),
+          pages: summary.pages.map((p) => {
+            const pPat = resolveEffectivePagePattern({
+              uiStyle: styleDef.slug,
+              tokensOverride: summary.design!.tokensOverride,
+              pageKey: p.key,
+            });
+            return {
+              key: p.key,
+              title: p.title,
+              route: p.route,
+              status: p.status,
+              version: p.version,
+              background_pattern: {
+                id: pPat.pattern.id,
+                label: pPat.pattern.label,
+                css_class: pPat.pattern.cssClass,
+                tone: pPat.tone,
+                source: pPat.source,
+              },
+            };
+          }),
+          ...(include.has("design_md") ? { design_md: designMd } : {}),
+          ...(include.has("tokens") ? { css_variables: cssVariables } : {}),
           ...(targetPage
             ? {
                 page: {

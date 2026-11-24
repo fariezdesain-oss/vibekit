@@ -2,6 +2,7 @@ import { gsap } from "gsap";
 import { ScrollTrigger } from "gsap/ScrollTrigger";
 import Lenis from "lenis";
 import { animate, hover, inView } from "motion";
+import { splitElementIntoWords } from "./words";
 
 interface RuntimeMotionProfile {
   lenis?: {
@@ -35,39 +36,6 @@ declare global {
     __vkLenis?: Lenis;
     __vkMotionBooted?: boolean;
   }
-}
-
-function splitElementIntoWords(el: HTMLElement): HTMLElement[] {
-  if (el.dataset.vkWordsSplit === "true") {
-    return Array.from(el.querySelectorAll<HTMLElement>(".vk-word"));
-  }
-  const originalText = (el.textContent ?? "").trim();
-  if (!originalText) return [];
-  if (!el.getAttribute("aria-label")) {
-    el.setAttribute("aria-label", originalText);
-  }
-  const tokens = originalText.split(/(\s+)/);
-  el.textContent = "";
-  const wordNodes: HTMLElement[] = [];
-
-  for (const token of tokens) {
-    if (!token) continue;
-    if (/^\s+$/.test(token)) {
-      el.appendChild(document.createTextNode(token));
-      continue;
-    }
-    const span = document.createElement("span");
-    span.className = "vk-word";
-    span.setAttribute("aria-hidden", "true");
-    span.style.display = "inline-block";
-    span.style.willChange = "transform, opacity";
-    span.textContent = token;
-    el.appendChild(span);
-    wordNodes.push(span);
-  }
-
-  el.dataset.vkWordsSplit = "true";
-  return wordNodes;
 }
 
 function bootVkMotionRuntime(): void {

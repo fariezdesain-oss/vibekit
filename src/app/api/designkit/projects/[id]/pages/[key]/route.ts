@@ -5,10 +5,14 @@ import {
   getDesignPageWithVersions,
 } from "@/db/repositories/design-pages-repo";
 import { getDesignProjectSummaryForUser } from "@/db/repositories/design-projects-repo";
+import { getProjectStructure } from "@/db/repositories/features-repo";
 import { renderFrameHtml } from "@/design/render";
+import { resolveEffectivePagePattern } from "@/design/styles/catalog";
+import { resolveEffectiveEffectLevel } from "@/design/styles/kit/contract";
 import { resolveDesignTokens } from "@/design/tokens";
 import { apiError, isValidUuid } from "@/lib/api-response";
 import { requireSession } from "@/lib/auth";
+import { verifySameOriginMutation } from "@/lib/csrf";
 
 export async function GET(
   request: Request,
@@ -21,15 +25,21 @@ export async function GET(
   if (!isValidUuid(id)) return apiError("VALIDATION_FAILED", "ID project tidak valid.", 400);
 
   const versionParam = new URL(request.url).searchParams.get("version");
-  const version = versionParam ? Number(versionParam) : undefined;
-  const [summary, data] = await Promise.all([
+  let version: number | undefined;
+  if (versionParam !== null) {
+    if (!/^[1-9]\d*$/.test(versionParam)) {
+      return apiError(
+        "VALIDATION_FAILED",
+        "Parameter version harus berupa bilangan bulat positif.",
+        400,
+      );
+    }
+    version = Number(versionParam);
+  }
+  const [summary, data, structureData] = await Promise.all([
     getDesignProjectSummaryForUser(session.user.id, id),
-    getDesignPageWithVersions(
-      session.user.id,
-      id,
-      key,
-      Number.isInteger(version) && (version ?? 0) > 0 ? version : undefined,
-    ),
+    getDesignPageWithVersions(session.user.id, id, key, version),
+    getProjectStructure(session.user.id, id),
   ]);
   if (!summary || !data) {
     return apiError("NOT_FOUND", "Halaman desain tidak ditemukan.", 404);
@@ -37,20 +47,36 @@ export async function GET(
 
   let renderedHtml: string | null = null;
   if (data.html && summary.design) {
-    const foundation = await resolveDesignFoundationBySlug(
-      summary.design.foundationSlug,
-    );
-    if (foundation) {
+    const foundation = summary.design.foundationSlug
+      ? await resolveDesignFoundationBySlug(summary.design.foundationSlug)
+      : null;
+    if (!summary.design.foundationSlug || foundation) {
+      const featureNames = (structureData?.features ?? []).map((f) => f.title);
+      const effectLevel = resolveEffectiveEffectLevel({
+        explicitLevel: summary.design.tokensOverride?.effectLevel,
+        featureNames,
+      });
       const tokens = resolveDesignTokens(
         foundation,
         summary.design.tokensOverride,
         summary.design.uiStyle,
       );
+      const effectivePagePattern = resolveEffectivePagePattern({
+        uiStyle: summary.design.uiStyle,
+        tokensOverride: summary.design.tokensOverride,
+        pageKey: key,
+      });
       renderedHtml = renderFrameHtml({
         sanitizedHtml: data.html,
         tokens,
         platform: summary.design.platform,
         uiStyle: summary.design.uiStyle,
+        effectLevel,
+        radiusPreset: summary.design.tokensOverride?.radiusPreset,
+        backgroundPattern: effectivePagePattern.pattern.id,
+        backgroundPatternTone: effectivePagePattern.tone,
+        hasCustomPalette: Boolean(foundation),
+        hasPrimaryOverride: Boolean(summary.design.tokensOverride?.primary),
         language: summary.project.language,
         includeInspector: true,
       }).html;
@@ -67,6 +93,10 @@ export async function DELETE(
   request: Request,
   context: { params: Promise<{ id: string; key: string }> },
 ) {
+  if (!verifySameOriginMutation(request.headers, request)) {
+    return apiError("FORBIDDEN", "Permintaan dari origin lain ditolak.", 403);
+  }
+
   const session = await requireSession();
   if (!session) {
     return apiError("UNAUTHORIZED", "Silakan masuk terlebih dahulu.", 401);

@@ -349,7 +349,7 @@ describe("DesignKit MCP communication fixes (Option A)", () => {
         status: "building",
         platform: "web",
         foundationSlug: foundation.slug,
-        uiStyle: "neubrutalism",
+        uiStyle: "neo-brutalism",
         tokensOverride: null,
         designNotes: null,
       },
@@ -378,7 +378,7 @@ describe("DesignKit MCP communication fixes (Option A)", () => {
       };
       next_steps?: string[];
     };
-    expect(structured.data?.ui_style?.slug).toBe("neubrutalism");
+    expect(structured.data?.ui_style?.slug).toBe("neo-brutalism");
     expect(structured.data?.ui_style?.button_recipe).toContain("border");
     expect(structured.data?.html_contract).toContain("WAJIB TOMBOL INTERAKTIF");
     expect(structured.next_steps?.join(" ")).toContain("get_next_design_work");
@@ -422,7 +422,7 @@ describe("DesignKit MCP communication fixes (Option A)", () => {
         status: "planning",
         platform: "web",
         foundationSlug: foundation.slug,
-        uiStyle: "minimalism",
+        uiStyle: "claymorphism",
         tokensOverride: null,
         userBrief: "Buat sidebar kiri ringkas dengan kontras tinggi.",
         designNotes: null,
@@ -469,8 +469,10 @@ describe("DesignKit MCP communication fixes (Option A)", () => {
   });
 
   it("includes UI style & foundation summary in getDesignStatusTool and resolved dark-mode brief in getNextDesignWorkTool", async () => {
-    const calCom = DEFAULT_DESIGN_FOUNDATIONS.find((f) => f.slug === "cal-com")!;
-    mockResolveFoundation.mockResolvedValue(calCom);
+    const darkPalette = DEFAULT_DESIGN_FOUNDATIONS.find(
+      (f) => f.tokens.mode === "dark",
+    )!;
+    mockResolveFoundation.mockResolvedValue(darkPalette);
 
     const ctx: McpToolExecutionContext = {
       auth: {
@@ -503,7 +505,7 @@ describe("DesignKit MCP communication fixes (Option A)", () => {
     const notStartedData = notStartedRes.structuredContent as {
       next_steps?: string[];
     };
-    expect(notStartedData.next_steps?.join(" ")).toContain("37 gaya UI/UX");
+    expect(notStartedData.next_steps?.join(" ")).toContain("6 gaya UI/UX");
 
     mockGetSummary.mockResolvedValue({
       project: {
@@ -516,8 +518,8 @@ describe("DesignKit MCP communication fixes (Option A)", () => {
       design: {
         status: "building",
         platform: "web",
-        foundationSlug: calCom.slug,
-        uiStyle: "dark-mode",
+        foundationSlug: darkPalette.slug,
+        uiStyle: "glassmorphism",
         tokensOverride: null,
         planApprovedAt: new Date(),
       },
@@ -536,10 +538,10 @@ describe("DesignKit MCP communication fixes (Option A)", () => {
         ui_style?: { number: number; slug: string; name: string };
       };
     };
-    expect(activeStatus.summary).toContain("Cal.com");
-    expect(activeStatus.summary).toContain("23. Dark Mode UI");
-    expect(activeStatus.data?.foundation_name).toBe("Cal.com");
-    expect(activeStatus.data?.ui_style?.slug).toBe("dark-mode");
+    expect(activeStatus.summary).toContain(darkPalette.name);
+    expect(activeStatus.summary).toContain("3. Glassmorphism");
+    expect(activeStatus.data?.foundation_name).toBe(darkPalette.name);
+    expect(activeStatus.data?.ui_style?.slug).toBe("glassmorphism");
 
     mockSelect.mockImplementation(() => ({
       from: () => ({
@@ -589,7 +591,129 @@ describe("DesignKit MCP communication fixes (Option A)", () => {
     };
     expect(workData.data?.work?.design_brief?.foundation?.mode).toBe("dark");
     expect(workData.data?.work?.design_brief?.resolved_colors?.primary).toBe(
-      "#F4F4F6",
+      darkPalette.tokens.color.primary,
+    );
+  });
+
+  it("getNextDesignWorkTool rejects missing foundationSlug before claiming work and attaches image blocks when references exist", async () => {
+    const ctx: McpToolExecutionContext = {
+      auth: {
+        tokenId: "tok-1",
+        userId: "user-1",
+        scopedProjectId: null,
+        scopes: ["designkit"],
+      },
+      appBaseUrl: "http://localhost:3000",
+      deps: { authenticate: vi.fn(), listProjects: vi.fn() },
+    };
+
+    mockResolveFoundation.mockResolvedValueOnce(null);
+    mockGetSummary.mockResolvedValueOnce({
+      project: { id: "11111111-1111-4111-8111-111111111111", title: "Kasir", language: "id" },
+      design: {
+        status: "building",
+        platform: "web",
+        foundationSlug: "tidak-ada",
+        uiStyle: "neo-brutalism",
+        tokensOverride: null,
+      },
+      pages: [],
+    });
+
+    const missingFoundationRes = await getNextDesignWorkTool.execute(
+      { project_id: "11111111-1111-4111-8111-111111111111" },
+      ctx,
+    );
+    expect(missingFoundationRes.isError).toBe(true);
+    expect(mockExecute).not.toHaveBeenCalled();
+
+    const ramp = DEFAULT_DESIGN_FOUNDATIONS[0]!;
+    mockResolveFoundation.mockResolvedValueOnce(ramp);
+    mockGetStructure.mockResolvedValue({ features: [] });
+    mockListReferences.mockResolvedValueOnce([
+      {
+        id: "ref-img-1",
+        filename: "referensi-kasir.png",
+        mimeType: "image/png",
+        kind: "image",
+        sizeBytes: 1024,
+        dataBase64: "iVBORw0KGgoAAAANSUhEUg==",
+        textContent: null,
+        createdAt: "2026-11-22T00:00:00.000Z",
+      },
+      {
+        id: "ref-txt-1",
+        filename: "catatan-kasir.md",
+        mimeType: "text/markdown",
+        kind: "text",
+        sizeBytes: 34,
+        dataBase64: null,
+        textContent: "# Aturan\nTombol bayar wajib di atas.",
+        createdAt: "2026-11-22T00:00:01.000Z",
+      },
+    ]);
+    mockGetSummary.mockResolvedValueOnce({
+      project: { id: "11111111-1111-4111-8111-111111111111", title: "Kasir", language: "id" },
+      design: {
+        status: "building",
+        platform: "web",
+        foundationSlug: ramp.slug,
+        uiStyle: "neo-brutalism",
+        tokensOverride: null,
+      },
+      pages: [],
+    });
+    mockSelect.mockImplementation(() => ({
+      from: () => ({
+        where: () => ({
+          limit: async () => [{ id: "11111111-1111-4111-8111-111111111111", status: "building" }],
+        }),
+      }),
+    }));
+    mockExecute.mockResolvedValueOnce({ rows: [{ id: "page-1", work_type: "draft" }] });
+    mockUpdate.mockImplementation(() => ({
+      set: () => ({
+        where: () => ({
+          returning: async () => [
+            {
+              id: "page-1",
+              key: "beranda",
+              title: "Beranda",
+              purpose: "Halaman utama",
+              route: "/",
+              featureKeys: ["kasir"],
+              sections: ["Hero", "Tabel"],
+              states: [],
+              notes: null,
+            },
+          ],
+        }),
+      }),
+    }));
+
+    const workWithImages = await getNextDesignWorkTool.execute(
+      { project_id: "11111111-1111-4111-8111-111111111111" },
+      ctx,
+    );
+    expect(workWithImages.isError).not.toBe(true);
+    expect(
+      workWithImages.content.some(
+        (b) => b.type === "image" && b.mimeType === "image/png" && b.data === "iVBORw0KGgoAAAANSUhEUg==",
+      ),
+    ).toBe(true);
+    const workBriefRefs = (
+      workWithImages.structuredContent as {
+        data?: {
+          work?: {
+            design_brief?: {
+              references?: Array<{ filename: string; text_content?: string }>;
+            };
+          };
+        };
+      }
+    ).data?.work?.design_brief?.references;
+    expect(workBriefRefs?.find((r) => r.filename === "catatan-kasir.md")?.text_content).toBe(
+      "# Aturan\nTombol bayar wajib di atas.",
     );
   });
 });

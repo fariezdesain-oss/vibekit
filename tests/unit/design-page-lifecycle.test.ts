@@ -32,11 +32,13 @@ vi.mock("@/db/client", () => ({
 
 import {
   clearDesignPageVersionsTx,
+  completeOrReopenDesignTx,
   getDesignPageWithVersions,
   saveDesignPageTx,
   setDesignPageApprovalTx,
 } from "@/db/repositories/design-pages-repo";
 import { completeTaskTx } from "@/db/repositories/tasks-repo";
+import { isTaskGatedByDesign } from "@/core/task-picker";
 
 function extractSqlText(node: unknown): string {
   if (typeof node === "string") return node;
@@ -376,5 +378,85 @@ describe("Design page lifecycle guards, row locking, and task designStale reset"
 
     expect(res).toEqual({ ok: true, deletedCount: 1 });
     expect(forCalls).toEqual(["projects:update", "design_pages:update"]);
+  });
+
+  it("promotes drafted pages to approved when completing workspace so VibeKit tasks are never deadlocked", async () => {
+    const updateCalls: Array<{ table: unknown; values: Record<string, unknown> }> = [];
+    mockSelect.mockImplementation((cols?: Record<string, unknown>) => ({
+      from: (table: unknown) => {
+        if (table === designComments) {
+          return {
+            innerJoin: () => ({
+              where: () => ({
+                limit: async () => [],
+              }),
+            }),
+          };
+        }
+        return {
+          where: () => {
+            if (table === projects) {
+              return { limit: async () => [{ id: "proj-1" }] };
+            }
+            if (table === designProjects) {
+              return {
+                limit: async () => [{ id: "dp-1", projectId: "proj-1", status: "building" }],
+              };
+            }
+            if (table === designPages && cols && "id" in cols) {
+              return Promise.resolve([
+                { id: "page-1", status: "drafted" },
+                { id: "page-2", status: "approved" },
+              ]);
+            }
+            return { limit: async () => [] };
+          },
+        };
+      },
+    }));
+    mockUpdate.mockImplementation((table: unknown) => ({
+      set: (values: Record<string, unknown>) => {
+        updateCalls.push({ table, values });
+        return {
+          where: () => ({
+            returning: async () => [{ id: "dp-1", status: "done" }],
+          }),
+        };
+      },
+    }));
+    mockInsert.mockImplementation(() => ({
+      values: () => ({
+        returning: async () => [{ id: "ev-1" }],
+      }),
+    }));
+
+    const res = await completeOrReopenDesignTx({
+      userId: "u-1",
+      projectId: "proj-1",
+      action: "complete",
+    });
+
+    expect(res.ok).toBe(true);
+    expect(
+      updateCalls.some(
+        (u) => u.table === designPages && u.values.status === "approved" && u.values.claimedAt === null,
+      ),
+    ).toBe(true);
+    expect(
+      isTaskGatedByDesign({
+        id: "t-1",
+        key: "T-001",
+        phase: 1,
+        priority: "high",
+        position: 0,
+        status: "todo",
+        dependsOn: [],
+        retryable: true,
+        attempts: 0,
+        claimedAt: null,
+        designPageKey: "kasir",
+        designPageStatus: "approved",
+      }),
+    ).toBe(false);
   });
 });

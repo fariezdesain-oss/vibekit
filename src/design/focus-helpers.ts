@@ -65,6 +65,8 @@ export function summarizeLintIssues(
   };
 }
 
+export const STYLE_CONFORMANCE_RULE_RANGE_LABEL = "L20, L22 sampai L29" as const;
+
 const STYLE_CONFORMANCE_RULES = new Set([
   "L20",
   "L22",
@@ -103,4 +105,60 @@ export function summarizeStyleConformance(
     ok: issues.length === 0,
     issues,
   };
+}
+
+export interface DeleteVersionConfirmParams {
+  pageTitle: string;
+  versionNumber?: number;
+  totalVersions: number;
+}
+
+export function buildDeleteVersionConfirmMessage(
+  params: DeleteVersionConfirmParams,
+): string {
+  if (params.versionNumber !== undefined) {
+    return `Hapus permanen snapshot riwayat Versi ${params.versionNumber} untuk halaman "${params.pageTitle}"? Aksi ini hanya menghapus arsip riwayat dan tidak membatalkan (rollback) versi aktif halaman.`;
+  }
+  return `Hapus permanen seluruh ${params.totalVersions} snapshot riwayat versi HTML untuk halaman "${params.pageTitle}" dari database? Versi aktif halaman tetap tersimpan.`;
+}
+
+const DIALOG_FOCUSABLE_SELECTOR =
+  'button:not([disabled]), [href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
+
+export function getDialogFocusableElements(
+  container: HTMLElement | null,
+): HTMLElement[] {
+  if (!container) return [];
+  return Array.from(
+    container.querySelectorAll<HTMLElement>(DIALOG_FOCUSABLE_SELECTOR),
+  ).filter(
+    (el) => el.offsetParent !== null || el === document.activeElement,
+  );
+}
+
+export function trapDialogTabKey(
+  container: HTMLElement | null,
+  ev: KeyboardEvent,
+): void {
+  if (ev.key !== "Tab" || !container) return;
+  const focusables = getDialogFocusableElements(container);
+  if (focusables.length === 0) {
+    ev.preventDefault();
+    container.focus();
+    return;
+  }
+  const first = focusables[0]!;
+  const last = focusables[focusables.length - 1]!;
+  const active = document.activeElement as HTMLElement | null;
+  if (ev.shiftKey) {
+    if (!active || active === first || !container.contains(active)) {
+      ev.preventDefault();
+      last.focus();
+    }
+    return;
+  }
+  if (!active || active === last || !container.contains(active)) {
+    ev.preventDefault();
+    first.focus();
+  }
 }

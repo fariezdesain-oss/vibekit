@@ -1,5 +1,13 @@
 import { describe, expect, it } from "vitest";
 import {
+  MAX_COMMENT_DRAFT_LENGTH,
+  WHOLE_PAGE_COMMENT_VK_ID,
+  appendQuickRevisionChip,
+  isElementCommentVkId,
+} from "@/design/comment-api";
+import {
+  STYLE_CONFORMANCE_RULE_RANGE_LABEL,
+  buildDeleteVersionConfirmMessage,
   computeScaledPinPosition,
   getDesignPageStatusLabel,
   getDesignProjectStatusLabel,
@@ -114,5 +122,64 @@ describe("DesignKit focus modal & comment pin helpers", () => {
     });
     expect(withStyleIssues.ok).toBe(false);
     expect(withStyleIssues.issues.map((i) => i.rule)).toEqual(["L22", "L25"]);
+  });
+
+  it("caps quick-revision chips at 500 chars and standardizes whole-page comment sentinel", () => {
+    expect(WHOLE_PAGE_COMMENT_VK_ID).toBe("frame");
+    expect(isElementCommentVkId("frame")).toBe(false);
+    expect(isElementCommentVkId("__page__")).toBe(false);
+    expect(isElementCommentVkId(null)).toBe(false);
+    expect(isElementCommentVkId("v12")).toBe(true);
+
+    expect(appendQuickRevisionChip("", "Lebih ringkas")).toBe("Lebih ringkas: ");
+    expect(appendQuickRevisionChip("Perbesar CTA", "Ubah warna")).toBe(
+      "Perbesar CTA. Ubah warna",
+    );
+
+    const longDraft = "a".repeat(MAX_COMMENT_DRAFT_LENGTH - 3);
+    const capped = appendQuickRevisionChip(longDraft, "Perbaiki jarak");
+    expect(capped.length).toBe(MAX_COMMENT_DRAFT_LENGTH);
+  });
+
+  it("buildDeleteVersionConfirmMessage clarifies single-version delete does not rollback active page", () => {
+    const singleMsg = buildDeleteVersionConfirmMessage({
+      pageTitle: "Absensi Kelas",
+      versionNumber: 2,
+      totalVersions: 2,
+    });
+    expect(singleMsg).toContain("Versi 2");
+    expect(singleMsg).toContain("Absensi Kelas");
+    expect(singleMsg).toContain("rollback");
+
+    const allMsg = buildDeleteVersionConfirmMessage({
+      pageTitle: "Absensi Kelas",
+      totalVersions: 3,
+    });
+    expect(allMsg).toContain("3 snapshot");
+    expect(allMsg).toContain("Versi aktif halaman tetap tersimpan");
+  });
+
+  it("exposes STYLE_CONFORMANCE_RULE_RANGE_LABEL covering L20 and L22-L29", () => {
+    expect(STYLE_CONFORMANCE_RULE_RANGE_LABEL).toBe("L20, L22 sampai L29");
+    const extended = summarizeStyleConformance({
+      errors: [
+        {
+          rule: "L27",
+          message: "Rule L27 error.",
+          count: 1,
+          hint: "Fix L27.",
+        },
+      ],
+      warnings: [
+        {
+          rule: "L29",
+          message: "Rule L29 warning.",
+          count: 1,
+          hint: "Fix L29.",
+        },
+      ],
+    });
+    expect(extended.ok).toBe(false);
+    expect(extended.issues.map((i) => i.rule)).toEqual(["L27", "L29"]);
   });
 });

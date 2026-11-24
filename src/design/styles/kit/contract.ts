@@ -1,3 +1,4 @@
+import { resolveDesignUiStylePattern } from "@/design/styles/catalog";
 import { EFFECT_BUDGET_BY_LEVEL, type EffectBudget } from "@/design/styles/kit/dna";
 import { buildMotionStackMarkdownSection } from "@/design/styles/kit/motion-stack";
 import { resolveStyleKit, STYLE_KIT_VERSION } from "@/design/styles/kit/registry";
@@ -10,49 +11,46 @@ export interface StyleKitClassEntry {
   usage: string;
 }
 
-export const STYLE_KIT_CLASS_TABLE: readonly StyleKitClassEntry[] = [
-  {
-    component: "Tombol",
-    classes:
-      ".vk-btn, .vk-btn--primary, .vk-btn--secondary, .vk-btn--ghost, .vk-btn--danger, .vk-btn--icon, .vk-btn--sm|--md|--lg|--loading",
-    usage: "Wajib pada <button>, <input type=submit|button>, atau <a data-link>.",
-  },
-  {
-    component: "Kartu & Metrik",
-    classes: ".vk-card, .vk-card--flat, .vk-card--raised, .vk-stat, .vk-list-item",
-    usage: "Wadah konten berlatar permukaan sendiri dengan padding & elevasi gaya.",
-  },
-  {
-    component: "Form & Grid Form",
-    classes:
-      ".vk-form-grid, .vk-field, .vk-field-label, .vk-input-group, .vk-input, .vk-select, .vk-dropdown (.vk-dropdown-trigger, .vk-dropdown-menu, .vk-dropdown-option), .vk-textarea, .vk-check, .vk-radio, .vk-switch, .vk-range, .vk-field-help, .vk-field-error",
-    usage: "Bungkus label + kontrol + bantuan/galat di .vk-field; gunakan .vk-dropdown untuk pilihan bergaya dan .vk-form-grid di dalam modal.",
-  },
-  {
-    component: "Modal & CRUD",
-    classes:
-      ".vk-modal, .vk-modal-backdrop, .vk-modal-panel, .vk-modal-head, .vk-modal-body, .vk-modal-foot, .vk-sheet, .vk-confirm",
-    usage: "Buka via <a href=\"#modal-...\">, tutup via <a href=\"#vk-close\">; maksimal 5 field di modal.",
-  },
-  {
-    component: "Navigasi",
-    classes:
-      ".vk-nav, .vk-sidebar, .vk-breadcrumb, .vk-pagination, .vk-segmented, .vk-tabs (.vk-tab-input, .vk-tab-label, .vk-tab-panel), .vk-accordion",
-    usage: "Tab CSS memakai input[type=radio]+label; akordeon memakai <details>/<summary>.",
-  },
-  {
-    component: "Umpan balik & State",
-    classes:
-      ".vk-alert (--info|--success|--warning|--danger), .vk-badge, .vk-chip, .vk-toast, .vk-tooltip, .vk-dialog-preview, .vk-state, .vk-spinner",
-    usage: "Tandai blok state dengan data-state=\"empty|loading|error|success\".",
-  },
-  {
-    component: "Tabel, Grafik & Tata Letak",
-    classes:
-      ".vk-table, .vk-chart, .vk-bar, .vk-progress, .vk-enter, .vk-stack, .vk-cluster, .vk-split, .vk-grid",
-    usage: "Grafik memakai var(--vk-chart-1..4) dan --v: n; masuk bertahap memakai --i.",
-  },
-] as const;
+export function buildKitClassTable(
+  prefix: StyleKitSpec["prefix"],
+): readonly StyleKitClassEntry[] {
+  const p = prefix;
+  return [
+    {
+      component: "Tombol",
+      classes: `.${p}-btn, .${p}-btn--primary, .${p}-btn--sm, .${p}-btn--lg, .${p}-btn--ghost`,
+      usage: "Gunakan pada <button>, <input type=submit|button>, atau <a data-link>.",
+    },
+    {
+      component: "Kartu & Metrik",
+      classes: `.${p}-card, .${p}-card__head, .${p}-stat, .${p}-bento, .${p}-split`,
+      usage: "Wadah konten resmi kit dengan permukaan, border, dan bayangan khas gaya.",
+    },
+    {
+      component: "Form & Kontrol",
+      classes: `.${p}-field, .${p}-input, .${p}-select, .${p}-textarea, .${p}-check, .${p}-radio, .${p}-switch`,
+      usage: "Bungkus label dan kontrol form memakai kelas kit (atau pasangan .vk-field/.vk-input).",
+    },
+    {
+      component: "Navigasi & Tab",
+      classes: `.${p}-nav, .${p}-sidenav, .${p}-tab, .${p}-tabs, .${p}-accordion, .${p}-breadcrumb, .${p}-pagination`,
+      usage: "Gunakan struktur navigasi bawaan kit untuk menu atas, samping, dan tab.",
+    },
+    {
+      component: "Umpan balik & Badge",
+      classes: `.${p}-alert, .${p}-badge, .${p}-chip, .${p}-toast, .${p}-modal, .vk-confirm`,
+      usage: "Tandai blok state dengan data-state=\"empty|loading|error|success\".",
+    },
+    {
+      component: "Tabel, Grafik & Pola",
+      classes: `.${p}-table, .${p}-bars, .${p}-donut, .${p}-pattern-*, .vk-enter`,
+      usage: "Gunakan pola latar pilihan atau kelas .vk-* untuk modal CRUD zero-JS.",
+    },
+  ] as const;
+}
+
+export const STYLE_KIT_CLASS_TABLE: readonly StyleKitClassEntry[] =
+  buildKitClassTable("nb");
 
 export function resolveEffectiveEffectLevel(params: {
   explicitLevel?: DesignEffectLevel | null;
@@ -62,7 +60,11 @@ export function resolveEffectiveEffectLevel(params: {
     return params.explicitLevel;
   }
   const joined = (params.featureNames ?? []).join(" ").toLowerCase();
-  if (/\b(crud|kasir|pos|admin|laporan|report|inventaris|stok|pembukuan|akuntansi|tabel)\b/.test(joined)) {
+  if (
+    /\b(crud|kasir|pos|admin|laporan|report|inventaris|stok|pembukuan|akuntansi|tabel)\b/.test(
+      joined,
+    )
+  ) {
     return "calm";
   }
   return "balanced";
@@ -114,26 +116,27 @@ export function buildCrudPatternsContract(slug: string): {
   create_edit_snippet: string;
   delete_confirm_snippet: string;
 } {
-  const { dna } = resolveStyleKit(slug);
+  const kit = resolveStyleKit(slug);
+  const p = kit.prefix;
   return {
-    modal_variant: dna.composition.modalVariant,
+    modal_variant: kit.dna.composition.modalVariant,
     max_fields_in_modal: 5,
     production_a11y_note:
       "Pada pratinjau HTML statis, modal memakai pola :target (Esc didukung di kanvas, ekspor statis ditutup via tombol Tutup/backdrop). Pada kode produksi nyata, wajib gunakan elemen dialog aksesibel dengan focus trap, kembalikan fokus ke pemicu, dan dukungan Esc.",
-    create_edit_snippet: `<a href="#modal-entri" class="vk-btn vk-btn--primary">Tambah data</a>
+    create_edit_snippet: `<a href="#modal-entri" class="${p}-btn ${p}-btn--primary vk-btn vk-btn--primary">Tambah data</a>
 <div id="modal-entri" class="vk-modal" role="dialog" aria-modal="true" aria-labelledby="modal-entri-judul">
   <a href="#vk-close" class="vk-modal-backdrop" aria-label="Tutup dialog"></a>
-  <div class="vk-modal-panel">
-    <div class="vk-modal-head"><h2 id="modal-entri-judul">Tambah data</h2><a href="#vk-close" class="vk-btn vk-btn--ghost vk-btn--sm">Tutup</a></div>
-    <form class="vk-modal-body"><div class="vk-form-grid"><div class="vk-field"><label for="f-nama">Nama</label><input id="f-nama" class="vk-input" required></div></div><div class="vk-modal-foot"><a href="#vk-close" class="vk-btn vk-btn--secondary">Batal</a><button type="submit" class="vk-btn vk-btn--primary">Simpan</button></div></form>
+  <div class="vk-modal-panel ${p}-card">
+    <div class="vk-modal-head"><h2 id="modal-entri-judul">Tambah data</h2><a href="#vk-close" class="${p}-btn ${p}-btn--ghost ${p}-btn--sm vk-btn vk-btn--ghost vk-btn--sm">Tutup</a></div>
+    <form class="vk-modal-body"><div class="vk-form-grid"><div class="vk-field ${p}-field"><label for="f-nama">Nama</label><input id="f-nama" class="vk-input ${p}-input" required></div></div><div class="vk-modal-foot"><a href="#vk-close" class="${p}-btn vk-btn vk-btn--secondary">Batal</a><button type="submit" class="${p}-btn ${p}-btn--primary vk-btn vk-btn--primary">Simpan</button></div></form>
   </div>
 </div>`,
     delete_confirm_snippet: `<div id="modal-hapus" class="vk-modal vk-confirm" role="dialog" aria-modal="true" aria-labelledby="modal-hapus-judul">
   <a href="#vk-close" class="vk-modal-backdrop" aria-label="Tutup konfirmasi"></a>
-  <div class="vk-modal-panel">
+  <div class="vk-modal-panel ${p}-card">
     <div class="vk-modal-head"><h2 id="modal-hapus-judul">Hapus item ini?</h2></div>
     <div class="vk-modal-body"><p>Sebutkan nama objek dan konsekuensi penghapusan secara jelas.</p></div>
-    <div class="vk-modal-foot"><a href="#vk-close" class="vk-btn vk-btn--secondary">Batal</a><button type="button" class="vk-btn vk-btn--danger">Hapus item</button></div>
+    <div class="vk-modal-foot"><a href="#vk-close" class="${p}-btn vk-btn vk-btn--secondary">Batal</a><button type="button" class="vk-btn vk-btn--danger">Hapus item</button></div>
   </div>
 </div>`,
   };
@@ -156,21 +159,29 @@ export function buildEffectBudgetForStyle(
 
 export function buildCompactClassContract(slug: string): {
   version: string;
+  kit_prefix: string;
   rule: string;
   classes: readonly StyleKitClassEntry[];
   icon_dialect: StyleKitSpec["iconDialect"];
   dials: StyleKitSpec["dials"];
   signature_blocks: readonly string[];
+  patterns: ReadonlyArray<{ id: string; label: string; css_class: string }>;
   dna: ReturnType<typeof buildCompactDnaSummary>;
 } {
   const kit = resolveStyleKit(slug);
   return {
     version: STYLE_KIT_VERSION,
-    rule: "Bangun dengan kelas kit (.vk-btn, .vk-card, .vk-field, .vk-modal, dll.). Jangan tulis ulang CSS tombol/kartu/form. CSS kustom hanya untuk tata letak. Ikon hanya dari icon_library.",
-    classes: STYLE_KIT_CLASS_TABLE,
+    kit_prefix: `${kit.prefix}-`,
+    rule: `Bangun komponen memakai kelas resmi kit (.${kit.prefix}-btn, .${kit.prefix}-card, .${kit.prefix}-input, .${kit.prefix}-badge, .${kit.prefix}-nav) atau kelas jembatan .vk-*. Jangan tulis ulang CSS dasar tombol/kartu/form.`,
+    classes: buildKitClassTable(kit.prefix),
     icon_dialect: kit.iconDialect,
     dials: kit.dials,
     signature_blocks: kit.signatureBlocks,
+    patterns: kit.patterns.map((p) => ({
+      id: p.id,
+      label: p.label,
+      css_class: p.cssClass,
+    })),
     dna: buildCompactDnaSummary(slug),
   };
 }
@@ -178,18 +189,22 @@ export function buildCompactClassContract(slug: string): {
 export function buildStyleKitMarkdownSection(
   slug: string,
   effectLevel: DesignEffectLevel = "balanced",
+  backgroundPattern?: string | null,
 ): string {
   const kit = resolveStyleKit(slug);
   const dnaSummary = buildCompactDnaSummary(slug);
   const budget = buildEffectBudgetForStyle(slug, effectLevel);
-  const rows = STYLE_KIT_CLASS_TABLE.map(
-    (row) => `| ${row.component} | \`${row.classes}\` | ${row.usage} |`,
-  ).join("\n");
+  const activePattern = resolveDesignUiStylePattern(kit.slug, backgroundPattern);
+  const rows = buildKitClassTable(kit.prefix)
+    .map((row) => `| ${row.component} | \`${row.classes}\` | ${row.usage} |`)
+    .join("\n");
 
   return [
-    "## Style Kit",
+    "## Style Kit Resmi",
     "",
     `- **STYLE_KIT_VERSION:** \`${STYLE_KIT_VERSION}\``,
+    `- **Prefix Kelas Kit:** \`.${kit.prefix}-*\` (plus kelas jembatan \`.vk-*\` untuk modal CRUD & layout)`,
+    `- **Pola Latar Aktif:** \`${activePattern.id}\` (${activePattern.label}${activePattern.cssClass ? `, kelas \`${activePattern.cssClass}\`` : ""})`,
     `- **Dialek Ikon:** \`${kit.iconDialect}\` (wadah \`${dnaSummary.icon_container}\`)`,
     `- **Dials (Energy/Rhythm/Motion):** ${kit.dials.energy}/${kit.dials.rhythm}/${kit.dials.motion} (\`enter: ${kit.motion.enter}\`, \`hover: ${kit.motion.hover}\`, \`press: ${kit.motion.press}\`, \`ease: ${kit.motion.easeName}\`, ${kit.motion.fastMs}/${kit.motion.baseMs}/${kit.motion.slowMs}ms)`,
     `- **Blok Khas:** ${kit.signatureBlocks.map((b) => `\`${b}\``).join(", ")}`,
@@ -211,7 +226,7 @@ export function buildStyleKitMarkdownSection(
     "- Konfirmasi hapus wajib memakai `.vk-confirm`, menyebut objek dan konsekuensi, tombol bahaya spesifik, serta tombol Batal.",
     "- Catatan produksi: pratinjau HTML statis memakai `:target` (Esc didukung di kanvas); implementasi kode produksi wajib memakai dialog aksesibel dengan focus trap dan dukungan Esc.",
     "",
-    "Bangun seluruh kontrol memakai kelas kit (`#vk-kit`) di bawah ini. Jangan menulis ulang CSS dasar tombol, kartu, atau form; CSS kustom cukup untuk tata letak halaman.",
+    `Bangun seluruh kontrol memakai kelas kit \`.${kit.prefix}-*\` (dan \`.vk-*\`) di bawah ini. Jangan menulis ulang CSS dasar tombol, kartu, atau form.`,
     "",
     "| Komponen | Kelas Kit | Aturan Pakai |",
     "|---|---|---|",

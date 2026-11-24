@@ -377,13 +377,13 @@ export const designProjects = pgTable("design_projects", {
     .unique()
     .references(() => projects.id, { onDelete: "cascade" }),
   platform: text("platform").$type<DesignPlatform>().notNull(),
-  foundationSlug: text("foundation_slug")
-    .notNull()
-    .references(() => designFoundations.slug),
+  foundationSlug: text("foundation_slug").references(
+    () => designFoundations.slug,
+  ),
   uiStyle: text("ui_style")
     .$type<import("@/design/styles/catalog").DesignUiStyleSlug>()
     .notNull()
-    .default("minimalism"),
+    .default("neo-brutalism"),
   tokensOverride: jsonb("tokens_override").$type<DesignTokensOverride | null>(),
   status: designProjectStatusEnum("status").notNull().default("planning"),
   planApprovedAt: timestamp("plan_approved_at", { withTimezone: true }),

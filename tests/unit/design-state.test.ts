@@ -33,6 +33,10 @@ describe("DesignKit state machine", () => {
     expect(assertAllowedDesignStage("building", "get_next_design_work").allowed).toBe(true);
     expect(assertAllowedDesignStage("building", "save_design_page").allowed).toBe(true);
     expect(assertAllowedDesignStage("done", "save_design_page").allowed).toBe(false);
+    expect(assertAllowedDesignStage("building", "unknown_future_tool")).toMatchObject({
+      allowed: false,
+      code: "FORBIDDEN_STAGE",
+    });
   });
 
   it("locks design setup once any page is drafted and infers platform from ADR-0001 platforms", () => {
