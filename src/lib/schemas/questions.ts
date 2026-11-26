@@ -1,4 +1,6 @@
 import { z } from "zod";
+import { normalizePlatforms } from "@/core/templates";
+import { storageModeSchema, targetPlatformSchema } from "@/lib/schemas/project";
 
 export const KEBAB_KEY_REGEX = /^[a-z0-9]+(-[a-z0-9]+)*$/;
 
@@ -66,6 +68,13 @@ export const saveQuestionsSchema = z
       .array(questionItemSchema)
       .min(3, "Minimal harus ada 3 pertanyaan.")
       .max(8, "Maksimal 8 pertanyaan."),
+    platforms: z
+      .array(targetPlatformSchema)
+      .max(3)
+      .transform((items) => normalizePlatforms(items))
+      .optional(),
+    storage_mode: storageModeSchema.nullable().optional(),
+    template_slug: z.string().trim().min(1).max(80).nullable().optional(),
   })
   .superRefine((val, ctx) => {
     const seen = new Set<string>();

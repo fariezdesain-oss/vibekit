@@ -3,10 +3,16 @@ import {
   DESIGN_BRIEF_MAX_LENGTH,
   MAX_DESIGN_REFERENCE_BYTES,
 } from "@/core/design-references";
-import { DESIGN_UI_STYLE_SLUGS } from "@/design/styles/catalog";
+import {
+  CUSTOM_DESIGN_UI_STYLE_SLUG,
+  DESIGN_UI_STYLE_SELECTION_SLUGS,
+} from "@/design/styles/catalog";
 
-export const designPlatformSchema = z.enum(["web", "mobile"]);
-export const designUiStyleSchema = z.enum(DESIGN_UI_STYLE_SLUGS);
+export const designPagePlatformSchema = z.enum(["web", "mobile"]);
+export type DesignPagePlatform = z.infer<typeof designPagePlatformSchema>;
+
+export const designPlatformSchema = z.enum(["web", "mobile", "both"]);
+export const designUiStyleSchema = z.enum(DESIGN_UI_STYLE_SELECTION_SLUGS);
 export const designProjectStatusSchema = z.enum([
   "planning",
   "plan_ready",
@@ -39,7 +45,12 @@ export const kebabKeySchema = z
   .regex(/^[a-z0-9]+(-[a-z0-9]+)*$/, "Key harus berformat kebab-case unik.");
 
 export const MAX_DESIGN_PATTERN_COMBO = 6;
-export const MAX_DESIGN_PAGE_PATTERNS = 12;
+export const MAX_DESIGN_PAGE_PATTERNS = 50;
+export const MIN_DESIGN_PAGES = 1;
+export const MAX_DESIGN_PAGES_WEB = 30;
+export const MAX_DESIGN_PAGES_MOBILE = 25;
+export const MAX_DESIGN_PAGES_BOTH = 50;
+export const MAX_ADD_DESIGN_PAGES_BATCH = 20;
 
 const patternSlugSchema = z
   .string()
@@ -55,16 +66,38 @@ export const designPagePatternEntrySchema = z
   })
   .strict();
 
+const hex6Schema = z
+  .string()
+  .trim()
+  .regex(/^#[0-9a-fA-F]{6}$/, "Warna harus format hex 6 digit (#RRGGBB).");
+
+export const designCustomPaletteSchema = z
+  .object({
+    name: z.string().trim().min(1).max(60).optional(),
+    mode: designColorModeSchema.optional(),
+    bg: hex6Schema,
+    surface: hex6Schema,
+    surfaceAlt: hex6Schema.optional(),
+    text: hex6Schema,
+    muted: hex6Schema.optional(),
+    border: hex6Schema.optional(),
+    primary: hex6Schema,
+    accent: hex6Schema.optional(),
+    success: hex6Schema.optional(),
+    warning: hex6Schema.optional(),
+    danger: hex6Schema.optional(),
+  })
+  .strict();
+
+export type DesignCustomPalette = z.infer<typeof designCustomPaletteSchema>;
+
 export const designTokensOverrideSchema = z
   .object({
-    primary: z
-      .string()
-      .trim()
-      .regex(/^#[0-9a-fA-F]{6}$/, "Warna utama harus format hex 6 digit (#RRGGBB).")
-      .optional(),
+    primary: hex6Schema.optional(),
     radiusPreset: designRadiusPresetSchema.optional(),
     effectLevel: designEffectLevelSchema.optional(),
     colorMode: designColorModeSchema.optional(),
+    customPalette: designCustomPaletteSchema.optional(),
     backgroundPattern: patternSlugSchema.optional(),
     backgroundPatternTone: designBackgroundPatternToneSchema.optional(),
     backgroundPatternCombo: z
@@ -103,7 +136,7 @@ export const designReferenceMetaSchema = z.object({
 export const startDesignProjectSchema = z.object({
   platform: designPlatformSchema,
   foundation_slug: z.string().trim().min(1).max(80).nullable().optional().default(null),
-  ui_style: designUiStyleSchema.default("neo-brutalism"),
+  ui_style: designUiStyleSchema.default(CUSTOM_DESIGN_UI_STYLE_SLUG),
   tokens_override: designTokensOverrideSchema.nullable().optional(),
   user_brief: designBriefSchema.nullable().optional(),
 });
@@ -149,6 +182,7 @@ export const designPlanPageInputSchema = z.object({
     .min(1)
     .max(80)
     .regex(/^\//, 'Route halaman harus diawali "/".'),
+  platform: designPagePlatformSchema.optional(),
   feature_keys: z.array(kebabKeySchema).min(1).max(6),
   sections: z.array(z.string().trim().min(2).max(80)).min(2).max(10),
   states: z.array(designPageStateSchema).max(4).optional().default([]),
@@ -157,16 +191,31 @@ export const designPlanPageInputSchema = z.object({
 
 export const saveDesignPlanSchema = z.object({
   project_id: z.string().uuid("project_id harus berupa UUID yang valid."),
-  pages: z.array(designPlanPageInputSchema).min(3).max(12),
+  pages: z
+    .array(designPlanPageInputSchema)
+    .min(MIN_DESIGN_PAGES)
+    .max(MAX_DESIGN_PAGES_BOTH),
+  custom_palette: designCustomPaletteSchema.nullable().optional(),
 });
 
 export const dashboardSaveDesignPlanSchema = z.object({
-  pages: z.array(designPlanPageInputSchema).min(3).max(12),
+  pages: z
+    .array(designPlanPageInputSchema)
+    .min(MIN_DESIGN_PAGES)
+    .max(MAX_DESIGN_PAGES_BOTH),
 });
 
 export const addDesignPageSchema = z.object({
   project_id: z.string().uuid("project_id harus berupa UUID yang valid."),
   page: designPlanPageInputSchema,
+});
+
+export const addDesignPagesSchema = z.object({
+  project_id: z.string().uuid("project_id harus berupa UUID yang valid."),
+  pages: z
+    .array(designPlanPageInputSchema)
+    .min(1)
+    .max(MAX_ADD_DESIGN_PAGES_BATCH),
 });
 
 export const saveDesignPageSchema = z.object({
@@ -199,7 +248,9 @@ export const saveDesignNotesSchema = z.object({
   notes_markdown: z.string().trim().min(20).max(20_000),
 });
 
-export const createDesignCommentSchema = z.object({
+export const MAX_DESIGN_COMMENT_BATCH_TARGETS = 10;
+
+export const designCommentTargetSchema = z.object({
   vk_id: z
     .string()
     .trim()
@@ -217,8 +268,72 @@ export const createDesignCommentSchema = z.object({
     })
     .optional()
     .default({ x: 0, y: 0, width: 0, height: 0 }),
+});
+
+export type DesignCommentTargetInput = z.infer<typeof designCommentTargetSchema>;
+
+export const createDesignCommentSchema = designCommentTargetSchema.extend({
   text: z.string().trim().min(2).max(500),
 });
+
+export const createDesignCommentBatchSchema = z.object({
+  targets: z
+    .array(designCommentTargetSchema)
+    .min(1, "Pilih minimal 1 area untuk dikomentari.")
+    .max(
+      MAX_DESIGN_COMMENT_BATCH_TARGETS,
+      `Maksimal ${MAX_DESIGN_COMMENT_BATCH_TARGETS} area per pengiriman komentar.`,
+    ),
+  text: z.string().trim().min(2).max(500),
+});
+
+export function parseCreateDesignCommentPayload(raw: unknown):
+  | {
+      success: true;
+      data: { targets: DesignCommentTargetInput[]; text: string };
+    }
+  | { success: false; message: string } {
+  if (
+    raw &&
+    typeof raw === "object" &&
+    "targets" in raw &&
+    Array.isArray((raw as { targets?: unknown }).targets)
+  ) {
+    const parsedBatch = createDesignCommentBatchSchema.safeParse(raw);
+    if (!parsedBatch.success) {
+      return {
+        success: false,
+        message:
+          parsedBatch.error.issues[0]?.message ?? "Data komentar tidak valid.",
+      };
+    }
+    return { success: true, data: parsedBatch.data };
+  }
+
+  const parsedSingle = createDesignCommentSchema.safeParse(raw);
+  if (!parsedSingle.success) {
+    return {
+      success: false,
+      message:
+        parsedSingle.error.issues[0]?.message ?? "Data komentar tidak valid.",
+    };
+  }
+
+  return {
+    success: true,
+    data: {
+      targets: [
+        {
+          vk_id: parsedSingle.data.vk_id,
+          tag: parsedSingle.data.tag,
+          text_snippet: parsedSingle.data.text_snippet,
+          rect: parsedSingle.data.rect,
+        },
+      ],
+      text: parsedSingle.data.text,
+    },
+  };
+}
 
 export const updateDesignCommentSchema = z.object({
   status: designCommentStatusSchema,

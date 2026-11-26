@@ -207,7 +207,7 @@ describe("DesignKit MCP Style Kit contract & resources", () => {
     );
   });
 
-  it("reads vibekit://project/<id>/design/style-reference via resources and combined server while keeping 27 tools", async () => {
+  it("reads vibekit://project/<id>/design/style-reference via resources and combined server while keeping 28 tools", async () => {
     const templates = listDesignKitResourceTemplates();
     expect(templates.map((t) => t.uriTemplate)).toContain(
       "vibekit://project/{project_id}/design/style-reference",
@@ -230,7 +230,7 @@ describe("DesignKit MCP Style Kit contract & resources", () => {
     const toolsRes = (await handlers.get("tools/list")!({
       method: "tools/list",
     })) as { tools: unknown[] };
-    expect(toolsRes.tools).toHaveLength(27);
+    expect(toolsRes.tools).toHaveLength(28);
 
     const readRes = (await handlers.get("resources/read")!({
       method: "resources/read",

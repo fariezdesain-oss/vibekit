@@ -48,6 +48,7 @@ export async function GET(
     projectTitle: summary.project.title,
     platform: summary.design.platform,
     foundation,
+    customPalette: summary.design.tokensOverride?.customPalette ?? null,
     uiStyle: summary.design.uiStyle,
     effectLevel,
     radiusPreset: summary.design.tokensOverride?.radiusPreset,

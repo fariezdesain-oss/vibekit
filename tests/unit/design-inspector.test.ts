@@ -1,14 +1,20 @@
 import vm from "node:vm";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import type { DesignPageViewItem } from "@/components/design/PlanEditor";
 import {
+  applyElementSelection,
   buildDummyActionPreviewEntries,
   describeSemanticAreaLabel,
+  MAX_MULTI_SELECT_AREAS,
+  removeSelectedAreaByVkId,
+  replaceActiveElementScope,
   resolveDummyTargetPage,
   vkActionMessageSchema,
   vkPanMessageSchema,
   vkSelectMessageSchema,
   vkWheelMessageSchema,
+  type PendingAreaTargets,
+  type SelectedElementPayload,
 } from "@/design/inspector-helpers";
 import { getFrameInspectorScript } from "@/design/inspector-script";
 
@@ -501,5 +507,265 @@ describe("DesignKit Stitch area inspector & dummy action helpers", () => {
     msgHandler!({ source: parentWin, data: { type: "vk-set-mode", enabled: false, prototypeMode: true, forwardWheel: true } });
     clickHandler!({ target: btnEl, preventDefault: () => {}, stopPropagation: () => {} });
     expect(modalEl.attrs["data-open"]).toBe("true");
+  });
+
+  it("supports Ctrl/Cmd+Click multi-select, mobile 450ms long-press, touchmove cancel, and vk-highlight-targets in inspector script", () => {
+    vi.useFakeTimers();
+    try {
+      const script = getFrameInspectorScript();
+
+      class DomNode {
+        _tagName: string;
+        attrs: Record<string, string> = {};
+        parentElement: DomNode | null = null;
+        children: DomNode[] = [];
+        textContent = "";
+        style: Record<string, string> = {};
+        classList = {
+          tokens: new Set<string>(),
+          contains: (c: string) => this.classList.tokens.has(c),
+          add: (c: string) => {
+            this.classList.tokens.add(c);
+          },
+          remove: (c: string) => {
+            this.classList.tokens.delete(c);
+          },
+        };
+        constructor(tag: string) {
+          this._tagName = tag.toUpperCase();
+        }
+        get tagName() {
+          return this._tagName;
+        }
+        getAttribute(name: string) {
+          return this.attrs[name] ?? null;
+        }
+        setAttribute(name: string, val: string) {
+          this.attrs[name] = val;
+        }
+        removeAttribute(name: string) {
+          delete this.attrs[name];
+        }
+        getBoundingClientRect() {
+          return { left: 10, top: 20, width: 120, height: 36 };
+        }
+        querySelector(sel: string): DomNode | null {
+          if (sel.includes('"v1"')) return h1El;
+          if (sel.includes('"v2"')) return btnEl;
+          return null;
+        }
+        querySelectorAll(): DomNode[] {
+          return [];
+        }
+        closest() {
+          return null;
+        }
+      }
+
+      const createdDivs: DomNode[] = [];
+      const docEl = new DomNode("html");
+      (docEl as unknown as { appendChild: (c: DomNode) => void }).appendChild =
+        () => {};
+      const bodyEl = new DomNode("body");
+
+      const h1El = new DomNode("h1");
+      h1El.attrs["data-vk-id"] = "v1";
+      h1El.textContent = "Judul";
+
+      const btnEl = new DomNode("button");
+      btnEl.attrs["data-vk-id"] = "v2";
+      btnEl.textContent = "Simpan";
+
+      const docListeners: Record<string, Array<(ev: unknown) => void>> = {};
+      const winListeners: Record<string, Array<(ev: unknown) => void>> = {};
+      const posted: Array<Record<string, unknown>> = [];
+      const vibrateMock = vi.fn();
+
+      const parentWin = {
+        postMessage: (msg: Record<string, unknown>) => posted.push(msg),
+      };
+
+      const sandbox = {
+        Element: DomNode,
+        Document: function FakeDoc() {},
+        setTimeout,
+        clearTimeout,
+        navigator: { vibrate: vibrateMock },
+        window: {
+          parent: parentWin,
+          innerWidth: 1200,
+          innerHeight: 800,
+          addEventListener: (type: string, cb: (ev: unknown) => void) => {
+            winListeners[type] = winListeners[type] ?? [];
+            winListeners[type].push(cb);
+          },
+        },
+        document: {
+          documentElement: docEl,
+          body: bodyEl,
+          querySelector: (sel: string) => {
+            if (sel.includes('"v1"')) return h1El;
+            if (sel.includes('"v2"')) return btnEl;
+            return null;
+          },
+          querySelectorAll: () => [],
+          createElement: (tag: string) => {
+            const node = new DomNode(tag);
+            createdDivs.push(node);
+            return node;
+          },
+          addEventListener: (type: string, cb: (ev: unknown) => void) => {
+            docListeners[type] = docListeners[type] ?? [];
+            docListeners[type].push(cb);
+          },
+        },
+      };
+
+      vm.runInNewContext(script, sandbox);
+
+      const emitMsg = (data: unknown) => {
+        for (const fn of winListeners.message ?? []) {
+          fn({ source: parentWin, data });
+        }
+      };
+      const emitDoc = (type: string, ev: unknown) => {
+        for (const fn of docListeners[type] ?? []) {
+          fn(ev);
+        }
+      };
+
+      emitMsg({ type: "vk-set-mode", enabled: true, forwardWheel: true });
+      expect(bodyEl.style.userSelect).toBe("none");
+
+      // Desktop Ctrl+Click emits multi: true
+      emitDoc("click", {
+        target: h1El,
+        ctrlKey: true,
+        metaKey: false,
+        preventDefault: () => {},
+        stopPropagation: () => {},
+      });
+      const ctrlSelect = posted.find(
+        (p) => p.type === "vk-select" && p.vk_id === "v1",
+      );
+      expect(ctrlSelect?.multi).toBe(true);
+
+      // Mobile touchstart + 450ms long press emits multi: true and vibrates
+      emitDoc("touchstart", {
+        touches: [{ clientX: 50, clientY: 60 }],
+        target: btnEl,
+      });
+      vi.advanceTimersByTime(460);
+      const longPressSelect = posted.find(
+        (p) => p.type === "vk-select" && p.vk_id === "v2",
+      );
+      expect(longPressSelect?.multi).toBe(true);
+      expect(vibrateMock).toHaveBeenCalledWith(18);
+
+      // Following touchend suppresses synthetic click so multi-selection stays intact
+      const endPrevent = vi.fn();
+      emitDoc("touchend", {
+        preventDefault: endPrevent,
+        stopPropagation: () => {},
+      });
+      expect(endPrevent).toHaveBeenCalled();
+
+      // Touch move > 10px cancels long press (e.g. panning on mobile)
+      const countBeforePan = posted.length;
+      emitDoc("touchstart", {
+        touches: [{ clientX: 50, clientY: 60 }],
+        target: h1El,
+      });
+      emitDoc("touchmove", {
+        touches: [{ clientX: 70, clientY: 60 }],
+      });
+      vi.advanceTimersByTime(500);
+      expect(posted.length).toBe(countBeforePan);
+
+      // Highlighting multiple targets creates numbered overlay pairs without error
+      expect(() =>
+        emitMsg({ type: "vk-highlight-targets", vk_ids: ["v1", "v2"] }),
+      ).not.toThrow();
+      expect(
+        createdDivs.some((d) => (d.textContent ?? "").startsWith("#1 ")),
+      ).toBe(true);
+      expect(
+        createdDivs.some((d) => (d.textContent ?? "").startsWith("#2 ")),
+      ).toBe(true);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("manages multi-area selection state (single replace, Ctrl/long-press toggle, max 10 cap, page switch, scope replace)", () => {
+    const makeEl = (vk_id: string, area_label = "Area"): SelectedElementPayload => ({
+      type: "vk-select",
+      vk_id,
+      tag: "button",
+      area_label,
+      text: vk_id,
+      rect: { x: 0, y: 0, width: 100, height: 32 },
+    });
+
+    // Single select replaces existing
+    let state: PendingAreaTargets | null = applyElementSelection(
+      null,
+      "home",
+      makeEl("v1"),
+    ).next;
+    expect(state?.elements.map((e) => e.vk_id)).toEqual(["v1"]);
+
+    // Multi-select adds second and third areas
+    state = applyElementSelection(
+      state,
+      "home",
+      { ...makeEl("v2"), multi: true },
+    ).next;
+    state = applyElementSelection(
+      state,
+      "home",
+      { ...makeEl("v3"), multi: true },
+    ).next;
+    expect(state?.elements.map((e) => e.vk_id)).toEqual(["v1", "v2", "v3"]);
+    expect(state?.activeIndex).toBe(2);
+
+    // Multi-select on already selected vk_id toggles it off
+    state = applyElementSelection(
+      state,
+      "home",
+      { ...makeEl("v2"), multi: true },
+    ).next;
+    expect(state?.elements.map((e) => e.vk_id)).toEqual(["v1", "v3"]);
+
+    // Scope replacement updates active item and deduplicates
+    state = replaceActiveElementScope(state, makeEl("v1", "Area Header"));
+    expect(state?.elements.map((e) => e.vk_id)).toEqual(["v1"]);
+
+    // Single removal clears state when empty
+    expect(removeSelectedAreaByVkId(state, "v1")).toBeNull();
+
+    // Multi-select on different page resets selection to the new page
+    const otherPage = applyElementSelection(
+      state,
+      "settings",
+      { ...makeEl("v9"), multi: true },
+    );
+    expect(otherPage.next?.pageKey).toBe("settings");
+    expect(otherPage.next?.elements.map((e) => e.vk_id)).toEqual(["v9"]);
+
+    // Enforce MAX_MULTI_SELECT_AREAS cap
+    let full: PendingAreaTargets | null = null;
+    for (let i = 1; i <= MAX_MULTI_SELECT_AREAS; i += 1) {
+      full = applyElementSelection(full, "home", {
+        ...makeEl(`v${i}`),
+        multi: i > 1,
+      }).next;
+    }
+    const overCap = applyElementSelection(full, "home", {
+      ...makeEl("v99"),
+      multi: true,
+    });
+    expect(overCap.limitReached).toBe(true);
+    expect(overCap.next?.elements.length).toBe(MAX_MULTI_SELECT_AREAS);
   });
 });

@@ -1,6 +1,7 @@
 import type { TargetPlatform } from "@/core/templates";
 import { DESIGN_UI_STYLE_SLUGS } from "@/design/styles/catalog";
 import type {
+  DesignPagePlatform,
   DesignPlatform,
   DesignProjectStatus,
 } from "@/lib/schemas/design";
@@ -59,14 +60,15 @@ export function assertAllowedDesignStage(
       };
     }
 
-    case "add_design_page": {
+    case "add_design_page":
+    case "add_design_pages": {
       if (status === "building" || status === "plan_ready") {
         return { allowed: true };
       }
       return {
         allowed: false,
         code: "FORBIDDEN_STAGE",
-        problem: `Tool "add_design_page" hanya dapat dijalankan saat status desain "plan_ready" atau "building" (saat ini: "${status}").`,
+        problem: `Tool "${toolName}" hanya dapat dijalankan saat status desain "plan_ready" atau "building" (saat ini: "${status}").`,
         fix:
           status === "done"
             ? 'Desain sudah selesai. Minta user menekan "Lanjutkan revisi" atau menambahkan komentar revisi di web terlebih dahulu.'
@@ -122,10 +124,30 @@ export function canCompleteDesignWorkspace(params: {
   );
 }
 
+/**
+ * Resolves the concrete preview/lint/implementation platform (`"web" | "mobile"`)
+ * for a DesignKit page given the project's top-level platform setting.
+ */
+export function resolveDesignPagePlatform(
+  pagePlatform: DesignPagePlatform | null | undefined,
+  projectPlatform: DesignPlatform,
+): DesignPagePlatform {
+  if (projectPlatform === "web") return "web";
+  if (projectPlatform === "mobile") return "mobile";
+  return pagePlatform === "mobile" ? "mobile" : "web";
+}
+
 export function inferDefaultDesignPlatform(
   platforms: readonly TargetPlatform[] | null | undefined,
 ): DesignPlatform {
-  if (platforms && platforms.length === 1 && platforms[0] === "mobile") {
+  if (!platforms || platforms.length === 0) return "web";
+  const hasMobile = platforms.includes("mobile");
+  const hasWebOrDesktop =
+    platforms.includes("web") || platforms.includes("desktop");
+  if (hasMobile && hasWebOrDesktop) {
+    return "both";
+  }
+  if (hasMobile && platforms.length === 1) {
     return "mobile";
   }
   return "web";

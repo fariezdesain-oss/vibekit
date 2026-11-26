@@ -24,6 +24,7 @@ import {
   deriveMapBannerState,
 } from "@/lib/agent-progress";
 import { readApiErrorMessage } from "@/lib/http-client";
+import { startNavigation } from "@/lib/navigation-progress";
 import {
   reconcileFeaturesOnRefresh,
   reconcileTasksOnRefresh,
@@ -403,8 +404,10 @@ export function MindMapCanvas({
       const savedOk = await saveChanges();
       if (!savedOk) return;
     }
+    const targetPath = `/app/p/${projectId}/prd`;
     if (!structureApproved) {
       setApprovingPrd(true);
+      let navigating = false;
       try {
         const res = await fetch(`/api/app/projects/${projectId}/approve`, {
           method: "POST",
@@ -418,14 +421,23 @@ export function MindMapCanvas({
           return;
         }
         setStructureApprovedLocal(true);
+        navigating = true;
+        startNavigation(targetPath);
+        router.push(targetPath);
+        router.refresh();
       } catch {
         setError("Gagal terhubung ke server.");
         return;
       } finally {
-        setApprovingPrd(false);
+        if (!navigating) {
+          setApprovingPrd(false);
+        }
       }
+      return;
     }
-    router.push(`/app/p/${projectId}/prd`);
+    setApprovingPrd(true);
+    startNavigation(targetPath);
+    router.push(targetPath);
     router.refresh();
   }
 

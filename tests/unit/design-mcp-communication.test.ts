@@ -270,10 +270,14 @@ describe("DesignKit MCP communication fixes (Option A)", () => {
     }));
 
     mockInsert.mockImplementation((table: unknown) => ({
-      values: (val: Record<string, unknown>) => ({
-        returning: async () => [
-          table === designPages ? { id: "page-3", ...val } : { id: 10, ...val },
-        ],
+      values: (val: Record<string, unknown> | Array<Record<string, unknown>>) => ({
+        returning: async () =>
+          table === designPages
+            ? (Array.isArray(val) ? val : [val]).map((row, idx) => ({
+                id: `page-${idx + 3}`,
+                ...row,
+              }))
+            : [{ id: 10, ...(Array.isArray(val) ? val[0] : val) }],
       }),
     }));
 

@@ -221,14 +221,18 @@ export async function getDesignCommentAttachmentById(params: {
   return row ? mapAttachmentRowToRecord(row) : null;
 }
 
-export async function createDesignCommentTx(params: {
-  userId: string;
-  projectId: string;
-  pageKey: string;
+export interface DesignCommentTargetInsertInput {
   vkId: string;
   tag: string;
   textSnippet: string;
   rect: DesignCommentRect;
+}
+
+export async function createDesignCommentsBatchTx(params: {
+  userId: string;
+  projectId: string;
+  pageKey: string;
+  targets: readonly DesignCommentTargetInsertInput[];
   text: string;
   attachments?: ReadonlyArray<CommentAttachmentInsertInput>;
 }) {
@@ -239,6 +243,23 @@ export async function createDesignCommentTx(params: {
       message: `Maksimal ${MAX_COMMENT_ATTACHMENTS} file lampiran per instruksi.`,
     };
   }
+
+  const dedupedTargets: DesignCommentTargetInsertInput[] = [];
+  const seenVkIds = new Set<string>();
+  for (const target of params.targets) {
+    if (seenVkIds.has(target.vkId)) continue;
+    seenVkIds.add(target.vkId);
+    dedupedTargets.push(target);
+  }
+
+  if (dedupedTargets.length === 0 || dedupedTargets.length > 10) {
+    return {
+      ok: false as const,
+      code: "VALIDATION_FAILED" as const,
+      message: "Jumlah area target harus antara 1 hingga 10.",
+    };
+  }
+
   return withTransaction(async (tx) => {
     const [project] = await awaitForUpdate(
       tx
@@ -306,11 +327,13 @@ export async function createDesignCommentTx(params: {
           eq(designComments.status, "open"),
         ),
       );
-    if (Number(openCountRow?.total ?? 0) >= MAX_OPEN_COMMENTS_PER_PAGE) {
+    const existingOpen = Number(openCountRow?.total ?? 0);
+    if (existingOpen + dedupedTargets.length > MAX_OPEN_COMMENTS_PER_PAGE) {
+      const remainingSlots = Math.max(0, MAX_OPEN_COMMENTS_PER_PAGE - existingOpen);
       return {
         ok: false as const,
         code: "CONFLICT" as const,
-        message: `Maksimal ${MAX_OPEN_COMMENTS_PER_PAGE} komentar terbuka per halaman.`,
+        message: `Maksimal ${MAX_OPEN_COMMENTS_PER_PAGE} komentar terbuka per halaman (tersisa ${remainingSlots} slot).`,
       };
     }
 
@@ -326,27 +349,31 @@ export async function createDesignCommentTx(params: {
       });
     }
 
-    const [created] = await tx
+    const fromVersion = Math.max(1, page.version);
+    const createdRows = await tx
       .insert(designComments)
-      .values({
-        pageId: page.id,
-        vkId: params.vkId,
-        tag: params.tag,
-        textSnippet: params.textSnippet.slice(0, 80),
-        rect: params.rect,
-        fromVersion: Math.max(1, page.version),
-        text: params.text,
-        status: "open",
-      })
+      .values(
+        dedupedTargets.map((target) => ({
+          pageId: page.id,
+          vkId: target.vkId,
+          tag: target.tag,
+          textSnippet: target.textSnippet.slice(0, 80),
+          rect: target.rect,
+          fromVersion,
+          text: params.text,
+          status: "open" as const,
+        })),
+      )
       .returning();
 
+    const primaryComment = createdRows[0]!;
     const savedAttachments: DesignCommentAttachmentMeta[] = [];
     if (params.attachments && params.attachments.length > 0) {
       for (const att of params.attachments) {
         const [attRow] = await tx
           .insert(designCommentAttachments)
           .values({
-            commentId: created.id,
+            commentId: primaryComment.id,
             projectId: params.projectId,
             filename: att.filename,
             mimeType: att.mimeType,
@@ -376,18 +403,54 @@ export async function createDesignCommentTx(params: {
 
     await recordEventInTx(tx, params.projectId, "design.comment_added", {
       pageKey: page.key,
-      commentId: created.id,
+      commentId: primaryComment.id,
+      commentIds: createdRows.map((c) => c.id),
+      targetCount: createdRows.length,
       attachmentCount: savedAttachments.length,
     });
 
     return {
       ok: true as const,
-      comment: {
-        ...created,
-        attachments: savedAttachments,
-      },
+      comments: createdRows.map((row, idx) => ({
+        ...row,
+        attachments: idx === 0 ? savedAttachments : [],
+      })),
     };
   });
+}
+
+export async function createDesignCommentTx(params: {
+  userId: string;
+  projectId: string;
+  pageKey: string;
+  vkId: string;
+  tag: string;
+  textSnippet: string;
+  rect: DesignCommentRect;
+  text: string;
+  attachments?: ReadonlyArray<CommentAttachmentInsertInput>;
+}) {
+  const result = await createDesignCommentsBatchTx({
+    userId: params.userId,
+    projectId: params.projectId,
+    pageKey: params.pageKey,
+    targets: [
+      {
+        vkId: params.vkId,
+        tag: params.tag,
+        textSnippet: params.textSnippet,
+        rect: params.rect,
+      },
+    ],
+    text: params.text,
+    attachments: params.attachments,
+  });
+
+  if (!result.ok) return result;
+  return {
+    ok: true as const,
+    comment: result.comments[0]!,
+  };
 }
 
 export async function resolveOrUpdateDesignCommentTx(params: {

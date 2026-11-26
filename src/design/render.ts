@@ -3,9 +3,10 @@ import { mixHex } from "@/design/contrast";
 import type { DesignTokens } from "@/design/foundations/catalog";
 import { getFrameInspectorScript } from "@/design/inspector-script";
 import {
+  isCustomDesignUiStyle,
   resolveDesignUiStyleBySlug,
   resolveDesignUiStylePattern,
-  type DesignUiStyleSlug,
+  type DesignUiStyleSelection,
 } from "@/design/styles/catalog";
 import { renderBaseKitCss } from "@/design/styles/kit/base";
 import { renderDropdownKitCss } from "@/design/styles/kit/dropdown-dna";
@@ -50,12 +51,15 @@ export function resolveSafeFrameNonce(nonce?: string): string {
  * is selected. Returns empty string when using the style's authentic native palette.
  */
 export function renderKitPaletteBridgeCss(params: {
-  uiStyle?: DesignUiStyleSlug | string | null;
+  uiStyle?: DesignUiStyleSelection | string | null;
   tokens: DesignTokens;
   hasCustomPalette: boolean;
   hasPrimaryOverride?: boolean;
   scopeSelector?: string;
 }): string {
+  if (isCustomDesignUiStyle(params.uiStyle)) {
+    return "";
+  }
   if (!params.hasCustomPalette && !params.hasPrimaryOverride) {
     return "";
   }
@@ -261,11 +265,14 @@ ${bodySel} .mx-btn--white { background: ${c.surface}; color: ${c.text}; }`;
 }
 
 export function renderKitRadiusBridgeCss(params: {
-  uiStyle?: DesignUiStyleSlug | string | null;
+  uiStyle?: DesignUiStyleSelection | string | null;
   tokens: DesignTokens;
   radiusPreset?: DesignRadiusPreset | null;
   scopeSelector?: string;
 }): string {
+  if (isCustomDesignUiStyle(params.uiStyle)) {
+    return "";
+  }
   if (!params.radiusPreset || params.radiusPreset === "medium") {
     return "";
   }
@@ -418,6 +425,9 @@ export function renderKitCss(
   slug: string | null | undefined,
   platform: DesignPlatform,
 ): string {
+  if (isCustomDesignUiStyle(slug)) {
+    return renderBaseKitCss(platform);
+  }
   const styleDef = resolveDesignUiStyleBySlug(slug);
   const kit = resolveStyleKit(styleDef.slug);
   const parts = [
@@ -535,21 +545,37 @@ export function scopeCssToSelector(
 }
 
 export function buildInteractiveStyleCss(
-  uiStyleSlug?: DesignUiStyleSlug | string | null,
+  uiStyleSlug?: DesignUiStyleSelection | string | null,
   scopeSelector = "",
 ): string {
-  const styleDef = resolveDesignUiStyleBySlug(uiStyleSlug);
-  const mod = styleDef.modifiers;
+  const isCustom = isCustomDesignUiStyle(uiStyleSlug);
+  const styleDef = isCustom ? null : resolveDesignUiStyleBySlug(uiStyleSlug);
   const prefix = scopeSelector ? `${scopeSelector} ` : "";
-  const rootTarget = scopeSelector
-    ? `${scopeSelector}.vk-style-${styleDef.slug}`
-    : `body.vk-style-${styleDef.slug}`;
-
   const nonKitBtn =
     ":not(.vk-btn):not(.nb-btn):not(.cl-btn):not(.gl-btn):not(.mx-btn):not(.nm-btn)";
   const btnBaseTarget = `button${nonKitBtn}, [role='button']${nonKitBtn}, input[type='submit']${nonKitBtn}, input[type='button']${nonKitBtn}, a.btn${nonKitBtn}, a[class*='btn-']${nonKitBtn}, a[class*='button']${nonKitBtn}`;
   const btnActiveTarget = `button${nonKitBtn}, [role='button']${nonKitBtn}, input[type='submit']${nonKitBtn}, input[type='button']${nonKitBtn}, a[data-vk-target]${nonKitBtn}, a[data-link]${nonKitBtn}`;
   const btnDisabledTarget = `button${nonKitBtn}, input[type='submit']${nonKitBtn}, input[type='button']${nonKitBtn}`;
+
+  if (isCustom) {
+    const customNonKit = ":not(.vk-btn)";
+    const customBtnBase = `button${customNonKit}, [role='button']${customNonKit}, input[type='submit']${customNonKit}, input[type='button']${customNonKit}, a.btn${customNonKit}, a[class*='btn-']${customNonKit}, a[class*='button']${customNonKit}`;
+    const customBtnActive = `button${customNonKit}, [role='button']${customNonKit}, input[type='submit']${customNonKit}, input[type='button']${customNonKit}, a[data-vk-target]${customNonKit}, a[data-link]${customNonKit}`;
+    const customBtnDisabled = `button${customNonKit}, input[type='submit']${customNonKit}, input[type='button']${customNonKit}`;
+    return [
+      `${prefix}:where(h1, h2, h3, h4) { font-family: var(--vk-font-display); }`,
+      `${prefix}:where(${customBtnBase}) { cursor: pointer; transition: transform 140ms ease, box-shadow 140ms ease, background-color 140ms ease, border-color 140ms ease, opacity 140ms ease; }`,
+      `${prefix}:where(a[data-vk-target], a[data-link]) { cursor: pointer; transition: color 140ms ease, opacity 140ms ease, transform 140ms ease; }`,
+      `${prefix}:where(${customBtnActive}):active:not(:disabled):not([aria-disabled='true']), ${prefix}:where(button${customNonKit}, [role='button']${customNonKit}).vk-btn-pressed { transform: var(--vk-btn-active-transform); }`,
+      `${prefix}:where(${customBtnBase}, a):focus-visible { outline: 2px solid var(--vk-color-accent); outline-offset: 2px; }`,
+      `${prefix}:where(${customBtnDisabled}):disabled, ${prefix}:where([role='button']${customNonKit})[aria-disabled='true'] { opacity: 0.55; cursor: not-allowed; transform: none; }`,
+    ].join("\n");
+  }
+
+  const mod = styleDef!.modifiers;
+  const rootTarget = scopeSelector
+    ? `${scopeSelector}.vk-style-${styleDef!.slug}`
+    : `body.vk-style-${styleDef!.slug}`;
 
   const rules = [
     `${prefix}:where(h1, h2, h3, h4) { font-family: var(--vk-font-display); }`,
@@ -567,8 +593,8 @@ export function buildInteractiveStyleCss(
   }
 
   if (
-    styleDef.slug === "glassmorphism" ||
-    styleDef.slug === "liquid-glass"
+    styleDef!.slug === "glassmorphism" ||
+    styleDef!.slug === "liquid-glass"
   ) {
     rules.push(
       `${rootTarget} :where(.card, section, article, [data-vk-card='true'], .vk-dropdown-menu) { backdrop-filter: blur(14px); }`,
@@ -581,7 +607,7 @@ export function buildInteractiveStyleCss(
 export function renderScopedStylePreviewCss(params: {
   tokens: DesignTokens;
   platform: DesignPlatform;
-  uiStyle?: DesignUiStyleSlug | string | null;
+  uiStyle?: DesignUiStyleSelection | string | null;
   effectLevel?: DesignEffectLevel | null;
   radiusPreset?: DesignRadiusPreset | null;
   backgroundPattern?: string | null;
@@ -590,6 +616,7 @@ export function renderScopedStylePreviewCss(params: {
   hasPrimaryOverride?: boolean;
   scopeClass: string;
 }): string {
+  const isCustomStyle = isCustomDesignUiStyle(params.uiStyle);
   const scopeSelector = `.${params.scopeClass}`;
   const rawVars = renderCssVariables(
     params.tokens,
@@ -617,29 +644,33 @@ ${scopeSelector}::before, ${scopeSelector}::after {
     renderKitCss(params.uiStyle, params.platform),
     scopeSelector,
   );
-  const bridgeCss = [
-    renderKitPaletteBridgeCss({
-      uiStyle: params.uiStyle,
-      tokens: params.tokens,
-      hasCustomPalette: Boolean(params.hasCustomPalette),
-      hasPrimaryOverride: Boolean(params.hasPrimaryOverride),
-      scopeSelector,
-    }),
-    renderKitRadiusBridgeCss({
-      uiStyle: params.uiStyle,
-      tokens: params.tokens,
-      radiusPreset: params.radiusPreset,
-      scopeSelector,
-    }),
-  ]
-    .filter(Boolean)
-    .join("\n");
-  const patternCss = renderBackgroundPatternCss({
-    uiStyle: params.uiStyle,
-    patternId: params.backgroundPattern,
-    tone: params.backgroundPatternTone,
-    scopeSelector,
-  });
+  const bridgeCss = isCustomStyle
+    ? ""
+    : [
+        renderKitPaletteBridgeCss({
+          uiStyle: params.uiStyle,
+          tokens: params.tokens,
+          hasCustomPalette: Boolean(params.hasCustomPalette),
+          hasPrimaryOverride: Boolean(params.hasPrimaryOverride),
+          scopeSelector,
+        }),
+        renderKitRadiusBridgeCss({
+          uiStyle: params.uiStyle,
+          tokens: params.tokens,
+          radiusPreset: params.radiusPreset,
+          scopeSelector,
+        }),
+      ]
+        .filter(Boolean)
+        .join("\n");
+  const patternCss = isCustomStyle
+    ? ""
+    : renderBackgroundPatternCss({
+        uiStyle: params.uiStyle,
+        patternId: params.backgroundPattern,
+        tone: params.backgroundPatternTone,
+        scopeSelector,
+      });
   const scopedStyle = buildInteractiveStyleCss(params.uiStyle, scopeSelector);
   return [scopedVars, scopedBase, scopedKit, bridgeCss, patternCss, scopedStyle]
     .filter(Boolean)
@@ -662,7 +693,7 @@ export function renderFrameHtml(params: {
   sanitizedHtml: string;
   tokens: DesignTokens;
   platform: DesignPlatform;
-  uiStyle?: DesignUiStyleSlug | string | null;
+  uiStyle?: DesignUiStyleSelection | string | null;
   effectLevel?: DesignEffectLevel | null;
   radiusPreset?: DesignRadiusPreset | null;
   backgroundPattern?: string | null;
@@ -676,44 +707,53 @@ export function renderFrameHtml(params: {
   nonce?: string;
 }): { html: string; nonce: string } {
   const nonce = resolveSafeFrameNonce(params.nonce);
-  const styleDef = resolveDesignUiStyleBySlug(params.uiStyle);
-  const kit = resolveStyleKit(styleDef.slug);
-  const activePattern = resolveDesignUiStylePattern(
-    styleDef.slug,
-    params.backgroundPattern,
-  );
+  const isCustomStyle = isCustomDesignUiStyle(params.uiStyle);
+  const styleDef = isCustomStyle ? null : resolveDesignUiStyleBySlug(params.uiStyle);
+  const effectiveStyleKey: DesignUiStyleSelection = isCustomStyle
+    ? "custom"
+    : styleDef!.slug;
+  const kit = styleDef ? resolveStyleKit(styleDef.slug) : null;
+  const activePattern = styleDef
+    ? resolveDesignUiStylePattern(styleDef.slug, params.backgroundPattern)
+    : { id: "none", label: "Polos / Bawaan" };
   const patternTone: DesignBackgroundPatternTone =
-    params.backgroundPatternTone === "colored" ? "colored" : "neutral";
+    !isCustomStyle && params.backgroundPatternTone === "colored"
+      ? "colored"
+      : "neutral";
   const fontsHref = buildGoogleFontsHref(params.tokens);
   const cssVars = renderCssVariables(
     params.tokens,
     params.platform,
-    styleDef.slug,
+    effectiveStyleKey,
     params.effectLevel,
     params.radiusPreset,
   );
-  const kitCss = renderKitCss(styleDef.slug, params.platform);
-  const bridgeCss = [
-    renderKitPaletteBridgeCss({
-      uiStyle: styleDef.slug,
-      tokens: params.tokens,
-      hasCustomPalette: Boolean(params.hasCustomPalette),
-      hasPrimaryOverride: Boolean(params.hasPrimaryOverride),
-    }),
-    renderKitRadiusBridgeCss({
-      uiStyle: styleDef.slug,
-      tokens: params.tokens,
-      radiusPreset: params.radiusPreset,
-    }),
-  ]
-    .filter(Boolean)
-    .join("\n");
-  const patternCss = renderBackgroundPatternCss({
-    uiStyle: styleDef.slug,
-    patternId: activePattern.id,
-    tone: patternTone,
-  });
-  const styleCss = buildInteractiveStyleCss(styleDef.slug);
+  const kitCss = renderKitCss(effectiveStyleKey, params.platform);
+  const bridgeCss = isCustomStyle
+    ? ""
+    : [
+        renderKitPaletteBridgeCss({
+          uiStyle: effectiveStyleKey,
+          tokens: params.tokens,
+          hasCustomPalette: Boolean(params.hasCustomPalette),
+          hasPrimaryOverride: Boolean(params.hasPrimaryOverride),
+        }),
+        renderKitRadiusBridgeCss({
+          uiStyle: effectiveStyleKey,
+          tokens: params.tokens,
+          radiusPreset: params.radiusPreset,
+        }),
+      ]
+        .filter(Boolean)
+        .join("\n");
+  const patternCss = isCustomStyle
+    ? ""
+    : renderBackgroundPatternCss({
+        uiStyle: effectiveStyleKey,
+        patternId: activePattern.id,
+        tone: patternTone,
+      });
+  const styleCss = buildInteractiveStyleCss(effectiveStyleKey);
   const lang = params.language === "en" ? "en" : "id";
   const includeInspector = params.includeInspector ?? true;
   const safeMotionCode =
@@ -758,27 +798,55 @@ html.lenis, html.lenis body { height: auto; }
     : "";
   const motionProfileAttr = hasAnyScript
     ? (() => {
-        const mp = resolveMotionStackProfile(
-          styleDef.slug,
-          params.effectLevel ?? "balanced",
-        );
-        const payload = JSON.stringify({
-          lenis: mp.lenis,
-          gsapWords: mp.gsapWords,
-          motionCard: mp.motionCard,
-        });
+        const isCalm = params.effectLevel === "calm";
+        const payload = isCustomStyle
+          ? JSON.stringify({
+              lenis: {
+                enabled: true,
+                lerp: 0.1,
+                duration: 1.0,
+                smoothWheel: true,
+              },
+              gsapWords: {
+                enabled: !isCalm,
+                y: 14,
+                duration: 0.45,
+                stagger: 0.04,
+              },
+              motionCard: {
+                enabled: !isCalm,
+                enterY: 10,
+                enterScale: 0.99,
+                duration: 0.28,
+                hoverY: -2,
+                hoverScale: 1.005,
+              },
+            })
+          : (() => {
+              const mp = resolveMotionStackProfile(
+                styleDef!.slug,
+                params.effectLevel ?? "balanced",
+              );
+              return JSON.stringify({
+                lenis: mp.lenis,
+                gsapWords: mp.gsapWords,
+                motionCard: mp.motionCard,
+              });
+            })();
         return ` data-vk-motion-profile="${escapeHtmlAttr(payload)}"`;
       })()
     : "";
 
   const themeAttr = params.tokens.mode === "dark" ? ' data-theme="dark"' : "";
   const patternAttr =
-    activePattern.id !== "none"
+    !isCustomStyle && activePattern.id !== "none"
       ? ` data-vk-pattern="${escapeHtmlAttr(activePattern.id)}" data-vk-pattern-tone="${escapeHtmlAttr(patternTone)}"`
       : "";
-  const bodyClass = `${params.platform === "mobile" ? "vk-mobile" : "vk-web"} vk-style-${styleDef.slug}`;
+  const bodyClass = `${params.platform === "mobile" ? "vk-mobile" : "vk-web"} vk-style-${effectiveStyleKey}`;
   const canvasAttr = params.canvasMode ? ' data-vk-canvas-frame="true"' : "";
-  const adaptedSanitizedHtml = adaptPageShellBgForPattern(params.sanitizedHtml);
+  const adaptedSanitizedHtml = isCustomStyle
+    ? params.sanitizedHtml
+    : adaptPageShellBgForPattern(params.sanitizedHtml);
 
   const html = `<!doctype html>
 <html lang="${lang}"${themeAttr}>
@@ -795,7 +863,7 @@ html.lenis, html.lenis body { height: auto; }
   <style id="vk-style">${styleCss}</style>
 </head>
 <body class="${bodyClass}"${patternAttr}${motionProfileAttr}${canvasAttr}>
-${kit.asset.spriteSvg}
+${kit ? kit.asset.spriteSvg : ""}
 ${adaptedSanitizedHtml}
 ${inspectorTag}
 ${motionTag}
@@ -803,4 +871,36 @@ ${motionTag}
 </html>`;
 
   return { html, nonce };
+}
+
+export function renderCustomStyleReferenceHtml(params: {
+  tokens: DesignTokens;
+  platform: DesignPlatform;
+  userBrief?: string | null;
+  language?: string;
+}): string {
+  const briefHtml = params.userBrief?.trim()
+    ? `<p>${escapeHtmlAttr(params.userBrief.trim())}</p>`
+    : "<p>Mode Bebas aktif: visual halaman mengikuti arahan teks, contoh template, dan gambar palet warna yang dilampirkan pengguna.</p>";
+  const swatches = [
+    ["Background", params.tokens.color.bg],
+    ["Surface", params.tokens.color.surface],
+    ["Text", params.tokens.color.text],
+    ["Primary", params.tokens.color.primary],
+    ["Accent", params.tokens.color.accent],
+  ]
+    .map(
+      ([label, hex]) =>
+        `<div class="vk-card" style="display:flex;align-items:center;gap:12px;"><span style="display:inline-block;width:28px;height:28px;border-radius:8px;border:1px solid var(--vk-color-border);background:${hex};"></span><div><strong>${label}</strong><div style="font-family:var(--vk-font-mono);font-size:12px;color:var(--vk-color-muted);">${hex}</div></div></div>`,
+    )
+    .join("");
+
+  return renderFrameHtml({
+    sanitizedHtml: `<main style="max-width:960px;margin:0 auto;padding:32px 20px;" class="vk-stack"><h1>Acuan Desain Mode Bebas</h1>${briefHtml}<section class="vk-grid">${swatches}</section></main>`,
+    tokens: params.tokens,
+    platform: params.platform,
+    uiStyle: "custom",
+    language: params.language,
+    includeInspector: false,
+  }).html;
 }

@@ -1,9 +1,13 @@
+import { resolveDesignPagePlatform } from "@/core/design-state";
 import { resolveDesignFoundationBySlug } from "@/db/repositories/design-foundations-repo";
 import { getDesignProjectSummaryForUser } from "@/db/repositories/design-projects-repo";
 import { listDesignReferencesForProject } from "@/db/repositories/design-references-repo";
 import { getProjectStructure } from "@/db/repositories/features-repo";
 import { buildResolvedDesignArtifacts } from "@/design/resolved-artifacts";
-import { resolveEffectivePagePattern } from "@/design/styles/catalog";
+import {
+  formatDesignUiStyleDisplayName,
+  resolveEffectivePagePattern,
+} from "@/design/styles/catalog";
 import { getTaskDesignSchema } from "@/lib/schemas/design";
 import { formatMcpError, formatMcpSuccess } from "@/mcp/format";
 import type { McpToolDefinition } from "@/mcp/types";
@@ -56,7 +60,7 @@ export const getTaskDesignTool: McpToolDefinition<typeof getTaskDesignSchema> =
         references,
         designNotes: summary.design.designNotes,
       });
-      const { styleDef, cssVariables, designMd } = artifacts;
+      const { uiStyleSelection, cssVariables, designMd } = artifacts;
       const include = new Set(
         input.include ??
           (input.page_key ? ["design_md", "tokens", "html"] : ["design_md", "tokens"]),
@@ -90,12 +94,13 @@ export const getTaskDesignTool: McpToolDefinition<typeof getTaskDesignSchema> =
             summary.design.tokensOverride?.backgroundPatternCombo ?? [],
           page_background_patterns:
             summary.design.tokensOverride?.pageBackgroundPatterns ?? {},
-          ui_style: styleDef.slug,
-          ui_style_name: styleDef.name,
+          ui_style: uiStyleSelection,
+          ui_style_name: formatDesignUiStyleDisplayName(uiStyleSelection),
+          custom_palette: summary.design.tokensOverride?.customPalette ?? null,
           status: summary.design.status,
           pages: summary.pages.map((p) => {
             const pPat = resolveEffectivePagePattern({
-              uiStyle: styleDef.slug,
+              uiStyle: uiStyleSelection,
               tokensOverride: summary.design!.tokensOverride,
               pageKey: p.key,
             });
@@ -103,6 +108,7 @@ export const getTaskDesignTool: McpToolDefinition<typeof getTaskDesignSchema> =
               key: p.key,
               title: p.title,
               route: p.route,
+              platform: resolveDesignPagePlatform(p.platform, summary.design!.platform),
               status: p.status,
               version: p.version,
               background_pattern: {
@@ -122,6 +128,10 @@ export const getTaskDesignTool: McpToolDefinition<typeof getTaskDesignSchema> =
                   key: targetPage.key,
                   title: targetPage.title,
                   route: targetPage.route,
+                  platform: resolveDesignPagePlatform(
+                    targetPage.platform,
+                    summary.design.platform,
+                  ),
                   sections: targetPage.sections,
                   states: targetPage.states,
                   status: targetPage.status,
@@ -132,7 +142,7 @@ export const getTaskDesignTool: McpToolDefinition<typeof getTaskDesignSchema> =
             : {}),
         },
         nextSteps: [
-          "Gunakan DESIGN.md, token --vk-*, dan struktur HTML di atas sebagai acuan implementasi UI atau pembuatan task dengan design_page_key.",
+          "Gunakan DESIGN.md, token --vk-*, dan struktur HTML di atas sebagai acuan implementasi UI atau pembuatan task dengan design_page_key. Untuk proyek Web React (kecuali PRD/template menetapkan stack lain), terjemahkan pratinjau HTML ke React Functional Components + TypeScript, Tailwind CSS, lucide-react, framer-motion, dan komponen bergaya shadcn/ui.",
         ],
       });
     },

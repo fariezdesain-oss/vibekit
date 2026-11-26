@@ -7,6 +7,7 @@ import {
 } from "@/core/design-comment-attachments";
 import { formatReferenceBytes } from "@/core/design-references";
 import {
+  createDesignCommentsBatchTx,
   createDesignCommentTx,
   listDesignCommentsForProject,
   type CommentAttachmentInsertInput,
@@ -14,7 +15,7 @@ import {
 import { apiError, isValidUuid, parseJsonBody } from "@/lib/api-response";
 import { requireSession } from "@/lib/auth";
 import { verifySameOriginMutation } from "@/lib/csrf";
-import { createDesignCommentSchema } from "@/lib/schemas/design";
+import { parseCreateDesignCommentPayload } from "@/lib/schemas/design";
 
 export const runtime = "nodejs";
 
@@ -83,30 +84,48 @@ export async function POST(
       );
     }
 
-    let rectObj: unknown = undefined;
-    const rawRect = formData.get("rect");
-    if (typeof rawRect === "string" && rawRect.trim()) {
+    const rawTargets = formData.get("targets");
+    if (typeof rawTargets === "string" && rawTargets.trim()) {
+      let parsedTargetsJson: unknown;
       try {
-        rectObj = JSON.parse(rawRect);
+        parsedTargetsJson = JSON.parse(rawTargets);
       } catch {
         return apiError(
           "VALIDATION_FAILED",
-          "Format koordinat area (rect) tidak valid.",
+          "Format daftar target area (targets) tidak valid.",
           400,
         );
       }
-    }
+      rawPayload = {
+        targets: parsedTargetsJson,
+        text: formData.get("text"),
+      };
+    } else {
+      let rectObj: unknown = undefined;
+      const rawRect = formData.get("rect");
+      if (typeof rawRect === "string" && rawRect.trim()) {
+        try {
+          rectObj = JSON.parse(rawRect);
+        } catch {
+          return apiError(
+            "VALIDATION_FAILED",
+            "Format koordinat area (rect) tidak valid.",
+            400,
+          );
+        }
+      }
 
-    rawPayload = {
-      vk_id: formData.get("vk_id"),
-      tag: formData.get("tag"),
-      text_snippet:
-        typeof formData.get("text_snippet") === "string"
-          ? formData.get("text_snippet")
-          : "",
-      rect: rectObj,
-      text: formData.get("text"),
-    };
+      rawPayload = {
+        vk_id: formData.get("vk_id"),
+        tag: formData.get("tag"),
+        text_snippet:
+          typeof formData.get("text_snippet") === "string"
+            ? formData.get("text_snippet")
+            : "",
+        rect: rectObj,
+        text: formData.get("text"),
+      };
+    }
 
     const rawFiles = [
       ...formData.getAll("files"),
@@ -153,23 +172,51 @@ export async function POST(
     rawPayload = bodyResult.data;
   }
 
-  const parsed = createDesignCommentSchema.safeParse(rawPayload);
+  const parsed = parseCreateDesignCommentPayload(rawPayload);
   if (!parsed.success) {
-    return apiError(
-      "VALIDATION_FAILED",
-      parsed.error.issues[0]?.message ?? "Data komentar tidak valid.",
-      400,
+    return apiError("VALIDATION_FAILED", parsed.message, 400);
+  }
+
+  if (parsed.data.targets.length === 1) {
+    const single = parsed.data.targets[0]!;
+    const created = await createDesignCommentTx({
+      userId: session.user.id,
+      projectId: id,
+      pageKey: key,
+      vkId: single.vk_id,
+      tag: single.tag,
+      textSnippet: single.text_snippet,
+      rect: single.rect,
+      text: parsed.data.text,
+      attachments: parsedAttachments,
+    });
+
+    if (!created.ok) {
+      const status =
+        created.code === "CONFLICT"
+          ? 409
+          : created.code === "VALIDATION_FAILED"
+            ? 400
+            : 404;
+      return apiError(created.code, created.message, status);
+    }
+
+    return NextResponse.json(
+      { comment: created.comment, comments: [created.comment] },
+      { status: 201 },
     );
   }
 
-  const created = await createDesignCommentTx({
+  const created = await createDesignCommentsBatchTx({
     userId: session.user.id,
     projectId: id,
     pageKey: key,
-    vkId: parsed.data.vk_id,
-    tag: parsed.data.tag,
-    textSnippet: parsed.data.text_snippet,
-    rect: parsed.data.rect,
+    targets: parsed.data.targets.map((t) => ({
+      vkId: t.vk_id,
+      tag: t.tag,
+      textSnippet: t.text_snippet,
+      rect: t.rect,
+    })),
     text: parsed.data.text,
     attachments: parsedAttachments,
   });
@@ -184,5 +231,11 @@ export async function POST(
     return apiError(created.code, created.message, status);
   }
 
-  return NextResponse.json({ comment: created.comment }, { status: 201 });
+  return NextResponse.json(
+    {
+      comment: created.comments[0],
+      comments: created.comments,
+    },
+    { status: 201 },
+  );
 }

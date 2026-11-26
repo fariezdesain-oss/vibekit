@@ -6,6 +6,7 @@ import {
   DESIGN_PROJECT_STATUSES,
   findUnlinkedDesignPages,
   inferDefaultDesignPlatform,
+  resolveDesignPagePlatform,
 } from "@/core/design-state";
 
 describe("DesignKit state machine", () => {
@@ -29,6 +30,10 @@ describe("DesignKit state machine", () => {
     expect(assertAllowedDesignStage("plan_ready", "add_design_page").allowed).toBe(true);
     expect(assertAllowedDesignStage("building", "add_design_page").allowed).toBe(true);
     expect(assertAllowedDesignStage("done", "add_design_page").allowed).toBe(false);
+    expect(assertAllowedDesignStage("planning", "add_design_pages").allowed).toBe(false);
+    expect(assertAllowedDesignStage("plan_ready", "add_design_pages").allowed).toBe(true);
+    expect(assertAllowedDesignStage("building", "add_design_pages").allowed).toBe(true);
+    expect(assertAllowedDesignStage("done", "add_design_pages").allowed).toBe(false);
     expect(assertAllowedDesignStage("plan_ready", "get_next_design_work").allowed).toBe(false);
     expect(assertAllowedDesignStage("building", "get_next_design_work").allowed).toBe(true);
     expect(assertAllowedDesignStage("building", "save_design_page").allowed).toBe(true);
@@ -39,12 +44,20 @@ describe("DesignKit state machine", () => {
     });
   });
 
-  it("locks design setup once any page is drafted and infers platform from ADR-0001 platforms", () => {
+  it("locks design setup once any page is drafted and infers/resolves platform including both", () => {
     expect(canModifyDesignSetup(0)).toBe(true);
     expect(canModifyDesignSetup(1)).toBe(false);
     expect(inferDefaultDesignPlatform(["mobile"])).toBe("mobile");
-    expect(inferDefaultDesignPlatform(["web", "mobile"])).toBe("web");
+    expect(inferDefaultDesignPlatform(["web", "mobile"])).toBe("both");
+    expect(inferDefaultDesignPlatform(["desktop", "mobile"])).toBe("both");
+    expect(inferDefaultDesignPlatform(["web", "desktop"])).toBe("web");
     expect(inferDefaultDesignPlatform([])).toBe("web");
+
+    expect(resolveDesignPagePlatform("mobile", "web")).toBe("web");
+    expect(resolveDesignPagePlatform("web", "mobile")).toBe("mobile");
+    expect(resolveDesignPagePlatform("mobile", "both")).toBe("mobile");
+    expect(resolveDesignPagePlatform("web", "both")).toBe("web");
+    expect(resolveDesignPagePlatform(null, "both")).toBe("web");
   });
 
   it("finds unlinked DesignKit pages cleanly and deduplicates repeated page keys", () => {

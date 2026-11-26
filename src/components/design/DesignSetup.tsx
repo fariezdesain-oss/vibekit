@@ -45,10 +45,11 @@ import {
 import type { DesignFoundationSeed } from "@/design/foundations/catalog";
 import { renderScopedStylePreviewCss } from "@/design/render";
 import {
-  DEFAULT_DESIGN_UI_STYLE_SLUG,
+  CUSTOM_DESIGN_UI_STYLE_SLUG,
+  isCustomDesignUiStyle,
   resolveDesignUiStyleBySlug,
   resolveDesignUiStylePattern,
-  type DesignUiStyleSlug,
+  type DesignUiStyleSelection,
 } from "@/design/styles/catalog";
 import { renderIconWithDna } from "@/design/styles/kit/icons";
 import { resolveStyleKit } from "@/design/styles/kit/registry";
@@ -87,8 +88,8 @@ export function DesignSetup({
 
   const [platform, setPlatform] = useState<DesignPlatform>(defaultPlatform);
   const [foundationSlug, setFoundationSlug] = useState<string | null>(null);
-  const [uiStyle, setUiStyle] = useState<DesignUiStyleSlug>(
-    DEFAULT_DESIGN_UI_STYLE_SLUG,
+  const [uiStyle, setUiStyle] = useState<DesignUiStyleSelection>(
+    CUSTOM_DESIGN_UI_STYLE_SLUG,
   );
   const [backgroundPattern, setBackgroundPattern] = useState<string>("none");
   const [backgroundPatternTone, setBackgroundPatternTone] =
@@ -131,20 +132,26 @@ export function DesignSetup({
     [foundations, foundationSlug],
   );
 
+  const isCustomStyle = isCustomDesignUiStyle(uiStyle);
+
   const activeStyle = useMemo(
     () => resolveDesignUiStyleBySlug(uiStyle),
     [uiStyle],
   );
 
   const activePattern = useMemo(
-    () => resolveDesignUiStylePattern(uiStyle, backgroundPattern),
-    [uiStyle, backgroundPattern],
+    () =>
+      resolveDesignUiStylePattern(
+        uiStyle,
+        isCustomStyle ? "none" : backgroundPattern,
+      ),
+    [uiStyle, isCustomStyle, backgroundPattern],
   );
 
   const effectiveColorMode: DesignColorMode =
     colorModeOverride ??
     activeFoundation?.tokens.mode ??
-    activeStyle.nativeTokens.mode;
+    (isCustomStyle ? "light" : activeStyle.nativeTokens.mode);
 
   const hasValidPrimaryOverride = /^#[0-9a-fA-F]{6}$/.test(
     primaryOverride.trim(),
@@ -155,8 +162,13 @@ export function DesignSetup({
     setColorModeOverride(null);
   }
 
-  function handleSelectStyle(nextStyle: DesignUiStyleSlug) {
+  function handleSelectStyle(nextStyle: DesignUiStyleSelection) {
     setUiStyle(nextStyle);
+    if (isCustomDesignUiStyle(nextStyle)) {
+      setBackgroundPattern("none");
+      setBackgroundPatternCombo([]);
+      return;
+    }
     const compatible = resolveDesignUiStylePattern(nextStyle, backgroundPattern);
     if (compatible.id !== backgroundPattern) {
       setBackgroundPattern(compatible.id);
@@ -198,19 +210,22 @@ export function DesignSetup({
 
   const scopedPreviewCss = useMemo(
     () =>
-      renderScopedStylePreviewCss({
-        tokens: previewTokens,
-        platform,
-        uiStyle: activeStyle.slug,
-        effectLevel,
-        radiusPreset,
-        backgroundPattern: activePattern.id,
-        backgroundPatternTone,
-        hasCustomPalette: Boolean(activeFoundation),
-        hasPrimaryOverride: hasValidPrimaryOverride,
-        scopeClass: "vk-setup-preview",
-      }),
+      isCustomStyle
+        ? ""
+        : renderScopedStylePreviewCss({
+            tokens: previewTokens,
+            platform,
+            uiStyle: activeStyle.slug,
+            effectLevel,
+            radiusPreset,
+            backgroundPattern: activePattern.id,
+            backgroundPatternTone,
+            hasCustomPalette: Boolean(activeFoundation),
+            hasPrimaryOverride: hasValidPrimaryOverride,
+            scopeClass: "vk-setup-preview",
+          }),
     [
+      isCustomStyle,
       previewTokens,
       platform,
       activeStyle.slug,
@@ -411,18 +426,19 @@ export function DesignSetup({
         override.radiusPreset = radiusPreset;
       }
       override.effectLevel = effectLevel;
-      const naturalMode =
-        activeFoundation?.tokens.mode ?? activeStyle.nativeTokens.mode;
+      const naturalMode = isCustomStyle
+        ? "light"
+        : (activeFoundation?.tokens.mode ?? activeStyle.nativeTokens.mode);
       if (colorModeOverride !== null || effectiveColorMode !== naturalMode) {
         override.colorMode = effectiveColorMode;
       }
-      if (activePattern.id !== "none") {
+      if (!isCustomStyle && activePattern.id !== "none") {
         override.backgroundPattern = activePattern.id;
       }
-      if (backgroundPatternTone !== "neutral") {
+      if (!isCustomStyle && backgroundPatternTone !== "neutral") {
         override.backgroundPatternTone = backgroundPatternTone;
       }
-      if (backgroundPatternCombo.length > 0) {
+      if (!isCustomStyle && backgroundPatternCombo.length > 0) {
         override.backgroundPatternCombo = backgroundPatternCombo;
       }
 
@@ -453,8 +469,8 @@ export function DesignSetup({
 
   return (
     <div className="mx-auto flex w-full max-w-3xl flex-1 flex-col justify-center gap-4 px-3 py-5 sm:px-4 sm:py-10">
-      <link rel="stylesheet" href={catalogFontsHref} />
-      <style>{scopedPreviewCss}</style>
+      {!isCustomStyle && <link rel="stylesheet" href={catalogFontsHref} />}
+      {scopedPreviewCss && <style>{scopedPreviewCss}</style>}
 
       {!hasDesignKitConnected && (
         <Card className="flex flex-wrap items-center justify-between gap-2.5 border-warning/40 bg-warning/10 p-3">
@@ -491,8 +507,7 @@ export function DesignSetup({
           Mau desain tampilan seperti apa?
         </h1>
         <p className="text-xs sm:text-sm text-muted">
-          Tulis arahan visual atau lampirkan file referensi (opsional), lalu pilih
-          platform, fondasi, dan gaya UI/UX untuk dikirim ke agent.
+          Tulis gaya UI yang Anda mau dan tempel/lampirkan gambar contoh template maupun palet warna, atau pilih preset Gaya &amp; Palet secara opsional.
         </p>
       </div>
 
@@ -513,7 +528,7 @@ export function DesignSetup({
         <Textarea
           id="design-user-brief"
           aria-label="Arahan desain untuk AI agent"
-          placeholder="Opsional: Jelaskan tampilan yang kamu inginkan, nuansa, tata letak, atau tempel/seret screenshot & file referensi ke kotak ini..."
+          placeholder="Contoh: Gunakan gaya neo brutalism / minimalis clean sesuai contoh template terlampir, dan ikuti warna dari gambar palet... (bisa langsung tempel Ctrl+V atau seret gambar ke kotak ini)"
           value={userBrief}
           onChange={(e) => setUserBrief(e.target.value)}
           onPaste={handlePaste}
@@ -559,7 +574,7 @@ export function DesignSetup({
               aria-pressed={platform === "web"}
               onClick={() => setPlatform("web")}
               className={cn(
-                "inline-flex min-h-[44px] sm:min-h-[32px] items-center gap-1.5 rounded-full border px-3 py-1 text-xs transition-colors focus-visible:outline-2 focus-visible:outline-accent",
+                "inline-flex min-h-[44px] sm:min-h-[32px] items-center gap-1.5 rounded-full border px-3 py-1 text-xs transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-accent",
                 platform === "web"
                   ? "border-accent bg-accent/15 text-foreground font-medium"
                   : "border-border bg-surface-elevated text-muted hover:text-foreground hover:border-accent/40",
@@ -573,7 +588,7 @@ export function DesignSetup({
               aria-pressed={platform === "mobile"}
               onClick={() => setPlatform("mobile")}
               className={cn(
-                "inline-flex min-h-[44px] sm:min-h-[32px] items-center gap-1.5 rounded-full border px-3 py-1 text-xs transition-colors focus-visible:outline-2 focus-visible:outline-accent",
+                "inline-flex min-h-[44px] sm:min-h-[32px] items-center gap-1.5 rounded-full border px-3 py-1 text-xs transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-accent",
                 platform === "mobile"
                   ? "border-accent bg-accent/15 text-foreground font-medium"
                   : "border-border bg-surface-elevated text-muted hover:text-foreground hover:border-accent/40",
@@ -581,6 +596,20 @@ export function DesignSetup({
             >
               <Smartphone className="h-3.5 w-3.5" aria-hidden="true" />
               Aplikasi Mobile
+            </button>
+            <button
+              type="button"
+              aria-pressed={platform === "both"}
+              onClick={() => setPlatform("both")}
+              className={cn(
+                "inline-flex min-h-[44px] sm:min-h-[32px] items-center gap-1.5 rounded-full border px-3 py-1 text-xs transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-accent",
+                platform === "both"
+                  ? "border-accent bg-accent/15 text-foreground font-medium"
+                  : "border-border bg-surface-elevated text-muted hover:text-foreground hover:border-accent/40",
+              )}
+            >
+              <Layers className="h-3.5 w-3.5" aria-hidden="true" />
+              Web + Mobile
             </button>
           </div>
 
@@ -631,25 +660,39 @@ export function DesignSetup({
                     primaryOverride.trim(),
                     ...(activeFoundation
                       ? activeFoundation.swatches
-                      : activeStyle.swatches
-                    ).slice(1),
+                      : isCustomStyle
+                        ? [
+                            previewTokens.color.bg,
+                            previewTokens.color.accent,
+                          ]
+                        : activeStyle.swatches.slice(1)),
                   ]
                 : activeFoundation
                   ? activeFoundation.swatches
-                  : activeStyle.swatches
+                  : isCustomStyle
+                    ? [
+                        previewTokens.color.primary,
+                        previewTokens.color.accent,
+                        previewTokens.color.surfaceAlt,
+                      ]
+                    : activeStyle.swatches
               )
                 .slice(0, 3)
                 .map((hex, idx) => (
                   <span
-                    key={`${activeStyle.slug}-dot-${idx}`}
+                    key={`${uiStyle}-dot-${idx}`}
                     className="h-2.5 w-2.5 rounded-full border border-black/15"
                     style={{ backgroundColor: hex }}
                   />
                 ))}
             </span>
             <span className="truncate max-w-[260px] font-medium">
-              {activeStyle.name} ·{" "}
-              {activeFoundation ? activeFoundation.name : "Warna Asli Gaya"}
+              {isCustomStyle ? "Bebas (Referensi)" : activeStyle.name} ·{" "}
+              {activeFoundation
+                ? activeFoundation.name
+                : isCustomStyle
+                  ? "Palet Referensi"
+                  : "Warna Asli Gaya"}
               {hasValidPrimaryOverride
                 ? ` · ${primaryOverride.trim().toUpperCase()}`
                 : ""}
@@ -701,7 +744,12 @@ export function DesignSetup({
             >
               <Palette className="h-3.5 w-3.5 text-accent" aria-hidden="true" />
               <span className="truncate max-w-[160px]">
-                Palet: {activeFoundation ? activeFoundation.name : "Asli Gaya"}
+                Palet:{" "}
+                {activeFoundation
+                  ? activeFoundation.name
+                  : isCustomStyle
+                    ? "Bebas (Referensi)"
+                    : "Asli Gaya"}
               </span>
             </Button>
 
@@ -713,7 +761,10 @@ export function DesignSetup({
             >
               <Layers className="h-3.5 w-3.5 text-accent" aria-hidden="true" />
               <span className="truncate max-w-[170px]">
-                Gaya: {activeStyle.number}. {activeStyle.name}
+                Gaya:{" "}
+                {isCustomStyle
+                  ? "Bebas (Referensi)"
+                  : `${activeStyle.number}. ${activeStyle.name}`}
               </span>
             </Button>
 
@@ -747,114 +798,142 @@ export function DesignSetup({
         </div>
       </div>
 
-      <BackgroundPatternPicker
-        uiStyle={uiStyle}
-        value={activePattern.id}
-        onChange={setBackgroundPattern}
-        tone={backgroundPatternTone}
-        onChangeTone={setBackgroundPatternTone}
-        colorMode={effectiveColorMode}
-        combo={backgroundPatternCombo}
-        onChangeCombo={setBackgroundPatternCombo}
-        compact
-      />
-
-      <div
-        data-theme={previewTokens.mode === "dark" ? "dark" : undefined}
-        data-vk-pattern={activePattern.id !== "none" ? activePattern.id : undefined}
-        data-vk-pattern-tone={
-          activePattern.id !== "none" ? backgroundPatternTone : undefined
-        }
-        className={cn(
-          "vk-setup-preview p-3 transition-all",
-          `vk-style-${activeStyle.slug}`,
-        )}
-        style={{
-          borderRadius: "var(--vk-dna-radius-card, 12px)",
-          border:
-            "var(--vk-dna-edge-width, 1px) var(--vk-dna-edge-style, solid) var(--vk-dna-edge-color, var(--vk-color-border))",
-        }}
-      >
-        <div
-          className={cn(
-            previewClasses.cardClass,
-            "flex flex-wrap items-center justify-between gap-3",
-          )}
-        >
+      {isCustomStyle ? (
+        <div className="rounded-[12px] border border-border bg-surface p-3.5 sm:p-4 flex flex-wrap items-center justify-between gap-3">
           <div className="min-w-0 space-y-1">
-            <div className="flex flex-wrap items-center gap-2 min-w-0">
-              <span
-                aria-hidden="true"
-                className="inline-flex shrink-0 items-center justify-center"
-                style={{ color: "var(--vk-color-primary)" }}
-                dangerouslySetInnerHTML={{ __html: previewIconSvg }}
-              />
-              <h3
-                className="truncate text-xs sm:text-sm font-bold"
-                style={{
-                  fontFamily: "var(--vk-font-display)",
-                  margin: 0,
-                  lineHeight: 1.25,
-                }}
-              >
-                Pratinjau: {activeStyle.number}. {activeStyle.name} ·{" "}
-                {activeFoundation ? activeFoundation.name : "Warna Asli Gaya"}
-              </h3>
-              <span className={previewClasses.badgeClass}>
-                {activeStyle.category}
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="inline-flex items-center rounded-md bg-surface-elevated px-2 py-0.5 text-[11px] font-semibold text-accent">
+                Mode Bebas Aktif
               </span>
+              <h3 className="text-xs sm:text-sm font-bold text-foreground">
+                Ikuti Teks Arahan, Contoh Template &amp; Gambar Palet
+              </h3>
             </div>
-            <p
-              className="text-[11px]"
-              style={{
-                fontFamily: "var(--vk-font-body)",
-                color: "var(--vk-color-muted)",
-                margin: 0,
-              }}
-            >
-              {previewTokens.mode === "dark" ? "Mode Gelap" : "Mode Terang"} ·{" "}
-              {activeStyle.fontDisplayName} · Latar: {activePattern.label}
-              {activePattern.id !== "none"
-                ? ` (${backgroundPatternTone === "colored" ? "Berwarna" : "Netral"})`
-                : ""}
+            <p className="text-[11px] sm:text-xs text-muted">
+              Tanpa mengunci CSS Style Kit bawaan: agent akan membaca arahan visual serta file lampiran Anda (dan mengekstrak palet warna ke token proyek).
             </p>
           </div>
-
-          <div className="flex flex-wrap items-center gap-2">
-            <button
-              type="button"
-              onClick={() => {
-                setPreviewClicked(true);
-                if (previewTimerRef.current !== null) {
-                  window.clearTimeout(previewTimerRef.current);
-                }
-                previewTimerRef.current = window.setTimeout(
-                  () => setPreviewClicked(false),
-                  1200,
-                );
-              }}
-              className={cn(
-                previewClasses.primaryBtnClass,
-                "min-h-[44px] sm:min-h-[34px]",
-                previewClicked && "vk-btn-pressed is-pressed",
-              )}
-            >
-              {previewClicked ? "Aktif" : "Tombol Utama"}
-            </button>
-
-            <button
-              type="button"
-              onClick={() => setPickerMode("customize")}
-              className={cn(
-                previewClasses.secondaryBtnClass,
-                "min-h-[44px] sm:min-h-[34px]",
-              )}
-            >
-              Ubah
-            </button>
-          </div>
+          <Button
+            variant="secondary"
+            size="sm"
+            onClick={() => setPickerMode("style")}
+            className="min-h-[44px] sm:min-h-[34px] shrink-0"
+          >
+            Pilih Preset Opsional
+          </Button>
         </div>
-      </div>
+      ) : (
+        <>
+          <BackgroundPatternPicker
+            uiStyle={uiStyle}
+            value={activePattern.id}
+            onChange={setBackgroundPattern}
+            tone={backgroundPatternTone}
+            onChangeTone={setBackgroundPatternTone}
+            colorMode={effectiveColorMode}
+            combo={backgroundPatternCombo}
+            onChangeCombo={setBackgroundPatternCombo}
+            compact
+          />
+
+          <div
+            data-theme={previewTokens.mode === "dark" ? "dark" : undefined}
+            data-vk-pattern={activePattern.id !== "none" ? activePattern.id : undefined}
+            data-vk-pattern-tone={
+              activePattern.id !== "none" ? backgroundPatternTone : undefined
+            }
+            className={cn(
+              "vk-setup-preview p-3 transition-all",
+              `vk-style-${activeStyle.slug}`,
+            )}
+            style={{
+              borderRadius: "var(--vk-dna-radius-card, 12px)",
+              border:
+                "var(--vk-dna-edge-width, 1px) var(--vk-dna-edge-style, solid) var(--vk-dna-edge-color, var(--vk-color-border))",
+            }}
+          >
+            <div
+              className={cn(
+                previewClasses.cardClass,
+                "flex flex-wrap items-center justify-between gap-3",
+              )}
+            >
+              <div className="min-w-0 space-y-1">
+                <div className="flex flex-wrap items-center gap-2 min-w-0">
+                  <span
+                    aria-hidden="true"
+                    className="inline-flex shrink-0 items-center justify-center"
+                    style={{ color: "var(--vk-color-primary)" }}
+                    dangerouslySetInnerHTML={{ __html: previewIconSvg }}
+                  />
+                  <h3
+                    className="truncate text-xs sm:text-sm font-bold"
+                    style={{
+                      fontFamily: "var(--vk-font-display)",
+                      margin: 0,
+                      lineHeight: 1.25,
+                    }}
+                  >
+                    Pratinjau: {activeStyle.number}. {activeStyle.name} ·{" "}
+                    {activeFoundation ? activeFoundation.name : "Warna Asli Gaya"}
+                  </h3>
+                  <span className={previewClasses.badgeClass}>
+                    {activeStyle.category}
+                  </span>
+                </div>
+                <p
+                  className="text-[11px]"
+                  style={{
+                    fontFamily: "var(--vk-font-body)",
+                    color: "var(--vk-color-muted)",
+                    margin: 0,
+                  }}
+                >
+                  {previewTokens.mode === "dark" ? "Mode Gelap" : "Mode Terang"} ·{" "}
+                  {activeStyle.fontDisplayName} · Latar: {activePattern.label}
+                  {activePattern.id !== "none"
+                    ? ` (${backgroundPatternTone === "colored" ? "Berwarna" : "Netral"})`
+                    : ""}
+                </p>
+              </div>
+
+              <div className="flex flex-wrap items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setPreviewClicked(true);
+                    if (previewTimerRef.current !== null) {
+                      window.clearTimeout(previewTimerRef.current);
+                    }
+                    previewTimerRef.current = window.setTimeout(
+                      () => setPreviewClicked(false),
+                      1200,
+                    );
+                  }}
+                  className={cn(
+                    previewClasses.primaryBtnClass,
+                    "min-h-[44px] sm:min-h-[34px]",
+                    previewClicked && "vk-btn-pressed is-pressed",
+                  )}
+                >
+                  {previewClicked ? "Aktif" : "Tombol Utama"}
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => setPickerMode("customize")}
+                  className={cn(
+                    previewClasses.secondaryBtnClass,
+                    "min-h-[44px] sm:min-h-[34px]",
+                  )}
+                >
+                  Ubah
+                </button>
+              </div>
+            </div>
+          </div>
+        </>
+      )}
 
       {pickerMode && (
         <DesignPickerModal

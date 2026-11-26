@@ -1,5 +1,8 @@
 import { and, asc, count, eq, inArray, sql } from "drizzle-orm";
-import { findUnlinkedDesignPages } from "@/core/design-state";
+import {
+  findUnlinkedDesignPages,
+  resolveDesignPagePlatform,
+} from "@/core/design-state";
 import {
   deriveStageAfterTaskChange,
   stageAtLeast,
@@ -597,11 +600,15 @@ export async function claimNextTaskTx(userId: string, projectId: string) {
             references: refRows,
             designNotes: designProj.designNotes,
           });
+          const effectivePagePlatform = resolveDesignPagePlatform(
+            matchedPage.platform,
+            designProj.platform,
+          );
           const rawHtml = matchedPage.html ?? "";
           const htmlBytes = Buffer.byteLength(rawHtml, "utf8");
           const omitHtml = htmlBytes > 40_960;
           designContext = {
-            platform: designProj.platform,
+            platform: effectivePagePlatform,
             ui_style: designProj.uiStyle,
             design_md: artifacts.designMd,
             css_variables: artifacts.cssVariables,

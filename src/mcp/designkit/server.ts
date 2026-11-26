@@ -15,6 +15,7 @@ import {
   readDesignKitResource,
 } from "@/mcp/designkit/resources";
 import { addDesignPageTool } from "@/mcp/designkit/tools/add-design-page";
+import { addDesignPagesTool } from "@/mcp/designkit/tools/add-design-pages";
 import { getDesignContextTool } from "@/mcp/designkit/tools/get-design-context";
 import { getDesignPageTool } from "@/mcp/designkit/tools/get-design-page";
 import { getDesignStatusTool } from "@/mcp/designkit/tools/get-design-status";
@@ -32,6 +33,7 @@ const DESIGNKIT_TOOLS: McpToolDefinition[] = [
   getDesignContextTool as unknown as McpToolDefinition,
   saveDesignPlanTool as unknown as McpToolDefinition,
   addDesignPageTool as unknown as McpToolDefinition,
+  addDesignPagesTool as unknown as McpToolDefinition,
   getNextDesignWorkTool as unknown as McpToolDefinition,
   saveDesignPageTool as unknown as McpToolDefinition,
   getDesignPageTool as unknown as McpToolDefinition,

@@ -2,20 +2,18 @@
 
 import { Check, Search } from "lucide-react";
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
-import {
-  filterDesignUiStyles,
-  moveStyleSelection,
-} from "@/components/design/style-stage-helpers";
+import { filterDesignUiStyles } from "@/components/design/style-stage-helpers";
 import { Button } from "@/components/ui/button";
 import {
+  CUSTOM_DESIGN_UI_STYLE_SLUG,
   DESIGN_UI_STYLES,
-  type DesignUiStyleSlug,
+  type DesignUiStyleSelection,
 } from "@/design/styles/catalog";
 import { cn } from "@/lib/utils";
 
 interface StyleSwitcherListProps {
-  value: DesignUiStyleSlug;
-  onChange: (slug: DesignUiStyleSlug) => void;
+  value: DesignUiStyleSelection;
+  onChange: (slug: DesignUiStyleSelection) => void;
   className?: string;
 }
 
@@ -26,15 +24,15 @@ export function StyleSwitcherList({
 }: StyleSwitcherListProps) {
   const [query, setQuery] = useState("");
   const searchInputRef = useRef<HTMLInputElement | null>(null);
-  const rowRefs = useRef(new Map<DesignUiStyleSlug, HTMLButtonElement>());
+  const rowRefs = useRef(new Map<DesignUiStyleSelection, HTMLButtonElement>());
 
   const filteredStyles = useMemo(
     () => filterDesignUiStyles(DESIGN_UI_STYLES, query, "all"),
     [query],
   );
 
-  const filteredOrder = useMemo(
-    () => filteredStyles.map((style) => style.slug),
+  const navOrder = useMemo<DesignUiStyleSelection[]>(
+    () => [CUSTOM_DESIGN_UI_STYLE_SLUG, ...filteredStyles.map((s) => s.slug)],
     [filteredStyles],
   );
 
@@ -55,14 +53,28 @@ export function StyleSwitcherList({
       return;
     }
     e.preventDefault();
+    if (navOrder.length === 0) return;
+
     const activeEl = document.activeElement as HTMLElement | null;
     const focusedSlug = activeEl?.dataset?.styleSlug as
-      | DesignUiStyleSlug
+      | DesignUiStyleSelection
       | undefined;
     const currentSlug =
-      focusedSlug && filteredOrder.includes(focusedSlug) ? focusedSlug : value;
+      focusedSlug && navOrder.includes(focusedSlug) ? focusedSlug : value;
+    const currentIdx = Math.max(0, navOrder.indexOf(currentSlug));
 
-    const nextSlug = moveStyleSelection(filteredOrder, currentSlug, e.key);
+    let nextSlug: DesignUiStyleSelection = currentSlug;
+    if (e.key === "Home") {
+      nextSlug = navOrder[0]!;
+    } else if (e.key === "End") {
+      nextSlug = navOrder[navOrder.length - 1]!;
+    } else if (e.key === "ArrowDown") {
+      nextSlug = navOrder[(currentIdx + 1) % navOrder.length]!;
+    } else if (e.key === "ArrowUp") {
+      nextSlug =
+        navOrder[(currentIdx - 1 + navOrder.length) % navOrder.length]!;
+    }
+
     onChange(nextSlug);
 
     const nextRow = rowRefs.current.get(nextSlug);
@@ -141,6 +153,62 @@ export function StyleSwitcherList({
             onKeyDown={handleListKeyDown}
             className="space-y-1.5"
           >
+            <li>
+              <button
+                ref={(el) => {
+                  if (el) {
+                    rowRefs.current.set(CUSTOM_DESIGN_UI_STYLE_SLUG, el);
+                  } else {
+                    rowRefs.current.delete(CUSTOM_DESIGN_UI_STYLE_SLUG);
+                  }
+                }}
+                type="button"
+                data-style-slug={CUSTOM_DESIGN_UI_STYLE_SLUG}
+                aria-current={
+                  value === CUSTOM_DESIGN_UI_STYLE_SLUG ? "true" : undefined
+                }
+                onClick={() => onChange(CUSTOM_DESIGN_UI_STYLE_SLUG)}
+                className={cn(
+                  "flex w-full min-h-[44px] items-center justify-between gap-2 rounded-[8px] border px-2.5 py-2 text-left transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-accent",
+                  value === CUSTOM_DESIGN_UI_STYLE_SLUG
+                    ? "border-accent bg-accent/15 text-foreground"
+                    : "border-border/70 bg-surface text-foreground hover:border-accent/40",
+                )}
+              >
+                <div className="flex min-w-0 items-center gap-2">
+                  <span
+                    className={cn(
+                      "inline-flex h-6 shrink-0 items-center justify-center rounded-[6px] px-1.5 font-mono text-[10.5px]",
+                      value === CUSTOM_DESIGN_UI_STYLE_SLUG
+                        ? "bg-accent text-accent-foreground font-semibold"
+                        : "bg-surface-elevated text-muted font-medium",
+                    )}
+                  >
+                    Bebas
+                  </span>
+                  <div className="min-w-0">
+                    <span
+                      className={cn(
+                        "block truncate text-xs leading-snug",
+                        value === CUSTOM_DESIGN_UI_STYLE_SLUG
+                          ? "font-semibold"
+                          : "font-medium",
+                      )}
+                    >
+                      Arahan &amp; Referensi
+                    </span>
+                    <span className="block truncate text-[10.5px] text-muted">
+                      Ikuti brief, template &amp; palet upload
+                    </span>
+                  </div>
+                </div>
+                {value === CUSTOM_DESIGN_UI_STYLE_SLUG && (
+                  <span className="inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-accent text-accent-foreground">
+                    <Check className="h-3 w-3" aria-hidden="true" />
+                  </span>
+                )}
+              </button>
+            </li>
             {filteredStyles.map((style) => {
               const selected = style.slug === value;
               return (

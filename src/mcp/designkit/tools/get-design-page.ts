@@ -1,4 +1,7 @@
-import { assertAllowedDesignStage } from "@/core/design-state";
+import {
+  assertAllowedDesignStage,
+  resolveDesignPagePlatform,
+} from "@/core/design-state";
 import {
   getDesignPageWithVersions,
   MAX_PAGE_VERSIONS,
@@ -75,6 +78,10 @@ export const getDesignPageTool: McpToolDefinition<typeof getDesignPageSchema> = 
           title: data.page.title,
           purpose: data.page.purpose,
           route: data.page.route,
+          platform: resolveDesignPagePlatform(
+            data.page.platform,
+            summary.design?.platform ?? "web",
+          ),
           status: data.page.status,
           sections: data.page.sections,
           states: data.page.states,

@@ -24,6 +24,7 @@ import type {
 import type { DesignTokens } from "@/design/foundations/catalog";
 import type {
   DesignCommentStatus,
+  DesignPagePlatform,
   DesignPageState,
   DesignPlatform,
   DesignTokensOverride,
@@ -382,9 +383,9 @@ export const designProjects = pgTable("design_projects", {
     () => designFoundations.slug,
   ),
   uiStyle: text("ui_style")
-    .$type<import("@/design/styles/catalog").DesignUiStyleSlug>()
+    .$type<import("@/design/styles/catalog").DesignUiStyleSelection>()
     .notNull()
-    .default("neo-brutalism"),
+    .default("custom"),
   tokensOverride: jsonb("tokens_override").$type<DesignTokensOverride | null>(),
   status: designProjectStatusEnum("status").notNull().default("planning"),
   planApprovedAt: timestamp("plan_approved_at", { withTimezone: true }),
@@ -434,6 +435,7 @@ export const designPages = pgTable(
     title: text("title").notNull(),
     purpose: text("purpose").notNull(),
     route: text("route").notNull(),
+    platform: text("platform").$type<DesignPagePlatform | null>(),
     featureKeys: jsonb("feature_keys").$type<string[]>().notNull().default([]),
     sections: jsonb("sections").$type<string[]>().notNull().default([]),
     states: jsonb("states").$type<DesignPageState[]>().notNull().default([]),

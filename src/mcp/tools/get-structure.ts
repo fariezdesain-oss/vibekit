@@ -42,9 +42,11 @@ export const getStructureTool: McpToolDefinition<typeof projectIdInputSchema> =
       return formatMcpSuccess({
         summary: `Ditemukan ${data.features.length} fitur utama pada "${data.project.title}".`,
         data: {
+          idea: data.project.idea,
           summary: data.summary,
           platforms: data.project.platforms ?? [],
           storage_mode: data.project.storageMode ?? null,
+          template: data.project.templateSlug ?? null,
           template_detail: templateDetail,
           features: data.features,
         },

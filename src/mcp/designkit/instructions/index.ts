@@ -3,15 +3,23 @@ import type { DesignPlatform } from "@/lib/schemas/design";
 export function getHtmlContract(
   platform: DesignPlatform,
   language?: string,
+  options?: { isCustomStyle?: boolean },
 ): string {
   const isEn = language === "en";
+  const isCustomStyle = Boolean(options?.isCustomStyle);
   if (isEn) {
     return [
       "1. Send a <body> fragment (may include one or more <style> blocks). No <html>/<head> needed.",
       "2. FORBIDDEN: <script>, on* attributes, javascript:, <iframe>/<object>/<embed>/<base>/<meta>, <form action>, @import, external url(), <link>, external <img src>.",
-      "3. Icons/images: inline SVG or data: URI; replace photos with styled placeholder blocks using design tokens.",
-      "4. Colors/sizes: ONLY use var(--vk-*) CSS variables (and rgba/gradient helpers required by the selected UI style). Spacing in multiples of 4px. Radius from --vk-radius-* / --vk-btn-radius.",
-      "5. STYLE + OPTIONAL COLOR PALETTE: build with the chosen ui_style.kit classes (.nb-*, .cl-*, .gl-*, .mx-*, .nm-* or .vk-*) and rules, preserving the chosen background_pattern. When color_palette is provided, blend var(--vk-color-*) smoothly; when null, preserve the style's authentic native palette & typography. Use icons ONLY from ui_style.kit.icon_library.",
+      isCustomStyle
+        ? "3. Icons/images (Custom Mode): use clean Lucide-style inline SVG icons (viewBox=\"0 0 24 24\", stroke=\"currentColor\", stroke-width=\"2\", stroke-linecap=\"round\", stroke-linejoin=\"round\") or data: URI; replace photos with styled placeholder blocks using design tokens (no external URLs)."
+        : "3. Icons/images: inline SVG or data: URI; replace photos with styled placeholder blocks using design tokens.",
+      isCustomStyle
+        ? "4. Colors/sizes (Custom Mode): use var(--vk-*) CSS variables (populated from custom_palette/foundation) alongside any custom CSS, hex colors, gradients, borders, and typography needed to faithfully match the user's brief, template screenshot, and color palette image. Spacing in multiples of 4px."
+        : "4. Colors/sizes: ONLY use var(--vk-*) CSS variables (and rgba/gradient helpers required by the selected UI style). Spacing in multiples of 4px. Radius from --vk-radius-* / --vk-btn-radius.",
+      isCustomStyle
+        ? "5. CUSTOM / REFERENCE-DRIVEN STYLE: faithfully follow user_brief, attached template screenshots/HTML, and uploaded color palette images first. If the user did not specify a particular visual style, default to a clean shadcn/ui-inspired aesthetic (thin 1px border, rounded-lg/xl radii via --vk-radius-md/--vk-radius-lg, high contrast, light/dark support). Do NOT force preset kit classes (.nb-*/.cl-*/.gl-*/.mx-*/.nm-*)."
+        : "5. STYLE + OPTIONAL COLOR PALETTE: build with the chosen ui_style.kit classes (.nb-*, .cl-*, .gl-*, .mx-*, .nm-* or .vk-*) and rules, preserving the chosen background_pattern. When color_palette is provided, blend var(--vk-color-*) smoothly; when null, preserve the style's authentic native palette & typography. Use icons ONLY from ui_style.kit.icon_library.",
       "6. INTERACTIVE BUTTONS MANDATORY: every action control MUST be a semantic <button type=\"button|submit\" class=\"vk-btn ...\">, <input type=\"submit|button\" class=\"vk-btn ...\">, or <a href=\"#\" data-link=\"page_key\"> (never passive <div>/<span> fake buttons).",
       "7. Semantics & accessibility: exactly one <h1>, ordered headings, <nav>, <main>, alt on images, <label>/aria-label on inputs, contrast >= 4.5:1.",
       '8. States: mark empty/loading/error/success blocks with data-state="empty|loading|error|success".',
@@ -19,8 +27,12 @@ export function getHtmlContract(
       "10. Realistic copy derived from PRD context; mark example values with data-sample. FORBIDDEN: lorem ipsum, invented testimonials/avatars/client logos, or fabricated stats/compliance claims (e.g. 10K+ users, 99.9% uptime, SOC 2).",
       platform === "mobile"
         ? '11. Mobile platform: wrap screen in <div class="vk-screen"> with padding-top: var(--vk-safe-top) and padding-bottom: var(--vk-safe-bottom); bottom nav <= 5 items (<nav class="vk-bottom-nav">); touch targets >= 44px; single column; no hover-only dependency.'
-        : "11. Web platform: responsive layout (360px to 1440px), max content width ~1200px, top or side navigation, :hover/:focus-visible interactive polish.",
-      "12. EFFECT BUDGET & MOTION STACK: respect ui_style.kit.effect_budget and ui_style.kit.motion_stack (GSAP + ScrollTrigger word reveals, Motion card entrance/hover, Lenis smooth scroll calibrated to ui_style). In HTML previews (no <script>), mark reveal headings with data-vk-reveal=\"words\" and use .vk-card/.vk-stat. Animate ONLY transform, opacity, color, background-color, border-color, box-shadow; never animate width, height, or letter-spacing; guard hover transforms with @media (hover: hover) and (pointer: fine); always respect prefers-reduced-motion.",
+        : platform === "both"
+          ? '11. Multi-platform ("both"): inspect work.page.platform on each claimed page. For "web" pages use responsive layout (360px to 1440px, max width ~1200px, top/side nav, :hover/:focus-visible); for "mobile" pages wrap in <div class="vk-screen"> with padding-top: var(--vk-safe-top) & padding-bottom: var(--vk-safe-bottom), bottom nav <= 5 items (<nav class="vk-bottom-nav">), touch targets >= 44px, single column.'
+          : "11. Web platform: responsive layout (360px to 1440px), max content width ~1200px, top or side navigation, :hover/:focus-visible interactive polish.",
+      isCustomStyle
+        ? '12. MOTION DISCIPLINE (vk-motion-runtime): use data-vk-reveal="words" on key headings and .vk-card/.vk-stat on cards for subtle Motion/GSAP/Lenis transitions alongside lightweight CSS transitions (140-240ms). Animate ONLY transform, opacity, color, background-color, border-color, box-shadow; guard hover transforms with @media (hover: hover) and (pointer: fine); always respect prefers-reduced-motion.'
+        : "12. EFFECT BUDGET & MOTION STACK: respect ui_style.kit.effect_budget and ui_style.kit.motion_stack (GSAP + ScrollTrigger word reveals, Motion card entrance/hover, Lenis smooth scroll calibrated to ui_style). In HTML previews (no <script>), mark reveal headings with data-vk-reveal=\"words\" and use .vk-card/.vk-stat. Animate ONLY transform, opacity, color, background-color, border-color, box-shadow; never animate width, height, or letter-spacing; guard hover transforms with @media (hover: hover) and (pointer: fine); always respect prefers-reduced-motion.",
       "13. CRUD MODALS & FORMS: whenever a page provides Create, Update, or Delete actions (<= 5 fields), build separate .vk-modal + .vk-form-grid dialogs for Create (#modal-tambah-... with empty/placeholder inputs), Update (#modal-ubah-... with realistic prefilled row values), and Delete (#modal-hapus-... using .vk-modal.vk-confirm naming the item, consequence, danger button, and Cancel). Connect every Create/Update/Delete trigger via href=\"#modal-...\" or data-link=\"#modal-...\"; every modal needs aria-labelledby + visible close control.",
     ].join("\n");
   }
@@ -28,9 +40,15 @@ export function getHtmlContract(
   return [
     "1. Kirim fragmen <body> (boleh disertai satu atau beberapa blok <style>). Tidak perlu <html>/<head>.",
     "2. DILARANG: <script>, atribut on*, javascript:, <iframe>/<object>/<embed>/<base>/<meta>, <form action>, @import, url() eksternal, <link>, <img src> eksternal.",
-    "3. Gambar & ikon: SVG inline atau data: URI; foto diganti blok placeholder bergaya memakai token desain.",
-    "4. Warna/ukuran: gunakan variabel var(--vk-*) untuk warna & font fondasi (rgba/gradient diperbolehkan seperlunya mengikuti resep gaya UI). Jarak kelipatan 4px. Radius dari --vk-radius-* / --vk-btn-radius.",
-    "5. GAYA + PALET WARNA OPSIONAL: bangun dengan kelas ui_style.kit (.nb-*, .cl-*, .gl-*, .mx-*, .nm-* atau .vk-*) dan patuhi background_pattern aktif. Jika color_palette dipilih, adaptasikan warna (--vk-color-*); jika null, pertahankan warna & tipografi asli gaya. Ikon hanya dari ui_style.kit.icon_library.",
+    isCustomStyle
+      ? "3. Gambar & ikon (Mode Bebas): gunakan ikon SVG inline bersih bergaya Lucide (viewBox=\"0 0 24 24\", stroke=\"currentColor\", stroke-width=\"2\", stroke-linecap=\"round\", stroke-linejoin=\"round\") atau data: URI; foto diganti blok placeholder bertoken desain (tanpa URL eksternal)."
+      : "3. Gambar & ikon: SVG inline atau data: URI; foto diganti blok placeholder bergaya memakai token desain.",
+    isCustomStyle
+      ? "4. Warna/ukuran (Mode Bebas): gunakan variabel var(--vk-*) (diisi dari custom_palette/foundation) serta bebas menulis CSS kustom, warna hex, gradien, radius, dan tipografi sesuai teks arahan, gambar contoh template, dan gambar palet user. Jarak kelipatan 4px."
+      : "4. Warna/ukuran: gunakan variabel var(--vk-*) untuk warna & font fondasi (rgba/gradient diperbolehkan seperlunya mengikuti resep gaya UI). Jarak kelipatan 4px. Radius dari --vk-radius-* / --vk-btn-radius.",
+    isCustomStyle
+      ? "5. GAYA BEBAS / BERBASIS REFERENSI: ikuti user_brief, gambar/HTML contoh template, dan gambar palet warna user sebagai prioritas utama. Jika user tidak menyebut gaya visual spesifik, jadikan estetika clean bergaya shadcn/ui (border tipis 1px, sudut membulat --vk-radius-md/--vk-radius-lg, kontras tinggi, dukung terang/gelap) sebagai standar bawaan. JANGAN memaksakan kelas kit preset (.nb-*/.cl-*/.gl-*/.mx-*/.nm-*)."
+      : "5. GAYA + PALET WARNA OPSIONAL: bangun dengan kelas ui_style.kit (.nb-*, .cl-*, .gl-*, .mx-*, .nm-* atau .vk-*) dan patuhi background_pattern aktif. Jika color_palette dipilih, adaptasikan warna (--vk-color-*); jika null, pertahankan warna & tipografi asli gaya. Ikon hanya dari ui_style.kit.icon_library.",
     "6. WAJIB TOMBOL INTERAKTIF: setiap tombol aksi WAJIB memakai <button type=\"button|submit\" class=\"vk-btn ...\">, <input type=\"submit|button\" class=\"vk-btn ...\">, atau <a href=\"#\" data-link=\"page_key\"> (DILARANG membuat tombol palsu dari <div>/<span> pasif).",
     "7. Semantik & aksesibilitas: tepat satu <h1>, heading berurutan, <nav>, <main>, alt pada gambar, <label>/aria-label pada input, kontras >= 4.5:1.",
     '8. State: tandai blok kosong/memuat/galat/sukses dengan data-state="empty|loading|error|success".',
@@ -38,8 +56,12 @@ export function getHtmlContract(
     "10. Konten Bahasa Indonesia nyata dari konteks PRD; tandai nilai contoh dengan atribut data-sample. DILARANG: lorem ipsum, testimoni/avatar/logo klien karangan, serta statistik atau klaim kepatuhan palsu (mis. 10K+ pengguna, 99,9% uptime, SOC 2).",
     platform === "mobile"
       ? '11. Platform Mobile: bungkus layar dalam <div class="vk-screen"> dengan padding atas var(--vk-safe-top) dan bawah var(--vk-safe-bottom); navigasi bawah maks. 5 item (<nav class="vk-bottom-nav">); area sentuh >= 44px; satu kolom; tetap interaktif saat disentuh.'
-      : "11. Platform Web: tata letak responsif (360px sampai 1440px), lebar konten maks. ~1200px, navigasi atas/samping, lengkapi efek :hover/:active/:focus-visible pada tombol & tautan.",
-    "12. ANGGARAN EFEK & MOTION STACK: patuhi ui_style.kit.effect_budget dan ui_style.kit.motion_stack (GSAP + ScrollTrigger judul per kata, Motion masuk & hover kartu, Lenis smooth scroll yang dikalibrasi ke ui_style). Pada pratinjau HTML (tanpa <script>), tandai judul dengan data-vk-reveal=\"words\" dan pakai .vk-card/.vk-stat. Animasikan HANYA transform, opacity, color, background-color, border-color, box-shadow; dilarang menganimasikan width/height/letter-spacing; bungkus hover transform dalam @media (hover: hover) and (pointer: fine); selalu hormati prefers-reduced-motion.",
+      : platform === "both"
+        ? '11. Multi-Platform ("both"): periksa work.page.platform tiap halaman. Halaman "web" memakai tata letak responsif (360px-1440px, maks. ~1200px, navigasi atas/samping, :hover/:active/:focus-visible); halaman "mobile" wajib dibungkus <div class="vk-screen"> dengan safe-area var(--vk-safe-top)/var(--vk-safe-bottom), navigasi bawah maks. 5 item (<nav class="vk-bottom-nav">), area sentuh >= 44px, satu kolom.'
+        : "11. Platform Web: tata letak responsif (360px sampai 1440px), lebar konten maks. ~1200px, navigasi atas/samping, lengkapi efek :hover/:active/:focus-visible pada tombol & tautan.",
+    isCustomStyle
+      ? '12. DISIPLIN GERAK (vk-motion-runtime): tandai judul utama dengan data-vk-reveal="words" dan kartu dengan .vk-card/.vk-stat agar transisi halus Motion/GSAP/Lenis aktif, dipadukan transisi CSS ringan (140-240ms). Animasikan HANYA transform, opacity, color, background-color, border-color, box-shadow; bungkus hover transform dalam @media (hover: hover) and (pointer: fine); selalu hormati prefers-reduced-motion.'
+      : "12. ANGGARAN EFEK & MOTION STACK: patuhi ui_style.kit.effect_budget dan ui_style.kit.motion_stack (GSAP + ScrollTrigger judul per kata, Motion masuk & hover kartu, Lenis smooth scroll yang dikalibrasi ke ui_style). Pada pratinjau HTML (tanpa <script>), tandai judul dengan data-vk-reveal=\"words\" dan pakai .vk-card/.vk-stat. Animasikan HANYA transform, opacity, color, background-color, border-color, box-shadow; dilarang menganimasikan width/height/letter-spacing; bungkus hover transform dalam @media (hover: hover) and (pointer: fine); selalu hormati prefers-reduced-motion.",
     "13. MODAL & FORM CRUD: apabila halaman memiliki aksi Tambah (Create), Ubah (Update), atau Hapus (Delete) dengan <= 5 field, WAJIB buat dialog .vk-modal + .vk-form-grid terpisah untuk Tambah (#modal-tambah-... berisi input kosong), Ubah (#modal-ubah-... berisi nilai contoh terisi/prefilled), dan konfirmasi Hapus (#modal-hapus-... memakai .vk-modal.vk-confirm yang menyebut objek, konsekuensi, tombol bahaya spesifik, dan tombol Batal). Hubungkan setiap tombol pemicu dengan href=\"#modal-...\" atau data-link=\"#modal-...\", serta lengkapi aria-labelledby dan tombol tutup.",
   ].join("\n");
 }
@@ -51,6 +73,14 @@ export function getPlatformRules(platform: DesignPlatform): string[] {
       "Navigasi: tab bawah <= 5 item, header ringkas, tombol kembali interaktif (data-link).",
       "Interaksi: target sentuh (>= 44px), seluruh tombol memakai feedback tekan aktif (:active) & fokus.",
       "Tata letak: satu kolom, aksi utama di jangkauan jempol.",
+      "Ukuran teks minimum: 14px isi, 12px label.",
+    ];
+  }
+  if (platform === "both") {
+    return [
+      "Mode Multi-Platform (Web + Mobile): setiap halaman memiliki platform eksplisit ('web' atau 'mobile') dengan token & DESIGN.md terpadu.",
+      "Halaman Web: Desktop 1440x900 / Tablet 768x1024 / Ponsel 390x844, navigasi atas/samping, grid 12 kolom / flex responsif, state :hover/:active/:focus-visible/:disabled.",
+      "Halaman Mobile: 390x844 / 360x800 + safe area (var(--vk-safe-top)/var(--vk-safe-bottom)), satu kolom, tab bawah <= 5 item, area sentuh >= 44px.",
       "Ukuran teks minimum: 14px isi, 12px label.",
     ];
   }
@@ -68,14 +98,14 @@ export function getPlanDesignNextSteps(language?: string): string[] {
     return [
       "Read the PRD (user_flow, core_features) and feature structure. Define pages/screens for the main user flows.",
       "One page = one clear purpose. Every Phase 1 feature MUST be covered by at least one page.",
-      "Web: 3-12 pages (4-10 typical). Mobile: 3-10 screens (4-8 typical, <= 5 main tabs).",
+      'Limits: Web 1-30 pages, Mobile 1-25 screens, Both (Web + Mobile) 1-50 total (max 30 Web + 25 Mobile; specify platform: "web" | "mobile" per page on "both"). For large plans, save core pages via save_design_plan and append additional waves via add_design_pages (1-20/call).',
       "Call save_design_plan. DO NOT draft pages before the user approves the plan.",
     ];
   }
   return [
     "Baca PRD (user_flow, core_features) dan struktur fitur. Tentukan halaman/layar yang membentuk alur utama pengguna.",
     "Satu halaman = satu tujuan jelas. Semua fitur Fase 1 WAJIB tercakup minimal satu halaman.",
-    "Web: 3-12 halaman (umumnya 4-10). Mobile: 3-10 layar (umumnya 4-8, maks. 5 tab utama).",
+    'Batas kapasitas: Web 1-30 halaman, Mobile 1-25 layar, Both (Web + Mobile) 1-50 total (maks 30 Web + 25 Mobile; cantumkan platform: "web" | "mobile" per halaman pada mode both). Untuk puluhan halaman, simpan halaman inti dulu lewat save_design_plan lalu tambahkan gelombang lanjutan via add_design_pages (1-20/panggilan).',
     "Panggil save_design_plan. Jangan membuat halaman sebelum user menyetujui rencana.",
   ];
 }
@@ -123,13 +153,33 @@ export function getDesignContextNextSteps(params: {
   }
 }
 
-export function getDraftWorkNextSteps(language?: string): string[] {
+export function getDraftWorkNextSteps(
+  language?: string,
+  options?: { isCustomStyle?: boolean },
+): string[] {
+  const isCustomStyle = Boolean(options?.isCustomStyle);
   if (language === "en") {
+    if (isCustomStyle) {
+      return [
+        "Build HTML for this page following context.html_contract, DESIGN.md, and work.design_brief (user_brief, attached template/palette references, and semantic interactive buttons).",
+        "Render all planned sections in order using realistic copy, var(--vk-*) tokens alongside custom CSS/hex/typography matching your references, semantic interactive buttons with data-link pointing to work.design_brief.available_pages, and separate .vk-modal dialogs for Create/Update/Delete actions.",
+        'Mark each planned state with data-state="empty|loading|error|success".',
+        "Call save_design_page, fix any lint warnings (including L18 interactive buttons) if needed (max 2 rounds), then call get_next_design_work.",
+      ];
+    }
     return [
       "Build HTML for this page following context.html_contract, DESIGN.md, and work.design_brief (Foundation + UI Style + interactive buttons).",
       "Render all planned sections in order using realistic copy, ONLY var(--vk-*) tokens (plus style recipe gradients/shadows), semantic interactive buttons with data-link pointing to work.design_brief.available_pages, and separate .vk-modal dialogs for Create/Update/Delete actions.",
       'Mark each planned state with data-state="empty|loading|error|success".',
       "Call save_design_page, fix any lint warnings (including L18 interactive buttons) if needed (max 2 rounds), then call get_next_design_work.",
+    ];
+  }
+  if (isCustomStyle) {
+    return [
+      "Buat HTML untuk halaman ini mengikuti KONTRAK HTML, DESIGN.md, dan work.design_brief (user_brief, lampiran referensi template/palet, serta tombol interaktif).",
+      "Wujudkan semua sections sesuai urutan rencana dengan teks realistis, variabel var(--vk-*) bersama CSS/hex/tipografi kustom sesuai referensi, tombol semantik interaktif (<button> / <a data-link=...>) yang terhubung ke work.design_brief.available_pages, serta form modal .vk-modal terpisah untuk Tambah/Ubah/Hapus.",
+      'Tandai tiap state yang direncanakan dengan data-state="empty|loading|error|success".',
+      "Panggil save_design_page, perbaiki peringatan lint (termasuk L18 tombol interaktif) bila perlu (maks. 2 putaran), lalu panggil get_next_design_work.",
     ];
   }
   return [

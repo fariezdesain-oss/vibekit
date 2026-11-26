@@ -139,9 +139,9 @@ describe("DesignKit API CSRF, validation, export headers, and Zod limits", () =>
     }
   });
 
-  it("caps pageBackgroundPatterns in designTokensOverrideSchema at 12 keys", () => {
+  it("caps pageBackgroundPatterns in designTokensOverrideSchema at 50 keys", () => {
     const tooMany: Record<string, { pattern: string; tone: "neutral" }> = {};
-    for (let i = 1; i <= 13; i += 1) {
+    for (let i = 1; i <= 51; i += 1) {
       tooMany[`page-${i}`] = { pattern: "dots", tone: "neutral" };
     }
     expect(
@@ -149,7 +149,7 @@ describe("DesignKit API CSRF, validation, export headers, and Zod limits", () =>
     ).toBe(false);
 
     const maxAllowed: Record<string, { pattern: string; tone: "neutral" }> = {};
-    for (let i = 1; i <= 12; i += 1) {
+    for (let i = 1; i <= 50; i += 1) {
       maxAllowed[`page-${i}`] = { pattern: "dots", tone: "neutral" };
     }
     expect(

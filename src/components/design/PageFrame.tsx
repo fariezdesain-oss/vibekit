@@ -64,6 +64,7 @@ interface PageFrameProps {
   isSelected?: boolean;
   isPulseTarget?: boolean;
   selectedVkId?: string | null;
+  selectedVkIds?: readonly string[];
   previewPattern?: FramePatternPreviewPayload | null;
   comments?: DesignCommentViewItem[];
   onSelectPage?: (pageKey: string) => void;
@@ -93,6 +94,7 @@ export function PageFrame({
   isSelected = false,
   isPulseTarget = false,
   selectedVkId = null,
+  selectedVkIds,
   previewPattern = null,
   comments = [],
   onSelectPage,
@@ -157,15 +159,29 @@ export function PageFrame({
     );
   }, [commentMode, prototypeMode, inView, renderedSrcDoc]);
 
+  const effectiveSelectedVkIds = useMemo(
+    () =>
+      selectedVkIds && selectedVkIds.length > 0
+        ? [...selectedVkIds]
+        : selectedVkId
+          ? [selectedVkId]
+          : [],
+    [selectedVkId, selectedVkIds],
+  );
+  const selectedVkIdsKey = effectiveSelectedVkIds.join(",");
+
   useEffect(() => {
     const win = iframeRef.current?.contentWindow;
     if (!win) return;
-    if (selectedVkId) {
-      win.postMessage({ type: "vk-highlight-target", vk_id: selectedVkId }, "*");
+    if (effectiveSelectedVkIds.length > 0) {
+      win.postMessage(
+        { type: "vk-highlight-targets", vk_ids: effectiveSelectedVkIds },
+        "*",
+      );
     } else {
       win.postMessage({ type: "vk-clear-selection" }, "*");
     }
-  }, [selectedVkId]);
+  }, [effectiveSelectedVkIds, selectedVkIdsKey]);
 
   useEffect(() => {
     iframePanningRef.current = iframePanning;
@@ -539,9 +555,9 @@ export function PageFrame({
                   },
                   "*",
                 );
-                if (selectedVkId) {
+                if (effectiveSelectedVkIds.length > 0) {
                   win.postMessage(
-                    { type: "vk-highlight-target", vk_id: selectedVkId },
+                    { type: "vk-highlight-targets", vk_ids: effectiveSelectedVkIds },
                     "*",
                   );
                 }

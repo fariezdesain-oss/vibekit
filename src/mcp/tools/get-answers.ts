@@ -1,5 +1,6 @@
 import { assertAllowedStageForTool } from "@/core/state-machine";
 import { listQuestionsWithAnswers } from "@/db/repositories/questions-repo";
+import { resolveTemplateDetail } from "@/db/repositories/templates-repo";
 import { projectIdInputSchema } from "@/lib/schemas/project";
 import { formatMcpError, formatMcpSuccess } from "@/mcp/format";
 import { getAnswersNextSteps } from "@/mcp/instructions";
@@ -40,6 +41,9 @@ export const getAnswersTool: McpToolDefinition<typeof projectIdInputSchema> = {
     const isAnswered = result.project.answersSubmittedAt !== null;
     const status = isAnswered ? "answered" : "pending";
     const answerUrl = `${ctx.appBaseUrl}/app/p/${result.project.id}/questions`;
+    const templateDetail = await resolveTemplateDetail(
+      result.project.templateSlug,
+    );
 
     return formatMcpSuccess({
       summary: isAnswered
@@ -47,8 +51,11 @@ export const getAnswersTool: McpToolDefinition<typeof projectIdInputSchema> = {
         : `Pengguna belum menyelesaikan jawaban di web untuk "${result.project.title}".`,
       data: {
         status,
+        idea: result.project.idea,
         platforms: result.project.platforms ?? [],
         storage_mode: result.project.storageMode ?? null,
+        template: result.project.templateSlug ?? null,
+        template_detail: templateDetail,
         answers: result.items.map((item) => ({
           key: item.key,
           text: item.text,

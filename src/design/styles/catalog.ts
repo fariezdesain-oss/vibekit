@@ -18,7 +18,97 @@ export const DESIGN_UI_STYLE_SLUGS = [
 
 export type DesignUiStyleSlug = (typeof DESIGN_UI_STYLE_SLUGS)[number];
 
+export const CUSTOM_DESIGN_UI_STYLE_SLUG = "custom" as const;
+export type DesignUiStyleSelection =
+  | DesignUiStyleSlug
+  | typeof CUSTOM_DESIGN_UI_STYLE_SLUG;
+
+export const DESIGN_UI_STYLE_SELECTION_SLUGS = [
+  CUSTOM_DESIGN_UI_STYLE_SLUG,
+  ...DESIGN_UI_STYLE_SLUGS,
+] as const;
+
 export const DEFAULT_DESIGN_UI_STYLE_SLUG: DesignUiStyleSlug = "neo-brutalism";
+
+export function isCustomDesignUiStyle(
+  slug: string | null | undefined,
+): slug is typeof CUSTOM_DESIGN_UI_STYLE_SLUG {
+  return (
+    typeof slug === "string" &&
+    slug.trim().toLowerCase() === CUSTOM_DESIGN_UI_STYLE_SLUG
+  );
+}
+
+export function formatDesignUiStyleDisplayName(
+  slug: string | null | undefined,
+): string {
+  if (isCustomDesignUiStyle(slug)) {
+    return "Bebas (Arahan & Referensi)";
+  }
+  const style = resolveDesignUiStyleBySlug(slug);
+  return `${style.number}. ${style.name}`;
+}
+
+export const CUSTOM_STYLE_NATIVE_LIGHT_TOKENS: DesignTokens = {
+  mode: "light",
+  color: {
+    bg: "#F8FAFC",
+    surface: "#FFFFFF",
+    surfaceAlt: "#F1F5F9",
+    text: "#0F172A",
+    muted: "#475569",
+    border: "#CBD5E1",
+    primary: "#2563EB",
+    primaryContrast: "#FFFFFF",
+    accent: "#0EA5E9",
+    success: "#15803D",
+    warning: "#B45309",
+    danger: "#B91C1C",
+  },
+  font: {
+    display: "'Plus Jakarta Sans', 'Inter', system-ui, sans-serif",
+    body: "'Inter', system-ui, sans-serif",
+    mono: "'JetBrains Mono', ui-monospace, monospace",
+  },
+  radius: { sm: 8, md: 12, lg: 16 },
+  space: [4, 8, 12, 16, 24, 32, 48, 64],
+  shadow: {
+    s1: "0 1px 2px rgba(15, 23, 42, 0.06)",
+    s2: "0 8px 24px rgba(15, 23, 42, 0.08)",
+  },
+  text: {
+    xs: 12,
+    sm: 14,
+    md: 16,
+    lg: 20,
+    xl: 24,
+    "2xl": 32,
+    "3xl": 44,
+  },
+};
+
+export const CUSTOM_STYLE_NATIVE_DARK_TOKENS: DesignTokens = {
+  ...CUSTOM_STYLE_NATIVE_LIGHT_TOKENS,
+  mode: "dark",
+  color: {
+    bg: "#0B1020",
+    surface: "#131A2E",
+    surfaceAlt: "#19223C",
+    text: "#E6EAF5",
+    muted: "#94A3B8",
+    border: "#2B3654",
+    primary: "#38BDF8",
+    primaryContrast: "#082F49",
+    accent: "#22D3A6",
+    success: "#22C55E",
+    warning: "#F59E0B",
+    danger: "#F87171",
+  },
+  shadow: {
+    s1: "0 1px 3px rgba(0, 0, 0, 0.3)",
+    s2: "0 10px 28px rgba(0, 0, 0, 0.42)",
+  },
+};
 
 export const DESIGN_UI_STYLE_CATEGORIES = [
   "Expressive & Bold",
@@ -999,6 +1089,13 @@ export function resolveEffectivePagePattern(params: {
   tokensOverride?: DesignTokensOverride | null;
   pageKey?: string | null;
 }): ResolvedPagePattern {
+  if (isCustomDesignUiStyle(params.uiStyle)) {
+    return {
+      pattern: NONE_PATTERN,
+      tone: "neutral",
+      source: "project",
+    };
+  }
   const style = resolveDesignUiStyleBySlug(params.uiStyle);
   const pageEntry =
     params.pageKey && params.tokensOverride?.pageBackgroundPatterns

@@ -6,6 +6,8 @@ import { listDesignReferencesForProject } from "@/db/repositories/design-referen
 import { getProjectStructure } from "@/db/repositories/features-repo";
 import type { AuthenticatedTokenContext } from "@/db/repositories/tokens-repo";
 import { buildResolvedDesignArtifacts } from "@/design/resolved-artifacts";
+import { renderCustomStyleReferenceHtml } from "@/design/render";
+import { isCustomDesignUiStyle } from "@/design/styles/catalog";
 import { resolveEffectiveEffectLevel } from "@/design/styles/kit/contract";
 import { renderStyleShowcaseDocument } from "@/design/styles/kit/showcase";
 import { resolveDesignTokens } from "@/design/tokens";
@@ -160,20 +162,27 @@ export async function readDesignKitResource(
       summary.design.tokensOverride,
       summary.design.uiStyle,
     );
-    const html = renderStyleShowcaseDocument({
-      slug: summary.design.uiStyle,
-      tokens,
-      platform: summary.design.platform,
-      effectLevel,
-      radiusPreset: summary.design.tokensOverride?.radiusPreset,
-      language: summary.project.language,
-      interactive: false,
-      backgroundPattern: summary.design.tokensOverride?.backgroundPattern,
-      backgroundPatternTone:
-        summary.design.tokensOverride?.backgroundPatternTone,
-      hasCustomPalette: Boolean(foundation),
-      hasPrimaryOverride: Boolean(summary.design.tokensOverride?.primary),
-    }).html;
+    const html = isCustomDesignUiStyle(summary.design.uiStyle)
+      ? renderCustomStyleReferenceHtml({
+          tokens,
+          platform: summary.design.platform,
+          userBrief: summary.design.userBrief,
+          language: summary.project.language,
+        })
+      : renderStyleShowcaseDocument({
+          slug: summary.design.uiStyle,
+          tokens,
+          platform: summary.design.platform,
+          effectLevel,
+          radiusPreset: summary.design.tokensOverride?.radiusPreset,
+          language: summary.project.language,
+          interactive: false,
+          backgroundPattern: summary.design.tokensOverride?.backgroundPattern,
+          backgroundPatternTone:
+            summary.design.tokensOverride?.backgroundPatternTone,
+          hasCustomPalette: Boolean(foundation),
+          hasPrimaryOverride: Boolean(summary.design.tokensOverride?.primary),
+        }).html;
     return {
       contents: [{ uri, mimeType: "text/html", text: html }],
     };

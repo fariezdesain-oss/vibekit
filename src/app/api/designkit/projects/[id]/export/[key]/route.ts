@@ -1,3 +1,4 @@
+import { resolveDesignPagePlatform } from "@/core/design-state";
 import { resolveDesignFoundationBySlug } from "@/db/repositories/design-foundations-repo";
 import { getDesignPageWithVersions } from "@/db/repositories/design-pages-repo";
 import { getDesignProjectSummaryForUser } from "@/db/repositories/design-projects-repo";
@@ -67,7 +68,10 @@ export async function GET(
   const html = renderStandalonePageHtml({
     sanitizedHtml,
     tokens,
-    platform: summary.design.platform,
+    platform: resolveDesignPagePlatform(
+      pageData.page.platform,
+      summary.design.platform,
+    ),
     uiStyle: summary.design.uiStyle,
     effectLevel,
     radiusPreset: summary.design.tokensOverride?.radiusPreset,

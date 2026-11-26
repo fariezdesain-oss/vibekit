@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { resolveDesignPagePlatform } from "@/core/design-state";
 import { resolveDesignFoundationBySlug } from "@/db/repositories/design-foundations-repo";
 import {
   clearDesignPageVersionsTx,
@@ -74,7 +75,10 @@ export async function GET(
       renderedHtml = renderFrameHtml({
         sanitizedHtml: data.html,
         tokens,
-        platform: summary.design.platform,
+        platform: resolveDesignPagePlatform(
+          data.page.platform,
+          summary.design.platform,
+        ),
         uiStyle: summary.design.uiStyle,
         effectLevel,
         radiusPreset: summary.design.tokensOverride?.radiusPreset,

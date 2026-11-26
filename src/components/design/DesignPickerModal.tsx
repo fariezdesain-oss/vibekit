@@ -15,9 +15,11 @@ import type {
 } from "@/design/foundations/catalog";
 import {
   DESIGN_UI_STYLES,
+  formatDesignUiStyleDisplayName,
+  isCustomDesignUiStyle,
   resolveDesignUiStylePattern,
   type DesignUiStyleDefinition,
-  type DesignUiStyleSlug,
+  type DesignUiStyleSelection,
 } from "@/design/styles/catalog";
 import type {
   DesignBackgroundPatternTone,
@@ -38,8 +40,8 @@ interface DesignPickerModalProps {
   foundations: DesignFoundationSeed[];
   foundationSlug: string | null;
   onSelectFoundation: (slug: string | null) => void;
-  uiStyle: DesignUiStyleSlug;
-  onSelectStyle: (slug: DesignUiStyleSlug) => void;
+  uiStyle: DesignUiStyleSelection;
+  onSelectStyle: (slug: DesignUiStyleSelection) => void;
   primaryOverride: string;
   onChangePrimaryOverride: (hex: string) => void;
   radiusPreset: DesignRadiusPreset;
@@ -178,10 +180,21 @@ export function DesignPickerModal({
   const colorPickerValue = /^#[0-9a-fA-F]{6}$/.test(trimmedPrimary)
     ? trimmedPrimary
     : previewTokens.color.primary;
-  const activePattern = resolveDesignUiStylePattern(uiStyle, backgroundPattern);
+  const isCustomStyle = isCustomDesignUiStyle(uiStyle);
+  const activePattern = resolveDesignUiStylePattern(
+    uiStyle,
+    isCustomStyle ? "none" : backgroundPattern,
+  );
   const effectiveColorMode: DesignColorMode = colorMode ?? previewTokens.mode;
-  const paletteLabel = activeFoundation ? activeFoundation.name : "Warna Asli Gaya";
-  const fontDisplayLabel = activeStyle.fontDisplayName;
+  const paletteLabel = activeFoundation
+    ? activeFoundation.name
+    : isCustomStyle
+      ? "Bebas (Ikuti Referensi)"
+      : "Warna Asli Gaya";
+  const styleLabel = formatDesignUiStyleDisplayName(uiStyle);
+  const fontDisplayLabel = isCustomStyle
+    ? "Plus Jakarta Sans"
+    : activeStyle.fontDisplayName;
 
   return (
     <div
@@ -206,16 +219,20 @@ export function DesignPickerModal({
             </h2>
             <p className="mt-0.5 text-xs text-muted truncate">
               Paduan aktif:{" "}
-              <strong className="text-foreground">
-                {activeStyle.number}. {activeStyle.name}
-              </strong>{" "}
-              · <strong className="text-foreground">{paletteLabel}</strong> · Latar:{" "}
-              <strong className="text-foreground">
-                {activePattern.label}
-                {activePattern.id !== "none"
-                  ? ` (${backgroundPatternTone === "colored" ? "Berwarna" : "Netral"})`
-                  : ""}
-              </strong>
+              <strong className="text-foreground">{styleLabel}</strong> ·{" "}
+              <strong className="text-foreground">{paletteLabel}</strong>
+              {!isCustomStyle && (
+                <>
+                  {" "}
+                  · Latar:{" "}
+                  <strong className="text-foreground">
+                    {activePattern.label}
+                    {activePattern.id !== "none"
+                      ? ` (${backgroundPatternTone === "colored" ? "Berwarna" : "Netral"})`
+                      : ""}
+                  </strong>
+                </>
+              )}
             </p>
           </div>
           <button
@@ -273,17 +290,28 @@ export function DesignPickerModal({
               >
                 <div className="min-w-0">
                   <p className="text-xs font-semibold text-foreground">
-                    Gunakan Warna Asli Gaya (Tanpa Palet Kustom)
+                    {isCustomStyle
+                      ? "Gunakan Palet Bebas dari Referensi (Tanpa Palet Preset)"
+                      : "Gunakan Warna Asli Gaya (Tanpa Palet Kustom)"}
                   </p>
                   <p className="mt-0.5 text-[11px] text-muted">
-                    Memakai skema warna &amp; tipografi autentik bawaan{" "}
-                    {activeStyle.number}. {activeStyle.name}.
+                    {isCustomStyle
+                      ? "Agent membaca warna dari gambar palet atau arahan yang Anda lampirkan dan menyimpannya ke token proyek."
+                      : `Memakai skema warna & tipografi autentik bawaan ${activeStyle.number}. ${activeStyle.name}.`}
                   </p>
                 </div>
                 <span className="inline-flex shrink-0 items-center gap-1" aria-hidden="true">
-                  {activeStyle.swatches.slice(0, 4).map((hex, idx) => (
+                  {(isCustomStyle
+                    ? [
+                        previewTokens.color.bg,
+                        previewTokens.color.surface,
+                        previewTokens.color.primary,
+                        previewTokens.color.accent,
+                      ]
+                    : activeStyle.swatches.slice(0, 4)
+                  ).map((hex, idx) => (
                     <span
-                      key={`${activeStyle.slug}-native-swatch-${idx}`}
+                      key={`${uiStyle}-native-swatch-${idx}`}
                       className="h-3.5 w-3.5 rounded-full border border-black/15"
                       style={{ backgroundColor: hex }}
                     />
@@ -516,7 +544,7 @@ export function DesignPickerModal({
                   </div>
                 )}
 
-                {onChangeBackgroundPattern && (
+                {!isCustomStyle && onChangeBackgroundPattern && (
                   <div className="sm:col-span-2">
                     <BackgroundPatternPicker
                       uiStyle={uiStyle}
@@ -532,31 +560,38 @@ export function DesignPickerModal({
                 )}
               </div>
 
-              <StyleShowcaseStage
-                slug={uiStyle}
-                onChangeStyle={onSelectStyle}
-                foundation={activeFoundation}
-                tokens={previewTokens}
-                platform={platform}
-                effectLevel={effectLevel}
-                radiusPreset={radiusPreset}
-                backgroundPattern={backgroundPattern}
-                onChangeBackgroundPattern={onChangeBackgroundPattern}
-                backgroundPatternTone={backgroundPatternTone}
-                onChangeBackgroundPatternTone={onChangeBackgroundPatternTone}
-                hasPrimaryOverride={/^#[0-9a-fA-F]{6}$/.test(trimmedPrimary)}
-              />
+              {!isCustomStyle && (
+                <StyleShowcaseStage
+                  slug={activeStyle.slug}
+                  onChangeStyle={onSelectStyle}
+                  foundation={activeFoundation}
+                  tokens={previewTokens}
+                  platform={platform}
+                  effectLevel={effectLevel}
+                  radiusPreset={radiusPreset}
+                  backgroundPattern={backgroundPattern}
+                  onChangeBackgroundPattern={onChangeBackgroundPattern}
+                  backgroundPatternTone={backgroundPatternTone}
+                  onChangeBackgroundPatternTone={onChangeBackgroundPatternTone}
+                  hasPrimaryOverride={/^#[0-9a-fA-F]{6}$/.test(trimmedPrimary)}
+                />
+              )}
             </div>
           )}
         </div>
 
         <div className="mt-4 flex shrink-0 flex-wrap items-center justify-between gap-2 border-t border-border pt-3">
           <span className="text-xs text-muted">
-            {activeStyle.number}. {activeStyle.name} · {paletteLabel} ({fontDisplayLabel}) · Latar:{" "}
-            {activePattern.label}
-            {activePattern.id !== "none"
-              ? ` (${backgroundPatternTone === "colored" ? "Berwarna" : "Netral"})`
-              : ""}
+            {styleLabel} · {paletteLabel} ({fontDisplayLabel})
+            {!isCustomStyle && (
+              <>
+                {" "}
+                · Latar: {activePattern.label}
+                {activePattern.id !== "none"
+                  ? ` (${backgroundPatternTone === "colored" ? "Berwarna" : "Netral"})`
+                  : ""}
+              </>
+            )}
           </span>
           <Button
             size="sm"

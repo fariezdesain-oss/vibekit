@@ -1,7 +1,9 @@
+import { resolveDesignPagePlatform } from "@/core/design-state";
 import { resolveDesignFoundationBySlug } from "@/db/repositories/design-foundations-repo";
 import { getDesignProjectSummaryForUser } from "@/db/repositories/design-projects-repo";
 import {
   DESIGN_UI_STYLES,
+  isCustomDesignUiStyle,
   resolveDesignUiStyleBySlug,
 } from "@/design/styles/catalog";
 import { projectIdInputSchema } from "@/lib/schemas/project";
@@ -70,21 +72,28 @@ export const getDesignStatusTool: McpToolDefinition<
         },
         nextSteps: isEn
           ? [
-              `Ask the user to open ${designUrl}, pick Web/Mobile, 1 of ${DESIGN_UI_STYLES.length} UI/UX styles, an optional Color Palette, and a Background Pattern, then click "Mulai desain".`,
+              `Ask the user to open ${designUrl}, pick Web/Mobile/Web+Mobile, leave Custom mode active (with brief & template/palette references) or pick 1 of ${DESIGN_UI_STYLES.length} UI/UX styles, and click "Mulai desain".`,
               "Wait until the user confirms they have started the design, then call get_design_status again.",
             ]
           : [
-              `Minta user membuka ${designUrl}, memilih platform Web/Mobile, 1 dari ${DESIGN_UI_STYLES.length} gaya UI/UX, Palet Warna (opsional), dan Pola Latar, lalu menekan tombol "Mulai desain".`,
+              `Minta user membuka ${designUrl}, memilih platform Web/Mobile/Web+Mobile, menggunakan Mode Bebas (isi arahan + lampiran gambar template/palet) atau memilih 1 dari ${DESIGN_UI_STYLES.length} gaya UI/UX resmi, lalu menekan tombol "Mulai desain".`,
               "Berhenti sampai user bilang sudah memulai desain, lalu panggil get_design_status lagi.",
             ],
       });
     }
 
+    const isCustomStyle = isCustomDesignUiStyle(summary.design.uiStyle);
+    const customPalette = summary.design.tokensOverride?.customPalette ?? null;
     const foundation = summary.design.foundationSlug
       ? await resolveDesignFoundationBySlug(summary.design.foundationSlug)
       : null;
     const foundationLabel =
-      foundation?.name ?? summary.design.foundationSlug ?? "Warna Asli Gaya";
+      foundation?.name ??
+      customPalette?.name ??
+      (customPalette
+        ? "Palet Kustom Referensi"
+        : summary.design.foundationSlug ??
+          (isCustomStyle ? "Bebas (Ikuti Referensi)" : "Warna Asli Gaya"));
     const styleDef = resolveDesignUiStyleBySlug(summary.design.uiStyle);
     const status = summary.design.status;
     let nextSteps: string[];
@@ -127,25 +136,37 @@ export const getDesignStatusTool: McpToolDefinition<
     }
 
     return formatMcpSuccess({
-      summary: `Status DesignKit "${summary.project.title}": ${status} (Gaya: ${styleDef.number}. ${styleDef.name} · Palet: ${foundationLabel}).`,
+      summary: isCustomStyle
+        ? `Status DesignKit "${summary.project.title}": ${status} (Gaya: Bebas / Referensi · Palet: ${foundationLabel}).`
+        : `Status DesignKit "${summary.project.title}": ${status} (Gaya: ${styleDef.number}. ${styleDef.name} · Palet: ${foundationLabel}).`,
       data: {
         status,
         platform: summary.design.platform,
         foundation: summary.design.foundationSlug,
         foundation_name: foundationLabel,
         color_palette: summary.design.foundationSlug,
-        background_pattern:
-          summary.design.tokensOverride?.backgroundPattern ?? "none",
-        ui_style: {
-          number: styleDef.number,
-          slug: styleDef.slug,
-          name: styleDef.name,
-          category: styleDef.category,
-        },
+        custom_palette: customPalette,
+        background_pattern: isCustomStyle
+          ? "none"
+          : (summary.design.tokensOverride?.backgroundPattern ?? "none"),
+        ui_style: isCustomStyle
+          ? {
+              number: 0,
+              slug: "custom",
+              name: "Bebas (Arahan & Referensi)",
+              category: "Custom / Reference-Driven",
+            }
+          : {
+              number: styleDef.number,
+              slug: styleDef.slug,
+              name: styleDef.name,
+              category: styleDef.category,
+            },
         plan_approved: summary.design.planApprovedAt !== null,
         pages: summary.pages.map((p) => ({
           key: p.key,
           title: p.title,
+          platform: resolveDesignPagePlatform(p.platform, summary.design!.platform),
           status: p.status,
           open_comments: p.openComments,
         })),

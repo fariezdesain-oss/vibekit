@@ -13,6 +13,7 @@ import {
   MousePointerClick,
   Palette,
   RotateCcw,
+  Search,
   Shrink,
   Sun,
   Trash2,
@@ -54,7 +55,11 @@ import { UiStylePicker } from "@/components/design/UiStylePicker";
 import { WaitingAgentBanner } from "@/components/layout/WaitingAgentBanner";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
-import { canCompleteDesignWorkspace } from "@/core/design-state";
+import { Input } from "@/components/ui/input";
+import {
+  canCompleteDesignWorkspace,
+  resolveDesignPagePlatform,
+} from "@/core/design-state";
 import {
   isElementCommentVkId,
 } from "@/design/comment-api";
@@ -69,6 +74,7 @@ import {
   computeRevisionPopoverPosition,
   getDesignWorkspaceTurnState,
   getFrameBoxMetrics,
+  resolveFrameViewportForPage,
   REVISION_POPOVER_HEIGHT,
   REVISION_POPOVER_WIDTH,
   type CanvasTool,
@@ -81,20 +87,25 @@ import {
 } from "@/design/canvas-transform";
 import { type DesignFoundationSeed } from "@/design/foundations/catalog";
 import {
+  applyElementSelection,
   buildDummyActionPreviewEntries,
   describeSemanticAreaLabel,
+  removeSelectedAreaByVkId,
+  replaceActiveElementScope,
   resolveDummyTargetPage,
   type DummyActionPayload,
   type IframeKeydownPayload,
   type IframeKeyupPayload,
   type IframePanPayload,
+  type PendingAreaTargets,
 } from "@/design/inspector-helpers";
 import {
-  DEFAULT_DESIGN_UI_STYLE_SLUG,
+  CUSTOM_DESIGN_UI_STYLE_SLUG,
   DESIGN_UI_STYLES,
+  isCustomDesignUiStyle,
   resolveDesignUiStyleBySlug,
   resolveDesignUiStylePattern,
-  type DesignUiStyleSlug,
+  type DesignUiStyleSelection,
 } from "@/design/styles/catalog";
 import { renderBackgroundPatternCss } from "@/design/styles/pattern-css";
 import {
@@ -130,7 +141,7 @@ interface DesignWorkspaceProps {
   foundationSlug?: string | null;
   foundationName: string;
   tokensOverride?: DesignTokensOverride | null;
-  uiStyle?: DesignUiStyleSlug;
+  uiStyle?: DesignUiStyleSelection;
   uiStyleName?: string;
   foundations?: DesignFoundationSeed[];
   status: DesignProjectStatus;
@@ -148,7 +159,7 @@ export function DesignWorkspace({
   foundationSlug = null,
   foundationName,
   tokensOverride = null,
-  uiStyle = DEFAULT_DESIGN_UI_STYLE_SLUG,
+  uiStyle = CUSTOM_DESIGN_UI_STYLE_SLUG,
   uiStyleName,
   foundations = [],
   status,
@@ -180,12 +191,16 @@ export function DesignWorkspace({
     [platform],
   );
   const [activeTool, setActiveTool] = useState<CanvasTool>("select");
+  const [platformFilter, setPlatformFilter] = useState<"all" | "web" | "mobile">("all");
+  const [pageSearchQuery, setPageSearchQuery] = useState("");
   const [selectedPageKey, setSelectedPageKey] = useState<string | null>(null);
   const [pulseTargetKey, setPulseTargetKey] = useState<string | null>(null);
-  const [pendingTarget, setPendingTarget] = useState<{
-    pageKey: string;
-    element: SelectedElementPayload;
-  } | null>(null);
+  const [selectionState, setSelectionState] = useState<{
+    targets: PendingAreaTargets | null;
+    limitReached: boolean;
+  }>({ targets: null, limitReached: false });
+  const pendingTargets = selectionState.targets;
+  const selectionLimitNotice = selectionState.limitReached;
   const [busy, setBusy] = useState(false);
   const [actionError, setActionError] = useState<string | null>(null);
   const [focusedPageKey, setFocusedPageKey] = useState<string | null>(null);
@@ -211,7 +226,8 @@ export function DesignWorkspace({
   const [draftFoundationSlug, setDraftFoundationSlug] = useState<string | null>(
     foundationSlug ?? null,
   );
-  const [draftUiStyle, setDraftUiStyle] = useState<DesignUiStyleSlug>(uiStyle);
+  const [draftUiStyle, setDraftUiStyle] =
+    useState<DesignUiStyleSelection>(uiStyle);
   const [draftBackgroundPattern, setDraftBackgroundPattern] = useState<string>(
     tokensOverride?.backgroundPattern ?? "none",
   );
@@ -300,8 +316,39 @@ export function DesignWorkspace({
     };
   }, []);
 
+  const isMultiPlatform = platform === "both";
+  const effectivePlatformFilter = isMultiPlatform ? platformFilter : "all";
+  const trimmedPageSearch = pageSearchQuery.trim().toLowerCase();
+
+  const platformCounts = useMemo(() => {
+    let web = 0;
+    let mobile = 0;
+    for (const p of pages) {
+      if (resolveDesignPagePlatform(p.platform, platform) === "mobile") {
+        mobile += 1;
+      } else {
+        web += 1;
+      }
+    }
+    return { all: pages.length, web, mobile };
+  }, [pages, platform]);
+
+  const visiblePages = useMemo(() => {
+    return pages.filter((p) => {
+      const pagePlat = resolveDesignPagePlatform(p.platform, platform);
+      if (effectivePlatformFilter !== "all" && pagePlat !== effectivePlatformFilter) {
+        return false;
+      }
+      if (trimmedPageSearch.length > 0) {
+        const haystack = `${p.title} ${p.key} ${p.route}`.toLowerCase();
+        if (!haystack.includes(trimmedPageSearch)) return false;
+      }
+      return true;
+    });
+  }, [pages, platform, effectivePlatformFilter, trimmedPageSearch]);
+
   const commentMode = activeTool === "comment";
-  const canvasActive = tab === "canvas" && pages.length > 0;
+  const canvasActive = tab === "canvas" && visiblePages.length > 0;
 
   const notifyTransformAnchor = useCallback(() => {
     scheduleAnchorCallbackRef.current?.();
@@ -418,7 +465,7 @@ export function DesignWorkspace({
   const handleSelectTool = useCallback((nextTool: CanvasTool) => {
     setActiveTool(nextTool);
     if (nextTool !== "comment") {
-      setPendingTarget(null);
+      setSelectionState({ targets: null, limitReached: false });
     }
     if (nextTool !== "select" && nextTool !== "prototype") {
       setActiveDummyAction(null);
@@ -449,6 +496,20 @@ export function DesignWorkspace({
     [cancelSmoothWheel],
   );
 
+  const revealAndZoomToPage = useCallback(
+    (pageKey: string) => {
+      const currentlyVisible = visiblePages.some((p) => p.key === pageKey);
+      if (!currentlyVisible) {
+        setPlatformFilter("all");
+        setPageSearchQuery("");
+        window.requestAnimationFrame(() => handleZoomToPage(pageKey));
+        return;
+      }
+      handleZoomToPage(pageKey);
+    },
+    [visiblePages, handleZoomToPage],
+  );
+
   const handleZoomToSelected = useCallback(() => {
     if (!selectedPageKey) return;
     handleZoomToPage(selectedPageKey);
@@ -456,12 +517,12 @@ export function DesignWorkspace({
 
   const handleEscape = useCallback(() => {
     if (
-      pendingTarget ||
+      pendingTargets ||
       activeDummyAction ||
       selectedPageKey ||
       activeCommentId
     ) {
-      setPendingTarget(null);
+      setSelectionState({ targets: null, limitReached: false });
       setActiveDummyAction(null);
       setSelectedPageKey(null);
       setCommentDraft("");
@@ -475,7 +536,7 @@ export function DesignWorkspace({
       }
     }
   }, [
-    pendingTarget,
+    pendingTargets,
     activeDummyAction,
     selectedPageKey,
     activeCommentId,
@@ -660,13 +721,13 @@ export function DesignWorkspace({
       const target = comments.find((c) => c.id === commentId);
       if (target) {
         setSelectedPageKey(target.pageKey);
-        setPendingTarget(null);
+        setSelectionState({ targets: null, limitReached: false });
         setCommentDraft("");
         setCommentFilter(target.status);
-        handleZoomToPage(target.pageKey);
+        revealAndZoomToPage(target.pageKey);
       }
     },
-    [comments, handleZoomToPage],
+    [comments, revealAndZoomToPage],
   );
 
   const activeComment = useMemo(
@@ -685,7 +746,41 @@ export function DesignWorkspace({
   const handleSelectElement = useCallback(
     (pageKey: string, element: SelectedElementPayload) => {
       setSelectedPageKey(pageKey);
-      setPendingTarget({ pageKey, element });
+      setSelectionState((prev) => {
+        const result = applyElementSelection(prev.targets, pageKey, element);
+        return { targets: result.next, limitReached: result.limitReached };
+      });
+    },
+    [],
+  );
+
+  const handleSelectActiveTargetIndex = useCallback((index: number) => {
+    setSelectionState((prev) => {
+      if (!prev.targets || prev.targets.elements.length === 0) return prev;
+      const safeIdx = Math.max(
+        0,
+        Math.min(index, prev.targets.elements.length - 1),
+      );
+      return {
+        targets: { ...prev.targets, activeIndex: safeIdx },
+        limitReached: false,
+      };
+    });
+  }, []);
+
+  const handleRemoveTargetVkId = useCallback((vkId: string) => {
+    setSelectionState((prev) => ({
+      targets: removeSelectedAreaByVkId(prev.targets, vkId),
+      limitReached: false,
+    }));
+  }, []);
+
+  const handleUpdateTargetElement = useCallback(
+    (el: SelectedElementPayload) => {
+      setSelectionState((prev) => ({
+        targets: replaceActiveElementScope(prev.targets, el),
+        limitReached: false,
+      }));
     },
     [],
   );
@@ -698,12 +793,12 @@ export function DesignWorkspace({
         setActiveDummyAction(null);
         setSelectedPageKey(resolved.targetPage.key);
         setPulseTargetKey(resolved.targetPage.key);
-        handleZoomToPage(resolved.targetPage.key);
+        revealAndZoomToPage(resolved.targetPage.key);
         return;
       }
       setActiveDummyAction({ pageKey, action });
     },
-    [activeTool, pages, handleZoomToPage],
+    [activeTool, pages, revealAndZoomToPage],
   );
 
   async function handlePageAction(
@@ -774,7 +869,7 @@ export function DesignWorkspace({
         return;
       }
       setFocusedPageKey(null);
-      setPendingTarget(null);
+      setSelectionState({ targets: null, limitReached: false });
       setSelectedPageKey(null);
       router.refresh();
     } catch {
@@ -792,26 +887,46 @@ export function DesignWorkspace({
     ? (pages.find((p) => p.key === selectedPageKey) ?? null)
     : null;
 
-  const frameMetrics = useMemo(
-    () => getFrameBoxMetrics(platform, viewport),
-    [platform, viewport],
-  );
   const frameBoxes = useMemo(
-    () => computeFrameLayout(pages, platform, viewport),
-    [pages, platform, viewport],
+    () => computeFrameLayout(visiblePages, platform, viewport),
+    [visiblePages, platform, viewport],
   );
 
-  const stripWidth =
-    frameBoxes.length > 0
-      ? frameBoxes[frameBoxes.length - 1]!.x + frameMetrics.outerWidth + 80
-      : 800;
-  const stripHeight = Math.max(540, frameMetrics.outerHeight + 130);
+  const lastFrameBox = frameBoxes[frameBoxes.length - 1];
+  const maxFrameHeight = frameBoxes.reduce(
+    (max, box) => Math.max(max, box.height),
+    0,
+  );
+  const stripWidth = lastFrameBox
+    ? lastFrameBox.x + lastFrameBox.width + 80
+    : 800;
+  const stripHeight = Math.max(540, maxFrameHeight + 130);
+
+  const activeTargetElement = pendingTargets
+    ? (pendingTargets.elements[
+        Math.max(
+          0,
+          Math.min(
+            pendingTargets.activeIndex,
+            Math.max(0, pendingTargets.elements.length - 1),
+          ),
+        )
+      ] ?? null)
+    : null;
 
   const showPromptBar =
     (activeTool === "select" || activeTool === "comment") &&
-    Boolean(pendingTarget || selectedPage) &&
+    Boolean(pendingTargets || selectedPage) &&
     !activeDummyAction;
-  const activePromptPageKey = pendingTarget?.pageKey ?? selectedPage?.key ?? null;
+  const activePromptPageKey = pendingTargets?.pageKey ?? selectedPage?.key ?? null;
+  const activePromptPage = activePromptPageKey
+    ? (pages.find((p) => p.key === activePromptPageKey) ?? null)
+    : null;
+  const activePromptFrameMetrics = useMemo(() => {
+    const pPlat = resolveDesignPagePlatform(activePromptPage?.platform, platform);
+    const pViewport = resolveFrameViewportForPage(pPlat, viewport);
+    return getFrameBoxMetrics(pPlat, pViewport);
+  }, [activePromptPage?.platform, platform, viewport]);
   const anchorScopeKey = showPromptBar ? (activePromptPageKey ?? "") : null;
   const [prevAnchorScopeKey, setPrevAnchorScopeKey] = useState(anchorScopeKey);
   if (anchorScopeKey !== prevAnchorScopeKey) {
@@ -845,15 +960,19 @@ export function DesignWorkspace({
       );
 
       let targetBand: { top: number; height: number } | null = null;
-      if (pendingTarget && previewEl && frameMetrics.dims.height > 0) {
+      if (
+        activeTargetElement &&
+        previewEl &&
+        activePromptFrameMetrics.dims.height > 0
+      ) {
         const previewRect = previewEl.getBoundingClientRect();
         const rawTop =
           previewRect.top -
           vpRect.top +
-          (pendingTarget.element.rect.y / frameMetrics.dims.height) *
-          previewRect.height;
+          (activeTargetElement.rect.y / activePromptFrameMetrics.dims.height) *
+            previewRect.height;
         const rawHeight =
-          (pendingTarget.element.rect.height / frameMetrics.dims.height) *
+          (activeTargetElement.rect.height / activePromptFrameMetrics.dims.height) *
           previewRect.height;
         const clampedTop = Math.max(
           previewRect.top - vpRect.top,
@@ -891,8 +1010,8 @@ export function DesignWorkspace({
     });
   }, [
     activePromptPageKey,
-    frameMetrics.dims.height,
-    pendingTarget,
+    activeTargetElement,
+    activePromptFrameMetrics.dims.height,
     showPromptBar,
   ]);
 
@@ -923,7 +1042,7 @@ export function DesignWorkspace({
   }, [
     showPromptBar,
     activePromptPageKey,
-    pendingTarget,
+    pendingTargets,
     viewport,
     commentsMinimized,
     pages.length,
@@ -1001,10 +1120,15 @@ export function DesignWorkspace({
     [pages, tokensOverride?.pageBackgroundPatterns],
   );
 
+  const isCustomStyle = isCustomDesignUiStyle(uiStyle);
+  const isDraftCustomStyle = isCustomDesignUiStyle(draftUiStyle);
+
   const liveProjectPatternPreview = useMemo(() => {
     if (!patternEditorOpen && !setupEditorOpen) return null;
     const targetUiStyle = setupEditorOpen ? draftUiStyle : uiStyle;
-    if (targetUiStyle !== uiStyle) return null;
+    if (targetUiStyle !== uiStyle || isCustomDesignUiStyle(targetUiStyle)) {
+      return null;
+    }
     const pat = resolveDesignUiStylePattern(targetUiStyle, draftBackgroundPattern);
     return {
       patternId: pat.id,
@@ -1024,8 +1148,13 @@ export function DesignWorkspace({
     draftBackgroundPatternTone,
   ]);
 
-  function handleSelectDraftStyle(nextStyle: DesignUiStyleSlug) {
+  function handleSelectDraftStyle(nextStyle: DesignUiStyleSelection) {
     setDraftUiStyle(nextStyle);
+    if (isCustomDesignUiStyle(nextStyle)) {
+      setDraftBackgroundPattern("none");
+      setDraftPatternCombo([]);
+      return;
+    }
     const compatible = resolveDesignUiStylePattern(
       nextStyle,
       draftBackgroundPattern,
@@ -1131,7 +1260,7 @@ export function DesignWorkspace({
         status={turnState.bannerStatus}
         statusLabel={turnState.statusLabel}
         title={turnState.title}
-        description={`Platform: ${platform.toUpperCase()} · Palet: ${foundationName}${uiStyleName ? ` · Gaya: ${uiStyleName}` : ""} · Latar: ${activeProjectPattern.label}`}
+        description={`Platform: ${platform === "both" ? "WEB + MOBILE" : platform.toUpperCase()} · Palet: ${foundationName}${uiStyleName ? ` · Gaya: ${uiStyleName}` : ""}${isCustomStyle ? "" : ` · Latar: ${activeProjectPattern.label}`}`}
         showPrompt={turnState.showPrompt}
         promptText={turnState.promptText}
         isDisconnected={isDisconnected}
@@ -1164,7 +1293,13 @@ export function DesignWorkspace({
           <div className="flex w-full sm:w-auto flex-nowrap overflow-x-auto no-scrollbar sm:flex-wrap items-center gap-1.5 pb-0.5 sm:pb-0">
             {tab === "canvas" && (
               <DeviceToggle
-                platform={platform}
+                platform={
+                  effectivePlatformFilter === "mobile"
+                    ? "mobile"
+                    : effectivePlatformFilter === "web"
+                      ? "web"
+                      : platform
+                }
                 value={viewport}
                 onChange={setViewport}
               />
@@ -1199,7 +1334,7 @@ export function DesignWorkspace({
                 <Palette className="h-3 w-3" aria-hidden="true" />
                 Palet &amp; Gaya
               </Button>
-            ) : (
+            ) : !isCustomStyle ? (
               <Button
                 variant={patternEditorOpen ? "primary" : "secondary"}
                 size="compact"
@@ -1214,7 +1349,7 @@ export function DesignWorkspace({
                 <Palette className="h-3 w-3" aria-hidden="true" />
                 Pola Latar
               </Button>
-            )}
+            ) : null}
 
             <a
               href={`/api/designkit/projects/${projectId}/export.zip`}
@@ -1314,16 +1449,18 @@ export function DesignWorkspace({
                 </Button>
               </div>
             </div>
-            <BackgroundPatternPicker
-              uiStyle={uiStyle}
-              value={draftPattern.id}
-              onChange={setDraftBackgroundPattern}
-              tone={draftBackgroundPatternTone}
-              onChangeTone={setDraftBackgroundPatternTone}
-              combo={draftPatternCombo}
-              onChangeCombo={setDraftPatternCombo}
-              colorMode={savedColorMode}
-            />
+            {!isCustomDesignUiStyle(uiStyle) && (
+              <BackgroundPatternPicker
+                uiStyle={uiStyle}
+                value={draftPattern.id}
+                onChange={setDraftBackgroundPattern}
+                tone={draftBackgroundPatternTone}
+                onChangeTone={setDraftBackgroundPatternTone}
+                combo={draftPatternCombo}
+                onChangeCombo={setDraftPatternCombo}
+                colorMode={savedColorMode}
+              />
+            )}
           </Card>
         )}
 
@@ -1375,7 +1512,9 @@ export function DesignWorkspace({
                   onClick={() => {
                     setDraftFoundationSlug(null);
                     setDraftColorMode(
-                      resolveDesignUiStyleBySlug(draftUiStyle).nativeTokens.mode,
+                      isDraftCustomStyle
+                        ? (tokensOverride?.customPalette?.mode ?? "light")
+                        : resolveDesignUiStyleBySlug(draftUiStyle).nativeTokens.mode,
                     );
                   }}
                   className={`flex w-full items-center justify-between gap-2 rounded-[10px] border px-3 py-2 text-left text-xs transition-colors cursor-pointer min-h-[44px] ${
@@ -1384,7 +1523,11 @@ export function DesignWorkspace({
                       : "border-border bg-background text-muted hover:text-foreground hover:border-accent/40"
                   }`}
                 >
-                  <span>Gunakan Warna Asli Gaya (Tanpa Palet Kustom)</span>
+                  <span>
+                    {isDraftCustomStyle
+                      ? "Gunakan Palet Bebas / Referensi (Tanpa Palet Preset)"
+                      : "Gunakan Warna Asli Gaya (Tanpa Palet Kustom)"}
+                  </span>
                   <span className="text-[11px] opacity-75">Bawaan</span>
                 </button>
                 <div className="max-h-[280px] overflow-y-auto rounded-[12px] border border-border bg-background p-2 space-y-1">
@@ -1452,16 +1595,18 @@ export function DesignWorkspace({
                   onChangeBackgroundPatternTone={setDraftBackgroundPatternTone}
                   hasPrimaryOverride={Boolean(tokensOverride?.primary)}
                 />
-                <BackgroundPatternPicker
-                  uiStyle={draftUiStyle}
-                  value={draftPattern.id}
-                  onChange={setDraftBackgroundPattern}
-                  tone={draftBackgroundPatternTone}
-                  onChangeTone={setDraftBackgroundPatternTone}
-                  combo={draftPatternCombo}
-                  onChangeCombo={setDraftPatternCombo}
-                  colorMode={draftColorMode}
-                />
+                {!isCustomDesignUiStyle(draftUiStyle) && (
+                  <BackgroundPatternPicker
+                    uiStyle={draftUiStyle}
+                    value={draftPattern.id}
+                    onChange={setDraftBackgroundPattern}
+                    tone={draftBackgroundPatternTone}
+                    onChangeTone={setDraftBackgroundPatternTone}
+                    combo={draftPatternCombo}
+                    onChangeCombo={setDraftPatternCombo}
+                    colorMode={draftColorMode}
+                  />
+                )}
               </div>
             </div>
           </Card>
@@ -1471,6 +1616,7 @@ export function DesignWorkspace({
           <div className="pt-1">
             <PlanEditor
               projectId={projectId}
+              projectPlatform={platform}
               pages={pages}
               canApprove={status === "plan_ready"}
               canEdit={
@@ -1485,6 +1631,103 @@ export function DesignWorkspace({
         {tab === "designmd" && (
           <div className="pt-1">
             <DesignMdView projectId={projectId} markdown={designMd} />
+          </div>
+        )}
+
+        {tab === "canvas" && (isMultiPlatform || pages.length > 6) && (
+          <div className="flex flex-col gap-2 rounded-[10px] border border-border bg-surface px-3 py-2">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              {isMultiPlatform && (
+                <div
+                  role="group"
+                  aria-label="Filter platform kanvas"
+                  className="inline-flex items-center gap-1 rounded-[8px] border border-border bg-background p-0.5"
+                >
+                  {(
+                    [
+                      ["all", `Semua (${platformCounts.all})`],
+                      ["web", `Web (${platformCounts.web})`],
+                      ["mobile", `Mobile (${platformCounts.mobile})`],
+                    ] as const
+                  ).map(([filterKey, label]) => {
+                    const active = effectivePlatformFilter === filterKey;
+                    return (
+                      <button
+                        key={filterKey}
+                        type="button"
+                        aria-pressed={active}
+                        onClick={() => setPlatformFilter(filterKey)}
+                        className={cn(
+                          "min-h-[44px] sm:min-h-[28px] rounded-[6px] px-2.5 py-1 text-[11px] font-medium transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-accent",
+                          active
+                            ? "bg-accent/15 text-foreground font-semibold border border-accent/40"
+                            : "text-muted hover:text-foreground border border-transparent",
+                        )}
+                      >
+                        {label}
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
+
+              <div className="relative flex-1 min-w-[200px] sm:max-w-xs ml-auto">
+                <Search
+                  className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted"
+                  aria-hidden="true"
+                />
+                <Input
+                  value={pageSearchQuery}
+                  onChange={(e) => setPageSearchQuery(e.target.value)}
+                  placeholder="Cari atau lompat ke halaman..."
+                  aria-label="Cari halaman di kanvas"
+                  className="h-9 sm:h-8 pl-8 pr-8 text-xs"
+                />
+                {pageSearchQuery.length > 0 && (
+                  <button
+                    type="button"
+                    onClick={() => setPageSearchQuery("")}
+                    aria-label="Bersihkan pencarian halaman"
+                    className="absolute right-1.5 top-1/2 -translate-y-1/2 inline-flex h-6 w-6 items-center justify-center rounded text-muted hover:text-foreground cursor-pointer focus-visible:outline-2 focus-visible:outline-accent"
+                  >
+                    <X className="h-3.5 w-3.5" aria-hidden="true" />
+                  </button>
+                )}
+              </div>
+            </div>
+
+            {visiblePages.length > 0 && (
+              <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-0.5">
+                {visiblePages.map((p) => {
+                  const isSel = selectedPageKey === p.key;
+                  const pPlat = resolveDesignPagePlatform(p.platform, platform);
+                  return (
+                    <button
+                      key={`jump-${p.key}`}
+                      type="button"
+                      onClick={() => {
+                        setSelectedPageKey(p.key);
+                        setPulseTargetKey(p.key);
+                        handleZoomToPage(p.key);
+                      }}
+                      className={cn(
+                        "inline-flex shrink-0 min-h-[36px] sm:min-h-[26px] items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-[11px] transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-accent",
+                        isSel
+                          ? "border-accent bg-accent/15 text-foreground font-semibold"
+                          : "border-border bg-background text-muted hover:text-foreground hover:border-accent/40",
+                      )}
+                    >
+                      {isMultiPlatform && (
+                        <span className="font-mono text-[10px] uppercase text-accent">
+                          {pPlat === "mobile" ? "M" : "W"}
+                        </span>
+                      )}
+                      <span className="truncate max-w-[150px]">{p.title}</span>
+                    </button>
+                  );
+                })}
+              </div>
+            )}
           </div>
         )}
 
@@ -1509,6 +1752,22 @@ export function DesignWorkspace({
               {pages.length === 0 ? (
                 <div className="flex h-[600px] items-center justify-center p-6 text-center text-sm text-muted">
                   Belum ada halaman. Menunggu agent menyusun rencana desain.
+                </div>
+              ) : visiblePages.length === 0 ? (
+                <div className="flex h-[460px] sm:h-[600px] flex-col items-center justify-center gap-2.5 p-6 text-center">
+                  <p className="text-sm text-muted">
+                    Tidak ada halaman yang cocok dengan filter atau pencarian saat ini.
+                  </p>
+                  <Button
+                    variant="secondary"
+                    size="compact"
+                    onClick={() => {
+                      setPlatformFilter("all");
+                      setPageSearchQuery("");
+                    }}
+                  >
+                    Reset filter
+                  </Button>
                 </div>
               ) : (
                 <TransformWrapper
@@ -1714,7 +1973,7 @@ export function DesignWorkspace({
                             : activeTool === "prototype"
                               ? "Mode Prototipe: klik tombol UI untuk melompat atau seret untuk geser kanvas · Shift+Scroll: zoom"
                               : activeTool === "comment"
-                                ? "Mode Area & Komen: klik area untuk komentar atau seret ke mana saja untuk geser kanvas"
+                                ? "Mode Area & Komen: klik pilih area · Ctrl/⌘+Klik (desktop) atau tekan lama (mobile) untuk pilih banyak area"
                                 : "Klik layar untuk memilih atau seret untuk geser kanvas · V/C/P: ganti alat · Shift+1: Fit · Shift+Scroll: zoom"}
                         </p>
                       )}
@@ -1724,16 +1983,15 @@ export function DesignWorkspace({
                           projectId={projectId}
                           projectStatus={status}
                           selectedPage={selectedPage}
-                          pendingTarget={pendingTarget}
+                          pendingTargets={pendingTargets}
+                          selectionLimitNotice={selectionLimitNotice}
                           draft={commentDraft}
                           anchorPosition={promptAnchor}
                           popoverRef={popoverRef}
                           onDraftChange={setCommentDraft}
-                          onUpdateTargetElement={(el) =>
-                            setPendingTarget((prev) =>
-                              prev ? { ...prev, element: el } : null,
-                            )
-                          }
+                          onSelectActiveTargetIndex={handleSelectActiveTargetIndex}
+                          onRemoveTargetVkId={handleRemoveTargetVkId}
+                          onUpdateTargetElement={handleUpdateTargetElement}
                           onClearSelection={handleEscape}
                           onOpeningFileDialog={markOpeningFileDialog}
                           onSubmitted={() => {
@@ -1836,18 +2094,24 @@ export function DesignWorkspace({
                                     const pKey = activeDummyAction.pageKey;
                                     setActiveTool("comment");
                                     setSelectedPageKey(pKey);
-                                    setPendingTarget({
-                                      pageKey: pKey,
-                                      element: {
-                                        type: "vk-select",
-                                        vk_id: act.vk_id,
-                                        tag: act.tag,
-                                        area_label: describeSemanticAreaLabel(
-                                          act.tag,
-                                        ),
-                                        text: act.label,
-                                        rect: act.rect,
+                                    setSelectionState({
+                                      targets: {
+                                        pageKey: pKey,
+                                        elements: [
+                                          {
+                                            type: "vk-select",
+                                            vk_id: act.vk_id,
+                                            tag: act.tag,
+                                            area_label: describeSemanticAreaLabel(
+                                              act.tag,
+                                            ),
+                                            text: act.label,
+                                            rect: act.rect,
+                                          },
+                                        ],
+                                        activeIndex: 0,
                                       },
+                                      limitReached: false,
                                     });
                                     setActiveDummyAction(null);
                                   }}
@@ -1920,7 +2184,7 @@ export function DesignWorkspace({
                                       const targetKey = resolved.targetPage!.key;
                                       setSelectedPageKey(targetKey);
                                       setPulseTargetKey(targetKey);
-                                      handleZoomToPage(targetKey);
+                                      revealAndZoomToPage(targetKey);
                                       setActiveDummyAction(null);
                                     }}
                                   >
@@ -1964,27 +2228,36 @@ export function DesignWorkspace({
                             handleEscape();
                           }}
                         >
-                          {pages.map((page) => (
+                          {visiblePages.map((page) => {
+                            const pagePlatform = resolveDesignPagePlatform(
+                              page.platform,
+                              platform,
+                            );
+                            const pageViewport = resolveFrameViewportForPage(
+                              pagePlatform,
+                              viewport,
+                            );
+                            return (
                             <PageFrame
                               key={page.key}
                               projectId={projectId}
                               page={page}
                               renderedSrcDoc={renderedFrames[page.key] ?? null}
-                              platform={platform}
-                              viewport={viewport}
+                              platform={pagePlatform}
+                              viewport={pageViewport}
                               commentMode={commentMode}
                               prototypeMode={activeTool === "prototype"}
                               spacePanning={spacePanning}
                               iframePanning={iframePanning}
                               isSelected={selectedPageKey === page.key}
                               isPulseTarget={pulseTargetKey === page.key}
-                              selectedVkId={
-                                pendingTarget?.pageKey === page.key
-                                  ? pendingTarget.element.vk_id
+                              selectedVkIds={
+                                pendingTargets?.pageKey === page.key
+                                  ? pendingTargets.elements.map((el) => el.vk_id)
                                   : activeComment?.pageKey === page.key &&
                                       isElementCommentVkId(activeComment.vkId)
-                                    ? activeComment.vkId
-                                    : null
+                                    ? [activeComment.vkId]
+                                    : []
                               }
                               previewPattern={
                                 liveProjectPatternPreview &&
@@ -2001,8 +2274,11 @@ export function DesignWorkspace({
                                   setActiveCommentId(null);
                                 }
                                 setSelectedPageKey(k);
-                                if (pendingTarget && pendingTarget.pageKey !== k) {
-                                  setPendingTarget(null);
+                                if (pendingTargets && pendingTargets.pageKey !== k) {
+                                  setSelectionState({
+                                    targets: null,
+                                    limitReached: false,
+                                  });
                                 }
                               }}
                               onZoomToPage={handleZoomToPage}
@@ -2026,7 +2302,8 @@ export function DesignWorkspace({
                                 setFocusedPageKey(k);
                               }}
                             />
-                          ))}
+                            );
+                          })}
                         </div>
                       </TransformComponent>
                     </>
@@ -2039,7 +2316,8 @@ export function DesignWorkspace({
               <CommentSidebar
                 projectId={projectId}
                 comments={comments}
-                pendingTarget={pendingTarget}
+                pendingTargets={pendingTargets}
+                selectionLimitNotice={selectionLimitNotice}
                 hideComposer={showPromptBar}
                 draft={commentDraft}
                 onDraftChange={setCommentDraft}
@@ -2047,12 +2325,12 @@ export function DesignWorkspace({
                 filter={commentFilter}
                 onFilterChange={setCommentFilter}
                 onSelectComment={handleSidebarSelectComment}
-                onUpdateTargetElement={(el) =>
-                  setPendingTarget((prev) =>
-                    prev ? { ...prev, element: el } : null,
-                  )
+                onSelectActiveTargetIndex={handleSelectActiveTargetIndex}
+                onRemoveTargetVkId={handleRemoveTargetVkId}
+                onUpdateTargetElement={handleUpdateTargetElement}
+                onClearTarget={() =>
+                  setSelectionState({ targets: null, limitReached: false })
                 }
-                onClearTarget={() => setPendingTarget(null)}
                 onMinimize={() => setCommentsMinimized(true)}
                 onOpeningFileDialog={markOpeningFileDialog}
                 isFullscreen={canvasFullscreen}
@@ -2088,7 +2366,7 @@ export function DesignWorkspace({
                   className="text-sm sm:text-base font-bold text-foreground truncate"
                 >
                   Acuan Gaya Desain: {uiStyleName ?? uiStyle} ·{" "}
-                  {activeProjectFoundation ? activeProjectFoundation.name : "Warna Asli Gaya"}
+                  {foundationName}
                 </h2>
                 <p className="text-[11px] text-muted">
                   Lembar spesimen acuan komponen, ikon, grafik, dan gerak untuk proyek ini.
@@ -2109,33 +2387,85 @@ export function DesignWorkspace({
               </button>
             </div>
             <div className="mt-3 flex-1 overflow-y-auto">
-              <StyleShowcaseStage
-                slug={uiStyle}
-                foundation={activeProjectFoundation}
-                tokens={activeProjectTokens}
-                platform={platform}
-                effectLevel={tokensOverride?.effectLevel}
-                radiusPreset={tokensOverride?.radiusPreset}
-                backgroundPattern={activeProjectPattern.id}
-                backgroundPatternTone={
-                  tokensOverride?.backgroundPatternTone ?? "neutral"
-                }
-                hasPrimaryOverride={Boolean(tokensOverride?.primary)}
-              />
+              {isCustomStyle ? (
+                <div className="space-y-4 rounded-[12px] border border-border bg-background p-4 sm:p-5">
+                  <div className="space-y-1">
+                    <h3 className="text-sm font-bold text-foreground">
+                      Mode Bebas (Sesuai Arahan &amp; Referensi)
+                    </h3>
+                    <p className="text-xs leading-relaxed text-muted">
+                      Proyek ini tidak terkunci pada Style Kit bawaan. Agent menggunakan arahan teks, contoh template, dan gambar palet yang Anda lampirkan serta variabel token berikut:
+                    </p>
+                  </div>
+                  <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-5">
+                    {(
+                      [
+                        ["Background", activeProjectTokens.color.bg],
+                        ["Surface", activeProjectTokens.color.surface],
+                        ["Text", activeProjectTokens.color.text],
+                        ["Primary", activeProjectTokens.color.primary],
+                        ["Accent", activeProjectTokens.color.accent],
+                      ] as const
+                    ).map(([label, hex]) => (
+                      <div
+                        key={label}
+                        className="flex items-center gap-2 rounded-[10px] border border-border bg-surface p-2"
+                      >
+                        <span
+                          className="h-6 w-6 shrink-0 rounded-md border border-black/15"
+                          style={{ backgroundColor: hex }}
+                          aria-hidden="true"
+                        />
+                        <div className="min-w-0">
+                          <p className="text-[11px] font-medium text-foreground">
+                            {label}
+                          </p>
+                          <p className="truncate font-mono text-[10px] text-muted">
+                            {hex}
+                          </p>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              ) : (
+                <StyleShowcaseStage
+                  slug={uiStyle}
+                  foundation={activeProjectFoundation}
+                  tokens={activeProjectTokens}
+                  platform={platform}
+                  effectLevel={tokensOverride?.effectLevel}
+                  radiusPreset={tokensOverride?.radiusPreset}
+                  backgroundPattern={activeProjectPattern.id}
+                  backgroundPatternTone={
+                    tokensOverride?.backgroundPatternTone ?? "neutral"
+                  }
+                  hasPrimaryOverride={Boolean(tokensOverride?.primary)}
+                />
+              )}
             </div>
           </Card>
         </div>
       )}
 
-      {focusedPage && (
+      {focusedPage && (() => {
+        const focusedPlatform = resolveDesignPagePlatform(
+          focusedPage.platform,
+          platform,
+        );
+        const focusedViewport = resolveFrameViewportForPage(
+          focusedPlatform,
+          viewport,
+        );
+        return (
         <PageFocusModal
           key={focusedPage.key}
           projectId={projectId}
           page={focusedPage}
           pages={pages}
           initialRenderedHtml={renderedFrames[focusedPage.key] ?? null}
-          platform={platform}
-          viewport={viewport}
+          platform={focusedPlatform}
+          viewport={focusedViewport}
           actionError={actionError}
           uiStyle={uiStyle}
           defaultBackgroundPattern={activeProjectPattern.id}
@@ -2158,13 +2488,14 @@ export function DesignWorkspace({
           onRequestRevision={(k) => handlePageAction(k, "request-revision")}
           onClose={handleCloseFocus}
         />
-      )}
+        );
+      })()}
 
       <p className="text-[11px] text-muted">
         Catatan sinkronisasi: Pratinjau DesignKit berupa HTML statis sebagai
         acuan struktur, teks, urutan bagian, warna, font, dan jarak (token{" "}
         <code className="font-mono">DESIGN.md</code>). Implementasi nyata di
-        framework proyek{platform === "mobile" ? " (terutama Mobile native)" : ""}{" "}
+        framework proyek{platform === "mobile" || platform === "both" ? " (terutama Mobile native)" : ""}{" "}
         dapat memiliki penyesuaian perilaku kecil. Periksa hasil tiap halaman.
       </p>
     </main>

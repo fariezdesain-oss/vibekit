@@ -1,6 +1,9 @@
 import { buildMcpCommentAttachmentPayload } from "@/core/design-comment-attachments";
 import { buildMcpReferencePayload } from "@/core/design-references";
-import { assertAllowedDesignStage } from "@/core/design-state";
+import {
+  assertAllowedDesignStage,
+  resolveDesignPagePlatform,
+} from "@/core/design-state";
 import { resolveDesignFoundationBySlug } from "@/db/repositories/design-foundations-repo";
 import { claimNextDesignWorkTx } from "@/db/repositories/design-pages-repo";
 import { getDesignProjectSummaryForUser } from "@/db/repositories/design-projects-repo";
@@ -94,28 +97,35 @@ export const getNextDesignWorkTool: McpToolDefinition<
       designNotes: summary.design?.designNotes,
     });
     const {
+      isCustomStyle,
       styleDef: uiStyleDef,
       activePattern,
       defaultPatternTone,
       effectLevel: effectiveEffectLevel,
       tokens: resolvedTokens,
     } = artifacts;
-    const styleKit = resolveStyleKit(uiStyleDef.slug);
-    const patternCombo = (
-      summary.design?.tokensOverride?.backgroundPatternCombo ?? []
-    ).map((entry) => ({
-      ...resolveDesignUiStylePattern(uiStyleDef.slug, entry.pattern),
-      tone: entry.tone,
-    }));
+    const styleKit = isCustomStyle ? null : resolveStyleKit(uiStyleDef.slug);
+    const customPalette = summary.design?.tokensOverride?.customPalette ?? null;
+    const patternCombo = isCustomStyle
+      ? []
+      : (summary.design?.tokensOverride?.backgroundPatternCombo ?? []).map(
+          (entry) => ({
+            ...resolveDesignUiStylePattern(uiStyleDef.slug, entry.pattern),
+            tone: entry.tone,
+          }),
+        );
+    const projectPlatform = summary.design?.platform ?? "web";
     const designBrief = {
-      platform: summary.design?.platform ?? "web",
+      platform: projectPlatform,
       available_pages: summary.pages.map((p) => ({
         key: p.key,
         title: p.title,
         route: p.route,
+        platform: resolveDesignPagePlatform(p.platform, projectPlatform),
         status: p.status,
       })),
-      using_style_native_palette: !foundation,
+      using_style_native_palette: !foundation && !customPalette,
+      custom_palette: customPalette,
       background_pattern: activePattern,
       background_pattern_tone: defaultPatternTone,
       background_pattern_combo: patternCombo,
@@ -130,9 +140,18 @@ export const getNextDesignWorkTool: McpToolDefinition<
         : null,
       foundation: {
         slug: foundation?.slug ?? null,
-        name: foundation?.name ?? "Warna Asli Gaya",
+        name:
+          foundation?.name ??
+          customPalette?.name ??
+          (customPalette
+            ? "Palet Kustom Referensi"
+            : isCustomStyle
+              ? "Bebas (Ikuti Referensi)"
+              : "Warna Asli Gaya"),
         mode: resolvedTokens.mode,
-        font_display: uiStyleDef.fontDisplayName,
+        font_display: isCustomStyle
+          ? "Plus Jakarta Sans"
+          : uiStyleDef.fontDisplayName,
         font_stack_display: resolvedTokens.font.display,
       },
       resolved_colors: {
@@ -145,36 +164,46 @@ export const getNextDesignWorkTool: McpToolDefinition<
         accent: resolvedTokens.color.accent,
       },
       resolved_radius: resolvedTokens.radius,
-      ui_style: {
-        number: uiStyleDef.number,
-        slug: uiStyleDef.slug,
-        name: uiStyleDef.name,
-        visual_traits: uiStyleDef.visualTraits,
-        css_recipe: uiStyleDef.cssRecipe,
-        button_recipe: uiStyleDef.buttonRecipe,
-        anti_patterns: uiStyleDef.antiPatterns,
-        kit: {
-          version: STYLE_KIT_VERSION,
-          dials: styleKit.dials,
-          icon_dialect: styleKit.iconDialect,
-          dna: buildCompactDnaSummary(uiStyleDef.slug),
-          motion_stack: buildMotionStackContract(
-            uiStyleDef.slug,
-            effectiveEffectLevel,
-          ),
-          effect_budget: buildEffectBudgetForStyle(
-            uiStyleDef.slug,
-            effectiveEffectLevel,
-          ),
-          crud_patterns: buildCrudPatternsContract(uiStyleDef.slug),
-          class_contract: buildCompactClassContract(uiStyleDef.slug),
-          reference_resource_uri: `vibekit://project/${summary.project.id}/design/style-reference`,
-        },
-      },
+      ui_style: isCustomStyle
+        ? {
+            number: 0,
+            slug: "custom",
+            name: "Bebas (Arahan & Referensi)",
+            mode: "reference_driven",
+            kit: null,
+            reference_resource_uri: `vibekit://project/${summary.project.id}/design/style-reference`,
+          }
+        : {
+            number: uiStyleDef.number,
+            slug: uiStyleDef.slug,
+            name: uiStyleDef.name,
+            visual_traits: uiStyleDef.visualTraits,
+            css_recipe: uiStyleDef.cssRecipe,
+            button_recipe: uiStyleDef.buttonRecipe,
+            anti_patterns: uiStyleDef.antiPatterns,
+            kit: {
+              version: STYLE_KIT_VERSION,
+              dials: styleKit!.dials,
+              icon_dialect: styleKit!.iconDialect,
+              dna: buildCompactDnaSummary(uiStyleDef.slug),
+              motion_stack: buildMotionStackContract(
+                uiStyleDef.slug,
+                effectiveEffectLevel,
+              ),
+              effect_budget: buildEffectBudgetForStyle(
+                uiStyleDef.slug,
+                effectiveEffectLevel,
+              ),
+              crud_patterns: buildCrudPatternsContract(uiStyleDef.slug),
+              class_contract: buildCompactClassContract(uiStyleDef.slug),
+              reference_resource_uri: `vibekit://project/${summary.project.id}/design/style-reference`,
+            },
+          },
       interactive_button_rule:
         'Semua tombol navigasi & submit pengalih halaman WAJIB mengarah ke halaman di available_pages (<button data-link="page_key">, <a href="#" data-link="page_key">, atau <form data-link="page_key">). Untuk aksi CRUD (Tambah/Ubah/Hapus), hubungkan pemicu ke #modal-tambah-..., #modal-ubah-..., dan #modal-hapus-... dengan .vk-modal/.vk-confirm terpisah.',
-      background_shell_rule:
-        "Root wrapper halaman (min-height: 100vh/100dvh, .app-shell, .auth-wrap, .vk-screen) wajib memakai background: transparent agar pola latar <body> tidak tertutup warna solid.",
+      background_shell_rule: isCustomStyle
+        ? "Mode Bebas tidak mengunci pola latar <body> bawaan: root wrapper halaman (.app-shell, .auth-wrap, .vk-screen) bebas memakai background: var(--vk-color-bg), gradien, atau warna kustom sesuai arahan dan referensi user."
+        : "Root wrapper halaman (min-height: 100vh/100dvh, .app-shell, .auth-wrap, .vk-screen) wajib memakai background: transparent agar pola latar <body> tidak tertutup warna solid.",
     };
 
     if (!claimed.ok) {
@@ -217,8 +246,13 @@ export const getNextDesignWorkTool: McpToolDefinition<
     }
 
     const { type, page, comments } = claimed.work;
+    const pagePlatform = resolveDesignPagePlatform(page.platform, projectPlatform);
+    const workDesignBrief = {
+      ...designBrief,
+      page_platform: pagePlatform,
+    };
     const pagePattern = resolveEffectivePagePattern({
-      uiStyle: uiStyleDef.slug,
+      uiStyle: isCustomStyle ? "custom" : uiStyleDef.slug,
       tokensOverride: summary.design?.tokensOverride,
       pageKey: page.key,
     });
@@ -256,12 +290,13 @@ export const getNextDesignWorkTool: McpToolDefinition<
         data: {
           work: {
             type: "revise",
-            design_brief: designBrief,
+            design_brief: workDesignBrief,
             page: {
               key: page.key,
               title: page.title,
               purpose: page.purpose,
               route: page.route,
+              platform: pagePlatform,
               feature_keys: page.featureKeys,
               sections: page.sections,
               states: page.states,
@@ -290,12 +325,13 @@ export const getNextDesignWorkTool: McpToolDefinition<
       data: {
         work: {
           type: "draft",
-          design_brief: designBrief,
+          design_brief: workDesignBrief,
           page: {
             key: page.key,
             title: page.title,
             purpose: page.purpose,
             route: page.route,
+            platform: pagePlatform,
             feature_keys: page.featureKeys,
             sections: page.sections,
             states: page.states,
@@ -304,7 +340,9 @@ export const getNextDesignWorkTool: McpToolDefinition<
           },
         },
       },
-      nextSteps: getDraftWorkNextSteps(summary.project.language),
+      nextSteps: getDraftWorkNextSteps(summary.project.language, {
+        isCustomStyle,
+      }),
       extraContent:
         referencePayload.imageBlocks.length > 0
           ? referencePayload.imageBlocks

@@ -38,7 +38,10 @@ import {
   type DummyActionPayload,
 } from "@/design/inspector-helpers";
 import { injectMotionRuntimeIntoSrcDoc } from "@/design/motion-inject";
-import type { DesignUiStyleSlug } from "@/design/styles/catalog";
+import {
+  isCustomDesignUiStyle,
+  type DesignUiStyleSelection,
+} from "@/design/styles/catalog";
 import { formatDateTimeId } from "@/lib/format-date";
 import { readApiErrorMessage, readJsonSafe } from "@/lib/http-client";
 import type {
@@ -72,7 +75,7 @@ interface PageFocusModalProps {
   platform: DesignPlatform;
   viewport: DeviceViewportKey;
   actionError: string | null;
-  uiStyle?: DesignUiStyleSlug;
+  uiStyle?: DesignUiStyleSelection;
   defaultBackgroundPattern?: string;
   defaultBackgroundPatternTone?: DesignBackgroundPatternTone;
   colorMode?: DesignColorMode;
@@ -560,39 +563,42 @@ export function PageFocusModal({
           </div>
 
           <aside className="w-full shrink-0 overflow-y-auto border-t border-border bg-surface p-4 space-y-5 lg:w-80 lg:border-l lg:border-t-0">
-            {uiStyle && onChangePagePatternOverride && (
+            {uiStyle &&
+              !isCustomDesignUiStyle(uiStyle) &&
+              onChangePagePatternOverride && (
+                <section className="space-y-2">
+                  <div className="flex items-center justify-between gap-2">
+                    <h3 className="text-xs font-semibold uppercase tracking-wider text-muted">
+                      Pola Latar Halaman
+                    </h3>
+                    {patternSaving && (
+                      <span role="status" className="text-[11px] text-muted">
+                        Menyimpan...
+                      </span>
+                    )}
+                  </div>
+                  <PagePatternOverrideControl
+                    uiStyle={uiStyle}
+                    defaultPattern={defaultBackgroundPattern}
+                    defaultTone={defaultBackgroundPatternTone}
+                    colorMode={colorMode}
+                    patternCombo={patternCombo}
+                    override={pagePatternOverride}
+                    disabled={actionBusy || patternSaving}
+                    onChange={(next) => {
+                      void handleChangePagePattern(next);
+                    }}
+                  />
+                </section>
+              )}
+            {!isCustomDesignUiStyle(uiStyle) && (
               <section className="space-y-2">
                 <div className="flex items-center justify-between gap-2">
                   <h3 className="text-xs font-semibold uppercase tracking-wider text-muted">
-                    Pola Latar Halaman
+                    Kesesuaian Style Kit
                   </h3>
-                  {patternSaving && (
-                    <span role="status" className="text-[11px] text-muted">
-                      Menyimpan...
-                    </span>
-                  )}
-                </div>
-                <PagePatternOverrideControl
-                  uiStyle={uiStyle}
-                  defaultPattern={defaultBackgroundPattern}
-                  defaultTone={defaultBackgroundPatternTone}
-                  colorMode={colorMode}
-                  patternCombo={patternCombo}
-                  override={pagePatternOverride}
-                  disabled={actionBusy || patternSaving}
-                  onChange={(next) => {
-                    void handleChangePagePattern(next);
-                  }}
-                />
-              </section>
-            )}
-            <section className="space-y-2">
-              <div className="flex items-center justify-between gap-2">
-                <h3 className="text-xs font-semibold uppercase tracking-wider text-muted">
-                  Kesesuaian Style Kit
-                </h3>
-                <Badge
-                  variant={styleConformance.ok ? "success" : "warning"}
+                  <Badge
+                    variant={styleConformance.ok ? "success" : "warning"}
                   className="text-foreground"
                 >
                   {styleConformance.ok
@@ -619,7 +625,8 @@ export function PageFocusModal({
                   ))}
                 </div>
               )}
-            </section>
+              </section>
+            )}
 
             <section className="space-y-2">
               <h3 className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-muted">

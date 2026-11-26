@@ -15,6 +15,10 @@ import {
   validateIncomingAttachmentSelection,
 } from "@/components/design/CommentAttachmentPicker";
 import type { DesignPageViewItem } from "@/components/design/PlanEditor";
+import {
+  getAreaElementDisplayLabel,
+  SelectedAreasStrip,
+} from "@/components/design/SelectedAreasStrip";
 import { Button } from "@/components/ui/button";
 import {
   buildStitchAgentPrompt,
@@ -26,9 +30,9 @@ import {
   submitAreaComment,
   WHOLE_PAGE_COMMENT_VK_ID,
 } from "@/design/comment-api";
-import {
-  describeSemanticAreaLabel,
-  type SelectedElementPayload,
+import type {
+  PendingAreaTargets,
+  SelectedElementPayload,
 } from "@/design/inspector-helpers";
 import { cn } from "@/lib/utils";
 
@@ -36,11 +40,14 @@ interface CanvasPromptBarProps {
   projectId: string;
   projectStatus?: string;
   selectedPage: DesignPageViewItem | null;
-  pendingTarget: { pageKey: string; element: SelectedElementPayload } | null;
+  pendingTargets: PendingAreaTargets | null;
+  selectionLimitNotice?: boolean;
   draft: string;
   anchorPosition?: RevisionPopoverPosition | null;
   popoverRef?: RefObject<HTMLDivElement | null>;
   onDraftChange: (next: string) => void;
+  onSelectActiveTargetIndex?: (index: number) => void;
+  onRemoveTargetVkId?: (vkId: string) => void;
   onUpdateTargetElement: (element: SelectedElementPayload) => void;
   onClearSelection: () => void;
   onOpeningFileDialog?: () => void;
@@ -51,11 +58,14 @@ export function CanvasPromptBar({
   projectId,
   projectStatus,
   selectedPage,
-  pendingTarget,
+  pendingTargets,
+  selectionLimitNotice = false,
   draft,
   anchorPosition = null,
   popoverRef,
   onDraftChange,
+  onSelectActiveTargetIndex,
+  onRemoveTargetVkId,
   onUpdateTargetElement,
   onClearSelection,
   onOpeningFileDialog,
@@ -76,7 +86,7 @@ export function CanvasPromptBar({
     };
   }, []);
 
-  const activePageKey = pendingTarget?.pageKey ?? selectedPage?.key ?? null;
+  const activePageKey = pendingTargets?.pageKey ?? selectedPage?.key ?? null;
   const [prevActivePageKey, setPrevActivePageKey] = useState(activePageKey);
   if (activePageKey !== prevActivePageKey) {
     setPrevActivePageKey(activePageKey);
@@ -94,12 +104,19 @@ export function CanvasPromptBar({
 
   if (!activePageKey) return null;
 
-  const areaLabel = pendingTarget
-    ? pendingTarget.element.area_label ??
-      describeSemanticAreaLabel(pendingTarget.element.tag)
+  const selectedElements = pendingTargets?.elements ?? [];
+  const safeActiveIdx = Math.max(
+    0,
+    Math.min(
+      pendingTargets?.activeIndex ?? 0,
+      Math.max(0, selectedElements.length - 1),
+    ),
+  );
+  const activeElement = selectedElements[safeActiveIdx] ?? null;
+  const areaLabels = selectedElements.map(getAreaElementDisplayLabel);
+  const areaLabel = activeElement
+    ? getAreaElementDisplayLabel(activeElement)
     : undefined;
-
-  const ancestors = pendingTarget?.element.ancestors ?? [];
 
   const isAnchoredSide =
     Boolean(anchorPosition) && anchorPosition?.placement !== "bottom";
@@ -110,19 +127,22 @@ export function CanvasPromptBar({
     }
     setSaving(true);
     setError(null);
-    const element = pendingTarget
-      ? pendingTarget.element
-      : {
-          vk_id: WHOLE_PAGE_COMMENT_VK_ID,
-          tag: "screen",
-          text: activePageTitle.slice(0, 80),
-          rect: { x: 24, y: 24, width: 140, height: 56 },
-        };
+    const elementsToSend =
+      selectedElements.length > 0
+        ? selectedElements
+        : [
+            {
+              vk_id: WHOLE_PAGE_COMMENT_VK_ID,
+              tag: "screen",
+              text: activePageTitle.slice(0, 80),
+              rect: { x: 24, y: 24, width: 140, height: 56 },
+            },
+          ];
 
     const res = await submitAreaComment({
       projectId,
       pageKey: activePageKey,
-      element,
+      elements: elementsToSend,
       text: draft,
       files: attachments,
     });
@@ -190,6 +210,7 @@ export function CanvasPromptBar({
       pageKey: activePageKey,
       pageTitle: activePageTitle,
       areaLabel,
+      areaLabels,
       instruction:
         draft.trim() ||
         "Perbaiki tampilan dan hierarki visual agar lebih rapi.",
@@ -267,45 +288,25 @@ export function CanvasPromptBar({
             </span>
           </div>
 
-          {ancestors.length > 0 ? (
-            <div className="space-y-1">
-              <span className="block text-[10px] font-medium text-muted">
-                Cakupan Area
-              </span>
-              <div className="flex max-h-20 flex-wrap items-center gap-1 overflow-y-auto pr-0.5">
-                {ancestors.map((anc) => {
-                  const active = anc.vk_id === pendingTarget?.element.vk_id;
-                  return (
-                    <button
-                      key={anc.vk_id}
-                      type="button"
-                      onClick={() => {
-                        if (!pendingTarget) return;
-                        onUpdateTargetElement({
-                          ...pendingTarget.element,
-                          vk_id: anc.vk_id,
-                          tag: anc.tag,
-                          area_label: anc.area_label,
-                          text: anc.text,
-                          rect: anc.rect,
-                        });
-                      }}
-                      className={cn(
-                        "min-h-[28px] sm:min-h-0 rounded-full border px-2 py-0.5 text-[10px] transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-accent",
-                        active
-                          ? "border-accent bg-accent text-accent-foreground font-semibold"
-                          : "border-border bg-background text-muted hover:text-foreground",
-                      )}
-                    >
-                      {anc.area_label}
-                    </button>
-                  );
-                })}
-              </div>
+          {pendingTargets && selectedElements.length > 0 ? (
+            <div className="space-y-1.5">
+              {selectedElements.length === 1 && (
+                <span className="inline-flex rounded-full border border-accent/40 bg-accent/15 px-2 py-0.5 text-[10.5px] sm:text-[11px] font-medium text-foreground">
+                  {areaLabel ?? "Area Terpilih"}
+                </span>
+              )}
+              <SelectedAreasStrip
+                pendingTargets={pendingTargets}
+                selectionLimitNotice={selectionLimitNotice}
+                onSelectActiveIndex={onSelectActiveTargetIndex}
+                onRemoveVkId={onRemoveTargetVkId}
+                onUpdateTargetElement={onUpdateTargetElement}
+                variant="popover"
+              />
             </div>
           ) : (
             <span className="inline-flex rounded-full border border-accent/40 bg-accent/15 px-2 py-0.5 text-[10.5px] sm:text-[11px] font-medium text-foreground">
-              {areaLabel ?? "Seluruh Layar"}
+              Seluruh Layar
             </span>
           )}
         </div>
@@ -314,6 +315,7 @@ export function CanvasPromptBar({
           type="button"
           onClick={onClearSelection}
           aria-label="Tutup instruksi revisi"
+          title={selectedElements.length > 1 ? "Hapus semua pilihan" : "Tutup"}
           className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded text-muted hover:text-foreground cursor-pointer"
         >
           <X className="h-3.5 w-3.5" aria-hidden="true" />
@@ -358,7 +360,9 @@ export function CanvasPromptBar({
           placeholder={
             isCommentBlocked
               ? "Komentar aktif setelah rencana disetujui dan halaman selesai didraf..."
-              : `Tulis instruksi revisi untuk ${areaLabel ?? "layar ini"} (Enter untuk kirim)...`
+              : selectedElements.length > 1
+                ? `Tulis instruksi revisi untuk ${selectedElements.length} area terpilih (Enter untuk kirim)...`
+                : `Tulis instruksi revisi untuk ${areaLabel ?? "layar ini"} (Enter untuk kirim)...`
           }
           value={draft}
           onChange={(e) => onDraftChange(e.target.value)}
@@ -407,7 +411,11 @@ export function CanvasPromptBar({
             title="Simpan catatan ke antrean revisi untuk dikerjakan agent via MCP"
           >
             <Send className="h-3 w-3" aria-hidden="true" />
-            {saving ? "Menyimpan..." : "Tambahkan ke antrean"}
+            {saving
+              ? "Menyimpan..."
+              : selectedElements.length > 1
+                ? `Tambahkan ${selectedElements.length} area ke antrean`
+                : "Tambahkan ke antrean"}
           </Button>
         </div>
       </div>

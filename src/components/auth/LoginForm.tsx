@@ -3,12 +3,16 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState, type FormEvent } from "react";
-import { Button } from "@/components/ui/button";
+import {
+  AuthSubmitButton,
+  type AuthSubmitPhase,
+} from "@/components/auth/AuthSubmitButton";
 import { Card } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { PasswordInput } from "@/components/ui/password-input";
 import { authClient } from "@/lib/auth-client";
 import { sanitizePostLoginRedirect } from "@/lib/auth-guard";
+import { startNavigation } from "@/lib/navigation-progress";
 import { loginSchema } from "@/lib/schemas/auth";
 
 export function LoginForm({ nextUrl }: { nextUrl: string }) {
@@ -16,10 +20,13 @@ export function LoginForm({ nextUrl }: { nextUrl: string }) {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [error, setError] = useState<string | null>(null);
-  const [loading, setLoading] = useState(false);
+  const [phase, setPhase] = useState<AuthSubmitPhase>("idle");
 
   async function handleSubmit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
+    if (phase !== "idle") {
+      return;
+    }
     setError(null);
 
     const parsed = loginSchema.safeParse({ email, password });
@@ -28,7 +35,8 @@ export function LoginForm({ nextUrl }: { nextUrl: string }) {
       return;
     }
 
-    setLoading(true);
+    setPhase("submitting");
+    let navigating = false;
     try {
       const res = await authClient.signIn.email({
         email: parsed.data.email,
@@ -40,13 +48,18 @@ export function LoginForm({ nextUrl }: { nextUrl: string }) {
         return;
       }
 
+      navigating = true;
+      setPhase("redirecting");
       const safeNext = sanitizePostLoginRedirect(nextUrl);
+      startNavigation(safeNext);
       router.push(safeNext);
       router.refresh();
     } catch {
       setError("Gagal terhubung ke server. Coba lagi sesaat.");
     } finally {
-      setLoading(false);
+      if (!navigating) {
+        setPhase("idle");
+      }
     }
   }
 
@@ -98,9 +111,12 @@ export function LoginForm({ nextUrl }: { nextUrl: string }) {
           </div>
         )}
 
-        <Button type="submit" className="w-full" disabled={loading}>
-          {loading ? "Memproses..." : "Masuk"}
-        </Button>
+        <AuthSubmitButton
+          phase={phase}
+          idleLabel="Masuk"
+          submittingLabel="Memproses..."
+          redirectingLabel="Membuka dashboard..."
+        />
       </form>
 
       <p className="mt-4 sm:mt-5 text-center text-xs sm:text-sm text-muted">

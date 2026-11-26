@@ -3,7 +3,8 @@ import {
   type DeviceViewportKey,
 } from "@/components/design/DeviceToggle";
 import type { DesignPageViewItem } from "@/components/design/PlanEditor";
-import type { DesignPlatform } from "@/lib/schemas/design";
+import { resolveDesignPagePlatform } from "@/core/design-state";
+import type { DesignPagePlatform, DesignPlatform } from "@/lib/schemas/design";
 
 export type CanvasTool = "select" | "comment" | "prototype";
 
@@ -75,20 +76,41 @@ export function getFrameBoxMetrics(
 }
 
 /**
+ * Resolves the concrete preview viewport for a page when mixed Web and Mobile
+ * pages coexist on a `"both"` workspace canvas.
+ */
+export function resolveFrameViewportForPage(
+  pagePlatform: DesignPagePlatform,
+  selectedViewport: DeviceViewportKey,
+): DeviceViewportKey {
+  if (pagePlatform === "mobile") {
+    return selectedViewport === "mobile_360" ? "mobile_360" : "mobile_390";
+  }
+  if (selectedViewport === "mobile_390" || selectedViewport === "mobile_360") {
+    return "desktop";
+  }
+  return selectedViewport;
+}
+
+/**
  * Computes deterministic left-to-right horizontal layout boxes matching the
- * Stitch canvas strip.
+ * Stitch canvas strip, supporting mixed Web & Mobile frame widths on `"both"`.
  */
 export function computeFrameLayout(
-  pages: readonly Pick<DesignPageViewItem, "key">[],
+  pages: ReadonlyArray<{ key: string; platform?: DesignPagePlatform | null }>,
   platform: DesignPlatform,
   viewport: DeviceViewportKey,
   gapPx: number = 56,
   paddingX: number = 40,
   paddingY: number = 64,
 ): FrameLayoutBox[] {
-  const metrics = getFrameBoxMetrics(platform, viewport);
-  return pages.map((page, index) => {
-    const x = paddingX + index * (metrics.outerWidth + gapPx);
+  let cursorX = paddingX;
+  return pages.map((page) => {
+    const pagePlatform = resolveDesignPagePlatform(page.platform, platform);
+    const pageViewport = resolveFrameViewportForPage(pagePlatform, viewport);
+    const metrics = getFrameBoxMetrics(pagePlatform, pageViewport);
+    const x = cursorX;
+    cursorX += metrics.outerWidth + gapPx;
     return {
       pageKey: page.key,
       x,
@@ -110,6 +132,7 @@ export function buildStitchAgentPrompt(params: {
   pageKey: string;
   pageTitle: string;
   areaLabel?: string;
+  areaLabels?: readonly string[];
   instruction: string;
   targetRouteToCreate?: string | null;
   attachmentNames?: readonly string[];
@@ -123,9 +146,17 @@ export function buildStitchAgentPrompt(params: {
     return `Buat halaman desain baru pada project VibeKit ${params.projectId} untuk rute ${params.targetRouteToCreate} (terhubung dari "${params.pageTitle}" / ${params.pageKey}): ${trimmed || "sesuaikan gaya visual dengan DESIGN.md"}.${attachmentSuffix} Panggil get_design_status lalu add_design_page dan save_design_page via MCP designkit.`;
   }
 
-  const scopeText = params.areaLabel
-    ? `pada bagian ${params.areaLabel}`
-    : "secara menyeluruh";
+  const normalizedLabels = (params.areaLabels ?? [])
+    .map((l) => l.trim())
+    .filter(Boolean);
+  const scopeText =
+    normalizedLabels.length > 1
+      ? `pada ${normalizedLabels.length} area (${normalizedLabels.join(", ")})`
+      : normalizedLabels.length === 1
+        ? `pada bagian ${normalizedLabels[0]}`
+        : params.areaLabel
+          ? `pada bagian ${params.areaLabel}`
+          : "secara menyeluruh";
   return `Revisi desain project VibeKit ${params.projectId} halaman "${params.pageTitle}" (${params.pageKey}) ${scopeText}: "${trimmed || "sesuaikan tampilan"}".${attachmentSuffix} Panggil get_next_design_work (atau save_design_page) di MCP designkit.`;
 }
 

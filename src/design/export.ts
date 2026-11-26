@@ -1,20 +1,26 @@
 import { strToU8, zipSync } from "fflate";
+import { resolveDesignPagePlatform } from "@/core/design-state";
 import type { DesignReferenceRecord } from "@/core/design-references";
 import type {
   DesignFoundationSeed,
   DesignTokens,
 } from "@/design/foundations/catalog";
-import { renderFrameHtml } from "@/design/render";
+import {
+  renderCustomStyleReferenceHtml,
+  renderFrameHtml,
+} from "@/design/render";
 import { buildResolvedDesignArtifacts } from "@/design/resolved-artifacts";
 import {
   resolveEffectivePagePattern,
-  type DesignUiStyleSlug,
+  type DesignUiStyleSelection,
 } from "@/design/styles/catalog";
 import { renderStyleShowcaseDocument } from "@/design/styles/kit/showcase";
 import type {
   DesignBackgroundPatternTone,
+  DesignCustomPalette,
   DesignEffectLevel,
   DesignPagePatternEntry,
+  DesignPagePlatform,
   DesignPlatform,
   DesignRadiusPreset,
 } from "@/lib/schemas/design";
@@ -24,6 +30,7 @@ export interface ExportDesignPageInput {
   title: string;
   route: string;
   purpose: string;
+  platform?: DesignPagePlatform | null;
   status: string;
   version: number;
   html: string | null;
@@ -50,7 +57,7 @@ export function renderStandalonePageHtml(params: {
   sanitizedHtml: string;
   tokens: DesignTokens;
   platform: DesignPlatform;
-  uiStyle?: DesignUiStyleSlug | string | null;
+  uiStyle?: DesignUiStyleSelection | string | null;
   effectLevel?: DesignEffectLevel | null;
   radiusPreset?: DesignRadiusPreset | null;
   backgroundPattern?: string | null;
@@ -79,7 +86,8 @@ export function buildDesignExportZip(params: {
   projectTitle: string;
   platform: DesignPlatform;
   foundation: DesignFoundationSeed | null | undefined;
-  uiStyle?: DesignUiStyleSlug | string | null;
+  customPalette?: DesignCustomPalette | null;
+  uiStyle?: DesignUiStyleSelection | string | null;
   effectLevel?: DesignEffectLevel | null;
   radiusPreset?: DesignRadiusPreset | null;
   featureNames?: readonly string[];
@@ -99,6 +107,7 @@ export function buildDesignExportZip(params: {
 }): Uint8Array {
   const tokensOverride = {
     ...(params.tokens.mode ? { colorMode: params.tokens.mode } : {}),
+    ...(params.customPalette ? { customPalette: params.customPalette } : {}),
     ...(params.hasPrimaryOverride ? { primary: params.tokens.color.primary } : {}),
     ...(params.effectLevel ? { effectLevel: params.effectLevel } : {}),
     ...(params.radiusPreset ? { radiusPreset: params.radiusPreset } : {}),
@@ -127,8 +136,15 @@ export function buildDesignExportZip(params: {
     designNotes: params.designNotes,
   });
 
-  const { styleDef, activePattern, defaultPatternTone, effectLevel, designMd } =
-    artifacts;
+  const {
+    isCustomStyle,
+    uiStyleSelection,
+    styleDef,
+    activePattern,
+    defaultPatternTone,
+    effectLevel,
+    designMd,
+  } = artifacts;
   const hasCustomPalette = Boolean(params.foundation);
 
   const usedSafeKeys = new Set<string>();
@@ -142,7 +158,7 @@ export function buildDesignExportZip(params: {
     }
     usedSafeKeys.add(uniqueKey);
     const pagePat = resolveEffectivePagePattern({
-      uiStyle: styleDef.slug,
+      uiStyle: uiStyleSelection,
       tokensOverride,
       pageKey: p.key,
     });
@@ -153,8 +169,11 @@ export function buildDesignExportZip(params: {
     projectTitle: params.projectTitle,
     platform: params.platform,
     foundation: params.foundation?.slug ?? null,
-    uiStyle: styleDef.slug,
-    uiStyleName: styleDef.name,
+    customPalette: params.customPalette ?? null,
+    uiStyle: uiStyleSelection,
+    uiStyleName: isCustomStyle
+      ? "Bebas (Arahan & Referensi)"
+      : styleDef.name,
     effectLevel,
     backgroundPattern: activePattern.id,
     backgroundPatternTone: defaultPatternTone,
@@ -164,6 +183,7 @@ export function buildDesignExportZip(params: {
       key: p.key,
       title: p.title,
       route: p.route,
+      platform: resolveDesignPagePlatform(p.platform, params.platform),
       status: p.status,
       version: p.version,
       backgroundPattern: pagePat.pattern.id,
@@ -172,24 +192,32 @@ export function buildDesignExportZip(params: {
     })),
   };
 
-  const styleReferenceDoc = renderStyleShowcaseDocument({
-    slug: styleDef.slug,
-    tokens: params.tokens,
-    platform: params.platform,
-    effectLevel,
-    radiusPreset: params.radiusPreset,
-    language: params.language,
-    interactive: false,
-    backgroundPattern: activePattern.id,
-    backgroundPatternTone: defaultPatternTone,
-    hasCustomPalette,
-    hasPrimaryOverride: params.hasPrimaryOverride,
-  });
+  const referencePlatform = params.platform === "mobile" ? "mobile" : "web";
+  const styleReferenceHtml = isCustomStyle
+    ? renderCustomStyleReferenceHtml({
+        tokens: params.tokens,
+        platform: referencePlatform,
+        userBrief: params.userBrief,
+        language: params.language,
+      })
+    : renderStyleShowcaseDocument({
+        slug: styleDef.slug,
+        tokens: params.tokens,
+        platform: referencePlatform,
+        effectLevel,
+        radiusPreset: params.radiusPreset,
+        language: params.language,
+        interactive: false,
+        backgroundPattern: activePattern.id,
+        backgroundPatternTone: defaultPatternTone,
+        hasCustomPalette,
+        hasPrimaryOverride: params.hasPrimaryOverride,
+      }).html;
 
   const files: Record<string, Uint8Array> = {
     "DESIGN.md": strToU8(designMd),
     "manifest.json": strToU8(JSON.stringify(manifest, null, 2)),
-    "style-reference.html": strToU8(styleReferenceDoc.html),
+    "style-reference.html": strToU8(styleReferenceHtml),
   };
 
   for (const { page, safeKey, pagePat } of resolvedPages) {
@@ -197,11 +225,12 @@ export function buildDesignExportZip(params: {
       page.html && page.html.trim().length > 0
         ? page.html
         : buildPlannedFallbackHtml(page.title, page.purpose);
+    const pagePlatform = resolveDesignPagePlatform(page.platform, params.platform);
     const standalone = renderStandalonePageHtml({
       sanitizedHtml,
       tokens: params.tokens,
-      platform: params.platform,
-      uiStyle: styleDef.slug,
+      platform: pagePlatform,
+      uiStyle: uiStyleSelection,
       effectLevel,
       radiusPreset: params.radiusPreset,
       backgroundPattern: pagePat.pattern.id,

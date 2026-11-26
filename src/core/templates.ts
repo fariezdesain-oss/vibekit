@@ -188,3 +188,55 @@ export function formatTemplateScopeLabel(
   const storage = getStorageLabel(getTemplateStorage(tpl), language);
   return `${platforms.join(" + ")} · ${storage}`;
 }
+
+export type ProjectMetadataField =
+  | "platforms"
+  | "storage_mode"
+  | "template_slug";
+
+export interface ProjectMetadataBackfillInput {
+  platforms?: TargetPlatform[];
+  storageMode?: StorageMode | null;
+  templateSlug?: string | null;
+}
+
+export interface ProjectMetadataBackfillResult {
+  patch: Partial<{
+    platforms: TargetPlatform[];
+    storageMode: StorageMode;
+    templateSlug: string;
+  }>;
+  filledFields: ProjectMetadataField[];
+}
+
+/**
+ * Computes a fill-only-when-empty metadata patch so agent-inferred stack details
+ * never overwrite explicit selections already made by the user in the UI.
+ */
+export function computeProjectMetadataBackfill(
+  existing: ProjectMetadataBackfillInput,
+  incoming: ProjectMetadataBackfillInput,
+): ProjectMetadataBackfillResult {
+  const patch: ProjectMetadataBackfillResult["patch"] = {};
+  const filledFields: ProjectMetadataField[] = [];
+
+  const existingPlatforms = normalizePlatforms(existing.platforms);
+  const incomingPlatforms = normalizePlatforms(incoming.platforms);
+  if (existingPlatforms.length === 0 && incomingPlatforms.length > 0) {
+    patch.platforms = incomingPlatforms;
+    filledFields.push("platforms");
+  }
+
+  if (existing.storageMode == null && incoming.storageMode != null) {
+    patch.storageMode = incoming.storageMode;
+    filledFields.push("storage_mode");
+  }
+
+  const trimmedSlug = incoming.templateSlug?.trim() ?? "";
+  if (!existing.templateSlug && trimmedSlug.length > 0) {
+    patch.templateSlug = trimmedSlug;
+    filledFields.push("template_slug");
+  }
+
+  return { patch, filledFields };
+}

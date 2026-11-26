@@ -1,22 +1,24 @@
-import type {
-  DesignReferenceKind,
-} from "@/core/design-references";
+import { resolveDesignPagePlatform } from "@/core/design-state";
+import type { DesignReferenceKind } from "@/core/design-references";
 import type {
   DesignFoundationSeed,
   DesignTokens,
 } from "@/design/foundations/catalog";
 import {
+  isCustomDesignUiStyle,
   resolveDesignUiStyleBySlug,
   resolveDesignUiStylePattern,
   resolveEffectivePagePattern,
-  type DesignUiStyleSlug,
+  type DesignUiStyleSelection,
 } from "@/design/styles/catalog";
 import { buildStyleKitMarkdownSection } from "@/design/styles/kit/contract";
 import { renderCssVariables } from "@/design/tokens";
 import type {
   DesignBackgroundPatternTone,
+  DesignCustomPalette,
   DesignEffectLevel,
   DesignPagePatternEntry,
+  DesignPagePlatform,
   DesignPlatform,
   DesignRadiusPreset,
 } from "@/lib/schemas/design";
@@ -33,7 +35,8 @@ export function generateDesignMd(params: {
   projectTitle: string;
   platform: DesignPlatform;
   foundation: DesignFoundationSeed | null | undefined;
-  uiStyle?: DesignUiStyleSlug | string | null;
+  customPalette?: DesignCustomPalette | null;
+  uiStyle?: DesignUiStyleSelection | string | null;
   backgroundPattern?: string | null;
   backgroundPatternTone?: DesignBackgroundPatternTone | null;
   backgroundPatternCombo?: readonly DesignPagePatternEntry[] | null;
@@ -46,6 +49,7 @@ export function generateDesignMd(params: {
     title: string;
     route: string;
     purpose: string;
+    platform?: DesignPagePlatform | null;
     status: string;
     version: number;
   }>;
@@ -58,13 +62,19 @@ export function generateDesignMd(params: {
   }>;
   designNotes?: string | null;
 }): string {
+  const isCustomStyle = isCustomDesignUiStyle(params.uiStyle);
   const styleDef = resolveDesignUiStyleBySlug(params.uiStyle);
+  const effectiveStyleKey: DesignUiStyleSelection = isCustomStyle
+    ? "custom"
+    : styleDef.slug;
   const activePattern = resolveDesignUiStylePattern(
     styleDef.slug,
-    params.backgroundPattern,
+    isCustomStyle ? "none" : params.backgroundPattern,
   );
   const defaultPatternTone: DesignBackgroundPatternTone =
-    params.backgroundPatternTone === "colored" ? "colored" : "neutral";
+    !isCustomStyle && params.backgroundPatternTone === "colored"
+      ? "colored"
+      : "neutral";
   const tokensOverrideForPattern = {
     backgroundPattern: activePattern.id,
     backgroundPatternTone: defaultPatternTone,
@@ -79,26 +89,36 @@ export function generateDesignMd(params: {
   const cssVars = renderCssVariables(
     params.tokens,
     params.platform,
-    styleDef.slug,
+    effectiveStyleKey,
     effectLevel,
     params.radiusPreset,
   );
   const platformRules = getPlatformRules(params.platform);
 
+  const isMultiPlatform = params.platform === "both";
   const pageRows =
     params.pages.length > 0
       ? params.pages
           .map((p) => {
+            const pagePlat = resolveDesignPagePlatform(p.platform, params.platform);
+            const platCol = isMultiPlatform
+              ? ` ${pagePlat === "mobile" ? "Mobile" : "Web"} |`
+              : "";
+            if (isCustomStyle) {
+              return `| \`${escapeMdCell(p.key)}\` | ${escapeMdCell(p.title)} | \`${escapeMdCell(p.route)}\` |${platCol} ${escapeMdCell(p.status)} (v${p.version}) | Bebas (Sesuai Referensi) | ${escapeMdCell(p.purpose)} |`;
+            }
             const pagePat = resolveEffectivePagePattern({
               uiStyle: styleDef.slug,
               tokensOverride: tokensOverrideForPattern,
               pageKey: p.key,
             });
             const patCell = `${escapeMdCell(pagePat.pattern.label)} (\`${escapeMdCell(pagePat.pattern.id)}\`, ${pagePat.tone}${pagePat.source === "page" ? ", kustom" : ""})`;
-            return `| \`${escapeMdCell(p.key)}\` | ${escapeMdCell(p.title)} | \`${escapeMdCell(p.route)}\` | ${escapeMdCell(p.status)} (v${p.version}) | ${patCell} | ${escapeMdCell(p.purpose)} |`;
+            return `| \`${escapeMdCell(p.key)}\` | ${escapeMdCell(p.title)} | \`${escapeMdCell(p.route)}\` |${platCol} ${escapeMdCell(p.status)} (v${p.version}) | ${patCell} | ${escapeMdCell(p.purpose)} |`;
           })
           .join("\n")
-      : "| _Belum ada halaman_ | - | - | - | - | - |";
+      : isMultiPlatform
+        ? "| _Belum ada halaman_ | - | - | - | - | - | - |"
+        : "| _Belum ada halaman_ | - | - | - | - | - |";
 
   const briefLines: string[] = [];
   if (params.userBrief?.trim() || (params.references && params.references.length > 0)) {
@@ -119,12 +139,18 @@ export function generateDesignMd(params: {
 
   const notesSectionNumber = briefLines.length > 0 ? 6 : 5;
 
-  const paletteSummary = params.foundation
-    ? `${params.foundation.name} (\`${params.foundation.slug}\`, font display \`${styleDef.fontDisplayName}\`)`
-    : `Warna Asli Gaya (${styleDef.number}. ${styleDef.name}, font display \`${styleDef.fontDisplayName}\`)`;
+  const paletteSummary = params.customPalette
+    ? `${escapeMdCell(params.customPalette.name ?? "Palet Kustom Referensi")} (ekstraksi dari referensi pengguna)`
+    : params.foundation
+      ? `${params.foundation.name} (\`${params.foundation.slug}\`, font display \`${isCustomStyle ? "Plus Jakarta Sans" : styleDef.fontDisplayName}\`)`
+      : isCustomStyle
+        ? "Bebas (mengikuti gambar palet & arahan pengguna)"
+        : `Warna Asli Gaya (${styleDef.number}. ${styleDef.name}, font display \`${styleDef.fontDisplayName}\`)`;
 
   const comboSummary =
-    params.backgroundPatternCombo && params.backgroundPatternCombo.length > 0
+    !isCustomStyle &&
+    params.backgroundPatternCombo &&
+    params.backgroundPatternCombo.length > 0
       ? params.backgroundPatternCombo
           .map((item) => {
             const pat = resolveDesignUiStylePattern(styleDef.slug, item.pattern);
@@ -133,13 +159,68 @@ export function generateDesignMd(params: {
           .join(", ")
       : null;
 
+  const styleSectionLines = isCustomStyle
+    ? [
+        "### Mode Bebas (Sesuai Arahan & Referensi Pengguna)",
+        "Proyek ini memakai mode gaya bebas: AI agent menyesuaikan komposisi visual, tipografi, border, bayangan, ikon SVG inline, dan palet warna langsung dari `user_brief`, gambar contoh template, dan gambar palet warna yang dilampirkan pengguna.",
+        "",
+        "**Aturan Konsistensi Mode Bebas:**",
+        "- Gunakan token `var(--vk-color-*)` di seluruh komponen agar warna konsisten lintas halaman (dan dapat diperbarui serempak lewat `custom_palette`). Jika user tidak menyebut gaya tertentu, gunakan estetika bersih bergaya `shadcn/ui` + ikon SVG inline bergaya Lucide + `data-vk-reveal=\"words\"`.",
+        "- Semua kontrol aksi wajib menggunakan elemen semantik (`<button type=\"button|submit\">`, `<input type=\"submit|button\">`, atau `<a href=\"#\" data-link=\"page_key\">`) dengan `:hover`, `:active`, `:focus-visible`, dan `:disabled`.",
+        "- Jaga kontras teks >= 4.5:1, ukuran font isi >= 14px (label >= 12px), area sentuh mobile >= 44px, serta gunakan `.vk-modal` + `.vk-form-grid` untuk dialog Tambah/Ubah/Hapus.",
+        "",
+        "**Panduan Implementasi Produksi (Web React di VibeKit):**",
+        "- Saat menerjemahkan pratinjau HTML DesignKit ini menjadi kode aplikasi nyata di tahap implementasi VibeKit (kecuali PRD/template menetapkan stack non-React seperti Astro/Expo/Flutter): gunakan React Functional Components + TypeScript, styling eksklusif Tailwind CSS, ikon `lucide-react`, animasi halus `framer-motion` (hormati `prefers-reduced-motion`), dan komponen bergaya `shadcn/ui` dengan mempertahankan tata letak, gaya visual, dan token `--vk-*` dari dokumen ini.",
+        "",
+      ]
+    : [
+        ...(params.foundation
+          ? [
+              `### Aturan Palet Warna (${params.foundation.name})`,
+              params.foundation.rulesMd,
+              "",
+            ]
+          : [
+              `### Mode Warna Asli Gaya (${styleDef.number}. ${styleDef.name})`,
+              "Pengguna tidak memilih palet warna kustom, sehingga gaya memakai warna autentik, kontras, dan tipografi bawaan kit.",
+              "",
+            ]),
+        `### Resep Gaya UI/UX (${styleDef.number}. ${styleDef.name})`,
+        `${styleDef.summary}`,
+        "",
+        "**Ciri Visual Wajib:**",
+        ...styleDef.visualTraits.map((t) => `- ${t}`),
+        "",
+        "**Contoh Resep CSS Gaya:**",
+        "```css",
+        styleDef.cssRecipe,
+        "```",
+        "",
+        "**Kontrak Tombol Interaktif (Wajib):**",
+        `- ${styleDef.buttonRecipe}`,
+        "- Semua kontrol aksi wajib menggunakan `<button type=\"button|submit\">`, `<input type=\"submit|button\">`, atau `<a href=\"#\" data-link=\"page_key\">` dengan CSS `:hover`, `:active`, `:focus-visible`, dan `:disabled`.",
+        "- Root wrapper halaman (`.app-shell`, `.auth-wrap`, `.vk-screen`, atau kontainer `min-height: 100dvh`) wajib memakai `background: transparent` agar pola latar `<body>` tetap terlihat.",
+        "",
+        "**Hindari (Anti-Patterns):**",
+        ...styleDef.antiPatterns.map((a) => `- ${a}`),
+        "",
+        buildStyleKitMarkdownSection(styleDef.slug, effectLevel, activePattern.id),
+        "",
+      ];
+
   const sections = [
     `# DESIGN.md - ${escapeMdCell(params.projectTitle)}`,
     "",
-    `- **Platform:** ${params.platform.toUpperCase()}`,
+    `- **Platform:** ${params.platform === "both" ? "WEB + MOBILE" : params.platform.toUpperCase()}`,
     `- **Palet Warna:** ${paletteSummary}`,
-    `- **Gaya UI/UX:** ${styleDef.number}. ${styleDef.name} (\`${styleDef.slug}\` - ${styleDef.category})`,
-    `- **Pola Latar:** ${activePattern.label} (\`${activePattern.id}\`) · Mode ${defaultPatternTone === "colored" ? "Berwarna (Asli Kit)" : "Netral"}`,
+    isCustomStyle
+      ? "- **Gaya UI/UX:** Bebas / Kustom (`custom` — mengikuti arahan & referensi pengguna)"
+      : `- **Gaya UI/UX:** ${styleDef.number}. ${styleDef.name} (\`${styleDef.slug}\` - ${styleDef.category})`,
+    ...(isCustomStyle
+      ? []
+      : [
+          `- **Pola Latar:** ${activePattern.label} (\`${activePattern.id}\`) · Mode ${defaultPatternTone === "colored" ? "Berwarna (Asli Kit)" : "Netral"}`,
+        ]),
     ...(comboSummary
       ? [`- **Kombinasi Pola Proyek (${params.backgroundPatternCombo!.length}):** ${comboSummary}`]
       : []),
@@ -153,46 +234,19 @@ export function generateDesignMd(params: {
     "",
     "## 2. Paduan Gaya UI/UX & Palet Warna",
     "",
-    ...(params.foundation
-      ? [
-          `### Aturan Palet Warna (${params.foundation.name})`,
-          params.foundation.rulesMd,
-          "",
-        ]
-      : [
-          `### Mode Warna Asli Gaya (${styleDef.number}. ${styleDef.name})`,
-          "Pengguna tidak memilih palet warna kustom, sehingga gaya memakai warna autentik, kontras, dan tipografi bawaan kit.",
-          "",
-        ]),
-    `### Resep Gaya UI/UX (${styleDef.number}. ${styleDef.name})`,
-    `${styleDef.summary}`,
-    "",
-    "**Ciri Visual Wajib:**",
-    ...styleDef.visualTraits.map((t) => `- ${t}`),
-    "",
-    "**Contoh Resep CSS Gaya:**",
-    "```css",
-    styleDef.cssRecipe,
-    "```",
-    "",
-    "**Kontrak Tombol Interaktif (Wajib):**",
-    `- ${styleDef.buttonRecipe}`,
-    "- Semua kontrol aksi wajib menggunakan `<button type=\"button|submit\">`, `<input type=\"submit|button\">`, atau `<a href=\"#\" data-link=\"page_key\">` dengan CSS `:hover`, `:active`, `:focus-visible`, dan `:disabled`.",
-    "- Root wrapper halaman (`.app-shell`, `.auth-wrap`, `.vk-screen`, atau kontainer `min-height: 100dvh`) wajib memakai `background: transparent` agar pola latar `<body>` tetap terlihat.",
-    "",
-    "**Hindari (Anti-Patterns):**",
-    ...styleDef.antiPatterns.map((a) => `- ${a}`),
-    "",
-    buildStyleKitMarkdownSection(styleDef.slug, effectLevel, activePattern.id),
-    "",
+    ...styleSectionLines,
     "## 3. Aturan Platform",
     "",
     platformRules.map((r) => `- ${r}`).join("\n"),
     "",
     "## 4. Daftar Halaman & Rute",
     "",
-    "| Key | Judul | Rute | Status | Pola Latar | Tujuan |",
-    "|---|---|---|---|---|---|",
+    isMultiPlatform
+      ? "| Key | Judul | Rute | Platform | Status | Pola Latar | Tujuan |"
+      : "| Key | Judul | Rute | Status | Pola Latar | Tujuan |",
+    isMultiPlatform
+      ? "|---|---|---|---|---|---|---|"
+      : "|---|---|---|---|---|---|",
     pageRows,
     ...briefLines,
     "",

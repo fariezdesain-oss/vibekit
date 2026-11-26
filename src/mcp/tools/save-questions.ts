@@ -1,6 +1,10 @@
 import { assertAllowedStageForTool } from "@/core/state-machine";
 import { getProjectForUser } from "@/db/repositories/projects-repo";
 import { saveQuestionsTx } from "@/db/repositories/questions-repo";
+import {
+  getTemplateBySlug,
+  listActiveTemplates,
+} from "@/db/repositories/templates-repo";
 import { saveQuestionsSchema } from "@/lib/schemas/questions";
 import { formatMcpError, formatMcpSuccess } from "@/mcp/format";
 import { getSaveQuestionsNextSteps } from "@/mcp/instructions";
@@ -10,7 +14,7 @@ export const saveQuestionsTool: McpToolDefinition<typeof saveQuestionsSchema> =
   {
     name: "save_questions",
     description:
-      "Menyimpan 3 sampai 8 pertanyaan klarifikasi untuk dijawab oleh pengguna di halaman web.",
+      "Menyimpan 3 sampai 8 pertanyaan klarifikasi untuk dijawab oleh pengguna di halaman web, serta dapat mengisi metadata platforms/storage_mode/template_slug secara opsional bila masih kosong pada project.",
     inputSchema: saveQuestionsSchema,
     fixHint:
       "Pastikan 3..8 pertanyaan memiliki key kebab-case unik dan pertanyaan select memiliki 2..6 opsi (maks 40 karakter).",
@@ -61,10 +65,30 @@ export const saveQuestionsTool: McpToolDefinition<typeof saveQuestionsSchema> =
         });
       }
 
+      const warnings: string[] = [];
+      let resolvedTemplateSlug: string | null | undefined = undefined;
+      if (input.template_slug && !project.templateSlug) {
+        const tpl = await getTemplateBySlug(input.template_slug);
+        if (tpl) {
+          resolvedTemplateSlug = tpl.slug;
+        } else {
+          const available = await listActiveTemplates();
+          const slugs = available.map((item) => item.slug).join(", ");
+          warnings.push(
+            `template_slug "${input.template_slug}" tidak ditemukan sehingga diabaikan. Pilihan yang tersedia: ${slugs}.`,
+          );
+        }
+      }
+
       const saved = await saveQuestionsTx(
         ctx.auth.userId,
         project.id,
         input.questions,
+        {
+          platforms: input.platforms,
+          storageMode: input.storage_mode,
+          templateSlug: resolvedTemplateSlug,
+        },
       );
 
       if (!saved.ok) {
@@ -89,6 +113,13 @@ export const saveQuestionsTool: McpToolDefinition<typeof saveQuestionsSchema> =
         data: {
           question_count: saved.questions.length,
           answer_url: answerUrl,
+          platforms: saved.project.platforms ?? [],
+          storage_mode: saved.project.storageMode ?? null,
+          template: saved.project.templateSlug ?? null,
+          ...(saved.metadataBackfilled.length > 0
+            ? { metadata_filled: saved.metadataBackfilled }
+            : {}),
+          ...(warnings.length > 0 ? { warnings } : {}),
         },
         nextSteps: getSaveQuestionsNextSteps({
           language: project.language,

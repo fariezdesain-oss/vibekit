@@ -7,6 +7,7 @@ import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { authClient } from "@/lib/auth-client";
+import { startNavigation } from "@/lib/navigation-progress";
 
 interface SettingsPanelProps {
   name: string;
@@ -16,21 +17,33 @@ interface SettingsPanelProps {
 export function SettingsPanel({ name, email }: SettingsPanelProps) {
   const router = useRouter();
   const [confirmText, setConfirmText] = useState("");
+  const [signingOut, setSigningOut] = useState(false);
   const [deleting, setDeleting] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   async function handleSignOut() {
+    if (signingOut || deleting) {
+      return;
+    }
+    setSigningOut(true);
     setError(null);
+    let navigating = false;
     try {
       const res = await authClient.signOut();
       if (res && typeof res === "object" && "error" in res && res.error) {
         setError("Gagal keluar dari akun. Silakan coba lagi.");
         return;
       }
+      navigating = true;
+      startNavigation("/login");
       router.push("/login");
       router.refresh();
     } catch {
       setError("Terjadi kesalahan jaringan saat keluar dari akun.");
+    } finally {
+      if (!navigating) {
+        setSigningOut(false);
+      }
     }
   }
 
@@ -42,6 +55,7 @@ export function SettingsPanel({ name, email }: SettingsPanelProps) {
 
     setDeleting(true);
     setError(null);
+    let navigating = false;
     try {
       const res = await fetch("/api/app/account", { method: "DELETE" });
       if (!res.ok) {
@@ -49,12 +63,16 @@ export function SettingsPanel({ name, email }: SettingsPanelProps) {
         return;
       }
       await authClient.signOut();
+      navigating = true;
+      startNavigation("/");
       router.push("/");
       router.refresh();
     } catch {
       setError("Terjadi kesalahan jaringan saat menghapus akun.");
     } finally {
-      setDeleting(false);
+      if (!navigating) {
+        setDeleting(false);
+      }
     }
   }
 
@@ -73,9 +91,13 @@ export function SettingsPanel({ name, email }: SettingsPanelProps) {
           </div>
         </div>
         <div className="mt-4 sm:mt-5">
-          <Button variant="secondary" onClick={handleSignOut}>
+          <Button
+            variant="secondary"
+            onClick={handleSignOut}
+            disabled={signingOut || deleting}
+          >
             <LogOut className="h-3.5 w-3.5 sm:h-4 sm:w-4" />
-            Keluar dari Akun
+            {signingOut ? "Keluar..." : "Keluar dari Akun"}
           </Button>
         </div>
       </Card>

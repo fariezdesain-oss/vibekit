@@ -28,6 +28,7 @@ import {
 } from "@/lib/agent-progress";
 import { formatDateTimeId } from "@/lib/format-date";
 import { readApiErrorMessage, readJsonSafe } from "@/lib/http-client";
+import { startNavigation } from "@/lib/navigation-progress";
 import { reconcilePrdOnRefresh } from "@/lib/live-sync";
 import {
   PRD_SECTION_LABELS,
@@ -255,8 +256,10 @@ export function PrdViewer({
 
   async function handleGoToTasks() {
     setError(null);
+    const targetPath = `/app/p/${projectId}/tasks`;
     if (!prdApproved) {
       setApprovingTasks(true);
+      let navigating = false;
       try {
         const res = await fetch(`/api/app/projects/${projectId}/approve`, {
           method: "POST",
@@ -273,14 +276,23 @@ export function PrdViewer({
           return;
         }
         setPrdApprovedLocal(true);
+        navigating = true;
+        startNavigation(targetPath);
+        router.push(targetPath);
+        router.refresh();
       } catch {
         setError("Gagal terhubung ke server.");
         return;
       } finally {
-        setApprovingTasks(false);
+        if (!navigating) {
+          setApprovingTasks(false);
+        }
       }
+      return;
     }
-    router.push(`/app/p/${projectId}/tasks`);
+    setApprovingTasks(true);
+    startNavigation(targetPath);
+    router.push(targetPath);
     router.refresh();
   }
 

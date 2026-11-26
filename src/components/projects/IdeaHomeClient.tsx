@@ -11,12 +11,15 @@ import {
   Layers,
   Monitor,
   Pencil,
+  Plus,
   Smartphone,
   Trash2,
+  X,
 } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useState, type FormEvent } from "react";
+import { useEffect, useMemo, useState, type FormEvent } from "react";
+import { startNavigation } from "@/lib/navigation-progress";
 import { TemplatePickerModal } from "@/components/templates/TemplatePickerModal";
 import { TemplateSelectedCard } from "@/components/templates/TemplateSelectedCard";
 import { EmptyState } from "@/components/ui/EmptyState";
@@ -25,6 +28,10 @@ import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
+import {
+  buildPendingIdeaSuggestions,
+  type IdeaSuggestionAction,
+} from "@/core/idea-suggestions";
 import type { ProjectStage } from "@/core/state-machine";
 import {
   filterAndSortTemplates,
@@ -114,6 +121,10 @@ export function IdeaHomeClient({
     setProjects(reconcileProjectsOnRefresh(projects, initialProjects));
   }
   const [idea, setIdea] = useState("");
+  const [debouncedIdea, setDebouncedIdea] = useState("");
+  const [dismissedSuggestionKeys, setDismissedSuggestionKeys] = useState<
+    Set<string>
+  >(() => new Set());
   const [language, setLanguage] = useState<"id" | "en">("id");
   const [platforms, setPlatforms] = useState<TargetPlatform[]>([]);
   const [storageMode, setStorageMode] = useState<StorageMode | null>(null);
@@ -124,6 +135,99 @@ export function IdeaHomeClient({
   const [error, setError] = useState<string | null>(null);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [editingTitle, setEditingTitle] = useState("");
+
+  useEffect(() => {
+    const delay = idea.trim().length < 4 ? 0 : 250;
+    const timer = window.setTimeout(() => {
+      setDebouncedIdea(idea);
+    }, delay);
+    return () => window.clearTimeout(timer);
+  }, [idea]);
+
+  const templateBySlug = useMemo(
+    () => new Map(templates.map((tpl) => [tpl.slug, tpl])),
+    [templates],
+  );
+
+  const pendingSuggestions = useMemo(() => {
+    if (idea.trim().length < 4 || debouncedIdea.trim().length < 4) {
+      return [];
+    }
+    return buildPendingIdeaSuggestions({
+      idea: debouncedIdea,
+      templates,
+      selectedPlatforms: platforms,
+      selectedStorageMode: storageMode,
+      selectedTemplateSlug: selectedTemplate?.slug ?? null,
+      dismissedKeys: dismissedSuggestionKeys,
+      language,
+    });
+  }, [
+    idea,
+    debouncedIdea,
+    templates,
+    platforms,
+    storageMode,
+    selectedTemplate?.slug,
+    dismissedSuggestionKeys,
+    language,
+  ]);
+
+  function applySuggestion(action: IdeaSuggestionAction) {
+    if (action.kind === "platform") {
+      setPlatforms((prev) => normalizePlatforms([...prev, action.value]));
+      return;
+    }
+    if (action.kind === "storage") {
+      setStorageMode(action.value);
+      return;
+    }
+    const tpl = templateBySlug.get(action.value);
+    if (tpl) {
+      setSelectedTemplate(tpl);
+    }
+  }
+
+  function applyAllSuggestions() {
+    const suggestedPlatforms = pendingSuggestions
+      .filter(
+        (item): item is Extract<IdeaSuggestionAction, { kind: "platform" }> =>
+          item.kind === "platform",
+      )
+      .map((item) => item.value);
+    if (suggestedPlatforms.length > 0) {
+      setPlatforms((prev) =>
+        normalizePlatforms([...prev, ...suggestedPlatforms]),
+      );
+    }
+
+    const storageAction = pendingSuggestions.find(
+      (item): item is Extract<IdeaSuggestionAction, { kind: "storage" }> =>
+        item.kind === "storage",
+    );
+    if (storageAction && storageMode === null) {
+      setStorageMode(storageAction.value);
+    }
+
+    const templateAction = pendingSuggestions.find(
+      (item): item is Extract<IdeaSuggestionAction, { kind: "template" }> =>
+        item.kind === "template",
+    );
+    if (templateAction && selectedTemplate === null) {
+      const tpl = templateBySlug.get(templateAction.value);
+      if (tpl) setSelectedTemplate(tpl);
+    }
+  }
+
+  function dismissCurrentSuggestions() {
+    setDismissedSuggestionKeys((prev) => {
+      const next = new Set(prev);
+      for (const item of pendingSuggestions) {
+        next.add(item.key);
+      }
+      return next;
+    });
+  }
 
   function togglePlatform(target: TargetPlatform) {
     setPlatforms((prev) =>
@@ -160,6 +264,7 @@ export function IdeaHomeClient({
     }
 
     setSubmitting(true);
+    let navigating = false;
     try {
       const res = await fetch("/api/app/projects", {
         method: "POST",
@@ -183,12 +288,17 @@ export function IdeaHomeClient({
         return;
       }
 
-      router.push(`/app/p/${json.project.id}/questions`);
+      const targetPath = `/app/p/${json.project.id}/questions`;
+      navigating = true;
+      startNavigation(targetPath);
+      router.push(targetPath);
       router.refresh();
     } catch {
       setError("Gagal terhubung ke server.");
     } finally {
-      setSubmitting(false);
+      if (!navigating) {
+        setSubmitting(false);
+      }
     }
   }
 
@@ -256,7 +366,13 @@ export function IdeaHomeClient({
               aria-label="Ide aplikasi"
               placeholder="Contoh: Aku mau bikin program kasir sederhana untuk warung kelontong..."
               value={idea}
-              onChange={(e) => setIdea(e.target.value)}
+              onChange={(e) => {
+                const nextValue = e.target.value;
+                setIdea(nextValue);
+                if (nextValue.trim().length === 0 && dismissedSuggestionKeys.size > 0) {
+                  setDismissedSuggestionKeys(new Set());
+                }
+              }}
               rows={4}
               maxLength={IDEA_MAX_LENGTH}
               className="border-0 bg-transparent px-1 py-1 text-[13px] sm:text-base leading-relaxed focus-visible:outline-none resize-none min-h-[96px] sm:min-h-[140px] max-h-[320px] overflow-y-auto"
@@ -321,6 +437,55 @@ export function IdeaHomeClient({
                 })}
               </div>
             </div>
+
+            {pendingSuggestions.length > 0 && (
+              <div
+                role="region"
+                aria-label="Saran pengaturan dari ide"
+                className="mt-2 flex flex-wrap items-center justify-between gap-2 rounded-[8px] border border-accent/25 bg-surface-elevated px-2.5 py-2 text-[11px] sm:text-xs"
+              >
+                <div className="flex flex-wrap items-center gap-1.5">
+                  <span className="font-medium text-muted">
+                    Saran dari ide:
+                  </span>
+                  {pendingSuggestions.map((item) => (
+                    <button
+                      key={item.key}
+                      type="button"
+                      onClick={() => applySuggestion(item)}
+                      className="inline-flex min-h-[28px] sm:min-h-[30px] items-center gap-1 rounded-full border border-accent/40 bg-surface px-2.5 py-1 text-[11px] sm:text-xs font-medium text-foreground transition-colors hover:border-accent hover:bg-accent/10 focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-accent"
+                    >
+                      <Plus
+                        className="h-3 w-3 shrink-0 text-accent"
+                        aria-hidden="true"
+                      />
+                      <span>{item.label}</span>
+                    </button>
+                  ))}
+                </div>
+
+                <div className="flex items-center gap-1.5">
+                  {pendingSuggestions.length >= 2 && (
+                    <button
+                      type="button"
+                      onClick={applyAllSuggestions}
+                      className="min-h-[28px] rounded-md px-2 py-1 text-[11px] sm:text-xs font-medium text-accent transition-colors hover:bg-surface focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-accent"
+                    >
+                      Terapkan semua
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    aria-label="Tutup saran dari ide"
+                    title="Tutup saran"
+                    onClick={dismissCurrentSuggestions}
+                    className="inline-flex h-7 w-7 items-center justify-center rounded-md text-muted transition-colors hover:bg-surface hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-accent"
+                  >
+                    <X className="h-3.5 w-3.5" aria-hidden="true" />
+                  </button>
+                </div>
+              </div>
+            )}
 
             <div className="mt-2 sm:mt-2.5 flex flex-wrap items-center justify-between gap-2 border-t border-border/60 pt-2 sm:pt-2.5">
               <div className="flex flex-wrap items-center gap-1.5 sm:gap-2">

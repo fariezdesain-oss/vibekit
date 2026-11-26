@@ -8,8 +8,9 @@ import {
 } from "@/design/contrast";
 import type { SanitizedItemReport } from "@/design/sanitize";
 import {
+  isCustomDesignUiStyle,
   resolveDesignUiStyleBySlug,
-  type DesignUiStyleSlug,
+  type DesignUiStyleSelection,
 } from "@/design/styles/catalog";
 import {
   BANNED_BUZZWORDS,
@@ -84,7 +85,7 @@ export function lintDesignPage(params: {
   visibleText: string;
   plannedStates: readonly DesignPageState[];
   platform: DesignPlatform;
-  uiStyle?: DesignUiStyleSlug | string | null;
+  uiStyle?: DesignUiStyleSelection | string | null;
   radiusPreset?: DesignRadiusPreset | null;
   sanitized: readonly SanitizedItemReport[];
 }): DesignLintResultJson {
@@ -124,9 +125,11 @@ export function lintDesignPage(params: {
   let lowContrastPairs = 0;
   let inlineStyleViolations = 0;
 
-  const activeStyleDef = params.uiStyle
-    ? resolveDesignUiStyleBySlug(params.uiStyle)
-    : null;
+  const isCustomStyle = isCustomDesignUiStyle(params.uiStyle);
+  const activeStyleDef =
+    !isCustomStyle && params.uiStyle
+      ? resolveDesignUiStyleBySlug(params.uiStyle)
+      : null;
   const activeStyleKit = activeStyleDef
     ? resolveStyleKit(activeStyleDef.slug)
     : null;
@@ -768,7 +771,7 @@ export function lintDesignPage(params: {
     // ignore unparseable css edge cases
   }
 
-  if (literalColors > 3) {
+  if (!isCustomStyle && literalColors > 3) {
     warnings.push({
       rule: "L12",
       message: `${literalColors} warna literal (hex/rgb) dipakai di luar token --vk-*.`,
@@ -896,7 +899,7 @@ export function lintDesignPage(params: {
   }
 
   // L22: Style Kit semantic class conformance
-  if (kitControlViolations > 0) {
+  if (!isCustomStyle && kitControlViolations > 0) {
     const activePrefixHint = activeStyleKit
       ? `(.${activeStyleKit.prefix}-* atau .vk-*)`
       : "(.vk-* atau prefiks kit .nb-*/.cl-*/.gl-*/.mx-*/.nm-*)";
@@ -1013,7 +1016,7 @@ export function lintDesignPage(params: {
   }
 
   // L30: Opaque viewport wrapper covering body background pattern
-  if (opaqueShellBackgroundCount > 0) {
+  if (!isCustomStyle && opaqueShellBackgroundCount > 0) {
     warnings.push({
       rule: "L30",
       message: `${opaqueShellBackgroundCount} aturan wrapper setinggi viewport (100vh/100dvh) memakai latar solid var(--vk-color-bg) yang dapat menutupi pola latar body.`,

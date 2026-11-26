@@ -23,9 +23,9 @@ import {
 } from "@/db/schema";
 import { pickReadableContrast } from "@/design/contrast";
 import {
-  DEFAULT_DESIGN_UI_STYLE_SLUG,
+  CUSTOM_DESIGN_UI_STYLE_SLUG,
   mergePageBackgroundPatternOverride,
-  type DesignUiStyleSlug,
+  type DesignUiStyleSelection,
 } from "@/design/styles/catalog";
 import {
   MAX_DESIGN_PAGE_PATTERNS,
@@ -227,7 +227,7 @@ export async function startDesignProjectTx(params: {
   projectId: string;
   platform: DesignPlatform;
   foundationSlug?: string | null;
-  uiStyle?: DesignUiStyleSlug;
+  uiStyle?: DesignUiStyleSelection;
   tokensOverride?: DesignTokensOverride | null;
   userBrief?: string | null;
 }) {
@@ -306,8 +306,8 @@ export async function startDesignProjectTx(params: {
       await ensureFoundationRowInDb(normalizedFoundationSlug, tx);
     }
 
-    const uiStyle: DesignUiStyleSlug =
-      params.uiStyle ?? DEFAULT_DESIGN_UI_STYLE_SLUG;
+    const uiStyle: DesignUiStyleSelection =
+      params.uiStyle ?? CUSTOM_DESIGN_UI_STYLE_SLUG;
     let created;
     try {
       const [insertedRow] = await tx
@@ -374,7 +374,7 @@ export async function updateDesignSetupTx(params: {
   projectId: string;
   platform?: DesignPlatform;
   foundationSlug?: string | null;
-  uiStyle?: DesignUiStyleSlug;
+  uiStyle?: DesignUiStyleSelection;
   tokensOverride?: DesignTokensOverride | null;
   pageBackgroundPatternPatch?: PageBackgroundPatternPatch;
   userBrief?: string | null;
@@ -564,6 +564,17 @@ export async function updateDesignSetupTx(params: {
       })
       .where(eq(designProjects.id, design.id))
       .returning();
+
+    if (
+      params.platform !== undefined &&
+      (targetPlatform === "web" || targetPlatform === "mobile") &&
+      pages.length > 0
+    ) {
+      await tx
+        .update(designPages)
+        .set({ platform: targetPlatform, updatedAt: new Date() })
+        .where(eq(designPages.projectId, params.projectId));
+    }
 
     await recordEventInTx(tx, params.projectId, "design.setup_updated", {
       platform: updated.platform,

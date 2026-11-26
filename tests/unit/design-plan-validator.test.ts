@@ -1,5 +1,9 @@
 import { describe, expect, it } from "vitest";
-import { validateDesignPlan } from "@/core/design-plan-validator";
+import {
+  getMaxDesignPagesForPlatform,
+  validateAdditionalDesignPagesBatch,
+  validateDesignPlan,
+} from "@/core/design-plan-validator";
 import {
   saveDesignPlanSchema,
   type DesignPlanPageInput,
@@ -38,7 +42,43 @@ describe("Design plan validator", () => {
     expect(res).toEqual({ valid: true });
   });
 
-  it("rejects duplicate keys, unknown feature_keys, uncovered phase 1 features, and >10 mobile pages", () => {
+  it("accepts single-page landing plans (min 1) and enforces 1..30 Web, 1..25 Mobile, and 1..50 Both limits", () => {
+    expect(getMaxDesignPagesForPlatform("web")).toBe(30);
+    expect(getMaxDesignPagesForPlatform("mobile")).toBe(25);
+    expect(getMaxDesignPagesForPlatform("both")).toBe(50);
+
+    const singleLanding = validateDesignPlan(
+      [makePage({ key: "landing", route: "/", feature_keys: ["kasir"] })],
+      {
+        platform: "web",
+        validFeatureKeys,
+        phase1FeatureKeys: ["kasir"],
+      },
+    );
+    expect(singleLanding).toEqual({ valid: true });
+
+    const web30 = Array.from({ length: 30 }, (_, idx) =>
+      makePage({ key: `web-${idx + 1}`, route: `/w${idx + 1}`, feature_keys: ["kasir"] }),
+    );
+    expect(
+      validateDesignPlan(web30, {
+        platform: "web",
+        validFeatureKeys,
+        phase1FeatureKeys: ["kasir"],
+      }),
+    ).toEqual({ valid: true });
+
+    const web31 = Array.from({ length: 31 }, (_, idx) =>
+      makePage({ key: `web-${idx + 1}`, route: `/w${idx + 1}`, feature_keys: ["kasir"] }),
+    );
+    expect(
+      validateDesignPlan(web31, {
+        platform: "web",
+        validFeatureKeys,
+        phase1FeatureKeys: ["kasir"],
+      }).valid,
+    ).toBe(false);
+
     const res = validateDesignPlan(
       [
         makePage({ key: "dup", feature_keys: ["stok"] }),
@@ -58,7 +98,7 @@ describe("Design plan validator", () => {
       expect(res.errors.some((e) => e.includes("kasir"))).toBe(true);
     }
 
-    const mobileTooMany = Array.from({ length: 11 }, (_, idx) =>
+    const mobileTooMany = Array.from({ length: 26 }, (_, idx) =>
       makePage({
         key: `screen-${idx + 1}`,
         route: `/s${idx + 1}`,
@@ -71,6 +111,72 @@ describe("Design plan validator", () => {
       phase1FeatureKeys: ["kasir"],
     });
     expect(mobileRes.valid).toBe(false);
+  });
+
+  it("validates mixed Web + Mobile plans in both mode and batch additions via validateAdditionalDesignPagesBatch", () => {
+    const bothValid = validateDesignPlan(
+      [
+        makePage({ key: "web-home", route: "/", platform: "web", feature_keys: ["kasir"] }),
+        makePage({ key: "mobile-home", route: "/m", platform: "mobile", feature_keys: ["stok"] }),
+      ],
+      {
+        platform: "both",
+        validFeatureKeys,
+        phase1FeatureKeys: ["kasir"],
+      },
+    );
+    expect(bothValid).toEqual({ valid: true });
+
+    const mismatchedPagePlatform = validateDesignPlan(
+      [makePage({ key: "wrong", route: "/", platform: "mobile", feature_keys: ["kasir"] })],
+      {
+        platform: "web",
+        validFeatureKeys,
+        phase1FeatureKeys: ["kasir"],
+      },
+    );
+    expect(mismatchedPagePlatform.valid).toBe(false);
+
+    const bothWebOverflow = Array.from({ length: 31 }, (_, idx) =>
+      makePage({ key: `w-${idx + 1}`, route: `/w${idx + 1}`, platform: "web", feature_keys: ["kasir"] }),
+    );
+    expect(
+      validateDesignPlan(bothWebOverflow, {
+        platform: "both",
+        validFeatureKeys,
+        phase1FeatureKeys: ["kasir"],
+      }).valid,
+    ).toBe(false);
+
+    const existingPages = Array.from({ length: 24 }, (_, idx) => ({
+      key: `mob-${idx + 1}`,
+      platform: "mobile" as const,
+    }));
+    const batchOk = validateAdditionalDesignPagesBatch(
+      [
+        makePage({ key: "mob-25", route: "/m25", platform: "mobile", feature_keys: ["kasir"] }),
+        makePage({ key: "web-1", route: "/w1", platform: "web", feature_keys: ["stok"] }),
+      ],
+      {
+        platform: "both",
+        existingPages,
+        validFeatureKeys,
+      },
+    );
+    expect(batchOk).toEqual({ valid: true });
+
+    const batchOverflow = validateAdditionalDesignPagesBatch(
+      [
+        makePage({ key: "mob-25", route: "/m25", platform: "mobile", feature_keys: ["kasir"] }),
+        makePage({ key: "mob-26", route: "/m26", platform: "mobile", feature_keys: ["kasir"] }),
+      ],
+      {
+        platform: "both",
+        existingPages,
+        validFeatureKeys,
+      },
+    );
+    expect(batchOverflow.valid).toBe(false);
   });
 
   it("distributes up to 8 phase-1 features across smoke plan pages without violating feature_keys max(6)", () => {

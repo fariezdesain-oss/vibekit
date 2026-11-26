@@ -6,7 +6,10 @@ import { DesignSetup } from "@/components/design/DesignSetup";
 import { DesignWorkspace } from "@/components/design/DesignWorkspace";
 import { buttonVariants } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
-import { inferDefaultDesignPlatform } from "@/core/design-state";
+import {
+  inferDefaultDesignPlatform,
+  resolveDesignPagePlatform,
+} from "@/core/design-state";
 import { listDesignCommentsForProject } from "@/db/repositories/design-comments-repo";
 import {
   listActiveDesignFoundations,
@@ -22,7 +25,10 @@ import { getProjectStructure } from "@/db/repositories/features-repo";
 import { hasUserConnectedScope } from "@/db/repositories/tokens-repo";
 import { renderFrameHtml } from "@/design/render";
 import { buildResolvedDesignArtifacts } from "@/design/resolved-artifacts";
-import { resolveEffectivePagePattern } from "@/design/styles/catalog";
+import {
+  formatDesignUiStyleDisplayName,
+  resolveEffectivePagePattern,
+} from "@/design/styles/catalog";
 import { isValidUuid } from "@/lib/api-response";
 import { requireSession } from "@/lib/auth";
 
@@ -113,33 +119,38 @@ export default async function DesignKitProjectPage({
     ? (foundation ?? foundations.find((f) => f.slug === design.foundationSlug) ?? null)
     : null;
   const featureNames = (structureData?.features ?? []).map((f) => f.title);
-  const { styleDef: activeStyle, effectLevel, tokens, designMd } =
-    buildResolvedDesignArtifacts({
-      projectTitle: summary.project.title,
-      platform: design.platform,
-      foundation: activeFoundation,
-      uiStyle: design.uiStyle,
-      tokensOverride: design.tokensOverride,
-      featureNames,
-      pages: summary.pages,
-      userBrief: design.userBrief,
-      references,
-      designNotes: design.designNotes,
-    });
+  const {
+    isCustomStyle,
+    uiStyleSelection,
+    effectLevel,
+    tokens,
+    designMd,
+  } = buildResolvedDesignArtifacts({
+    projectTitle: summary.project.title,
+    platform: design.platform,
+    foundation: activeFoundation,
+    uiStyle: design.uiStyle,
+    tokensOverride: design.tokensOverride,
+    featureNames,
+    pages: summary.pages,
+    userBrief: design.userBrief,
+    references,
+    designNotes: design.designNotes,
+  });
 
   const renderedFrames: Record<string, string> = {};
   for (const page of summary.pages) {
     if (page.html) {
       const effectivePagePattern = resolveEffectivePagePattern({
-        uiStyle: activeStyle.slug,
+        uiStyle: uiStyleSelection,
         tokensOverride: design.tokensOverride,
         pageKey: page.key,
       });
       renderedFrames[page.key] = renderFrameHtml({
         sanitizedHtml: page.html,
         tokens,
-        platform: design.platform,
-        uiStyle: activeStyle.slug,
+        platform: resolveDesignPagePlatform(page.platform, design.platform),
+        uiStyle: uiStyleSelection,
         effectLevel,
         radiusPreset: design.tokensOverride?.radiusPreset,
         backgroundPattern: effectivePagePattern.pattern.id,
@@ -153,6 +164,15 @@ export default async function DesignKitProjectPage({
     }
   }
 
+  const customPalette = design.tokensOverride?.customPalette ?? null;
+  const effectiveFoundationName = activeFoundation
+    ? activeFoundation.name
+    : customPalette
+      ? (customPalette.name ?? "Palet Kustom Referensi")
+      : isCustomStyle
+        ? "Bebas (Ikuti Referensi)"
+        : "Warna Asli Gaya";
+
   return (
     <div className="min-h-screen flex flex-col bg-background">
       <DesignHeader
@@ -163,10 +183,10 @@ export default async function DesignKitProjectPage({
         projectId={summary.project.id}
         platform={design.platform}
         foundationSlug={activeFoundation?.slug ?? null}
-        foundationName={activeFoundation ? activeFoundation.name : "Warna Asli Gaya"}
+        foundationName={effectiveFoundationName}
         tokensOverride={design.tokensOverride}
-        uiStyle={activeStyle.slug}
-        uiStyleName={`${activeStyle.number}. ${activeStyle.name}`}
+        uiStyle={uiStyleSelection}
+        uiStyleName={formatDesignUiStyleDisplayName(uiStyleSelection)}
         foundations={foundations}
         status={design.status}
         pages={summary.pages}

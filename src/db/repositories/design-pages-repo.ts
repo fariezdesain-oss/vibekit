@@ -1,9 +1,12 @@
 import { and, asc, desc, eq, inArray, lt, sql } from "drizzle-orm";
 import {
+  validateAdditionalDesignPagesBatch,
   validateDesignPlan,
-  validateSingleAdditionalDesignPage,
 } from "@/core/design-plan-validator";
-import { diffRemovedDesignPageKeys } from "@/core/design-state";
+import {
+  diffRemovedDesignPageKeys,
+  resolveDesignPagePlatform,
+} from "@/core/design-state";
 import {
   pickNextDesignWork,
   STALE_DESIGN_CLAIM_MS,
@@ -26,7 +29,11 @@ import {
 } from "@/db/schema";
 import { lintDesignPage } from "@/design/lint";
 import { sanitizeDesignHtml } from "@/design/sanitize";
-import type { DesignPageState, DesignPlanPageInput } from "@/lib/schemas/design";
+import type {
+  DesignCustomPalette,
+  DesignPageState,
+  DesignPlanPageInput,
+} from "@/lib/schemas/design";
 
 export const MAX_PAGE_VERSIONS = 5;
 
@@ -35,6 +42,7 @@ export async function saveDesignPlanTx(params: {
   projectId: string;
   pages: DesignPlanPageInput[];
   source: "mcp" | "user";
+  customPalette?: DesignCustomPalette | null;
 }) {
   return withTransaction(async (tx) => {
     const [project] = await awaitForUpdate(
@@ -144,6 +152,7 @@ export async function saveDesignPlanTx(params: {
             title: p.title,
             purpose: p.purpose,
             route: p.route,
+            platform: resolveDesignPagePlatform(p.platform, design.platform),
             featureKeys: p.feature_keys,
             sections: p.sections,
             states: p.states ?? [],
@@ -207,6 +216,19 @@ export async function saveDesignPlanTx(params: {
       }
     }
 
+    let customPaletteSaved = false;
+    if (params.customPalette) {
+      customPaletteSaved = true;
+      shouldUpdateTokensOverride = true;
+      nextTokensOverride = {
+        ...(nextTokensOverride ?? {}),
+        customPalette: params.customPalette,
+        ...(params.customPalette.mode
+          ? { colorMode: params.customPalette.mode }
+          : {}),
+      };
+    }
+
     await tx
       .update(designProjects)
       .set({
@@ -221,16 +243,22 @@ export async function saveDesignPlanTx(params: {
     await recordEventInTx(tx, params.projectId, "design.plan_saved", {
       pageCount: inserted.length,
       source: params.source,
+      ...(customPaletteSaved ? { customPaletteSaved: true } : {}),
     });
 
-    return { ok: true as const, pages: inserted, status: nextStatus };
+    return {
+      ok: true as const,
+      pages: inserted,
+      status: nextStatus,
+      customPaletteSaved,
+    };
   });
 }
 
-export async function addDesignPageTx(params: {
+export async function addDesignPagesTx(params: {
   userId: string;
   projectId: string;
-  page: DesignPlanPageInput;
+  pages: DesignPlanPageInput[];
   source: "mcp" | "user";
 }) {
   return withTransaction(async (tx) => {
@@ -277,7 +305,11 @@ export async function addDesignPageTx(params: {
     }
 
     const existingPages = await tx
-      .select({ key: designPages.key, position: designPages.position })
+      .select({
+        key: designPages.key,
+        platform: designPages.platform,
+        position: designPages.position,
+      })
       .from(designPages)
       .where(eq(designPages.projectId, params.projectId));
 
@@ -289,9 +321,9 @@ export async function addDesignPageTx(params: {
       featureRows.filter((f) => f.parentId === null).map((f) => f.key),
     );
 
-    const validation = validateSingleAdditionalDesignPage(params.page, {
+    const validation = validateAdditionalDesignPagesBatch(params.pages, {
       platform: design.platform,
-      existingKeys: new Set(existingPages.map((p) => p.key)),
+      existingPages,
       validFeatureKeys,
     });
     if (!validation.valid) {
@@ -302,48 +334,84 @@ export async function addDesignPageTx(params: {
       };
     }
 
-    const nextPosition =
+    const basePosition =
       existingPages.reduce((max, p) => Math.max(max, p.position), -1) + 1;
 
     let inserted;
     try {
-      const [row] = await tx
+      inserted = await tx
         .insert(designPages)
-        .values({
-          projectId: params.projectId,
-          key: params.page.key,
-          title: params.page.title,
-          purpose: params.page.purpose,
-          route: params.page.route,
-          featureKeys: params.page.feature_keys,
-          sections: params.page.sections,
-          states: params.page.states ?? [],
-          notes: params.page.notes ?? null,
-          position: nextPosition,
-          status: "planned",
-        })
+        .values(
+          params.pages.map((page, idx) => ({
+            projectId: params.projectId,
+            key: page.key,
+            title: page.title,
+            purpose: page.purpose,
+            route: page.route,
+            platform: resolveDesignPagePlatform(page.platform, design.platform),
+            featureKeys: page.feature_keys,
+            sections: page.sections,
+            states: page.states ?? [],
+            notes: page.notes ?? null,
+            position: basePosition + idx,
+            status: "planned" as const,
+          })),
+        )
         .returning();
-      inserted = row;
     } catch (err) {
       if (isPgUniqueViolation(err)) {
         return {
           ok: false as const,
           code: "CONFLICT" as const,
-          errors: [`Key halaman "${params.page.key}" sudah digunakan.`],
+          errors: ["Salah satu key halaman sudah digunakan pada proyek ini."],
         };
       }
       throw err;
     }
 
-    await recordEventInTx(tx, params.projectId, "design.page_added", {
-      pageKey: inserted.key,
-      title: inserted.title,
-      route: inserted.route,
-      source: params.source,
-    });
+    if (inserted.length === 1) {
+      const single = inserted[0]!;
+      await recordEventInTx(tx, params.projectId, "design.page_added", {
+        pageKey: single.key,
+        title: single.title,
+        route: single.route,
+        source: params.source,
+      });
+    } else {
+      await recordEventInTx(tx, params.projectId, "design.pages_added", {
+        pageKeys: inserted.map((p) => p.key),
+        count: inserted.length,
+        source: params.source,
+      });
+    }
 
-    return { ok: true as const, page: inserted, designStatus: design.status };
+    return {
+      ok: true as const,
+      pages: inserted,
+      totalPages: existingPages.length + inserted.length,
+      designStatus: design.status,
+    };
   });
+}
+
+export async function addDesignPageTx(params: {
+  userId: string;
+  projectId: string;
+  page: DesignPlanPageInput;
+  source: "mcp" | "user";
+}) {
+  const res = await addDesignPagesTx({
+    userId: params.userId,
+    projectId: params.projectId,
+    pages: [params.page],
+    source: params.source,
+  });
+  if (!res.ok) return res;
+  return {
+    ok: true as const,
+    page: res.pages[0]!,
+    designStatus: res.designStatus,
+  };
 }
 
 export async function approveOrRejectPlanTx(params: {
@@ -472,8 +540,9 @@ export async function saveDesignPageTx(params: {
       status: string;
       version: number;
       states: DesignPageState[];
+      platform: string | null;
     }>(sql`
-      SELECT id, key, status, version, states
+      SELECT id, key, status, version, states, platform
       FROM design_pages
       WHERE project_id = ${params.projectId} AND key = ${params.pageKey}
       LIMIT 1
@@ -490,13 +559,19 @@ export async function saveDesignPageTx(params: {
       };
     }
 
+    const effectivePagePlatform = resolveDesignPagePlatform(
+      page.platform === "web" || page.platform === "mobile"
+        ? page.platform
+        : null,
+      design.platform,
+    );
     const clean = sanitizeDesignHtml(params.rawHtml);
     const lint = lintDesignPage({
       html: clean.html,
       cssText: clean.cssText,
       visibleText: clean.visibleText,
       plannedStates: page.states,
-      platform: design.platform,
+      platform: effectivePagePlatform,
       uiStyle: design.uiStyle,
       radiusPreset: design.tokensOverride?.radiusPreset,
       sanitized: clean.sanitized,

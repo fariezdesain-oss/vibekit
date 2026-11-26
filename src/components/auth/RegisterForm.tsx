@@ -3,11 +3,15 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState, type FormEvent } from "react";
-import { Button } from "@/components/ui/button";
+import {
+  AuthSubmitButton,
+  type AuthSubmitPhase,
+} from "@/components/auth/AuthSubmitButton";
 import { Card } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { PasswordInput } from "@/components/ui/password-input";
 import { authClient } from "@/lib/auth-client";
+import { startNavigation } from "@/lib/navigation-progress";
 import { registerSchema } from "@/lib/schemas/auth";
 
 export function RegisterForm() {
@@ -16,10 +20,13 @@ export function RegisterForm() {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [error, setError] = useState<string | null>(null);
-  const [loading, setLoading] = useState(false);
+  const [phase, setPhase] = useState<AuthSubmitPhase>("idle");
 
   async function handleSubmit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
+    if (phase !== "idle") {
+      return;
+    }
     setError(null);
 
     const parsed = registerSchema.safeParse({ name, email, password });
@@ -28,7 +35,8 @@ export function RegisterForm() {
       return;
     }
 
-    setLoading(true);
+    setPhase("submitting");
+    let navigating = false;
     try {
       const res = await authClient.signUp.email({
         name: parsed.data.name,
@@ -41,12 +49,17 @@ export function RegisterForm() {
         return;
       }
 
+      navigating = true;
+      setPhase("redirecting");
+      startNavigation("/app");
       router.push("/app");
       router.refresh();
     } catch {
       setError("Gagal terhubung ke server. Coba lagi sesaat.");
     } finally {
-      setLoading(false);
+      if (!navigating) {
+        setPhase("idle");
+      }
     }
   }
 
@@ -113,9 +126,12 @@ export function RegisterForm() {
           </div>
         )}
 
-        <Button type="submit" className="w-full" disabled={loading}>
-          {loading ? "Membuat akun..." : "Daftar"}
-        </Button>
+        <AuthSubmitButton
+          phase={phase}
+          idleLabel="Daftar"
+          submittingLabel="Membuat akun..."
+          redirectingLabel="Menyiapkan dashboard..."
+        />
       </form>
 
       <p className="mt-4 sm:mt-5 text-center text-xs sm:text-sm text-muted">

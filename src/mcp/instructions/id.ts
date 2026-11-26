@@ -6,7 +6,7 @@ export const ID_INSTRUCTIONS: InstructionPack = {
     `Tulis file .vibekit/project.json di root repo berisi {"project_id":"${projectId}"}.`,
     "Buat 6-7 pertanyaan klarifikasi (boleh hingga maksimal 8 jika ide kompleks atau ada pertanyaan domain krusial) dalam bahasa sederhana, mencakup: (a) siapa pengguna/perannya & kebiasaan saat ini (type: text); (b) aksi & tampilan pertama saat membuka aplikasi (single_select, 4-5 opsi); (c) fitur-fitur utama yang diinginkan (multi_select, 4-6 opsi, JANGAN gunakan max_select agar user bebas memilih sebanyak mungkin); (d) alur kerja utama & aturan bisnis khusus sesuai keinginan user (type: text); (e) output, laporan, atau integrasi eksternal yang dibutuhkan seperti cetak/ekspor/notifikasi/offline (multi_select, 4-6 opsi, tanpa max_select); (f) keunggulan & alasan user betah memakai aplikasi ini (multi_select, 4-6 opsi, tanpa max_select); (g) catatan kreativitas bebas, gaya tampilan, atau batasan khusus lainnya (type: text).",
     "Setiap opsi maksimal 40 karakter, spesifik dan relevan dengan ide (bukan generik), dengan allow_other=true agar user bebas menambahkan idenya sendiri.",
-    `Panggil save_questions dengan project_id "${projectId}" dan daftar pertanyaan tersebut.`,
+    `Panggil save_questions dengan project_id "${projectId}" dan daftar pertanyaan tersebut. Jika user sudah menyebutkan platform, jenis database (local/non_local), atau starter template di teks idea namun field tersebut masih kosong, Anda dapat sekalian mengisinya lewat parameter opsional platforms, storage_mode, dan template_slug pada save_questions.`,
   ],
   saveQuestionsNextSteps: (answerUrl: string) => [
     `Beri tahu user: buka tautan ${answerUrl}, jawab pertanyaan, lalu tekan tombol "Bikin Struktur".`,

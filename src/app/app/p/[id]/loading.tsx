@@ -1,6 +1,5 @@
-import { PageSkeleton } from "@/components/ui/PageSkeleton";
+import { RouteLoadingView } from "@/components/navigation/RouteLoadingView";
 
 export default function ProjectLoading() {
-  return <PageSkeleton />;
+  return <RouteLoadingView variant="project" />;
 }
-

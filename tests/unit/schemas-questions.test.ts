@@ -132,5 +132,36 @@ describe("Questions Zod schema", () => {
     });
     expect(longOption.success).toBe(false);
   });
+
+  it("accepts optional normalized platforms, storage_mode, and template_slug metadata on saveQuestionsSchema", () => {
+    const parsed = saveQuestionsSchema.safeParse({
+      project_id: VALID_UUID,
+      questions: [
+        { key: "q-satu", text: "Pertanyaan satu?", type: "text" },
+        { key: "q-dua", text: "Pertanyaan dua?", type: "text" },
+        { key: "q-tiga", text: "Pertanyaan tiga?", type: "text" },
+      ],
+      platforms: ["mobile", "web", "mobile"],
+      storage_mode: "non_local",
+      template_slug: " monorepo-web-mobile-pg ",
+    });
+    expect(parsed.success).toBe(true);
+    if (parsed.success) {
+      expect(parsed.data.platforms).toEqual(["web", "mobile"]);
+      expect(parsed.data.storage_mode).toBe("non_local");
+      expect(parsed.data.template_slug).toBe("monorepo-web-mobile-pg");
+    }
+
+    const invalidPlatform = saveQuestionsSchema.safeParse({
+      project_id: VALID_UUID,
+      questions: [
+        { key: "q-satu", text: "Pertanyaan satu?", type: "text" },
+        { key: "q-dua", text: "Pertanyaan dua?", type: "text" },
+        { key: "q-tiga", text: "Pertanyaan tiga?", type: "text" },
+      ],
+      platforms: ["smartwatch"],
+    });
+    expect(invalidPlatform.success).toBe(false);
+  });
 });
 

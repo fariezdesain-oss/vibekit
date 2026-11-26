@@ -24,6 +24,7 @@ describe("MCP instruction templates", () => {
     expect(joined).toContain("6-7 pertanyaan");
     expect(joined).toContain("alur kerja");
     expect(joined).toContain("catatan");
+    expect(joined).toContain("platforms, storage_mode, dan template_slug");
     expect(joined).not.toContain("max_select: 3");
 
     const enJoined = getStartProjectSteps({
@@ -32,6 +33,7 @@ describe("MCP instruction templates", () => {
     }).join("\n");
     expect(enJoined).toContain("6-7");
     expect(enJoined.toLowerCase()).toContain("workflow");
+    expect(enJoined).toContain("platforms, storage_mode, and template_slug");
     expect(enJoined).not.toContain("max_select: 3");
   });
 

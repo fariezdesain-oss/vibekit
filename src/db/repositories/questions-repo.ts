@@ -1,4 +1,8 @@
 import { and, asc, count, eq } from "drizzle-orm";
+import {
+  computeProjectMetadataBackfill,
+  type ProjectMetadataBackfillInput,
+} from "@/core/templates";
 import { getDb, withTransaction } from "@/db/client";
 import { awaitForUpdate, isPgUniqueViolation } from "@/db/tx-helpers";
 import { recordEventInTx } from "@/db/repositories/events-repo";
@@ -74,6 +78,7 @@ export async function saveQuestionsTx(
   userId: string,
   projectId: string,
   items: QuestionItemInput[],
+  metadata?: ProjectMetadataBackfillInput,
 ) {
   return withTransaction(async (tx) => {
     const [project] = await awaitForUpdate(
@@ -132,19 +137,44 @@ export async function saveQuestionsTx(
     }
 
     const nextStage = project.stage === "idea" ? "questions" : project.stage;
-    await tx
+    const backfill = metadata
+      ? computeProjectMetadataBackfill(
+          {
+            platforms: project.platforms,
+            storageMode: project.storageMode,
+            templateSlug: project.templateSlug,
+          },
+          metadata,
+        )
+      : { patch: {}, filledFields: [] };
+
+    const [updatedProject] = await tx
       .update(projects)
       .set({
         stage: nextStage,
         updatedAt: new Date(),
+        ...backfill.patch,
       })
-      .where(eq(projects.id, projectId));
+      .where(eq(projects.id, projectId))
+      .returning();
 
     await recordEventInTx(tx, projectId, "questions.saved", {
       count: inserted.length,
+      ...(backfill.filledFields.length > 0
+        ? { metadataBackfilled: backfill.filledFields }
+        : {}),
     });
 
-    return { ok: true as const, project, questions: inserted };
+    return {
+      ok: true as const,
+      project: updatedProject ?? {
+        ...project,
+        stage: nextStage,
+        ...backfill.patch,
+      },
+      questions: inserted,
+      metadataBackfilled: backfill.filledFields,
+    };
   });
 }
 

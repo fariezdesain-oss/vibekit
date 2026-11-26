@@ -24,6 +24,7 @@ export const vkSelectMessageSchema = z.object({
   text: z.string().max(120),
   rect: elementRectSchema,
   ancestors: z.array(areaAncestorSchema).max(10).optional(),
+  multi: z.boolean().optional(),
 });
 
 export const dummyFieldEntrySchema = z.object({
@@ -101,6 +102,132 @@ export type IframeWheelPayload = z.infer<typeof vkWheelMessageSchema>;
 export type IframePanPayload = z.infer<typeof vkPanMessageSchema>;
 export type IframeKeydownPayload = z.infer<typeof vkKeydownMessageSchema>;
 export type IframeKeyupPayload = z.infer<typeof vkKeyupMessageSchema>;
+
+export const MAX_MULTI_SELECT_AREAS = 10;
+
+export interface PendingAreaTargets {
+  pageKey: string;
+  elements: SelectedElementPayload[];
+  activeIndex: number;
+}
+
+/**
+ * Applies a single or multi-select (Ctrl/Cmd+Click or mobile long-press) element
+ * selection to the active DesignKit comment target list within one page.
+ */
+export function applyElementSelection(
+  current: PendingAreaTargets | null,
+  incomingPageKey: string,
+  incomingElement: SelectedElementPayload,
+): { next: PendingAreaTargets | null; limitReached: boolean } {
+  if (!incomingElement.multi) {
+    return {
+      next: {
+        pageKey: incomingPageKey,
+        elements: [incomingElement],
+        activeIndex: 0,
+      },
+      limitReached: false,
+    };
+  }
+
+  if (!current || current.pageKey !== incomingPageKey) {
+    return {
+      next: {
+        pageKey: incomingPageKey,
+        elements: [incomingElement],
+        activeIndex: 0,
+      },
+      limitReached: false,
+    };
+  }
+
+  const existingIdx = current.elements.findIndex(
+    (el) => el.vk_id === incomingElement.vk_id,
+  );
+  if (existingIdx >= 0) {
+    const remaining = current.elements.filter(
+      (el) => el.vk_id !== incomingElement.vk_id,
+    );
+    if (remaining.length === 0) {
+      return { next: null, limitReached: false };
+    }
+    const nextActiveIndex = Math.min(current.activeIndex, remaining.length - 1);
+    return {
+      next: {
+        pageKey: current.pageKey,
+        elements: remaining,
+        activeIndex: nextActiveIndex,
+      },
+      limitReached: false,
+    };
+  }
+
+  if (current.elements.length >= MAX_MULTI_SELECT_AREAS) {
+    return { next: current, limitReached: true };
+  }
+
+  const nextElements = [...current.elements, incomingElement];
+  return {
+    next: {
+      pageKey: current.pageKey,
+      elements: nextElements,
+      activeIndex: nextElements.length - 1,
+    },
+    limitReached: false,
+  };
+}
+
+/**
+ * Removes a single selected area by vk_id from the pending multi-area list.
+ */
+export function removeSelectedAreaByVkId(
+  current: PendingAreaTargets | null,
+  vkId: string,
+): PendingAreaTargets | null {
+  if (!current) return null;
+  const remaining = current.elements.filter((el) => el.vk_id !== vkId);
+  if (remaining.length === 0) return null;
+  return {
+    pageKey: current.pageKey,
+    elements: remaining,
+    activeIndex: Math.min(current.activeIndex, remaining.length - 1),
+  };
+}
+
+/**
+ * Updates the active element's semantic scope (e.g. from ancestor pills) while
+ * keeping selected vk_ids deduplicated.
+ */
+export function replaceActiveElementScope(
+  current: PendingAreaTargets | null,
+  updatedElement: SelectedElementPayload,
+): PendingAreaTargets | null {
+  if (!current || current.elements.length === 0) return current;
+  const safeIndex = Math.max(
+    0,
+    Math.min(current.activeIndex, current.elements.length - 1),
+  );
+  const replaced = current.elements.map((el, idx) =>
+    idx === safeIndex ? updatedElement : el,
+  );
+  const seen = new Set<string>();
+  const deduped: SelectedElementPayload[] = [];
+  for (const el of replaced) {
+    if (seen.has(el.vk_id)) continue;
+    seen.add(el.vk_id);
+    deduped.push(el);
+  }
+  const nextActiveIdx = Math.max(
+    0,
+    deduped.findIndex((el) => el.vk_id === updatedElement.vk_id),
+  );
+  return {
+    pageKey: current.pageKey,
+    elements: deduped,
+    activeIndex: nextActiveIdx,
+  };
+}
 
 const SEMANTIC_AREA_LABELS: Record<string, string> = {
   header: "Area Header",

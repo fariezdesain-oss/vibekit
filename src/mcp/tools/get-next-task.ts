@@ -11,6 +11,14 @@ import {
 } from "@/mcp/instructions";
 import type { McpToolDefinition } from "@/mcp/types";
 
+export function shouldApplyReactWebUiGuidance(
+  platforms: readonly string[],
+  designPlatform?: string | null,
+): boolean {
+  if (designPlatform === "mobile") return false;
+  return platforms.length === 0 || platforms.includes("web");
+}
+
 export const getNextTaskTool: McpToolDefinition<typeof projectIdInputSchema> = {
   name: "get_next_task",
   description:
@@ -84,6 +92,18 @@ export const getNextTaskTool: McpToolDefinition<typeof projectIdInputSchema> = {
       rules.push(
         "Implementasikan UI mengikuti desain: struktur, teks, urutan bagian, dan token dari DESIGN.md. Terjemahkan variabel --vk-* ke sistem styling proyek. Jangan menambah elemen yang tidak ada di desain tanpa alasan. Pratinjau desain adalah HTML; untuk Mobile (Expo) ikuti token dan struktur, bukan menyalin HTML mentah.",
       );
+      if (
+        shouldApplyReactWebUiGuidance(
+          project.platforms ?? [],
+          claimed.context.design.platform,
+        )
+      ) {
+        rules.push(
+          project.language === "en"
+            ? "Web UI Implementation Standard (unless PRD/template specifies a non-React stack like Astro/Flutter): build with React Functional Components + TypeScript, Tailwind CSS exclusively, 'lucide-react' icons, 'framer-motion' for subtle transitions and micro-interactions (respecting prefers-reduced-motion), and clean shadcn/ui-style components faithfully translating the DesignKit layout, visual style, and --vk-* tokens."
+            : "Standar Implementasi UI Web (kecuali PRD/template menetapkan stack non-React seperti Astro/Flutter): gunakan React Functional Components + TypeScript, styling eksklusif Tailwind CSS, ikon dari 'lucide-react', animasi halus & micro-interactions dari 'framer-motion' (hormati prefers-reduced-motion), serta komponen bersih bergaya shadcn/ui (border 1px, sudut membulat, kontras tinggi, dukungan dark/light) sambil menerjemahkan tata letak, gaya visual, dan token --vk-* dari DESIGN.md secara setia.",
+        );
+      }
       if (claimed.context.design.page.html_omitted) {
         rules.push(
           `HTML halaman "${claimed.context.design.page.key}" > 40 KB sehingga tidak disisipkan langsung. Panggil get_task_design dengan page_key="${claimed.context.design.page.key}" untuk membaca HTML lengkapnya.`,

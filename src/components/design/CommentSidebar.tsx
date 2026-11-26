@@ -15,6 +15,7 @@ import type { DesignCommentAttachmentMeta } from "@/core/design-comment-attachme
 import { formatReferenceBytes } from "@/core/design-references";
 import { AreaCommentComposer } from "@/components/design/AreaCommentComposer";
 import type { SelectedElementPayload } from "@/components/design/PageFrame";
+import type { PendingAreaTargets } from "@/design/inspector-helpers";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { readApiErrorMessage } from "@/lib/http-client";
@@ -38,7 +39,8 @@ export interface DesignCommentViewItem {
 interface CommentSidebarProps {
   projectId: string;
   comments: DesignCommentViewItem[];
-  pendingTarget: { pageKey: string; element: SelectedElementPayload } | null;
+  pendingTargets: PendingAreaTargets | null;
+  selectionLimitNotice?: boolean;
   hideComposer?: boolean;
   draft?: string;
   onDraftChange?: (next: string) => void;
@@ -46,6 +48,8 @@ interface CommentSidebarProps {
   filter?: "open" | "resolved";
   onFilterChange?: (filter: "open" | "resolved") => void;
   onSelectComment?: (commentId: string) => void;
+  onSelectActiveTargetIndex?: (index: number) => void;
+  onRemoveTargetVkId?: (vkId: string) => void;
   onUpdateTargetElement?: (element: SelectedElementPayload) => void;
   onClearTarget: () => void;
   onMinimize?: () => void;
@@ -57,7 +61,8 @@ interface CommentSidebarProps {
 export function CommentSidebar({
   projectId,
   comments,
-  pendingTarget,
+  pendingTargets,
+  selectionLimitNotice = false,
   hideComposer = false,
   draft,
   onDraftChange,
@@ -65,6 +70,8 @@ export function CommentSidebar({
   filter: controlledFilter,
   onFilterChange,
   onSelectComment,
+  onSelectActiveTargetIndex,
+  onRemoveTargetVkId,
   onUpdateTargetElement,
   onClearTarget,
   onMinimize,
@@ -194,12 +201,15 @@ export function CommentSidebar({
         </p>
       )}
 
-      {pendingTarget && !hideComposer && (
+      {pendingTargets && pendingTargets.elements.length > 0 && !hideComposer && (
         <AreaCommentComposer
           projectId={projectId}
-          pendingTarget={pendingTarget}
+          pendingTargets={pendingTargets}
+          selectionLimitNotice={selectionLimitNotice}
           draft={draft}
           onDraftChange={onDraftChange}
+          onSelectActiveTargetIndex={onSelectActiveTargetIndex}
+          onRemoveTargetVkId={onRemoveTargetVkId}
           onUpdateTargetElement={onUpdateTargetElement}
           onClearTarget={onClearTarget}
           onOpeningFileDialog={onOpeningFileDialog}

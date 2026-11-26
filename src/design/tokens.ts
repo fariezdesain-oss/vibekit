@@ -10,8 +10,12 @@ import type {
   DesignTokens,
 } from "@/design/foundations/catalog";
 import {
+  CUSTOM_STYLE_NATIVE_DARK_TOKENS,
+  CUSTOM_STYLE_NATIVE_LIGHT_TOKENS,
   DESIGN_UI_STYLES,
+  isCustomDesignUiStyle,
   resolveDesignUiStyleBySlug,
+  type DesignUiStyleSelection,
   type DesignUiStyleSlug,
 } from "@/design/styles/catalog";
 import { resolveStyleKit } from "@/design/styles/kit/registry";
@@ -195,14 +199,28 @@ function adaptPaletteColorsToMode(
 export function resolveDesignTokens(
   palette: DesignFoundationSeed | null | undefined,
   override?: DesignTokensOverride | null,
-  uiStyleSlug?: DesignUiStyleSlug | string | null,
+  uiStyleSlug?: DesignUiStyleSelection | string | null,
 ): DesignTokens {
-  const styleDef = resolveDesignUiStyleBySlug(uiStyleSlug);
-  const native = styleDef.nativeTokens;
-  const darkNativeColor = DARK_NATIVE_TOKENS_BY_STYLE[styleDef.slug];
-
+  const isCustom = isCustomDesignUiStyle(uiStyleSlug);
+  const styleDef = isCustom ? null : resolveDesignUiStyleBySlug(uiStyleSlug);
+  const customPalette = override?.customPalette ?? null;
   const mode: "light" | "dark" =
-    override?.colorMode ?? (palette ? palette.tokens.mode : native.mode);
+    override?.colorMode ??
+    customPalette?.mode ??
+    (palette
+      ? palette.tokens.mode
+      : isCustom
+        ? "light"
+        : styleDef!.nativeTokens.mode);
+
+  const native = isCustom
+    ? mode === "dark"
+      ? CUSTOM_STYLE_NATIVE_DARK_TOKENS
+      : CUSTOM_STYLE_NATIVE_LIGHT_TOKENS
+    : styleDef!.nativeTokens;
+  const darkNativeColor = isCustom
+    ? CUSTOM_STYLE_NATIVE_DARK_TOKENS.color
+    : DARK_NATIVE_TOKENS_BY_STYLE[styleDef!.slug];
 
   let color: DesignTokens["color"];
   if (!palette) {
@@ -212,6 +230,44 @@ export function resolveDesignTokens(
   } else {
     const baseModeColors = mode === "dark" ? darkNativeColor : native.color;
     color = adaptPaletteColorsToMode(palette.tokens.color, baseModeColors, mode);
+  }
+
+  if (customPalette) {
+    const surfaceAlt =
+      customPalette.surfaceAlt ??
+      mixHex(
+        customPalette.surface,
+        customPalette.text,
+        mode === "dark" ? 0.08 : 0.04,
+      );
+    const muted =
+      customPalette.muted ??
+      mixHex(
+        customPalette.text,
+        customPalette.surface,
+        mode === "dark" ? 0.34 : 0.38,
+      );
+    const border =
+      customPalette.border ??
+      mixHex(
+        customPalette.text,
+        customPalette.surface,
+        mode === "dark" ? 0.2 : 0.14,
+      );
+    color = {
+      bg: customPalette.bg,
+      surface: customPalette.surface,
+      surfaceAlt,
+      text: customPalette.text,
+      muted,
+      border,
+      primary: customPalette.primary,
+      primaryContrast: color.primaryContrast,
+      accent: customPalette.accent ?? customPalette.primary,
+      success: customPalette.success ?? color.success,
+      warning: customPalette.warning ?? color.warning,
+      danger: customPalette.danger ?? color.danger,
+    };
   }
 
   if (override?.primary && isValidHexColor(override.primary.trim())) {
@@ -232,7 +288,7 @@ export function resolveDesignTokens(
     : 1;
   const baseRadius = native.radius;
   const radius =
-    styleDef.slug === "neo-brutalism" && override?.radiusPreset === "round"
+    styleDef?.slug === "neo-brutalism" && override?.radiusPreset === "round"
       ? { sm: 6, md: 10, lg: 16 }
       : {
           sm: Math.max(0, Math.round(baseRadius.sm * presetMult)),
@@ -374,10 +430,115 @@ export function resolveChartPalette(tokens: DesignTokens): ChartPalette {
 export function renderCssVariables(
   tokens: DesignTokens,
   platform: DesignPlatform,
-  uiStyleSlug?: DesignUiStyleSlug | string | null,
+  uiStyleSlug?: DesignUiStyleSelection | string | null,
   effectLevel?: DesignEffectLevel | null,
   radiusPreset?: DesignRadiusPreset | null,
 ): string {
+  const isCustom = isCustomDesignUiStyle(uiStyleSlug);
+  const chartPalette = resolveChartPalette(tokens);
+  const fxHighlight =
+    tokens.mode === "dark"
+      ? "color-mix(in srgb, var(--vk-color-text) 14%, transparent)"
+      : "color-mix(in srgb, #FFFFFF 76%, var(--vk-color-surface))";
+  const fxShadow =
+    tokens.mode === "dark"
+      ? "color-mix(in srgb, #000000 48%, transparent)"
+      : "color-mix(in srgb, var(--vk-color-text) 14%, transparent)";
+
+  if (isCustom) {
+    const customLines = [
+      `  --vk-color-bg: ${tokens.color.bg};`,
+      `  --vk-color-surface: ${tokens.color.surface};`,
+      `  --vk-color-surface-alt: ${tokens.color.surfaceAlt};`,
+      `  --vk-color-text: ${tokens.color.text};`,
+      `  --vk-color-muted: ${tokens.color.muted};`,
+      `  --vk-color-border: ${tokens.color.border};`,
+      `  --vk-color-primary: ${tokens.color.primary};`,
+      `  --vk-color-primary-contrast: ${tokens.color.primaryContrast};`,
+      `  --vk-color-accent: ${tokens.color.accent};`,
+      `  --vk-color-success: ${tokens.color.success};`,
+      `  --vk-color-warning: ${tokens.color.warning};`,
+      `  --vk-color-danger: ${tokens.color.danger};`,
+      `  --vk-font-display: ${tokens.font.display};`,
+      `  --vk-font-body: ${tokens.font.body};`,
+      `  --vk-font-mono: ${tokens.font.mono};`,
+      `  --vk-radius-sm: ${tokens.radius.sm}px;`,
+      `  --vk-radius-md: ${tokens.radius.md}px;`,
+      `  --vk-radius-lg: ${tokens.radius.lg}px;`,
+      ...tokens.space.map((px, idx) => `  --vk-space-${idx + 1}: ${px}px;`),
+      `  --vk-shadow-1: ${tokens.shadow.s1};`,
+      `  --vk-shadow-2: ${tokens.shadow.s2};`,
+      `  --vk-text-xs: ${tokens.text.xs}px;`,
+      `  --vk-text-sm: ${tokens.text.sm}px;`,
+      `  --vk-text-md: ${tokens.text.md}px;`,
+      `  --vk-text-lg: ${tokens.text.lg}px;`,
+      `  --vk-text-xl: ${tokens.text.xl}px;`,
+      `  --vk-text-2xl: ${tokens.text["2xl"]}px;`,
+      `  --vk-text-3xl: ${tokens.text["3xl"]}px;`,
+      `  --vk-btn-radius: ${tokens.radius.sm}px;`,
+      `  --vk-btn-border: 1px solid ${tokens.color.border};`,
+      `  --vk-btn-shadow: none;`,
+      `  --vk-btn-shadow-hover: ${tokens.shadow.s1};`,
+      `  --vk-btn-hover-transform: ${effectLevel === "calm" ? "none" : "translateY(-1px)"};`,
+      `  --vk-btn-active-transform: scale(0.98);`,
+      `  --vk-card-border: 1px solid ${tokens.color.border};`,
+      `  --vk-card-shadow: ${tokens.shadow.s1};`,
+      `  --vk-dur-instant: 80ms;`,
+      `  --vk-dur-fast: 150ms;`,
+      `  --vk-dur-base: 210ms;`,
+      `  --vk-dur-slow: 300ms;`,
+      `  --vk-ease: cubic-bezier(0.22, 1, 0.36, 1);`,
+      `  --vk-fx-highlight: ${fxHighlight};`,
+      `  --vk-fx-shadow: ${fxShadow};`,
+      `  --vk-chart-1: ${chartPalette.chart1};`,
+      `  --vk-chart-2: ${chartPalette.chart2};`,
+      `  --vk-chart-3: ${chartPalette.chart3};`,
+      `  --vk-chart-4: ${chartPalette.chart4};`,
+      `  --vk-icon-stroke: 1.75px;`,
+      `  --vk-dna-radius-control: ${tokens.radius.sm}px;`,
+      `  --vk-dna-radius-card: ${tokens.radius.md}px;`,
+      `  --vk-dna-radius-chip: 9999px;`,
+      `  --vk-dna-radius-modal: ${tokens.radius.lg}px;`,
+      `  --vk-dna-radius-badge: 9999px;`,
+      `  --vk-dna-edge-width: 1px;`,
+      `  --vk-dna-edge-style: solid;`,
+      `  --vk-dna-edge-color: ${tokens.color.border};`,
+      `  --vk-dna-divider: 1px solid ${tokens.color.border};`,
+      `  --vk-dna-shadow-rest: ${tokens.shadow.s1};`,
+      `  --vk-dna-shadow-hover: ${effectLevel === "calm" ? tokens.shadow.s1 : tokens.shadow.s2};`,
+      `  --vk-dna-shadow-press: none;`,
+      `  --vk-dna-shadow-modal: ${tokens.shadow.s2};`,
+      `  --vk-dna-shadow-inset: none;`,
+      `  --vk-dna-card-bg: ${tokens.color.surface};`,
+      `  --vk-dna-panel-bg: ${tokens.color.surfaceAlt};`,
+      `  --vk-dna-modal-bg: ${tokens.color.surface};`,
+      `  --vk-dna-backdrop-bg: color-mix(in srgb, ${tokens.color.text} 42%, transparent);`,
+      `  --vk-dna-heading-weight: 700;`,
+      `  --vk-dna-heading-tracking: -0.02em;`,
+      `  --vk-dna-label-case: none;`,
+      `  --vk-dna-label-tracking: 0em;`,
+      `  --vk-dna-body-leading: 1.55;`,
+      `  --vk-dna-value-font: ${tokens.font.mono};`,
+      `  --vk-dna-pad-y: 8px;`,
+      `  --vk-dna-pad-x: 16px;`,
+      `  --vk-dna-card-pad: 16px;`,
+      `  --vk-dna-stack-gap: 12px;`,
+      `  --vk-dna-section-gap: 24px;`,
+      `  --vk-dna-check-radius: 4px;`,
+      `  --vk-dna-switch-radius: 9999px;`,
+      `  --vk-dna-switch-thumb-radius: 9999px;`,
+      `  --vk-dna-dropdown-radius: ${tokens.radius.sm}px;`,
+      `  --vk-dna-dropdown-bg: ${tokens.color.surface};`,
+      `  --vk-dna-dropdown-border: 1px solid ${tokens.color.border};`,
+      `  --vk-dna-dropdown-shadow: ${tokens.shadow.s2};`,
+      `  --vk-dna-dropdown-opt-radius: 6px;`,
+    ];
+    if (platform === "mobile" || platform === "both") {
+      customLines.push("  --vk-safe-top: 47px;", "  --vk-safe-bottom: 34px;");
+    }
+    return `:root {\n${customLines.join("\n")}\n}`;
+  }
+
   const styleDef = resolveDesignUiStyleBySlug(uiStyleSlug);
   const mod = styleDef.modifiers;
   const kit = resolveStyleKit(styleDef.slug);
@@ -396,15 +557,6 @@ export function renderCssVariables(
   const effectiveModalRadius = hasRadiusOverride
     ? `${tokens.radius.lg}px`
     : dna.shape.modal;
-  const chartPalette = resolveChartPalette(tokens);
-  const fxHighlight =
-    tokens.mode === "dark"
-      ? "color-mix(in srgb, var(--vk-color-text) 14%, transparent)"
-      : "color-mix(in srgb, #FFFFFF 76%, var(--vk-color-surface))";
-  const fxShadow =
-    tokens.mode === "dark"
-      ? "color-mix(in srgb, #000000 48%, transparent)"
-      : "color-mix(in srgb, var(--vk-color-text) 14%, transparent)";
 
   const lines = [
     `  --vk-color-bg: ${tokens.color.bg};`,
@@ -494,7 +646,7 @@ export function renderCssVariables(
     `  --vk-dna-dropdown-opt-radius: ${dna.controls.dropdown.optionRadius};`,
   ];
 
-  if (platform === "mobile") {
+  if (platform === "mobile" || platform === "both") {
     lines.push("  --vk-safe-top: 47px;", "  --vk-safe-bottom: 34px;");
   }
 
