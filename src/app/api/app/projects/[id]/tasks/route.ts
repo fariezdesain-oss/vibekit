@@ -7,6 +7,7 @@ import {
 } from "@/db/repositories/tasks-repo";
 import { apiError, isValidUuid, parseJsonBody } from "@/lib/api-response";
 import { requireSession } from "@/lib/auth";
+import { guardSameOriginSession } from "@/lib/mutation-guard";
 import {
   dashboardBulkDeleteTasksSchema,
   dashboardBulkTasksSchema,
@@ -42,9 +43,9 @@ export async function POST(
   request: Request,
   context: { params: Promise<{ id: string }> },
 ) {
-  const session = await requireSession();
-  if (!session) {
-    return apiError("UNAUTHORIZED", "Silakan masuk terlebih dahulu.", 401);
+  const guard = await guardSameOriginSession(request);
+  if (!guard.ok) {
+    return guard.response;
   }
 
   const { id } = await context.params;
@@ -67,7 +68,7 @@ export async function POST(
   }
 
   const created = await createManualTaskTx({
-    userId: session.user.id,
+    userId: guard.userId,
     projectId: id,
     item: parsed.data,
   });
@@ -89,9 +90,9 @@ export async function PATCH(
   request: Request,
   context: { params: Promise<{ id: string }> },
 ) {
-  const session = await requireSession();
-  if (!session) {
-    return apiError("UNAUTHORIZED", "Silakan masuk terlebih dahulu.", 401);
+  const guard = await guardSameOriginSession(request);
+  if (!guard.ok) {
+    return guard.response;
   }
 
   const { id } = await context.params;
@@ -114,7 +115,7 @@ export async function PATCH(
   }
 
   const result = await bulkUpdateTaskStatusTx({
-    userId: session.user.id,
+    userId: guard.userId,
     projectId: id,
     keys: parsed.data.keys,
     status: parsed.data.status,
@@ -131,9 +132,9 @@ export async function DELETE(
   request: Request,
   context: { params: Promise<{ id: string }> },
 ) {
-  const session = await requireSession();
-  if (!session) {
-    return apiError("UNAUTHORIZED", "Silakan masuk terlebih dahulu.", 401);
+  const guard = await guardSameOriginSession(request);
+  if (!guard.ok) {
+    return guard.response;
   }
 
   const { id } = await context.params;
@@ -156,7 +157,7 @@ export async function DELETE(
   }
 
   const result = await bulkDeleteTasksTx({
-    userId: session.user.id,
+    userId: guard.userId,
     projectId: id,
     keys: parsed.data.keys,
   });

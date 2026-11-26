@@ -93,6 +93,14 @@ export function getWaitingDesignSteps(
   return getPack(language).waitingDesignSteps(waitingPages, designUrl);
 }
 
+export function getUnlinkedDesignPagesSteps(
+  language: string | undefined,
+  pageKeys: string[],
+  projectId: string,
+): string[] {
+  return getPack(language).unlinkedDesignPagesSteps(pageKeys, projectId);
+}
+
 export function getCompleteTaskNextSteps(
   language: string | undefined,
   allDone: boolean,

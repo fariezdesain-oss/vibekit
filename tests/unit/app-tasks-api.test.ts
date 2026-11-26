@@ -4,6 +4,7 @@ const requireSessionMock = vi.fn();
 const bulkUpdateTaskStatusTxMock = vi.fn();
 const bulkDeleteTasksTxMock = vi.fn();
 const createManualTaskTxMock = vi.fn();
+const updateManualTaskTxMock = vi.fn();
 
 vi.mock("@/lib/auth", () => ({
   requireSession: requireSessionMock,
@@ -14,7 +15,7 @@ vi.mock("@/db/repositories/tasks-repo", () => ({
   createManualTaskTx: createManualTaskTxMock,
   bulkUpdateTaskStatusTx: bulkUpdateTaskStatusTxMock,
   bulkDeleteTasksTx: bulkDeleteTasksTxMock,
-  updateManualTaskTx: vi.fn(),
+  updateManualTaskTx: updateManualTaskTxMock,
   deleteManualTaskTx: vi.fn(),
 }));
 
@@ -150,6 +151,52 @@ describe("Dashboard /api/app/projects/[id]/tasks routes", () => {
       userId: "u-1",
       projectId: PROJECT_ID,
       keys: ["T-001", "T-002"],
+    });
+  });
+
+  it("forwards design_page_key, phase, priority, and depends_on on PATCH /tasks/[key]", async () => {
+    requireSessionMock.mockResolvedValue({ user: { id: "u-1" } });
+    updateManualTaskTxMock.mockResolvedValueOnce({
+      ok: true,
+      task: {
+        key: "T-001",
+        phase: 2,
+        priority: "high",
+        dependsOn: ["T-000"],
+        designPageKey: "layar-kasir",
+        designVersion: 1,
+        designStale: false,
+      },
+    });
+
+    const { PATCH } = await import(
+      "@/app/api/app/projects/[id]/tasks/[key]/route"
+    );
+    const res = await PATCH(
+      new Request(`http://localhost/api/app/projects/${PROJECT_ID}/tasks/T-001`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          design_page_key: "layar-kasir",
+          phase: 2,
+          priority: "high",
+          depends_on: ["T-000"],
+        }),
+      }),
+      { params: Promise.resolve({ id: PROJECT_ID, key: "T-001" }) },
+    );
+
+    expect(res.status).toBe(200);
+    expect(updateManualTaskTxMock).toHaveBeenCalledWith({
+      userId: "u-1",
+      projectId: PROJECT_ID,
+      taskKey: "T-001",
+      patch: {
+        design_page_key: "layar-kasir",
+        phase: 2,
+        priority: "high",
+        depends_on: ["T-000"],
+      },
     });
   });
 });

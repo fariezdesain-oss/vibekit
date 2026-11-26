@@ -26,10 +26,13 @@ import {
   reconcileTasksOnRefresh,
 } from "@/lib/live-sync";
 import { readApiErrorMessage, readJsonSafe } from "@/lib/http-client";
-import type { DesignProjectStatus } from "@/lib/schemas/design";
+import type {
+  DesignPageStatus,
+  DesignProjectStatus,
+} from "@/lib/schemas/design";
 import type { ManualTaskPatchInput, TaskStatus } from "@/lib/schemas/task";
 import { KanbanColumn } from "./KanbanColumn";
-import type { KanbanTaskItem } from "./TaskCard";
+import type { KanbanDesignPageOption, KanbanTaskItem } from "./TaskCard";
 import { TaskCreateModal } from "./TaskCreateModal";
 import { TaskDetailDrawer } from "./TaskDetailDrawer";
 
@@ -43,6 +46,7 @@ interface KanbanBoardProps {
     approvedPages: number;
     totalPages: number;
   } | null;
+  designPages?: KanbanDesignPageOption[];
   initialTasks: KanbanTaskItem[];
   features: Array<{ key: string; title: string }>;
 }
@@ -64,6 +68,7 @@ export function KanbanBoard({
   initialExecutionApproved = false,
   syncState = EMPTY_SYNC_STATE,
   designSummary = null,
+  designPages = [],
   initialTasks,
   features,
 }: KanbanBoardProps) {
@@ -105,10 +110,19 @@ export function KanbanBoard({
   const tasksNeedsSync =
     tasks.length > 0 &&
     (syncState.tasksNeedsUpdate || syncState.uncoveredFeatures.length > 0);
+  const designPageStatuses = useMemo(
+    () =>
+      Object.fromEntries(designPages.map((p) => [p.key, p.status])) as Record<
+        string,
+        DesignPageStatus
+      >,
+    [designPages],
+  );
   const bannerState = deriveTasksBannerState({
     tasks,
     executionApproved,
     syncState,
+    designPageStatuses,
   });
   const designBanner = useMemo(
     () => deriveKanbanDesignBanner({ designSummary, tasks }),
@@ -180,13 +194,19 @@ export function KanbanBoard({
   async function updateTask(
     key: string,
     patch: ManualTaskPatchInput,
-  ) {
+  ): Promise<boolean> {
     setActionError(null);
     const prevTask = tasks.find((t) => t.key === key);
     const localPatch: Partial<KanbanTaskItem> = {
       ...(patch.title !== undefined ? { title: patch.title } : {}),
       ...(patch.description !== undefined ? { description: patch.description } : {}),
       ...(patch.status !== undefined ? { status: patch.status } : {}),
+      ...(patch.phase !== undefined ? { phase: patch.phase } : {}),
+      ...(patch.priority !== undefined ? { priority: patch.priority } : {}),
+      ...(patch.depends_on !== undefined ? { dependsOn: patch.depends_on } : {}),
+      ...(patch.design_page_key !== undefined
+        ? { designPageKey: patch.design_page_key }
+        : {}),
       ...(patch.design_stale !== undefined
         ? { designStale: patch.design_stale }
         : {}),
@@ -207,7 +227,7 @@ export function KanbanBoard({
         setActionError(
           await readApiErrorMessage(res, "Gagal memperbarui task."),
         );
-        return;
+        return false;
       }
       const json = await readJsonSafe<{ task?: Partial<KanbanTaskItem> }>(res);
       const serverTask = json?.task;
@@ -219,6 +239,13 @@ export function KanbanBoard({
           : {}),
         ...(serverTask?.status !== undefined
           ? { status: serverTask.status }
+          : {}),
+        ...(serverTask?.phase !== undefined ? { phase: serverTask.phase } : {}),
+        ...(serverTask?.priority !== undefined
+          ? { priority: serverTask.priority }
+          : {}),
+        ...(serverTask?.dependsOn !== undefined
+          ? { dependsOn: serverTask.dependsOn }
           : {}),
         ...(serverTask?.designStale !== undefined
           ? { designStale: serverTask.designStale }
@@ -249,11 +276,13 @@ export function KanbanBoard({
         prev && prev.key === key ? { ...prev, ...mergedPatch } : prev,
       );
       router.refresh();
+      return true;
     } catch {
       if (prevTask) {
         setTasks((prev) => prev.map((t) => (t.key === key ? prevTask : t)));
       }
       setActionError("Gagal terhubung ke server saat memperbarui task.");
+      return false;
     }
   }
 
@@ -454,6 +483,7 @@ export function KanbanBoard({
           <TaskCreateModal
             projectId={projectId}
             features={features}
+            designPages={designPages}
             onCreated={() => router.refresh()}
             onClose={() => setShowCreateModal(false)}
           />
@@ -651,6 +681,8 @@ export function KanbanBoard({
           featureTitle={
             featureTitleMap.get(detailTask.featureKey) ?? detailTask.featureKey
           }
+          designPages={designPages}
+          availableTasks={tasks.map((t) => ({ key: t.key, title: t.title }))}
           actionError={actionError}
           onUpdate={updateTask}
           onDelete={handleDeleteTask}
@@ -665,6 +697,7 @@ export function KanbanBoard({
         <TaskCreateModal
           projectId={projectId}
           features={features}
+          designPages={designPages}
           onCreated={() => router.refresh()}
           onClose={() => setShowCreateModal(false)}
         />

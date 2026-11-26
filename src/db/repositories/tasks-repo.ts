@@ -1,4 +1,5 @@
 import { and, asc, count, eq, inArray, sql } from "drizzle-orm";
+import { findUnlinkedDesignPages } from "@/core/design-state";
 import {
   deriveStageAfterTaskChange,
   stageAtLeast,
@@ -164,7 +165,12 @@ export async function listTasksForProject(
     .select()
     .from(tasks)
     .where(eq(tasks.projectId, projectId))
-    .orderBy(asc(tasks.phase), asc(tasks.position), asc(tasks.key));
+    .orderBy(
+      asc(tasks.phase),
+      sql`CASE ${tasks.priority} WHEN 'high' THEN 3 WHEN 'medium' THEN 2 ELSE 1 END DESC`,
+      asc(tasks.position),
+      asc(tasks.key),
+    );
 
   const counts: TaskCounts = { todo: 0, in_progress: 0, done: 0, failed: 0 };
   for (const t of allTasks) {
@@ -377,7 +383,30 @@ export async function createTasksTx(params: {
       mode: params.mode,
     });
 
-    return { ok: true as const, project, tasks: inserted };
+    const allDesignPageRows = await tx
+      .select({ key: designPages.key })
+      .from(designPages)
+      .where(eq(designPages.projectId, params.projectId))
+      .orderBy(asc(designPages.position));
+
+    let unlinkedDesignPages: string[] = [];
+    if (allDesignPageRows.length > 0) {
+      const allTaskPageRows = await tx
+        .select({ designPageKey: tasks.designPageKey })
+        .from(tasks)
+        .where(eq(tasks.projectId, params.projectId));
+      unlinkedDesignPages = findUnlinkedDesignPages(
+        allDesignPageRows.map((p) => p.key),
+        allTaskPageRows.map((t) => t.designPageKey),
+      );
+    }
+
+    return {
+      ok: true as const,
+      project,
+      tasks: inserted,
+      unlinkedDesignPages,
+    };
   });
 }
 
@@ -443,7 +472,8 @@ export async function claimNextTaskTx(userId: string, projectId: string) {
       ORDER BY CASE WHEN t.status = 'failed' THEN 1 ELSE 0 END ASC,
                t.phase ASC,
                CASE t.priority WHEN 'high' THEN 3 WHEN 'medium' THEN 2 ELSE 1 END DESC,
-               t.position ASC
+               t.position ASC,
+               t.key ASC
       LIMIT 1
       FOR UPDATE OF t SKIP LOCKED
     `);
@@ -1245,11 +1275,49 @@ export async function updateManualTaskTx(params: {
     if (params.patch.retryable !== undefined)
       updateSet.retryable = params.patch.retryable;
     const syncDesignVersion =
-      params.patch.design_stale === false ||
-      (params.patch.status === "done" && params.patch.design_stale !== true);
+      params.patch.design_page_key === undefined &&
+      (params.patch.design_stale === false ||
+        (params.patch.status === "done" && params.patch.design_stale !== true));
 
     if (params.patch.design_stale !== undefined) {
       updateSet.designStale = params.patch.design_stale;
+    }
+
+    const findDesignPageVersion = async (pageKey: string) => {
+      const [linkedPage] = await tx
+        .select({ version: designPages.version })
+        .from(designPages)
+        .where(
+          and(
+            eq(designPages.projectId, params.projectId),
+            eq(designPages.key, pageKey),
+          ),
+        )
+        .limit(1);
+      return linkedPage?.version ?? null;
+    };
+
+    if (params.patch.design_page_key !== undefined) {
+      if (params.patch.design_page_key === null) {
+        updateSet.designPageKey = null;
+        updateSet.designVersion = null;
+        updateSet.designStale = false;
+      } else {
+        const linkedVersion = await findDesignPageVersion(
+          params.patch.design_page_key,
+        );
+        if (linkedVersion === null) {
+          return {
+            ok: false as const,
+            code: "VALIDATION_FAILED" as const,
+            message: `design_page_key "${params.patch.design_page_key}" tidak ditemukan di DesignKit.`,
+          };
+        }
+
+        updateSet.designPageKey = params.patch.design_page_key;
+        updateSet.designVersion = linkedVersion;
+        updateSet.designStale = false;
+      }
     }
 
     if (syncDesignVersion) {
@@ -1269,19 +1337,11 @@ export async function updateManualTaskTx(params: {
       }
 
       if (existingTask.designPageKey) {
-        const [linkedPage] = await tx
-          .select({ version: designPages.version })
-          .from(designPages)
-          .where(
-            and(
-              eq(designPages.projectId, params.projectId),
-              eq(designPages.key, existingTask.designPageKey),
-            ),
-          )
-          .limit(1);
-
-        if (linkedPage) {
-          updateSet.designVersion = linkedPage.version;
+        const linkedVersion = await findDesignPageVersion(
+          existingTask.designPageKey,
+        );
+        if (linkedVersion !== null) {
+          updateSet.designVersion = linkedVersion;
         }
       }
     }

@@ -1,16 +1,16 @@
 import { NextResponse } from "next/server";
 import { approveProjectGateTx } from "@/db/repositories/projects-repo";
 import { apiError, isValidUuid, parseJsonBody } from "@/lib/api-response";
-import { requireSession } from "@/lib/auth";
+import { guardSameOriginSession } from "@/lib/mutation-guard";
 import { approveProjectGateSchema } from "@/lib/schemas/project";
 
 export async function POST(
   request: Request,
   context: { params: Promise<{ id: string }> },
 ) {
-  const session = await requireSession();
-  if (!session) {
-    return apiError("UNAUTHORIZED", "Silakan masuk terlebih dahulu.", 401);
+  const guard = await guardSameOriginSession(request);
+  if (!guard.ok) {
+    return guard.response;
   }
 
   const { id } = await context.params;
@@ -33,7 +33,7 @@ export async function POST(
   }
 
   const updated = await approveProjectGateTx(
-    session.user.id,
+    guard.userId,
     id,
     parsed.data.gate,
   );

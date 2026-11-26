@@ -3,31 +3,35 @@ import { getProjectForUser } from "@/db/repositories/projects-repo";
 import { createTasksTx } from "@/db/repositories/tasks-repo";
 import { createTasksSchema } from "@/lib/schemas/task";
 import { formatMcpError, formatMcpSuccess } from "@/mcp/format";
-import { getCreateTasksNextSteps } from "@/mcp/instructions";
+import {
+  getCreateTasksNextSteps,
+  getUnlinkedDesignPagesSteps,
+} from "@/mcp/instructions";
 import type { McpToolDefinition } from "@/mcp/types";
 
 export const createTasksTool: McpToolDefinition<typeof createTasksSchema> = {
   name: "create_tasks",
   description:
-    "Membuat daftar task implementasi (1..100 per panggilan) yang terikat pada fitur di struktur dan bebas siklus dependensi.",
+    "Membuat daftar task implementasi (1..100 per panggilan) yang terikat pada fitur di struktur, bebas siklus dependensi, dan opsional menautkan design_page_key untuk task UI DesignKit.",
   inputSchema: createTasksSchema,
   fixHint:
-    "Pastikan setiap task punya key unik T-001.., feature_key dan sub_feature_key ada di struktur, serta depends_on tidak membentuk siklus.",
+    "Pastikan setiap task punya key unik T-001.., feature_key dan sub_feature_key ada di struktur, design_page_key valid (jika ada DesignKit), serta depends_on tidak membentuk siklus.",
   example: {
     project_id: "<uuid>",
     mode: "append",
     tasks: [
       {
         key: "T-001",
-        title: "Inisialisasi proyek dan konfigurasi database",
+        title: "Bangun layar kasir dan keranjang sesuai DesignKit",
         description:
-          "Setup struktur folder dasar dan koneksi PostgreSQL sesuai tech_stack di PRD.",
+          "Implementasi UI kasir dengan data contoh mengikuti DESIGN.md dan token --vk-*.",
         feature_key: "layar-kasir",
         sub_feature_key: "pilih-barang",
         phase: 1,
         priority: "high",
+        design_page_key: "layar-kasir",
         acceptance_criteria: [
-          "Aplikasi dapat dijalankan secara lokal tanpa error",
+          "Tampilan layar kasir sesuai halaman DesignKit layar-kasir",
         ],
         depends_on: [],
       },
@@ -91,17 +95,34 @@ export const createTasksTool: McpToolDefinition<typeof createTasksSchema> = {
     }
 
     const tasksUrl = `${ctx.appBaseUrl}/app/p/${project.id}/tasks`;
+    const unlinkedDesignPages = saved.unlinkedDesignPages ?? [];
+    const baseNextSteps = getCreateTasksNextSteps(project.language, tasksUrl, {
+      executionApproved:
+        Boolean(project.executionApprovedAt) ||
+        stageAtLeast(project.stage, "implementation"),
+    });
+    const nextSteps =
+      unlinkedDesignPages.length > 0
+        ? [
+            ...getUnlinkedDesignPagesSteps(
+              project.language,
+              unlinkedDesignPages,
+              project.id,
+            ),
+            ...baseNextSteps,
+          ]
+        : baseNextSteps;
+
     return formatMcpSuccess({
       summary: `${saved.tasks.length} task tersimpan untuk project "${project.title}".`,
       data: {
         created_count: saved.tasks.length,
         tasks_url: tasksUrl,
+        ...(unlinkedDesignPages.length > 0
+          ? { unlinked_design_pages: unlinkedDesignPages }
+          : {}),
       },
-      nextSteps: getCreateTasksNextSteps(project.language, tasksUrl, {
-        executionApproved:
-          Boolean(project.executionApprovedAt) ||
-          stageAtLeast(project.stage, "implementation"),
-      }),
+      nextSteps,
     });
   },
 };

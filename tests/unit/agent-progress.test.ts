@@ -254,5 +254,102 @@ describe("Agent progress banner state derivation", () => {
       expect(resyncDone.status).toBe("loading");
       expect(resyncDone.statusLabel).toBe("Perlu sinkronisasi");
     });
+
+    it("returns blocked waiting_design banner when all remaining runnable tasks are gated by unapproved DesignKit pages", () => {
+      const waitingDesign = deriveTasksBannerState({
+        tasks: [
+          {
+            key: "T-001",
+            status: "done",
+            retryable: true,
+            designPageKey: null,
+          },
+          {
+            key: "T-002",
+            status: "todo",
+            retryable: true,
+            dependsOn: ["T-001"],
+            designPageKey: "layar-kasir",
+          },
+        ],
+        executionApproved: true,
+        designPageStatuses: {
+          "layar-kasir": "drafted",
+        },
+      });
+      expect(waitingDesign.status).toBe("blocked");
+      expect(waitingDesign.statusLabel).toBe("Menunggu desain");
+
+      const stillRunnableNonUi = deriveTasksBannerState({
+        tasks: [
+          {
+            key: "T-001",
+            status: "todo",
+            retryable: true,
+            designPageKey: null,
+          },
+          {
+            key: "T-002",
+            status: "todo",
+            retryable: true,
+            designPageKey: "layar-kasir",
+          },
+        ],
+        executionApproved: true,
+        designPageStatuses: {
+          "layar-kasir": "drafted",
+        },
+      });
+      expect(stillRunnableNonUi.status).toBe("loading");
+
+      const blockedDepAndWaitingDesign = deriveTasksBannerState({
+        tasks: [
+          {
+            key: "T-001",
+            status: "failed",
+            retryable: false,
+            dependsOn: [],
+            designPageKey: null,
+          },
+          {
+            key: "T-002",
+            status: "todo",
+            retryable: true,
+            dependsOn: ["T-001"],
+            designPageKey: null,
+          },
+          {
+            key: "T-003",
+            status: "todo",
+            retryable: true,
+            dependsOn: [],
+            designPageKey: "layar-kasir",
+          },
+        ],
+        executionApproved: true,
+        designPageStatuses: {
+          "layar-kasir": "drafted",
+        },
+      });
+      expect(blockedDepAndWaitingDesign.status).toBe("blocked");
+      expect(blockedDepAndWaitingDesign.statusLabel).toBe("Menunggu desain");
+
+      const activeInProgressRevisingDesign = deriveTasksBannerState({
+        tasks: [
+          {
+            key: "T-001",
+            status: "in_progress",
+            retryable: true,
+            dependsOn: [],
+            designPageKey: "layar-kasir",
+          },
+        ],
+        executionApproved: true,
+        designPageStatuses: {
+          "layar-kasir": "revising",
+        },
+      });
+      expect(activeInProgressRevisingDesign.status).toBe("loading");
+    });
   });
 });

@@ -1,5 +1,9 @@
 import { describe, expect, it } from "vitest";
-import { pickNextEligibleTask, type TaskCandidate } from "@/core/task-picker";
+import {
+  compareKanbanTaskOrder,
+  pickNextEligibleTask,
+  type TaskCandidate,
+} from "@/core/task-picker";
 
 function candidate(overrides: Partial<TaskCandidate>): TaskCandidate {
   return {
@@ -29,6 +33,21 @@ describe("Task picker deterministic rules", () => {
 
     const res = pickNextEligibleTask(tasks, now);
     expect(res.task?.key).toBe("T-004");
+  });
+
+  it("orders Kanban cards with compareKanbanTaskOrder by phase, priority (high > medium > low), position, then key", () => {
+    const tasks = [
+      candidate({ key: "T-001", phase: 1, priority: "medium", position: 0 }),
+      candidate({ key: "T-002", phase: 2, priority: "high", position: 1 }),
+      candidate({ key: "T-003", phase: 1, priority: "high", position: 2 }),
+      candidate({ key: "T-004", phase: 1, priority: "low", position: 3 }),
+    ];
+
+    const sortedKeys = [...tasks]
+      .sort(compareKanbanTaskOrder)
+      .map((t) => t.key);
+
+    expect(sortedKeys).toEqual(["T-003", "T-001", "T-004", "T-002"]);
   });
 
   it("skips tasks whose depends_on are not done", () => {

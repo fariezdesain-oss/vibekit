@@ -4,7 +4,7 @@ import {
   computeProjectSyncState,
   findUncoveredFeatureKeys,
 } from "@/core/sync-state";
-import { MAX_RETRYABLE_ATTEMPTS } from "@/core/task-picker";
+import { findDesignGatedTasks } from "@/core/task-picker";
 import { getDesignProjectSummaryForUser } from "@/db/repositories/design-projects-repo";
 import { getLatestSyncEventIds } from "@/db/repositories/events-repo";
 import { listParentFeatureKeys } from "@/db/repositories/features-repo";
@@ -80,19 +80,14 @@ export const getProjectStatusTool: McpToolDefinition<
     );
     const allTasks = tasksList?.allTasks ?? [];
     const taskFeatureKeys = [...new Set(allTasks.map((t) => t.featureKey))];
-    const tasksWaitingDesign = allTasks.filter(
-      (t) =>
-        (t.status === "todo" ||
-          (t.status === "failed" &&
-            t.retryable &&
-            (t.attempts ?? 0) < MAX_RETRYABLE_ATTEMPTS) ||
-          (t.status === "in_progress" &&
-            (!t.claimedAt ||
-              Date.now() - t.claimedAt.getTime() > 2 * 60 * 60 * 1000))) &&
-        t.designPageKey &&
-        pageStatusMap.get(t.designPageKey) &&
-        pageStatusMap.get(t.designPageKey) !== "approved",
-    ).length;
+    const { count: tasksWaitingDesign } = findDesignGatedTasks(
+      allTasks.map((t) => ({
+        ...t,
+        designPageStatus: t.designPageKey
+          ? (pageStatusMap.get(t.designPageKey) ?? null)
+          : null,
+      })),
+    );
     const tasksDesignChanged = allTasks.filter((t) => t.designStale).length;
     const hasQuestions = questionCount > 0;
     const prdDone = prdCompleteness.done;

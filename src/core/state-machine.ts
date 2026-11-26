@@ -213,7 +213,11 @@ export function assertAllowedStageForTool(
           fix: 'Minta user membuka papan Kanban (/tasks), memeriksa daftar task, lalu menekan tombol "Kerjakan Agent" dan membalas "lanjut".',
         };
       }
-      if (stage === "tasks" || stage === "implementation") {
+      if (
+        stage === "tasks" ||
+        stage === "implementation" ||
+        stage === "done"
+      ) {
         return { allowed: true };
       }
       return {

@@ -18,7 +18,9 @@ vi.mock("@/db/client", () => ({
 }));
 
 import {
+  findDesignGatedTasks,
   pickNextEligibleTask,
+  STALE_CLAIM_MS,
   type TaskCandidate,
 } from "@/core/task-picker";
 import { updateManualTaskTx } from "@/db/repositories/tasks-repo";
@@ -122,6 +124,42 @@ describe("Task–DesignKit synchronization rules (§13)", () => {
     expect(content).toContain("get_design_status");
     expect(content).toContain("/designkit/connect");
   });
+
+  it("findDesignGatedTasks counts eligible or stale-claim UI tasks whose deps are done, skipping dependency-blocked tasks", () => {
+    const staleAt = new Date(now.getTime() - STALE_CLAIM_MS - 60_000);
+    const summary = findDesignGatedTasks(
+      [
+        makeTask({
+          key: "T-001",
+          status: "todo",
+          dependsOn: [],
+          designPageKey: "layar-kasir",
+          designPageStatus: "drafted",
+        }),
+        makeTask({
+          key: "T-002",
+          status: "todo",
+          dependsOn: ["T-001"],
+          designPageKey: "daftar-stok",
+          designPageStatus: "planned",
+        }),
+        makeTask({
+          key: "T-003",
+          status: "in_progress",
+          claimedAt: staleAt,
+          dependsOn: [],
+          designPageKey: "laporan",
+          designPageStatus: "revising",
+        }),
+      ],
+      now,
+    );
+
+    expect(summary).toEqual({
+      count: 2,
+      waitingPages: ["layar-kasir", "laporan"],
+    });
+  });
 });
 
 describe("updateManualTaskTx design_stale dismiss sync", () => {
@@ -157,9 +195,11 @@ describe("updateManualTaskTx design_stale dismiss sync", () => {
       }),
     }));
 
-    mockUpdate.mockImplementation(() => ({
+    mockUpdate.mockImplementation((table: unknown) => ({
       set: (payload: Record<string, unknown>) => {
-        setPayloads.push(payload);
+        if (table === tasks) {
+          setPayloads.push(payload);
+        }
         return {
           where: () => ({
             returning: async () => [
@@ -225,9 +265,11 @@ describe("updateManualTaskTx design_stale dismiss sync", () => {
       }),
     }));
 
-    mockUpdate.mockImplementation(() => ({
+    mockUpdate.mockImplementation((table: unknown) => ({
       set: (payload: Record<string, unknown>) => {
-        setPayloads.push(payload);
+        if (table === tasks) {
+          setPayloads.push(payload);
+        }
         return {
           where: () => ({
             returning: async () => [
@@ -260,6 +302,129 @@ describe("updateManualTaskTx design_stale dismiss sync", () => {
 
     expect(res.ok).toBe(true);
     expect(setPayloads[0]).toEqual({ designStale: false });
+  });
+
+  it("links valid design_page_key, rejects missing page, and clears version/stale when unlinking", async () => {
+    const setPayloads: Array<Record<string, unknown>> = [];
+
+    mockUpdate.mockImplementation((table: unknown) => ({
+      set: (payload: Record<string, unknown>) => {
+        if (table === tasks) {
+          setPayloads.push(payload);
+        }
+        return {
+          where: () => ({
+            returning: async () => [
+              {
+                id: "t-1",
+                key: "T-001",
+                status: "todo",
+                ...payload,
+              },
+            ],
+          }),
+        };
+      },
+    }));
+    mockInsert.mockImplementation(() => ({
+      values: () => ({
+        returning: async () => [{ id: "ev-1" }],
+      }),
+    }));
+
+    mockSelect.mockImplementation(() => ({
+      from: (table: unknown) => ({
+        where: () => {
+          if (table === projects) {
+            return {
+              limit: async () => [
+                { id: "proj-1", userId: "u-1", stage: "tasks" },
+              ],
+            };
+          }
+          if (table === designPages) {
+            return { limit: async () => [{ version: 4 }] };
+          }
+          if (table === tasks) {
+            return Promise.resolve([{ status: "todo" }]);
+          }
+          return { limit: async () => [] };
+        },
+      }),
+    }));
+
+    const linkRes = await updateManualTaskTx({
+      userId: "u-1",
+      projectId: "proj-1",
+      taskKey: "T-001",
+      patch: { design_page_key: "kasir" },
+    });
+    expect(linkRes.ok).toBe(true);
+    expect(setPayloads[0]).toMatchObject({
+      designPageKey: "kasir",
+      designVersion: 4,
+      designStale: false,
+    });
+
+    mockSelect.mockImplementation(() => ({
+      from: (table: unknown) => ({
+        where: () => {
+          if (table === projects) {
+            return {
+              limit: async () => [
+                { id: "proj-1", userId: "u-1", stage: "tasks" },
+              ],
+            };
+          }
+          if (table === designPages) {
+            return { limit: async () => [] };
+          }
+          return { limit: async () => [] };
+        },
+      }),
+    }));
+
+    const missingPageRes = await updateManualTaskTx({
+      userId: "u-1",
+      projectId: "proj-1",
+      taskKey: "T-001",
+      patch: { design_page_key: "tidak-ada" },
+    });
+    expect(missingPageRes).toMatchObject({
+      ok: false,
+      code: "VALIDATION_FAILED",
+    });
+
+    mockSelect.mockImplementation(() => ({
+      from: (table: unknown) => ({
+        where: () => {
+          if (table === projects) {
+            return {
+              limit: async () => [
+                { id: "proj-1", userId: "u-1", stage: "tasks" },
+              ],
+            };
+          }
+          if (table === tasks) {
+            return Promise.resolve([{ status: "todo" }]);
+          }
+          return { limit: async () => [] };
+        },
+      }),
+    }));
+
+    const unlinkRes = await updateManualTaskTx({
+      userId: "u-1",
+      projectId: "proj-1",
+      taskKey: "T-001",
+      patch: { design_page_key: null },
+    });
+    expect(unlinkRes.ok).toBe(true);
+    expect(setPayloads[1]).toMatchObject({
+      designPageKey: null,
+      designVersion: null,
+      designStale: false,
+    });
   });
 });
 

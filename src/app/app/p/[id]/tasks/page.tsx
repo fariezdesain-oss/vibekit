@@ -58,6 +58,12 @@ export default async function ProjectTasksPage({
       }
     : null;
 
+  const designPages = (designProjectSummary?.pages ?? []).map((p) => ({
+    key: p.key,
+    title: p.title,
+    status: p.status,
+  }));
+
   return (
     <div className="min-h-screen flex flex-col bg-background">
       <AppHeader
@@ -75,6 +81,7 @@ export default async function ProjectTasksPage({
         }
         syncState={syncState}
         designSummary={designSummary}
+        designPages={designPages}
         initialTasks={serializedTasks}
         features={features}
       />

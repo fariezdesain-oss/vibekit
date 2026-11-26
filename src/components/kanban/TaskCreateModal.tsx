@@ -8,9 +8,11 @@ import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { readApiErrorMessage } from "@/lib/http-client";
 import type { FeaturePriority } from "@/lib/schemas/structure";
+import type { KanbanDesignPageOption } from "./TaskCard";
 
 interface TaskCreateModalProps {
   features: Array<{ key: string; title: string }>;
+  designPages?: KanbanDesignPageOption[];
   onCreated: () => void;
   onClose: () => void;
   projectId: string;
@@ -18,6 +20,7 @@ interface TaskCreateModalProps {
 
 export function TaskCreateModal({
   features,
+  designPages = [],
   onCreated,
   onClose,
   projectId,
@@ -27,6 +30,7 @@ export function TaskCreateModal({
   const [featureKey, setFeatureKey] = useState(features[0]?.key ?? "");
   const [phase, setPhase] = useState(1);
   const [priority, setPriority] = useState<FeaturePriority>("medium");
+  const [designPageKey, setDesignPageKey] = useState("");
   const [criteria, setCriteria] = useState("Fitur berfungsi sesuai kebutuhan.");
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -45,6 +49,7 @@ export function TaskCreateModal({
           feature_key: featureKey,
           phase,
           priority,
+          ...(designPageKey ? { design_page_key: designPageKey } : {}),
           acceptance_criteria: criteria
             .split("\n")
             .map((line) => line.trim())
@@ -158,6 +163,30 @@ export function TaskCreateModal({
               </select>
             </div>
           </div>
+
+          {designPages.length > 0 && (
+            <div>
+              <label
+                htmlFor="manual-task-design-page"
+                className="mb-1 block text-xs font-medium text-muted"
+              >
+                Tautan Halaman DesignKit (Opsional)
+              </label>
+              <select
+                id="manual-task-design-page"
+                value={designPageKey}
+                onChange={(e) => setDesignPageKey(e.target.value)}
+                className="h-10 w-full rounded-[12px] border border-border bg-background px-2.5 text-xs text-foreground"
+              >
+                <option value="">Tanpa tautan UI (non-UI task)</option>
+                {designPages.map((page) => (
+                  <option key={page.key} value={page.key}>
+                    {page.title} ({page.key})
+                  </option>
+                ))}
+              </select>
+            </div>
+          )}
 
           <div>
             <label className="mb-1 block text-xs font-medium text-muted">

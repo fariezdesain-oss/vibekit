@@ -3,9 +3,16 @@
 import { useDraggable } from "@dnd-kit/core";
 import { CSS } from "@dnd-kit/utilities";
 import { AlertTriangle, GripVertical, Palette } from "lucide-react";
+import type { DesignPageStatus } from "@/lib/schemas/design";
 import type { FeaturePriority } from "@/lib/schemas/structure";
 import type { TaskStatus } from "@/lib/schemas/task";
 import { cn } from "@/lib/utils";
+
+export interface KanbanDesignPageOption {
+  key: string;
+  title: string;
+  status: DesignPageStatus;
+}
 
 export interface KanbanTaskItem {
   id: string;

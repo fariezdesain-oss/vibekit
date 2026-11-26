@@ -14,19 +14,21 @@ export interface UuidMutationGuardOptions {
   window?: Duration;
 }
 
+export type SameOriginSessionGuardResult =
+  | { ok: true; userId: string }
+  | { ok: false; response: NextResponse };
+
 export type UuidMutationGuardResult =
   | { ok: true; userId: string; id: string }
   | { ok: false; response: NextResponse };
 
 /**
- * Enforces same-origin CSRF, fresh session auth, per-user rate limiting,
- * and UUID path validation for cookie-authenticated `[id]` mutation routes.
+ * Enforces same-origin CSRF and fresh session auth (`disableCookieCache: true`)
+ * for cookie-authenticated mutation routes.
  */
-export async function guardUuidMutation(
+export async function guardSameOriginSession(
   request: Request,
-  context: { params: Promise<{ id: string }> },
-  options: UuidMutationGuardOptions,
-): Promise<UuidMutationGuardResult> {
+): Promise<SameOriginSessionGuardResult> {
   if (!verifySameOriginMutation(request.headers, request)) {
     return {
       ok: false,
@@ -42,11 +44,31 @@ export async function guardUuidMutation(
     };
   }
 
-  const rate = await checkRateLimit(`${options.keyPrefix}:${session.user.id}`, {
-    limit: options.limit ?? 30,
-    window: options.window ?? "1 m",
-    prefix: options.prefix,
-  });
+  return { ok: true, userId: session.user.id };
+}
+
+/**
+ * Enforces same-origin CSRF, fresh session auth, per-user rate limiting,
+ * and UUID path validation for cookie-authenticated `[id]` mutation routes.
+ */
+export async function guardUuidMutation(
+  request: Request,
+  context: { params: Promise<{ id: string }> },
+  options: UuidMutationGuardOptions,
+): Promise<UuidMutationGuardResult> {
+  const sessionGuard = await guardSameOriginSession(request);
+  if (!sessionGuard.ok) {
+    return sessionGuard;
+  }
+
+  const rate = await checkRateLimit(
+    `${options.keyPrefix}:${sessionGuard.userId}`,
+    {
+      limit: options.limit ?? 30,
+      window: options.window ?? "1 m",
+      prefix: options.prefix,
+    },
+  );
   if (!rate.allowed) {
     return {
       ok: false,
@@ -70,6 +92,6 @@ export async function guardUuidMutation(
     };
   }
 
-  return { ok: true, userId: session.user.id, id };
+  return { ok: true, userId: sessionGuard.userId, id };
 }
 

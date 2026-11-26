@@ -167,6 +167,16 @@ describe("Project state machine", () => {
         prdApproved: true,
       }).allowed,
     ).toBe(true);
+    expect(
+      assertAllowedStageForTool("done", "complete_task", {
+        executionApproved: true,
+      }).allowed,
+    ).toBe(true);
+    expect(
+      assertAllowedStageForTool("done", "fail_task", {
+        executionApproved: true,
+      }).allowed,
+    ).toBe(true);
   });
 });
 

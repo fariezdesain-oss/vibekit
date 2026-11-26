@@ -16,15 +16,18 @@ import { Button, buttonVariants } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { formatDateTimeId } from "@/lib/format-date";
+import type { FeaturePriority } from "@/lib/schemas/structure";
 import type { ManualTaskPatchInput, TaskStatus } from "@/lib/schemas/task";
-import type { KanbanTaskItem } from "./TaskCard";
+import type { KanbanDesignPageOption, KanbanTaskItem } from "./TaskCard";
 
 interface TaskDetailDrawerProps {
   projectId: string;
   task: KanbanTaskItem;
   featureTitle: string;
+  designPages?: KanbanDesignPageOption[];
+  availableTasks?: Array<{ key: string; title: string }>;
   actionError?: string | null;
-  onUpdate: (key: string, patch: ManualTaskPatchInput) => Promise<void>;
+  onUpdate: (key: string, patch: ManualTaskPatchInput) => Promise<boolean | void>;
   onDelete: (key: string) => Promise<void>;
   onClose: () => void;
 }
@@ -33,6 +36,8 @@ export function TaskDetailDrawer({
   projectId,
   task,
   featureTitle,
+  designPages = [],
+  availableTasks = [],
   actionError,
   onUpdate,
   onDelete,
@@ -42,9 +47,17 @@ export function TaskDetailDrawer({
   const [title, setTitle] = useState(task.title);
   const [description, setDescription] = useState(task.description);
   const [status, setStatus] = useState<TaskStatus>(task.status);
+  const [phase, setPhase] = useState(task.phase);
+  const [priority, setPriority] = useState<FeaturePriority>(task.priority);
+  const [designPageKey, setDesignPageKey] = useState(task.designPageKey ?? "");
+  const [dependsOn, setDependsOn] = useState<string[]>(task.dependsOn);
   const [dirtyTitle, setDirtyTitle] = useState(false);
   const [dirtyDescription, setDirtyDescription] = useState(false);
   const [dirtyStatus, setDirtyStatus] = useState(false);
+  const [dirtyPhase, setDirtyPhase] = useState(false);
+  const [dirtyPriority, setDirtyPriority] = useState(false);
+  const [dirtyDesignPage, setDirtyDesignPage] = useState(false);
+  const [dirtyDependsOn, setDirtyDependsOn] = useState(false);
   const [saving, setSaving] = useState(false);
   const [deleting, setDeleting] = useState(false);
 
@@ -53,6 +66,10 @@ export function TaskDetailDrawer({
     if (!dirtyTitle) setTitle(task.title);
     if (!dirtyDescription) setDescription(task.description);
     if (!dirtyStatus) setStatus(task.status);
+    if (!dirtyPhase) setPhase(task.phase);
+    if (!dirtyPriority) setPriority(task.priority);
+    if (!dirtyDesignPage) setDesignPageKey(task.designPageKey ?? "");
+    if (!dirtyDependsOn) setDependsOn(task.dependsOn);
   }
 
   useEffect(() => {
@@ -63,13 +80,48 @@ export function TaskDetailDrawer({
     return () => window.removeEventListener("keydown", onKeyDown);
   }, [onClose, deleting]);
 
+  const showDesignSelect =
+    designPages.length > 0 || Boolean(task.designPageKey);
+  const otherTasks = availableTasks.filter((t) => t.key !== task.key);
+
+  function toggleDependency(depKey: string) {
+    setDependsOn((prev) =>
+      prev.includes(depKey)
+        ? prev.filter((k) => k !== depKey)
+        : [...prev, depKey],
+    );
+    setDirtyDependsOn(true);
+  }
+
   async function handleSave() {
     setSaving(true);
     try {
-      await onUpdate(task.key, { title, description, status });
-      setDirtyTitle(false);
-      setDirtyDescription(false);
-      setDirtyStatus(false);
+      const normalizedDesignPageKey = designPageKey.trim();
+      const designChanged =
+        dirtyDesignPage &&
+        normalizedDesignPageKey !== (task.designPageKey ?? "");
+      const statusChanged = dirtyStatus && status !== task.status;
+
+      const saved = await onUpdate(task.key, {
+        title,
+        description,
+        ...(statusChanged ? { status } : {}),
+        phase,
+        priority,
+        depends_on: dependsOn,
+        ...(designChanged
+          ? { design_page_key: normalizedDesignPageKey || null }
+          : {}),
+      });
+      if (saved !== false) {
+        setDirtyTitle(false);
+        setDirtyDescription(false);
+        setDirtyStatus(false);
+        setDirtyPhase(false);
+        setDirtyPriority(false);
+        setDirtyDesignPage(false);
+        setDirtyDependsOn(false);
+      }
     } finally {
       setSaving(false);
     }
@@ -148,6 +200,85 @@ export function TaskDetailDrawer({
             <option value="failed">Gagal</option>
           </select>
         </div>
+
+        <div className="grid grid-cols-2 gap-2.5">
+          <div>
+            <label
+              htmlFor="detail-task-phase"
+              className="mb-1 sm:mb-1.5 block text-[11px] sm:text-xs font-medium text-muted"
+            >
+              Fase
+            </label>
+            <select
+              id="detail-task-phase"
+              value={phase}
+              onChange={(e) => {
+                setPhase(Number(e.target.value));
+                setDirtyPhase(true);
+              }}
+              className="h-9 sm:h-10 w-full rounded-[10px] sm:rounded-[12px] border border-border bg-background px-2.5 sm:px-3 text-[13px] sm:text-sm text-foreground"
+            >
+              <option value={1}>Fase 1</option>
+              <option value={2}>Fase 2</option>
+              <option value={3}>Fase 3</option>
+              <option value={4}>Fase 4</option>
+            </select>
+          </div>
+          <div>
+            <label
+              htmlFor="detail-task-priority"
+              className="mb-1 sm:mb-1.5 block text-[11px] sm:text-xs font-medium text-muted"
+            >
+              Prioritas
+            </label>
+            <select
+              id="detail-task-priority"
+              value={priority}
+              onChange={(e) => {
+                setPriority(e.target.value as FeaturePriority);
+                setDirtyPriority(true);
+              }}
+              className="h-9 sm:h-10 w-full rounded-[10px] sm:rounded-[12px] border border-border bg-background px-2.5 sm:px-3 text-[13px] sm:text-sm text-foreground"
+            >
+              <option value="high">Utama</option>
+              <option value="medium">Penting</option>
+              <option value="low">Opsional</option>
+            </select>
+          </div>
+        </div>
+
+        {showDesignSelect && (
+          <div>
+            <label
+              htmlFor="detail-task-design-page"
+              className="mb-1 sm:mb-1.5 block text-[11px] sm:text-xs font-medium text-muted"
+            >
+              Tautan Halaman DesignKit
+            </label>
+            <select
+              id="detail-task-design-page"
+              value={designPageKey}
+              onChange={(e) => {
+                setDesignPageKey(e.target.value);
+                setDirtyDesignPage(true);
+              }}
+              className="h-9 sm:h-10 w-full rounded-[10px] sm:rounded-[12px] border border-border bg-background px-2.5 sm:px-3 text-[13px] sm:text-sm text-foreground"
+            >
+              <option value="">Tanpa tautan desain</option>
+              {task.designPageKey &&
+                !designPages.some((p) => p.key === task.designPageKey) && (
+                  <option value={task.designPageKey}>
+                    {task.designPageKey} (halaman terhapus)
+                  </option>
+                )}
+              {designPages.map((page) => (
+                <option key={page.key} value={page.key}>
+                  {page.title} ({page.key})
+                </option>
+              ))}
+            </select>
+          </div>
+        )}
 
         <div>
           <label className="mb-1.5 block text-xs font-medium text-muted">
@@ -231,17 +362,32 @@ export function TaskDetailDrawer({
           </div>
         )}
 
-        {task.dependsOn.length > 0 && (
+        {otherTasks.length > 0 && (
           <div>
             <h3 className="mb-1.5 text-xs font-semibold uppercase tracking-wider text-muted">
               Bergantung Pada
             </h3>
-            <div className="flex flex-wrap gap-1.5">
-              {task.dependsOn.map((dep) => (
-                <Badge key={dep} variant="neutral" className="font-mono">
-                  {dep}
-                </Badge>
-              ))}
+            <div className="flex flex-wrap gap-1.5 max-h-28 overflow-y-auto rounded-[8px] border border-border/60 bg-background p-2">
+              {otherTasks.map((candidate) => {
+                const checked = dependsOn.includes(candidate.key);
+                return (
+                  <button
+                    key={candidate.key}
+                    type="button"
+                    aria-pressed={checked}
+                    title={candidate.title}
+                    onClick={() => toggleDependency(candidate.key)}
+                    className={`rounded-[6px] border px-2 py-0.5 font-mono text-[11px] transition-colors cursor-pointer ${
+                      checked
+                        ? "border-accent bg-accent/15 text-foreground font-semibold"
+                        : "border-border bg-surface text-muted hover:text-foreground"
+                    }`}
+                  >
+                    {checked ? "✓ " : "+ "}
+                    {candidate.key}
+                  </button>
+                );
+              })}
             </div>
           </div>
         )}

@@ -1,5 +1,9 @@
 import type { ProjectStage } from "@/core/state-machine";
-import type { DesignProjectStatus } from "@/lib/schemas/design";
+import { MAX_RETRYABLE_ATTEMPTS } from "@/core/task-picker";
+import type {
+  DesignPageStatus,
+  DesignProjectStatus,
+} from "@/lib/schemas/design";
 import type { TaskStatus } from "@/lib/schemas/task";
 
 export type AgentWaitStatus = "loading" | "completed" | "blocked";
@@ -241,9 +245,11 @@ export function deriveTasksBannerState(params: {
     key?: string;
     attempts?: number;
     dependsOn?: string[];
+    designPageKey?: string | null;
   }>;
   executionApproved?: boolean;
   syncState?: BannerSyncContext;
+  designPageStatuses?: Record<string, DesignPageStatus>;
 }): AgentProgressBannerState {
   const total = params.tasks.length;
   const uncoveredCount = params.syncState?.uncoveredFeatures?.length ?? 0;
@@ -287,16 +293,25 @@ export function deriveTasksBannerState(params: {
     };
   }
 
-  const MAX_RETRY_ATTEMPTS = 3;
   const isPermanentlyFailed = (t: (typeof params.tasks)[number]) =>
     t.status === "failed" &&
-    (!t.retryable || (t.attempts ?? 0) >= MAX_RETRY_ATTEMPTS);
+    (!t.retryable || (t.attempts ?? 0) >= MAX_RETRYABLE_ATTEMPTS);
 
-  let hasRunnableTask: boolean;
+  const isStatusClaimableOrRunning = (t: (typeof params.tasks)[number]) =>
+    t.status === "todo" ||
+    t.status === "in_progress" ||
+    (t.status === "failed" &&
+      t.retryable &&
+      (t.attempts ?? 0) < MAX_RETRYABLE_ATTEMPTS);
+
+  let runnableTasks: typeof params.tasks;
+  const statusByKey = new Map<string, TaskStatus>();
   const allHaveKeys =
     params.tasks.length > 0 && params.tasks.every((t) => Boolean(t.key));
   if (allHaveKeys) {
-    const statusByKey = new Map(params.tasks.map((t) => [t.key!, t.status]));
+    for (const t of params.tasks) {
+      statusByKey.set(t.key!, t.status);
+    }
     const permanentlyBlocked = new Set(
       params.tasks.filter(isPermanentlyFailed).map((t) => t.key!),
     );
@@ -319,27 +334,14 @@ export function deriveTasksBannerState(params: {
         }
       }
     }
-    hasRunnableTask = params.tasks.some(
-      (t) =>
-        !permanentlyBlocked.has(t.key!) &&
-        (t.status === "todo" ||
-          t.status === "in_progress" ||
-          (t.status === "failed" &&
-            t.retryable &&
-            (t.attempts ?? 0) < MAX_RETRY_ATTEMPTS)),
+    runnableTasks = params.tasks.filter(
+      (t) => !permanentlyBlocked.has(t.key!) && isStatusClaimableOrRunning(t),
     );
   } else {
-    hasRunnableTask = params.tasks.some(
-      (t) =>
-        t.status === "todo" ||
-        t.status === "in_progress" ||
-        (t.status === "failed" &&
-          t.retryable &&
-          (t.attempts ?? 0) < MAX_RETRY_ATTEMPTS),
-    );
+    runnableTasks = params.tasks.filter(isStatusClaimableOrRunning);
   }
 
-  if (!hasRunnableTask) {
+  if (runnableTasks.length === 0) {
     return {
       status: "blocked",
       title: `${total - doneCount} task terhenti dan membutuhkan bantuan`,
@@ -357,6 +359,42 @@ export function deriveTasksBannerState(params: {
         'Periksa daftar task di bawah, lalu tekan tombol "Kerjakan Agent" agar agent mulai mengerjakan seluruh task sampai selesai.',
       statusLabel: "Siap ditinjau",
     };
+  }
+
+  if (params.designPageStatuses) {
+    const hasActiveInProgress = runnableTasks.some(
+      (t) => t.status === "in_progress",
+    );
+    if (!hasActiveInProgress) {
+      const isTaskWaitingDesign = (t: (typeof params.tasks)[number]) =>
+        Boolean(
+          t.designPageKey &&
+            params.designPageStatuses?.[t.designPageKey] &&
+            params.designPageStatuses[t.designPageKey] !== "approved",
+        );
+      const depsReady = (t: (typeof params.tasks)[number]) =>
+        !allHaveKeys ||
+        (t.dependsOn ?? []).every(
+          (depKey) => statusByKey.get(depKey) === "done",
+        );
+      const readyCandidates = runnableTasks.filter(
+        (t) => t.status !== "in_progress" && depsReady(t),
+      );
+      if (
+        readyCandidates.length > 0 &&
+        readyCandidates.every(isTaskWaitingDesign)
+      ) {
+        const waitingPages = [
+          ...new Set(readyCandidates.map((t) => t.designPageKey!)),
+        ];
+        return {
+          status: "blocked",
+          title: `Menunggu persetujuan ${waitingPages.length} halaman di DesignKit`,
+          description: `Task UI (${waitingPages.join(", ")}) tertahan hingga halaman desain terkait berstatus Disetujui di DesignKit.`,
+          statusLabel: "Menunggu desain",
+        };
+      }
+    }
   }
 
   return {

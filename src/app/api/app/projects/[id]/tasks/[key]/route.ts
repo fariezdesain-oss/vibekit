@@ -4,16 +4,16 @@ import {
   updateManualTaskTx,
 } from "@/db/repositories/tasks-repo";
 import { apiError, isValidUuid, parseJsonBody } from "@/lib/api-response";
-import { requireSession } from "@/lib/auth";
+import { guardSameOriginSession } from "@/lib/mutation-guard";
 import { dashboardUpdateTaskSchema, TASK_KEY_REGEX } from "@/lib/schemas/task";
 
 export async function PATCH(
   request: Request,
   context: { params: Promise<{ id: string; key: string }> },
 ) {
-  const session = await requireSession();
-  if (!session) {
-    return apiError("UNAUTHORIZED", "Silakan masuk terlebih dahulu.", 401);
+  const guard = await guardSameOriginSession(request);
+  if (!guard.ok) {
+    return guard.response;
   }
 
   const { id, key } = await context.params;
@@ -36,7 +36,7 @@ export async function PATCH(
   }
 
   const updated = await updateManualTaskTx({
-    userId: session.user.id,
+    userId: guard.userId,
     projectId: id,
     taskKey: key,
     patch: parsed.data,
@@ -56,12 +56,12 @@ export async function PATCH(
 }
 
 export async function DELETE(
-  _request: Request,
+  request: Request,
   context: { params: Promise<{ id: string; key: string }> },
 ) {
-  const session = await requireSession();
-  if (!session) {
-    return apiError("UNAUTHORIZED", "Silakan masuk terlebih dahulu.", 401);
+  const guard = await guardSameOriginSession(request);
+  if (!guard.ok) {
+    return guard.response;
   }
 
   const { id, key } = await context.params;
@@ -69,7 +69,7 @@ export async function DELETE(
     return apiError("VALIDATION_FAILED", "ID project atau key task tidak valid.", 400);
   }
 
-  const deleted = await deleteManualTaskTx(session.user.id, id, key);
+  const deleted = await deleteManualTaskTx(guard.userId, id, key);
   if (!deleted) {
     return apiError("NOT_FOUND", "Task tidak ditemukan.", 404);
   }
