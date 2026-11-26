@@ -19,6 +19,13 @@ import { formatDateId, formatDateTimeId } from "@/lib/format-date";
 import { readApiErrorMessage, readJsonSafe } from "@/lib/http-client";
 import { removeRevokedToken } from "@/lib/live-sync";
 import type { TokenScope } from "@/lib/schemas/token";
+import {
+  applyRotatedToken,
+  getUnrevealableHintText,
+  markTokenUnrevealable,
+  resolveUnrevealableReason,
+  type TokenUnrevealableReason,
+} from "@/lib/token-manager-state";
 
 export interface TokenListItem {
   id: string;
@@ -26,6 +33,7 @@ export interface TokenListItem {
   prefix: string;
   scopes?: string[];
   canReveal?: boolean;
+  unrevealableReason?: TokenUnrevealableReason;
   lastUsedAt: string | null;
   revokedAt: string | null;
   createdAt: string;
@@ -99,9 +107,18 @@ export function TokenManager({
       });
       const json = await readJsonSafe<{
         plaintext?: string;
-        error?: { message?: string };
+        error?: { code?: string; message?: string };
       }>(res);
       if (!res.ok || !json?.plaintext) {
+        const unrevealableReason = resolveUnrevealableReason(
+          res.status,
+          json?.error?.code,
+        );
+        if (unrevealableReason) {
+          setTokens((prev) =>
+            markTokenUnrevealable(prev, tokenId, unrevealableReason),
+          );
+        }
         setError(json?.error?.message ?? "Gagal membuka nilai token.");
         return null;
       }
@@ -166,9 +183,7 @@ export function TokenManager({
 
       const plaintext = json.plaintext;
       const updatedToken = json.token;
-      setTokens((prev) =>
-        prev.map((item) => (item.id === tok.id ? updatedToken : item)),
-      );
+      setTokens((prev) => applyRotatedToken(prev, tok.id, updatedToken));
       setRevealedMap((prev) => ({ ...prev, [tok.id]: plaintext }));
       setVisibleTokenIds((prev) => ({ ...prev, [tok.id]: true }));
       setBannerToken(plaintext);
@@ -480,12 +495,7 @@ export function TokenManager({
                       </p>
                       {!isRevealable && (
                         <p className="text-[10.5px] sm:text-[11px] text-muted">
-                          Token versi lama (hanya hash). Klik{" "}
-                          <span className="font-medium text-foreground">
-                            Buat Ulang
-                          </span>{" "}
-                          jika ingin token baru yang dapat dilihat dan disalin
-                          lagi kapan saja.
+                          {getUnrevealableHintText(tok.unrevealableReason)}
                         </p>
                       )}
                     </div>

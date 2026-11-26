@@ -167,6 +167,22 @@ describe("Token encrypted storage, reveal, and rotate", () => {
       params: Promise.resolve({ id: TOKEN_ID }),
     });
     expect(legacyApiRes.status).toBe(409);
+    expect(legacyApiRes.headers.get("Cache-Control")).toBe("no-store");
+    expect(await legacyApiRes.json()).toMatchObject({
+      error: { code: "LEGACY_TOKEN_UNRECOVERABLE" },
+    });
+
+    selectLimitMock.mockResolvedValueOnce([
+      { id: TOKEN_ID, encryptedToken: "v1.bad.payload.data" },
+    ]);
+    const decryptFailApiRes = await revealPost(new Request("http://localhost"), {
+      params: Promise.resolve({ id: TOKEN_ID }),
+    });
+    expect(decryptFailApiRes.status).toBe(409);
+    expect(decryptFailApiRes.headers.get("Cache-Control")).toBe("no-store");
+    expect(await decryptFailApiRes.json()).toMatchObject({
+      error: { code: "DECRYPTION_FAILED" },
+    });
 
     const { plaintext } = generateApiToken();
     const encryptedToken = encryptApiToken(plaintext, TEST_SECRET);

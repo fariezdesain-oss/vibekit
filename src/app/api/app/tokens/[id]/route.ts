@@ -1,25 +1,25 @@
 import { NextResponse } from "next/server";
-import { z } from "zod";
 import {
   revokeUserToken,
   updateTokenScopesForUser,
 } from "@/db/repositories/tokens-repo";
 import { apiError, parseJsonBody } from "@/lib/api-response";
-import { requireSession } from "@/lib/auth";
+import { guardUuidMutation } from "@/lib/mutation-guard";
 import { updateTokenScopesSchema } from "@/lib/schemas/token";
 
 export async function PATCH(
   request: Request,
   context: { params: Promise<{ id: string }> },
 ) {
-  const session = await requireSession();
-  if (!session) {
-    return apiError("UNAUTHORIZED", "Silakan masuk terlebih dahulu.", 401);
-  }
-
-  const { id } = await context.params;
-  if (!z.string().uuid().safeParse(id).success) {
-    return apiError("VALIDATION_FAILED", "ID token tidak valid.", 400);
+  const guard = await guardUuidMutation(request, context, {
+    keyPrefix: "app-tokens-update",
+    prefix: "vibekit:tokens:update",
+    rateLimitMessage:
+      "Terlalu banyak pembaruan scope token. Tunggu sebentar lalu coba lagi.",
+    invalidIdMessage: "ID token tidak valid.",
+  });
+  if (!guard.ok) {
+    return guard.response;
   }
 
   const bodyResult = await parseJsonBody(request);
@@ -37,36 +37,51 @@ export async function PATCH(
   }
 
   const token = await updateTokenScopesForUser(
-    session.user.id,
-    id,
+    guard.userId,
+    guard.id,
     parsed.data.scopes,
   );
   if (!token) {
     return apiError("NOT_FOUND", "Token tidak ditemukan.", 404);
   }
 
-  return NextResponse.json({ token });
+  return NextResponse.json(
+    { token },
+    {
+      headers: {
+        "Cache-Control": "no-store",
+      },
+    },
+  );
 }
 
 export async function DELETE(
-  _request: Request,
+  request: Request,
   context: { params: Promise<{ id: string }> },
 ) {
-  const session = await requireSession();
-  if (!session) {
-    return apiError("UNAUTHORIZED", "Silakan masuk terlebih dahulu.", 401);
+  const guard = await guardUuidMutation(request, context, {
+    keyPrefix: "app-tokens-revoke",
+    prefix: "vibekit:tokens:revoke",
+    rateLimitMessage:
+      "Terlalu banyak pencabutan token. Tunggu sebentar lalu coba lagi.",
+    invalidIdMessage: "ID token tidak valid.",
+  });
+  if (!guard.ok) {
+    return guard.response;
   }
 
-  const { id } = await context.params;
-  if (!z.string().uuid().safeParse(id).success) {
-    return apiError("VALIDATION_FAILED", "ID token tidak valid.", 400);
-  }
-
-  const revoked = await revokeUserToken(session.user.id, id);
+  const revoked = await revokeUserToken(guard.userId, guard.id);
   if (!revoked) {
     return apiError("NOT_FOUND", "Token tidak ditemukan.", 404);
   }
 
-  return NextResponse.json({ revoked });
+  return NextResponse.json(
+    { revoked },
+    {
+      headers: {
+        "Cache-Control": "no-store",
+      },
+    },
+  );
 }
 

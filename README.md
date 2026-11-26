@@ -26,6 +26,7 @@ Platform web + server MCP remote untuk membantu pemula vibecoding: dari **ide �
    - `DATABASE_URL` — Connection string PostgreSQL (Neon pooled; gunakan direct URL jika migrasi mengalami kendala).
    - `BETTER_AUTH_SECRET` — String acak minimal 32 karakter.
    - `BETTER_AUTH_URL` & `NEXT_PUBLIC_APP_URL` — `http://localhost:3000` untuk lokal.
+   - `API_TOKEN_ENCRYPTION_KEY` — Opsional; kunci khusus enkripsi AES-256-GCM token API untuk fitur Lihat/Salin (jika kosong, otomatis memakai `BETTER_AUTH_SECRET`).
    - `UPSTASH_REDIS_REST_URL` & `UPSTASH_REDIS_REST_TOKEN` — Opsional (jika kosong, rate limiter otomatis mode no-op).
 
 2. Pasang dependensi:
@@ -62,7 +63,8 @@ Platform web + server MCP remote untuk membantu pemula vibecoding: dari **ide �
 
 ## Deployment Produksi (Vercel + Neon)
 1. Buat database PostgreSQL di **Neon** dan salin `DATABASE_URL`.
-2. Buat project **Vercel** dari repository ini dan isi seluruh env produksi (`DATABASE_URL`, `BETTER_AUTH_SECRET`, `BETTER_AUTH_URL`, `NEXT_PUBLIC_APP_URL` sesuai domain produksi).
+2. Buat project **Vercel** dari repository ini dan isi seluruh env produksi (`DATABASE_URL`, `BETTER_AUTH_SECRET`, `BETTER_AUTH_URL`, `NEXT_PUBLIC_APP_URL` sesuai domain produksi, serta `API_TOKEN_ENCRYPTION_KEY` jika ingin memisahkan kunci enkripsi token).
+   - *(Catatan shared database: Jika lokal dan Vercel berbagi satu database Neon yang sama, nilai `API_TOKEN_ENCRYPTION_KEY` — atau fallback `BETTER_AUTH_SECRET` bila tidak disetel — harus identik antara keduanya agar tombol **Lihat/Salin** token tidak mengembalikan `409 DECRYPTION_FAILED`.)*
 3. Jalankan migrasi database & seed katalog terhadap database produksi:
    ```bash
    pnpm drizzle-kit migrate

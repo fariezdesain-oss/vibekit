@@ -15,11 +15,35 @@ export interface HarnessSnippetItem {
   code: string;
 }
 
+export interface ResolveConnectOriginInput {
+  envAppUrl?: string | null;
+  envAuthUrl?: string | null;
+  requestHost?: string | null;
+  requestProto?: string | null;
+}
+
 /**
  * Normalizes an app origin or endpoint URL by trimming whitespace and stripping trailing slashes.
  */
 export function normalizeAppOrigin(urlOrOrigin: string): string {
   return urlOrOrigin.trim().replace(/\/+$/, "");
+}
+
+/**
+ * Resolves the canonical public origin for `/app/connect` and `/designkit/connect`
+ * from configured env URLs or incoming request proxy headers.
+ */
+export function resolveConnectAppOrigin(
+  input: ResolveConnectOriginInput,
+): string {
+  const configured =
+    input.envAppUrl?.trim() || input.envAuthUrl?.trim() || "";
+  if (configured) {
+    return normalizeAppOrigin(configured);
+  }
+  const host = input.requestHost?.trim() || "localhost:3000";
+  const proto = input.requestProto?.split(",")[0]?.trim() || "http";
+  return normalizeAppOrigin(`${proto}://${host}`);
 }
 
 /**

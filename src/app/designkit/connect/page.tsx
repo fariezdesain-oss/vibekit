@@ -8,7 +8,7 @@ import {
 } from "@/db/repositories/tokens-repo";
 import { isValidUuid } from "@/lib/api-response";
 import { requireSession } from "@/lib/auth";
-import { normalizeAppOrigin } from "@/lib/mcp-harness-guides";
+import { resolveConnectAppOrigin } from "@/lib/mcp-harness-guides";
 
 export default async function DesignKitConnectPage({
   searchParams,
@@ -28,13 +28,12 @@ export default async function DesignKitConnectPage({
   const projectId =
     rawProjectId && isValidUuid(rawProjectId) ? rawProjectId : undefined;
 
-  const host = reqHeaders.get("host") ?? "localhost:3000";
-  const proto = reqHeaders.get("x-forwarded-proto") ?? "http";
-  const appOrigin = normalizeAppOrigin(
-    process.env.NEXT_PUBLIC_APP_URL ??
-      process.env.BETTER_AUTH_URL ??
-      `${proto}://${host}`,
-  );
+  const appOrigin = resolveConnectAppOrigin({
+    envAppUrl: process.env.NEXT_PUBLIC_APP_URL,
+    envAuthUrl: process.env.BETTER_AUTH_URL,
+    requestHost: reqHeaders.get("host"),
+    requestProto: reqHeaders.get("x-forwarded-proto"),
+  });
 
   return (
     <div className="min-h-screen flex flex-col bg-background">

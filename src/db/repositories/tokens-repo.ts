@@ -1,7 +1,10 @@
 import { and, desc, eq, gt, isNotNull, isNull, or, sql } from "drizzle-orm";
 import { getDb } from "@/db/client";
 import { apiTokens, oauthTokens } from "@/db/schema";
-import type { TokenScope } from "@/lib/schemas/token";
+import type {
+  TokenRevealConflictCode,
+  TokenScope,
+} from "@/lib/schemas/token";
 import {
   decryptApiToken,
   encryptApiToken,
@@ -221,7 +224,7 @@ export type RevealTokenResult =
   | { ok: false; code: "NOT_FOUND" }
   | {
       ok: false;
-      code: "LEGACY_TOKEN_UNRECOVERABLE" | "DECRYPTION_FAILED";
+      code: TokenRevealConflictCode;
       message: string;
     };
 

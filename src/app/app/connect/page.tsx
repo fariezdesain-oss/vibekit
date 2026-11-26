@@ -1,9 +1,11 @@
+import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { ConnectPageClient } from "@/components/connect/ConnectPageClient";
 import { AppHeader } from "@/components/layout/AppHeader";
 import { listProjectsForUser } from "@/db/repositories/projects-repo";
 import { listUserTokens } from "@/db/repositories/tokens-repo";
 import { requireSession } from "@/lib/auth";
+import { resolveConnectAppOrigin } from "@/lib/mcp-harness-guides";
 
 export default async function ConnectPage({
   searchParams,
@@ -15,17 +17,20 @@ export default async function ConnectPage({
     redirect("/login");
   }
 
-  const params = await searchParams;
-  const [tokens, projects] = await Promise.all([
+  const [params, reqHeaders, tokens, projects] = await Promise.all([
+    searchParams,
+    headers(),
     listUserTokens(session.user.id),
     listProjectsForUser(session.user.id, 50),
   ]);
 
-  const baseUrl =
-    process.env.NEXT_PUBLIC_APP_URL ??
-    process.env.BETTER_AUTH_URL ??
-    "http://localhost:3000";
-  const mcpUrl = `${baseUrl.replace(/\/+$/, "")}/api/mcp`;
+  const baseUrl = resolveConnectAppOrigin({
+    envAppUrl: process.env.NEXT_PUBLIC_APP_URL,
+    envAuthUrl: process.env.BETTER_AUTH_URL,
+    requestHost: reqHeaders.get("host"),
+    requestProto: reqHeaders.get("x-forwarded-proto"),
+  });
+  const mcpUrl = `${baseUrl}/api/mcp`;
 
   return (
     <div className="min-h-screen flex flex-col bg-background">
