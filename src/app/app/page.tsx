@@ -19,10 +19,14 @@ export default async function AppHomePage() {
   ]);
   const countsMap = await getTaskCountsMap(rows.map((r) => r.id));
 
+  const IDEA_CARD_PREVIEW_MAX_CHARS = 300;
   const initialProjects = rows.map((p) => ({
     id: p.id,
     title: p.title,
-    idea: p.idea,
+    idea:
+      p.idea.length > IDEA_CARD_PREVIEW_MAX_CHARS
+        ? `${p.idea.slice(0, IDEA_CARD_PREVIEW_MAX_CHARS)}…`
+        : p.idea,
     language: p.language,
     stage: p.stage,
     platforms: p.platforms ?? [],

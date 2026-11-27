@@ -350,7 +350,13 @@ export function detectIdeaSuggestions<T extends IdeaTemplateCandidate>(
     return { platforms: [], storageMode: null, templateSlugs: [] };
   }
 
-  const clauses = trimmed
+  const MAX_SUGGESTION_SCAN_CHARS = 12_000;
+  const scanSource =
+    trimmed.length > MAX_SUGGESTION_SCAN_CHARS
+      ? trimmed.slice(0, MAX_SUGGESTION_SCAN_CHARS)
+      : trimmed;
+
+  const clauses = scanSource
     .toLowerCase()
     .replace(/\bnext\.js\b/g, "nextjs")
     .replace(/\bdexie\.js\b/g, "dexie")

@@ -46,7 +46,7 @@ import type { StarterTemplateItem } from "@/db/repositories/templates-repo";
 import { formatDateId } from "@/lib/format-date";
 import { readApiErrorMessage, readJsonSafe } from "@/lib/http-client";
 import { reconcileProjectsOnRefresh } from "@/lib/live-sync";
-import { IDEA_MAX_LENGTH, IDEA_MIN_LENGTH } from "@/lib/schemas/project";
+import { IDEA_MIN_LENGTH } from "@/lib/schemas/project";
 import { cn } from "@/lib/utils";
 
 export interface DashboardProjectItem {
@@ -144,13 +144,17 @@ export function IdeaHomeClient({
     return () => window.clearTimeout(timer);
   }, [idea]);
 
+  const trimmedIdea = idea.trim();
+  const hasEnoughIdeaText = trimmedIdea.length >= 4;
+  const wordCount = trimmedIdea ? trimmedIdea.split(/\s+/).length : 0;
+
   const templateBySlug = useMemo(
     () => new Map(templates.map((tpl) => [tpl.slug, tpl])),
     [templates],
   );
 
   const pendingSuggestions = useMemo(() => {
-    if (idea.trim().length < 4 || debouncedIdea.trim().length < 4) {
+    if (!hasEnoughIdeaText || debouncedIdea.trim().length < 4) {
       return [];
     }
     return buildPendingIdeaSuggestions({
@@ -163,7 +167,7 @@ export function IdeaHomeClient({
       language,
     });
   }, [
-    idea,
+    hasEnoughIdeaText,
     debouncedIdea,
     templates,
     platforms,
@@ -374,7 +378,6 @@ export function IdeaHomeClient({
                 }
               }}
               rows={4}
-              maxLength={IDEA_MAX_LENGTH}
               className="border-0 bg-transparent px-1 py-1 text-[13px] sm:text-base leading-relaxed focus-visible:outline-none resize-none min-h-[96px] sm:min-h-[140px] max-h-[320px] overflow-y-auto"
             />
 
@@ -524,13 +527,14 @@ export function IdeaHomeClient({
               </div>
 
               <div className="flex items-center gap-1.5 sm:gap-2">
-                <span className="text-[11px] sm:text-xs text-muted">
-                  {idea.trim().length}/{IDEA_MAX_LENGTH}
+                <span className="text-[11px] sm:text-xs text-muted tabular-nums">
+                  {wordCount.toLocaleString("id-ID")} kata ·{" "}
+                  {trimmedIdea.length.toLocaleString("id-ID")} karakter
                 </span>
                 <Button
                   type="submit"
                   size="icon"
-                  disabled={submitting || idea.trim().length < IDEA_MIN_LENGTH}
+                  disabled={submitting || trimmedIdea.length < IDEA_MIN_LENGTH}
                   aria-label="Buat project dari ide"
                   title="Mulai project"
                 >

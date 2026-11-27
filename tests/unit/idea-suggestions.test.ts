@@ -91,6 +91,16 @@ describe("detectIdeaSuggestions", () => {
     expect(mobileSupabase.storageMode).toBe("non_local");
     expect(mobileSupabase.templateSlugs).toEqual(["expo-supabase"]);
   });
+
+  it("handles very long idea strings above 20000 characters quickly", () => {
+    const longIdea =
+      "Aplikasi absensi siswa berbasis website dengan Supabase. " +
+      "Detail modul tambahan sangat panjang. ".repeat(650);
+    expect(longIdea.length).toBeGreaterThan(20_000);
+    const res = detectIdeaSuggestions(longIdea, DEFAULT_STARTER_TEMPLATES);
+    expect(res.platforms).toEqual(["web"]);
+    expect(res.storageMode).toBe("non_local");
+  });
 });
 
 describe("buildPendingIdeaSuggestions", () => {

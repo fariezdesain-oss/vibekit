@@ -4,10 +4,14 @@ import {
   listProjectsForUser,
 } from "@/db/repositories/projects-repo";
 import { getTemplateBySlug } from "@/db/repositories/templates-repo";
-import { apiError, parseJsonBody } from "@/lib/api-response";
+import { apiError } from "@/lib/api-response";
 import { requireSession } from "@/lib/auth";
 import { guardSameOriginSession } from "@/lib/mutation-guard";
-import { createWebProjectSchema } from "@/lib/schemas/project";
+import {
+  CREATE_PROJECT_MAX_BODY_BYTES,
+  createWebProjectSchema,
+} from "@/lib/schemas/project";
+import { readRequestTextWithLimit } from "@/mcp/http-body";
 
 export async function GET() {
   const session = await requireSession();
@@ -25,12 +29,41 @@ export async function POST(request: Request) {
     return guard.response;
   }
 
-  const bodyResult = await parseJsonBody(request);
-  if (!bodyResult.ok) {
-    return bodyResult.response;
+  const contentLengthHeader = request.headers.get("content-length");
+  if (contentLengthHeader) {
+    const contentLength = Number(contentLengthHeader);
+    if (
+      Number.isFinite(contentLength) &&
+      contentLength > CREATE_PROJECT_MAX_BODY_BYTES
+    ) {
+      return apiError(
+        "VALIDATION_FAILED",
+        "Ukuran data ide melebihi batas maksimal 512 KB.",
+        413,
+      );
+    }
   }
 
-  const parsed = createWebProjectSchema.safeParse(bodyResult.data);
+  const bodyRead = await readRequestTextWithLimit(
+    request,
+    CREATE_PROJECT_MAX_BODY_BYTES,
+  );
+  if (!bodyRead.ok) {
+    return apiError(
+      "VALIDATION_FAILED",
+      "Ukuran data ide melebihi batas maksimal 512 KB.",
+      413,
+    );
+  }
+
+  let rawBody: unknown;
+  try {
+    rawBody = JSON.parse(bodyRead.text);
+  } catch {
+    return apiError("VALIDATION_FAILED", "Body JSON tidak valid.", 400);
+  }
+
+  const parsed = createWebProjectSchema.safeParse(rawBody);
   if (!parsed.success) {
     return apiError(
       "VALIDATION_FAILED",

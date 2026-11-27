@@ -81,20 +81,63 @@ describe("Dashboard /api/app/projects routes", () => {
     });
   });
 
-  it("accepts detailed project ideas up to 10000 characters and rejects over 10000", async () => {
+  it("accepts long project ideas above 10000 characters while rejecting below 10", async () => {
     const { createWebProjectSchema, startProjectSchema } = await import(
       "@/lib/schemas/project"
     );
-    const tenThousand = "A".repeat(10_000);
-    expect(createWebProjectSchema.safeParse({ idea: tenThousand }).success).toBe(
+    const fiftyThousand = "A".repeat(50_000);
+    expect(createWebProjectSchema.safeParse({ idea: fiftyThousand }).success).toBe(
       true,
     );
-    expect(startProjectSchema.safeParse({ idea: tenThousand }).success).toBe(
+    expect(startProjectSchema.safeParse({ idea: fiftyThousand }).success).toBe(
       true,
     );
     expect(
-      createWebProjectSchema.safeParse({ idea: "A".repeat(10_001) }).success,
+      createWebProjectSchema.safeParse({ idea: "pendek" }).success,
     ).toBe(false);
+  });
+
+  it("accepts 25000-char idea in POST /api/app/projects and rejects bodies above 512 KB with 413", async () => {
+    requireSessionMock.mockResolvedValue({ user: { id: "u-1" } });
+    const longIdea = "A".repeat(25_000);
+    createProjectTxMock.mockResolvedValue({
+      ok: true,
+      project: {
+        id: "11111111-1111-4111-8111-111111111111",
+        title: "Ide panjang",
+        stage: "idea",
+      },
+    });
+    const { POST } = await import("@/app/api/app/projects/route");
+
+    const okRes = await POST(
+      new Request("http://localhost/api/app/projects", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ idea: longIdea }),
+      }),
+    );
+    expect(okRes.status).toBe(201);
+    expect(createProjectTxMock).toHaveBeenCalledWith(
+      expect.objectContaining({ idea: longIdea }),
+    );
+
+    vi.clearAllMocks();
+    requireSessionMock.mockResolvedValue({ user: { id: "u-1" } });
+
+    const oversizedRes = await POST(
+      new Request("http://localhost/api/app/projects", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ idea: "B".repeat(530_000) }),
+      }),
+    );
+    expect(oversizedRes.status).toBe(413);
+    const oversizedJson = (await oversizedRes.json()) as {
+      error: { code: string };
+    };
+    expect(oversizedJson.error.code).toBe("VALIDATION_FAILED");
+    expect(createProjectTxMock).not.toHaveBeenCalled();
   });
 
   it("returns 400 when template_slug does not match any starter template", async () => {

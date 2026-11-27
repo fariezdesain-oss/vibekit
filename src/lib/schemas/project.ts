@@ -2,7 +2,7 @@ import { z } from "zod";
 import { normalizePlatforms } from "@/core/templates";
 
 export const IDEA_MIN_LENGTH = 10;
-export const IDEA_MAX_LENGTH = 10_000;
+export const CREATE_PROJECT_MAX_BODY_BYTES = 524_288; // 512 KB
 
 export const projectLanguageSchema = z.enum(["id", "en"]);
 export const targetPlatformSchema = z.enum(["web", "desktop", "mobile"]);
@@ -12,11 +12,7 @@ export const startProjectSchema = z.object({
   idea: z
     .string()
     .trim()
-    .min(IDEA_MIN_LENGTH, "Ide aplikasi minimal 10 karakter.")
-    .max(
-      IDEA_MAX_LENGTH,
-      `Ide aplikasi maksimal ${IDEA_MAX_LENGTH.toLocaleString("id-ID")} karakter.`,
-    ),
+    .min(IDEA_MIN_LENGTH, "Ide aplikasi minimal 10 karakter."),
   language: projectLanguageSchema.optional().default("id"),
   platforms: z
     .array(targetPlatformSchema)
@@ -32,11 +28,7 @@ export const createWebProjectSchema = z.object({
   idea: z
     .string()
     .trim()
-    .min(IDEA_MIN_LENGTH, "Ide aplikasi minimal 10 karakter.")
-    .max(
-      IDEA_MAX_LENGTH,
-      `Ide aplikasi maksimal ${IDEA_MAX_LENGTH.toLocaleString("id-ID")} karakter.`,
-    ),
+    .min(IDEA_MIN_LENGTH, "Ide aplikasi minimal 10 karakter."),
   title: z.string().trim().min(1).max(120).optional(),
   language: projectLanguageSchema.optional().default("id"),
   platforms: z
