@@ -1,6 +1,7 @@
-import { and, desc, eq, gt, isNotNull, isNull, or, sql } from "drizzle-orm";
-import { getDb } from "@/db/client";
-import { apiTokens, oauthTokens } from "@/db/schema";
+import { and, count, desc, eq, gt, isNotNull, isNull, or, sql } from "drizzle-orm";
+import { getDb, withTransaction } from "@/db/client";
+import { apiTokens, oauthTokens, projects, users } from "@/db/schema";
+import { awaitForUpdate } from "@/db/tx-helpers";
 import type {
   TokenRevealConflictCode,
   TokenScope,
@@ -227,6 +228,88 @@ export type RevealTokenResult =
       code: TokenRevealConflictCode;
       message: string;
     };
+
+export const MAX_ACTIVE_TOKENS_PER_USER = 50;
+
+export async function createTokenForUserTx(params: {
+  userId: string;
+  name: string;
+  projectId?: string;
+  scopes?: TokenScope[];
+}) {
+  return withTransaction(async (tx) => {
+    const [user] = await awaitForUpdate(
+      tx
+        .select({ id: users.id })
+        .from(users)
+        .where(eq(users.id, params.userId))
+        .limit(1),
+    );
+    if (!user) {
+      return {
+        ok: false as const,
+        code: "NOT_FOUND" as const,
+        message: "Pengguna tidak ditemukan.",
+      };
+    }
+
+    const [activeCount] = await tx
+      .select({ total: count() })
+      .from(apiTokens)
+      .where(
+        and(eq(apiTokens.userId, params.userId), isNull(apiTokens.revokedAt)),
+      );
+    if (Number(activeCount?.total ?? 0) >= MAX_ACTIVE_TOKENS_PER_USER) {
+      return {
+        ok: false as const,
+        code: "CONFLICT" as const,
+        message: `Batas maksimal ${MAX_ACTIVE_TOKENS_PER_USER} token aktif per akun tercapai. Cabut token lama terlebih dahulu.`,
+      };
+    }
+
+    if (params.projectId) {
+      const [ownedProject] = await tx
+        .select({ id: projects.id })
+        .from(projects)
+        .where(
+          and(
+            eq(projects.id, params.projectId),
+            eq(projects.userId, params.userId),
+          ),
+        )
+        .limit(1);
+      if (!ownedProject) {
+        return {
+          ok: false as const,
+          code: "NOT_FOUND" as const,
+          message: "Project tidak ditemukan.",
+        };
+      }
+    }
+
+    const generated = generateApiToken();
+    const encryptedToken = encryptApiToken(generated.plaintext);
+    const normalizedScopes = normalizeScopes(params.scopes);
+    const [created] = await tx
+      .insert(apiTokens)
+      .values({
+        userId: params.userId,
+        name: params.name,
+        prefix: generated.prefix,
+        tokenHash: generated.tokenHash,
+        encryptedToken,
+        projectId: params.projectId ?? null,
+        scopes: normalizedScopes,
+      })
+      .returning(publicTokenColumns);
+
+    return {
+      ok: true as const,
+      token: created,
+      plaintext: generated.plaintext,
+    };
+  });
+}
 
 export async function createTokenForUser(
   userId: string,

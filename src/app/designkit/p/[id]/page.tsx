@@ -189,7 +189,23 @@ export default async function DesignKitProjectPage({
         uiStyleName={formatDesignUiStyleDisplayName(uiStyleSelection)}
         foundations={foundations}
         status={design.status}
-        pages={summary.pages}
+        pages={summary.pages.map((p) => ({
+          id: p.id,
+          key: p.key,
+          title: p.title,
+          purpose: p.purpose,
+          route: p.route,
+          platform: p.platform,
+          featureKeys: p.featureKeys,
+          sections: p.sections,
+          states: p.states,
+          notes: p.notes,
+          position: p.position,
+          status: p.status,
+          version: p.version,
+          lint: p.lint,
+          openComments: p.openComments,
+        }))}
         renderedFrames={renderedFrames}
         comments={(comments ?? []).map((c) => ({
           id: c.id,

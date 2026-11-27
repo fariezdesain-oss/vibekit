@@ -62,7 +62,11 @@ export function SettingsPanel({ name, email }: SettingsPanelProps) {
         setError("Gagal menghapus akun. Silakan coba lagi.");
         return;
       }
-      await authClient.signOut();
+      try {
+        await authClient.signOut();
+      } catch {
+        // Akun dan sesi sudah dihapus di server; lanjutkan redirect.
+      }
       navigating = true;
       startNavigation("/");
       router.push("/");

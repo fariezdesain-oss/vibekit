@@ -10,7 +10,7 @@ import {
   RefreshCw,
   Trash2,
 } from "lucide-react";
-import { useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
@@ -70,6 +70,15 @@ export function TokenManager({
   const [error, setError] = useState<string | null>(null);
   const [bannerToken, setBannerToken] = useState<string | null>(null);
   const [copiedBanner, setCopiedBanner] = useState(false);
+  const copyRowTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const copyBannerTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (copyRowTimerRef.current) clearTimeout(copyRowTimerRef.current);
+      if (copyBannerTimerRef.current) clearTimeout(copyBannerTimerRef.current);
+    };
+  }, []);
 
   function toggleNewScope(scope: TokenScope) {
     setSelectedScopes((prev) => {
@@ -153,8 +162,10 @@ export function TokenManager({
     const ok = await copyToClipboard(plaintext);
     if (!ok) return;
 
+    if (copyRowTimerRef.current) clearTimeout(copyRowTimerRef.current);
     setCopiedRowId(tok.id);
-    setTimeout(() => {
+    copyRowTimerRef.current = setTimeout(() => {
+      copyRowTimerRef.current = null;
       setCopiedRowId((prev) => (prev === tok.id ? null : prev));
     }, 2000);
   }
@@ -316,8 +327,12 @@ export function TokenManager({
     if (!bannerToken) return;
     const ok = await copyToClipboard(bannerToken);
     if (!ok) return;
+    if (copyBannerTimerRef.current) clearTimeout(copyBannerTimerRef.current);
     setCopiedBanner(true);
-    setTimeout(() => setCopiedBanner(false), 2000);
+    copyBannerTimerRef.current = setTimeout(() => {
+      copyBannerTimerRef.current = null;
+      setCopiedBanner(false);
+    }, 2000);
   }
 
   return (

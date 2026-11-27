@@ -56,6 +56,10 @@ export function shouldTrackLinkClick(input: LinkClickTrackingInput): boolean {
       return false;
     }
 
+    if (next.pathname.startsWith("/api/")) {
+      return false;
+    }
+
     if (next.pathname === current.pathname && next.search === current.search) {
       return false;
     }

@@ -81,7 +81,7 @@ export function useProjectEvents(
     enabled: options?.enabled ?? true,
     refetchInterval: 3_000,
     refetchIntervalInBackground: false,
-    queryFn: async () => {
+    queryFn: async ({ signal }) => {
       if (pollStateRef.current.projectId !== projectId) {
         pollStateRef.current = {
           projectId,
@@ -94,13 +94,16 @@ export function useProjectEvents(
       const url = !st.initialized
         ? `/api/app/projects/${projectId}/events?tail=1`
         : `/api/app/projects/${projectId}/events?after=${st.lastId}`;
-      const res = await fetch(url, { cache: "no-store" });
+      const res = await fetch(url, { cache: "no-store", signal });
       if (!res.ok) {
         throw new Error("Polling gagal");
       }
       const data = await readJsonSafe<EventsPollResponse>(res);
       if (!data) {
         throw new Error("Polling gagal");
+      }
+      if (pollStateRef.current.projectId !== projectId) {
+        return data;
       }
 
       if (!st.initialized) {

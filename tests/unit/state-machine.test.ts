@@ -178,5 +178,13 @@ describe("Project state machine", () => {
       }).allowed,
     ).toBe(true);
   });
+
+  it("fails closed for unknown tool names in assertAllowedStageForTool", () => {
+    const res = assertAllowedStageForTool("implementation", "unknown_tool_xyz");
+    expect(res.allowed).toBe(false);
+    if (!res.allowed) {
+      expect(res.code).toBe("FORBIDDEN_STAGE");
+    }
+  });
 });
 

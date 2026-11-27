@@ -229,7 +229,12 @@ export function assertAllowedStageForTool(
     }
 
     default:
-      return { allowed: true };
+      return {
+        allowed: false,
+        code: "FORBIDDEN_STAGE",
+        problem: `Tool "${toolName}" tidak dikenali dalam state machine VibeKit.`,
+        fix: "Gunakan daftar tool VibeKit resmi dan periksa get_project_status.",
+      };
   }
 }
 

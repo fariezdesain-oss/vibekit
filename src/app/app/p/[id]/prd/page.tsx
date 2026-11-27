@@ -2,6 +2,7 @@ import { notFound, redirect } from "next/navigation";
 import { AppHeader } from "@/components/layout/AppHeader";
 import { PrdViewer } from "@/components/prd/PrdViewer";
 import { stageAtLeast } from "@/core/state-machine";
+import { getLatestEventId } from "@/db/repositories/events-repo";
 import { listPrdForProject } from "@/db/repositories/prd-repo";
 import { getProjectSyncStateForProject } from "@/db/repositories/project-sync-repo";
 import { listTasksForProject } from "@/db/repositories/tasks-repo";
@@ -23,9 +24,10 @@ export default async function ProjectPrdPage({
     notFound();
   }
 
-  const [data, tasksData] = await Promise.all([
+  const [data, tasksData, latestEventId] = await Promise.all([
     listPrdForProject(session.user.id, id),
     listTasksForProject(session.user.id, id),
+    getLatestEventId(session.user.id, id),
   ]);
   if (!data) {
     notFound();
@@ -61,6 +63,7 @@ export default async function ProjectPrdPage({
           ...r,
           createdAt: r.createdAt.toISOString(),
         }))}
+        initialLatestEventId={latestEventId}
       />
     </div>
   );

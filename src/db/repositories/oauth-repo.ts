@@ -728,18 +728,27 @@ export async function refreshOAuthTokenTx(params: {
   const refreshHash = hashOAuthValue(params.refreshToken);
   const now = new Date();
 
-  const preLookup = await getDb().execute<{ client_id: string }>(sql`
-    SELECT client_id
+  const preLookup = await getDb().execute<{
+    client_id: string;
+    family_id?: string | null;
+  }>(sql`
+    SELECT client_id, family_id
     FROM oauth_tokens
     WHERE refresh_token_hash = ${refreshHash}
     LIMIT 1
   `);
   const preClientId = preLookup.rows[0]?.client_id;
+  const preFamilyId = preLookup.rows[0]?.family_id ?? null;
   const preResolvedClient = preClientId
     ? await resolveOAuthClient(preClientId)
     : null;
 
   const result = await withTransaction(async (tx) => {
+    if (preFamilyId && typeof tx.execute === "function") {
+      await tx.execute(
+        sql`SELECT pg_advisory_xact_lock(hashtext(${`oauth_family:${preFamilyId}`}))`,
+      );
+    }
     const locked = await tx.execute<{
       id: string;
       family_id?: string | null;
@@ -811,16 +820,18 @@ export async function refreshOAuthTokenTx(params: {
       };
     }
 
-    const client =
-      preResolvedClient && preResolvedClient.clientId === row.client_id
-        ? preResolvedClient
-        : ((
-            await tx
-              .select()
-              .from(oauthClients)
-              .where(eq(oauthClients.clientId, row.client_id))
-              .limit(1)
-          )[0] ?? null);
+    let client =
+      preClientId && preClientId === row.client_id ? preResolvedClient : null;
+    if (!client && (!preClientId || preClientId !== row.client_id)) {
+      const [fallbackRow] = await tx
+        .select()
+        .from(oauthClients)
+        .where(eq(oauthClients.clientId, row.client_id))
+        .limit(1);
+      if (fallbackRow && fallbackRow.registrationType === "dcr") {
+        client = fallbackRow;
+      }
+    }
     if (
       !client ||
       !client.grantTypes.includes("refresh_token") ||
@@ -1081,15 +1092,23 @@ export async function revokeOAuthTokenByValue(params: {
 
   const now = new Date();
   if (tokenRow.familyId) {
-    await getDb()
-      .update(oauthTokens)
-      .set({ revokedAt: now })
-      .where(
-        and(
-          eq(oauthTokens.familyId, tokenRow.familyId),
-          isNull(oauthTokens.revokedAt),
-        ),
-      );
+    const familyId = tokenRow.familyId;
+    await withTransaction(async (tx) => {
+      if (typeof tx.execute === "function") {
+        await tx.execute(
+          sql`SELECT pg_advisory_xact_lock(hashtext(${`oauth_family:${familyId}`}))`,
+        );
+      }
+      await tx
+        .update(oauthTokens)
+        .set({ revokedAt: now })
+        .where(
+          and(
+            eq(oauthTokens.familyId, familyId),
+            isNull(oauthTokens.revokedAt),
+          ),
+        );
+    });
   } else if (tokenRow.revokedAt === null) {
     await getDb()
       .update(oauthTokens)
@@ -1152,16 +1171,24 @@ export async function revokeUserOAuthConnection(
 
   const now = new Date();
   if (target.familyId) {
-    await getDb()
-      .update(oauthTokens)
-      .set({ revokedAt: now })
-      .where(
-        and(
-          eq(oauthTokens.familyId, target.familyId),
-          eq(oauthTokens.userId, userId),
-          isNull(oauthTokens.revokedAt),
-        ),
-      );
+    const familyId = target.familyId;
+    await withTransaction(async (tx) => {
+      if (typeof tx.execute === "function") {
+        await tx.execute(
+          sql`SELECT pg_advisory_xact_lock(hashtext(${`oauth_family:${familyId}`}))`,
+        );
+      }
+      await tx
+        .update(oauthTokens)
+        .set({ revokedAt: now })
+        .where(
+          and(
+            eq(oauthTokens.familyId, familyId),
+            eq(oauthTokens.userId, userId),
+            isNull(oauthTokens.revokedAt),
+          ),
+        );
+    });
   } else {
     await getDb()
       .update(oauthTokens)

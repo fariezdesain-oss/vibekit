@@ -1,4 +1,5 @@
-import { and, asc, count, desc, eq, inArray } from "drizzle-orm";
+import { randomUUID } from "node:crypto";
+import { and, asc, count, desc, eq, inArray, ne } from "drizzle-orm";
 import {
   MAX_COMMENT_ATTACHMENTS,
   type DesignAttachmentKind,
@@ -95,6 +96,7 @@ export async function listDesignCommentsForProject(params: {
       .select({
         id: designComments.id,
         pageId: designComments.pageId,
+        batchId: designComments.batchId,
         pageKey: designPages.key,
         pageTitle: designPages.title,
         vkId: designComments.vkId,
@@ -138,6 +140,36 @@ export async function listDesignCommentsForProject(params: {
   }
 
   const commentIds = rawRows.map((r) => r.id);
+  const rawRowIdSet = new Set(commentIds);
+  const batchIds = Array.from(
+    new Set(
+      rawRows
+        .map((r) => r.batchId)
+        .filter((bid): bid is string => typeof bid === "string" && bid.length > 0),
+    ),
+  );
+  const batchSiblings =
+    batchIds.length > 0
+      ? await getDb()
+          .select({ id: designComments.id, batchId: designComments.batchId })
+          .from(designComments)
+          .where(inArray(designComments.batchId, batchIds))
+      : [];
+
+  const firstRawByBatch = new Map<string, string>();
+  for (const r of rawRows) {
+    if (r.batchId && !firstRawByBatch.has(r.batchId)) {
+      firstRawByBatch.set(r.batchId, r.id);
+    }
+  }
+  const batchBySiblingId = new Map<string, string>();
+  for (const sib of batchSiblings) {
+    if (sib.batchId) batchBySiblingId.set(sib.id, sib.batchId);
+  }
+
+  const allAttachmentCommentIds = Array.from(
+    new Set([...commentIds, ...batchSiblings.map((s) => s.id)]),
+  );
   const attRows = await getDb()
     .select({
       id: designCommentAttachments.id,
@@ -149,14 +181,19 @@ export async function listDesignCommentsForProject(params: {
       createdAt: designCommentAttachments.createdAt,
     })
     .from(designCommentAttachments)
-    .where(inArray(designCommentAttachments.commentId, commentIds))
+    .where(inArray(designCommentAttachments.commentId, allAttachmentCommentIds))
     .orderBy(asc(designCommentAttachments.createdAt));
 
   const attMap = new Map<string, DesignCommentAttachmentMeta[]>();
   for (const att of attRows) {
-    const list = attMap.get(att.commentId) ?? [];
+    const siblingBatchId = batchBySiblingId.get(att.commentId);
+    const targetCommentId =
+      !rawRowIdSet.has(att.commentId) && siblingBatchId
+        ? (firstRawByBatch.get(siblingBatchId) ?? att.commentId)
+        : att.commentId;
+    const list = attMap.get(targetCommentId) ?? [];
     list.push(mapAttachmentRowToMeta(att));
-    attMap.set(att.commentId, list);
+    attMap.set(targetCommentId, list);
   }
 
   return rawRows.map((r) => ({
@@ -350,11 +387,13 @@ export async function createDesignCommentsBatchTx(params: {
     }
 
     const fromVersion = Math.max(1, page.version);
+    const batchId = dedupedTargets.length > 1 ? randomUUID() : null;
     const createdRows = await tx
       .insert(designComments)
       .values(
         dedupedTargets.map((target) => ({
           pageId: page.id,
+          batchId,
           vkId: target.vkId,
           tag: target.tag,
           textSnippet: target.textSnippet.slice(0, 80),
@@ -667,6 +706,7 @@ export async function deleteDesignCommentTx(params: {
           commentId: designComments.id,
           commentStatus: designComments.status,
           pageId: designComments.pageId,
+          batchId: designComments.batchId,
         })
         .from(designComments)
         .innerJoin(designPages, eq(designComments.pageId, designPages.id))
@@ -681,6 +721,31 @@ export async function deleteDesignCommentTx(params: {
         .limit(1),
     );
     if (!row) return null;
+
+    if (row.batchId) {
+      const siblings = await tx
+        .select({
+          id: designComments.id,
+          status: designComments.status,
+        })
+        .from(designComments)
+        .where(
+          and(
+            eq(designComments.pageId, row.pageId),
+            eq(designComments.batchId, row.batchId),
+            ne(designComments.id, row.commentId),
+          ),
+        )
+        .orderBy(asc(designComments.createdAt));
+      const nextOwner =
+        siblings.find((s) => s.status === "open") ?? siblings[0] ?? null;
+      if (nextOwner) {
+        await tx
+          .update(designCommentAttachments)
+          .set({ commentId: nextOwner.id })
+          .where(eq(designCommentAttachments.commentId, row.commentId));
+      }
+    }
 
     const [page] = await awaitForUpdate(
       tx

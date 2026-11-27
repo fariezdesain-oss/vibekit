@@ -395,4 +395,175 @@ describe("DesignKit setup IDOR & plan edit guards", () => {
       expect(unknownPageRes.code).toBe("VALIDATION_FAILED");
     }
   });
+
+  it("enforces post-draft lock on customPalette, preserves customPalette on pattern-only updates, validates primary contrast, and clears customPalette when switching to a preset foundation", async () => {
+    const baseCustomPalette = {
+      name: "Brand Kustom",
+      mode: "light" as const,
+      bg: "#FFFFFF",
+      surface: "#F8FAFC",
+      text: "#0F172A",
+      primary: "#1D4ED8",
+    };
+    let currentDesign = {
+      id: "dp-1",
+      projectId: "proj-1",
+      platform: "web" as const,
+      foundationSlug: null as string | null,
+      uiStyle: "custom" as const,
+      tokensOverride: {
+        colorMode: "light" as const,
+        effectLevel: "balanced" as const,
+        backgroundPattern: "none",
+        customPalette: baseCustomPalette,
+      },
+      userBrief: null,
+      status: "building" as const,
+    };
+    let pageStatuses = [{ key: "beranda", status: "drafted" }];
+
+    mockSelect.mockImplementation(() => ({
+      from: (table: unknown) => ({
+        where: () => {
+          if (table === projects) {
+            return { limit: async () => [{ id: "proj-1" }] };
+          }
+          if (table === designProjects) {
+            return { limit: async () => [currentDesign] };
+          }
+          if (table === designPages) {
+            return Promise.resolve(pageStatuses);
+          }
+          return Promise.resolve([]);
+        },
+      }),
+    }));
+    mockUpdate.mockImplementation(() => ({
+      set: (values: Record<string, unknown>) => ({
+        where: () => ({
+          returning: async () => [{ ...currentDesign, ...values }],
+        }),
+      }),
+    }));
+    mockInsert.mockImplementation(() => ({
+      values: () => ({
+        returning: async () => [{ id: "ev-1", projectId: "proj-1" }],
+      }),
+    }));
+
+    const lowContrastRes = await updateDesignSetupTx({
+      userId: "user-1",
+      projectId: "proj-1",
+      tokensOverride: {
+        colorMode: "light",
+        customPalette: { ...baseCustomPalette, primary: "#808080" },
+      },
+    });
+    expect(lowContrastRes.ok).toBe(false);
+    if (!lowContrastRes.ok) {
+      expect(lowContrastRes.code).toBe("VALIDATION_FAILED");
+    }
+
+    const lockedPaletteRes = await updateDesignSetupTx({
+      userId: "user-1",
+      projectId: "proj-1",
+      tokensOverride: {
+        colorMode: "light",
+        customPalette: { ...baseCustomPalette, primary: "#0F766E" },
+      },
+    });
+    expect(lockedPaletteRes.ok).toBe(false);
+    if (!lockedPaletteRes.ok) {
+      expect(lockedPaletteRes.code).toBe("CONFLICT");
+    }
+
+    const patternPreservedRes = await updateDesignSetupTx({
+      userId: "user-1",
+      projectId: "proj-1",
+      tokensOverride: {
+        colorMode: "light",
+        effectLevel: "balanced",
+        backgroundPattern: "dots",
+      },
+    });
+    expect(patternPreservedRes.ok).toBe(true);
+    if (patternPreservedRes.ok) {
+      expect(patternPreservedRes.design.tokensOverride?.customPalette).toEqual(
+        baseCustomPalette,
+      );
+    }
+
+    pageStatuses = [{ key: "beranda", status: "planned" }];
+    currentDesign = { ...currentDesign, status: "plan_ready" as unknown as "building" };
+    const switchedToPreset = await updateDesignSetupTx({
+      userId: "user-1",
+      projectId: "proj-1",
+      foundationSlug: "netral-bersih",
+    });
+    expect(switchedToPreset.ok).toBe(true);
+    if (switchedToPreset.ok) {
+      expect(switchedToPreset.design.foundationSlug).toBe("netral-bersih");
+      expect(
+        switchedToPreset.design.tokensOverride?.customPalette,
+      ).toBeUndefined();
+    }
+  });
+
+  it("strips customPalette in startDesignProjectTx when a preset foundationSlug is provided", async () => {
+    mockSelect.mockImplementation(() => ({
+      from: (table: unknown) => ({
+        where: () => {
+          if (table === projects) {
+            return { limit: async () => [{ id: "proj-1" }] };
+          }
+          if (table === designProjects) {
+            return { limit: async () => [] };
+          }
+          return { limit: async () => [] };
+        },
+      }),
+    }));
+    mockGetPrdCompleteness.mockResolvedValue({
+      done: ["overview", "target_users", "features", "user_flows", "data_model", "constraints", "success_metrics"],
+      missing: [],
+    });
+
+    let insertedValues: Record<string, unknown> | null = null;
+    mockInsert.mockImplementation((table: unknown) => ({
+      values: (values: Record<string, unknown>) => {
+        if (table === designProjects) {
+          insertedValues = values;
+          return {
+            returning: async () => [{ id: "dp-1", ...values }],
+          };
+        }
+        return {
+          returning: async () => [{ id: "ev-1", ...values }],
+        };
+      },
+    }));
+
+    const res = await startDesignProjectTx({
+      userId: "user-1",
+      projectId: "proj-1",
+      platform: "web",
+      foundationSlug: "netral-bersih",
+      tokensOverride: {
+        colorMode: "light",
+        customPalette: {
+          bg: "#FFFFFF",
+          surface: "#F8FAFC",
+          text: "#0F172A",
+          primary: "#1D4ED8",
+        },
+      },
+    });
+
+    expect(res.ok).toBe(true);
+    expect(insertedValues).not.toBeNull();
+    expect(
+      (insertedValues as unknown as { tokensOverride: Record<string, unknown> | null })
+        .tokensOverride,
+    ).toEqual({ colorMode: "light" });
+  });
 });

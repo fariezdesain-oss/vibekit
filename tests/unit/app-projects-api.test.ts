@@ -115,5 +115,40 @@ describe("Dashboard /api/app/projects routes", () => {
     expect(json.error.code).toBe("VALIDATION_FAILED");
     expect(createProjectTxMock).not.toHaveBeenCalled();
   });
+
+  it("blocks cross-origin POST /api/app/projects and requires fresh session (disableCookieCache)", async () => {
+    requireSessionMock.mockResolvedValue({ user: { id: "u-1" } });
+    const { POST } = await import("@/app/api/app/projects/route");
+
+    const crossOriginRes = await POST(
+      new Request("https://vibekit.app/api/app/projects", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Origin: "https://evil.example",
+        },
+        body: JSON.stringify({
+          idea: "Aplikasi kasir warung dengan stok otomatis",
+        }),
+      }),
+    );
+    expect(crossOriginRes.status).toBe(403);
+    expect(requireSessionMock).not.toHaveBeenCalled();
+
+    const sameOriginRes = await POST(
+      new Request("https://vibekit.app/api/app/projects", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Origin: "https://vibekit.app",
+        },
+        body: JSON.stringify({ idea: "pendek" }),
+      }),
+    );
+    expect(sameOriginRes.status).toBe(400);
+    expect(requireSessionMock).toHaveBeenCalledWith({
+      disableCookieCache: true,
+    });
+  });
 });
 

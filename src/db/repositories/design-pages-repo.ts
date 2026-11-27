@@ -28,6 +28,7 @@ import {
   tasks,
 } from "@/db/schema";
 import { lintDesignPage } from "@/design/lint";
+import { pickReadableContrast } from "@/design/contrast";
 import { sanitizeDesignHtml } from "@/design/sanitize";
 import type {
   DesignCustomPalette,
@@ -118,6 +119,17 @@ export async function saveDesignPlanTx(params: {
         code: "VALIDATION_FAILED" as const,
         errors: validation.errors,
       };
+    }
+
+    if (params.customPalette?.primary) {
+      const contrast = pickReadableContrast(params.customPalette.primary);
+      if (!contrast.ok) {
+        return {
+          ok: false as const,
+          code: "VALIDATION_FAILED" as const,
+          errors: [contrast.message],
+        };
+      }
     }
 
     await tx
@@ -217,7 +229,7 @@ export async function saveDesignPlanTx(params: {
     }
 
     let customPaletteSaved = false;
-    if (params.customPalette) {
+    if (params.customPalette && design.foundationSlug === null) {
       customPaletteSaved = true;
       shouldUpdateTokensOverride = true;
       nextTokensOverride = {
@@ -880,12 +892,45 @@ export async function claimNextDesignWorkTx(userId: string, projectId: string) {
         : [];
 
     const commentIds = comments.map((c) => c.id);
+    const openCommentIdSet = new Set(commentIds);
+    const batchIds =
+      chosen.work_type === "revise"
+        ? Array.from(
+            new Set(
+              comments
+                .map((c) => c.batchId)
+                .filter((bid): bid is string => typeof bid === "string" && bid.length > 0),
+            ),
+          )
+        : [];
+    const batchSiblings =
+      batchIds.length > 0
+        ? await tx
+            .select({ id: designComments.id, batchId: designComments.batchId })
+            .from(designComments)
+            .where(inArray(designComments.batchId, batchIds))
+        : [];
+
+    const firstOpenByBatch = new Map<string, string>();
+    for (const c of comments) {
+      if (c.batchId && !firstOpenByBatch.has(c.batchId)) {
+        firstOpenByBatch.set(c.batchId, c.id);
+      }
+    }
+    const batchBySiblingId = new Map<string, string>();
+    for (const sib of batchSiblings) {
+      if (sib.batchId) batchBySiblingId.set(sib.id, sib.batchId);
+    }
+
+    const attachmentCommentIds = Array.from(
+      new Set([...commentIds, ...batchSiblings.map((s) => s.id)]),
+    );
     const commentAttachments =
-      chosen.work_type === "revise" && commentIds.length > 0
+      chosen.work_type === "revise" && attachmentCommentIds.length > 0
         ? await tx
             .select()
             .from(designCommentAttachments)
-            .where(inArray(designCommentAttachments.commentId, commentIds))
+            .where(inArray(designCommentAttachments.commentId, attachmentCommentIds))
             .orderBy(asc(designCommentAttachments.createdAt))
         : [];
 
@@ -896,18 +941,25 @@ export async function claimNextDesignWorkTx(userId: string, projectId: string) {
         type: chosen.work_type,
         page: claimedPage,
         comments,
-        commentAttachments: commentAttachments.map((row) => ({
-          id: row.id,
-          commentId: row.commentId,
-          projectId: row.projectId,
-          filename: row.filename,
-          mimeType: row.mimeType,
-          kind: row.kind,
-          sizeBytes: row.sizeBytes,
-          dataBase64: row.dataBase64,
-          textContent: row.textContent,
-          createdAt: row.createdAt.toISOString(),
-        })),
+        commentAttachments: commentAttachments.map((row) => {
+          const siblingBatchId = batchBySiblingId.get(row.commentId);
+          const resolvedCommentId =
+            !openCommentIdSet.has(row.commentId) && siblingBatchId
+              ? (firstOpenByBatch.get(siblingBatchId) ?? row.commentId)
+              : row.commentId;
+          return {
+            id: row.id,
+            commentId: resolvedCommentId,
+            projectId: row.projectId,
+            filename: row.filename,
+            mimeType: row.mimeType,
+            kind: row.kind,
+            sizeBytes: row.sizeBytes,
+            dataBase64: row.dataBase64,
+            textContent: row.textContent,
+            createdAt: row.createdAt.toISOString(),
+          };
+        }),
       },
     };
   });

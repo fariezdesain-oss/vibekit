@@ -349,8 +349,12 @@ export function validateAndExtractCommentAttachment(params: {
     };
   }
 
-  const normalizedMime =
-    params.mimeType.split(";")[0]?.trim().toLowerCase() ?? "";
+  const rawMime = params.mimeType.split(";")[0]?.trim().toLowerCase() ?? "";
+  const normalizedMime = /^[a-z0-9!#$&^_.+-]+\/[a-z0-9!#$&^_.+-]+$/.test(
+    rawMime,
+  )
+    ? rawMime
+    : "";
   const ext = getExtensionLower(safeName);
 
   // 1. Check raster images (verify magic bytes before trusting image classification)

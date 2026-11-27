@@ -1,4 +1,5 @@
 import { registerDcrClient } from "@/db/repositories/oauth-repo";
+import { readRequestTextWithLimit } from "@/mcp/http-body";
 import {
   oauthErrorResponse,
   oauthJsonResponse,
@@ -39,9 +40,18 @@ export async function POST(request: Request) {
     );
   }
 
+  const bodyRead = await readRequestTextWithLimit(request, 65_536);
+  if (!bodyRead.ok) {
+    return oauthErrorResponse({
+      error: "invalid_request",
+      description: "Ukuran body registrasi klien melebihi batas 64 KB.",
+      status: 413,
+    });
+  }
+
   let rawBody: unknown;
   try {
-    rawBody = await request.json();
+    rawBody = JSON.parse(bodyRead.text);
   } catch {
     return oauthErrorResponse({
       error: "invalid_client_metadata",

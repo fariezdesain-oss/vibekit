@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import {
   computeProjectSyncState,
   findUncoveredFeatureKeys,
@@ -171,5 +171,33 @@ describe("Upstream-to-downstream project sync state", () => {
       },
     });
     expect(afterTasksAppended.needsSync).toBe(false);
+  });
+
+  it("includes tasks.bulk_deleted in getLatestSyncEventIds so bulk task deletion updates tasksCreatedId watermark", async () => {
+    vi.doMock("@/db/client", () => ({
+      getDb: () => ({
+        select: () => ({
+          from: () => ({
+            where: () => ({
+              groupBy: async () => [
+                { type: "structure.saved", latestId: 20 },
+                { type: "tasks.bulk_deleted", latestId: 25 },
+              ],
+            }),
+          }),
+        }),
+      }),
+    }));
+
+    try {
+      const { getLatestSyncEventIds } = await import(
+        "@/db/repositories/events-repo"
+      );
+      const watermark = await getLatestSyncEventIds("proj-1");
+      expect(watermark.structureSavedId).toBe(20);
+      expect(watermark.tasksCreatedId).toBe(25);
+    } finally {
+      vi.doUnmock("@/db/client");
+    }
   });
 });

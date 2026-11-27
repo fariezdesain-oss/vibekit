@@ -67,6 +67,7 @@ interface MindMapCanvasProps {
   initialStructureApproved?: boolean;
   prdDoneCount?: number;
   initialStructureUpdated?: boolean;
+  initialLatestEventId?: number;
 }
 
 export function MindMapCanvas({
@@ -79,6 +80,7 @@ export function MindMapCanvas({
   initialStructureApproved = false,
   prdDoneCount = 0,
   initialStructureUpdated = false,
+  initialLatestEventId,
 }: MindMapCanvasProps) {
   const router = useRouter();
   const [prevInitialFeatures, setPrevInitialFeatures] = useState(initialFeatures);
@@ -155,6 +157,7 @@ export function MindMapCanvas({
 
   const { isDisconnected } = useProjectEvents(projectId, {
     initialStage: stage,
+    initialLatestEventId,
     onNewEvents: (data) => {
       if (
         data.events.some(

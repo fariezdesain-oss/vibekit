@@ -1,15 +1,15 @@
 import { NextResponse } from "next/server";
 import { submitAnswersTx } from "@/db/repositories/questions-repo";
 import { apiError, isValidUuid } from "@/lib/api-response";
-import { requireSession } from "@/lib/auth";
+import { guardSameOriginSession } from "@/lib/mutation-guard";
 
 export async function POST(
-  _request: Request,
+  request: Request,
   context: { params: Promise<{ id: string }> },
 ) {
-  const session = await requireSession();
-  if (!session) {
-    return apiError("UNAUTHORIZED", "Silakan masuk terlebih dahulu.", 401);
+  const guard = await guardSameOriginSession(request);
+  if (!guard.ok) {
+    return guard.response;
   }
 
   const { id } = await context.params;
@@ -17,7 +17,7 @@ export async function POST(
     return apiError("VALIDATION_FAILED", "ID project tidak valid.", 400);
   }
 
-  const result = await submitAnswersTx(session.user.id, id);
+  const result = await submitAnswersTx(guard.userId, id);
   if (!result.ok) {
     if (result.code === "VALIDATION_FAILED") {
       return apiError(

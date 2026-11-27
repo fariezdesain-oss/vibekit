@@ -3,6 +3,7 @@ import { KanbanBoard } from "@/components/kanban/KanbanBoard";
 import { AppHeader } from "@/components/layout/AppHeader";
 import { stageAtLeast } from "@/core/state-machine";
 import { getDesignProjectSummaryForUser } from "@/db/repositories/design-projects-repo";
+import { getLatestEventId } from "@/db/repositories/events-repo";
 import { getProjectStructure } from "@/db/repositories/features-repo";
 import { getProjectSyncStateForProject } from "@/db/repositories/project-sync-repo";
 import { listTasksForProject } from "@/db/repositories/tasks-repo";
@@ -24,10 +25,11 @@ export default async function ProjectTasksPage({
     notFound();
   }
 
-  const [tasksData, structureData, designProjectSummary] = await Promise.all([
+  const [tasksData, structureData, designProjectSummary, latestEventId] = await Promise.all([
     listTasksForProject(session.user.id, id),
     getProjectStructure(session.user.id, id),
     getDesignProjectSummaryForUser(session.user.id, id),
+    getLatestEventId(session.user.id, id),
   ]);
 
   if (!tasksData) {
@@ -84,6 +86,7 @@ export default async function ProjectTasksPage({
         designPages={designPages}
         initialTasks={serializedTasks}
         features={features}
+        initialLatestEventId={latestEventId}
       />
     </div>
   );

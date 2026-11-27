@@ -18,7 +18,7 @@ import { oauthAuthorizeDecisionSchema } from "@/lib/schemas/oauth";
 export const runtime = "nodejs";
 
 export async function POST(request: Request) {
-  const session = await requireSession();
+  const session = await requireSession({ disableCookieCache: true });
   if (!session) {
     return apiError(
       "UNAUTHORIZED",

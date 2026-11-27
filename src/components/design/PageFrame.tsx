@@ -159,16 +159,14 @@ export function PageFrame({
     );
   }, [commentMode, prototypeMode, inView, renderedSrcDoc]);
 
+  const selectedVkIdsKey =
+    selectedVkIds && selectedVkIds.length > 0
+      ? selectedVkIds.join(",")
+      : (selectedVkId ?? "");
   const effectiveSelectedVkIds = useMemo(
-    () =>
-      selectedVkIds && selectedVkIds.length > 0
-        ? [...selectedVkIds]
-        : selectedVkId
-          ? [selectedVkId]
-          : [],
-    [selectedVkId, selectedVkIds],
+    () => (selectedVkIdsKey ? selectedVkIdsKey.split(",").filter(Boolean) : []),
+    [selectedVkIdsKey],
   );
-  const selectedVkIdsKey = effectiveSelectedVkIds.join(",");
 
   useEffect(() => {
     const win = iframeRef.current?.contentWindow;
@@ -181,7 +179,7 @@ export function PageFrame({
     } else {
       win.postMessage({ type: "vk-clear-selection" }, "*");
     }
-  }, [effectiveSelectedVkIds, selectedVkIdsKey]);
+  }, [effectiveSelectedVkIds]);
 
   useEffect(() => {
     iframePanningRef.current = iframePanning;
@@ -227,7 +225,8 @@ export function PageFrame({
     };
 
     function handleMessage(event: MessageEvent) {
-      if (event.source !== iframeRef.current?.contentWindow) return;
+      const win = iframeRef.current?.contentWindow;
+      if (!win || event.source !== win) return;
 
       const selectParsed = vkSelectMessageSchema.safeParse(event.data);
       if (selectParsed.success) {
@@ -416,6 +415,7 @@ export function PageFrame({
           )}
           <a
             href={`/api/designkit/projects/${projectId}/export/${page.key}.html`}
+            download={`${page.key}.html`}
             className="inline-flex min-h-[36px] sm:min-h-7 items-center gap-1 rounded-[8px] px-2 text-[11px] font-medium text-foreground hover:bg-surface-elevated"
             title="Unduh file HTML halaman ini"
           >

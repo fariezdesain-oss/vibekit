@@ -29,6 +29,34 @@ vi.mock("@/lib/auth", () => ({
 vi.mock("@/db/repositories/tokens-repo", () => ({
   authenticateBearerToken: vi.fn(),
   createTokenForUser: createTokenForUserMock,
+  createTokenForUserTx: vi.fn(
+    async (params: {
+      userId: string;
+      name: string;
+      projectId?: string;
+      scopes?: string[];
+    }) => {
+      if (params.projectId) {
+        const owned = await getProjectForUserMock(params.userId, params.projectId);
+        if (!owned) {
+          return {
+            ok: false as const,
+            code: "NOT_FOUND" as const,
+            message: "Project tidak ditemukan.",
+          };
+        }
+      }
+      return {
+        ok: true as const,
+        ...(await createTokenForUserMock(
+          params.userId,
+          params.name,
+          params.projectId,
+          params.scopes,
+        )),
+      };
+    },
+  ),
   listUserTokens: vi.fn().mockResolvedValue([]),
   revokeUserToken: vi.fn(),
 }));

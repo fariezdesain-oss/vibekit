@@ -6,6 +6,7 @@ import {
 } from "@/db/repositories/features-repo";
 import { apiError, isValidUuid, parseJsonBody } from "@/lib/api-response";
 import { requireSession } from "@/lib/auth";
+import { guardSameOriginSession } from "@/lib/mutation-guard";
 import { dashboardStructureSchema } from "@/lib/schemas/structure";
 
 export async function GET(
@@ -37,9 +38,9 @@ export async function PUT(
   request: Request,
   context: { params: Promise<{ id: string }> },
 ) {
-  const session = await requireSession();
-  if (!session) {
-    return apiError("UNAUTHORIZED", "Silakan masuk terlebih dahulu.", 401);
+  const guard = await guardSameOriginSession(request);
+  if (!guard.ok) {
+    return guard.response;
   }
 
   const { id } = await context.params;
@@ -67,7 +68,7 @@ export async function PUT(
   }
 
   const saved = await replaceProjectStructureTx({
-    userId: session.user.id,
+    userId: guard.userId,
     projectId: id,
     summary: parsed.data.summary,
     features: parsed.data.features,

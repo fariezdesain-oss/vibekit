@@ -26,6 +26,7 @@ export function DesignMdView({ projectId, markdown }: DesignMdViewProps) {
         <div className="flex flex-wrap items-center gap-1.5 sm:gap-2">
           <a
             href={`/api/designkit/projects/${projectId}/design.md`}
+            download="DESIGN.md"
             className={buttonVariants({ variant: "secondary", size: "compact" })}
           >
             <Download className="h-3 w-3" />
@@ -33,6 +34,7 @@ export function DesignMdView({ projectId, markdown }: DesignMdViewProps) {
           </a>
           <a
             href={`/api/designkit/projects/${projectId}/export.zip`}
+            download
             className={buttonVariants({ variant: "primary", size: "compact" })}
           >
             <FileArchive className="h-3 w-3" />

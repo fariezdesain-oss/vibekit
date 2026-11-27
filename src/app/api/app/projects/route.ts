@@ -6,6 +6,7 @@ import {
 import { getTemplateBySlug } from "@/db/repositories/templates-repo";
 import { apiError, parseJsonBody } from "@/lib/api-response";
 import { requireSession } from "@/lib/auth";
+import { guardSameOriginSession } from "@/lib/mutation-guard";
 import { createWebProjectSchema } from "@/lib/schemas/project";
 
 export async function GET() {
@@ -19,9 +20,9 @@ export async function GET() {
 }
 
 export async function POST(request: Request) {
-  const session = await requireSession();
-  if (!session) {
-    return apiError("UNAUTHORIZED", "Silakan masuk terlebih dahulu.", 401);
+  const guard = await guardSameOriginSession(request);
+  if (!guard.ok) {
+    return guard.response;
   }
 
   const bodyResult = await parseJsonBody(request);
@@ -50,7 +51,7 @@ export async function POST(request: Request) {
   }
 
   const created = await createProjectTx({
-    userId: session.user.id,
+    userId: guard.userId,
     idea: parsed.data.idea,
     title: parsed.data.title,
     language: parsed.data.language,

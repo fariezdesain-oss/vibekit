@@ -1,7 +1,7 @@
 "use client";
 
-import { FileText, Image as ImageIcon, Paperclip, X } from "lucide-react";
-import { useEffect, useMemo, useRef } from "react";
+import { FileText, Paperclip, X } from "lucide-react";
+import { useEffect, useRef } from "react";
 import {
   MAX_COMMENT_ATTACHMENTS,
   MAX_COMMENT_ATTACHMENT_BYTES,
@@ -49,6 +49,34 @@ export function validateIncomingAttachmentSelection(params: {
   return { accepted, error };
 }
 
+function AttachmentImageThumb({ file }: { file: File }) {
+  const imgRef = useRef<HTMLImageElement | null>(null);
+
+  useEffect(() => {
+    const img = imgRef.current;
+    if (!img) return;
+    const url = URL.createObjectURL(file);
+    img.src = url;
+    return () => {
+      if (img.src === url) {
+        img.removeAttribute("src");
+      }
+      URL.revokeObjectURL(url);
+    };
+  }, [file]);
+
+  return (
+    // eslint-disable-next-line @next/next/no-img-element -- Local blob preview URL before upload
+    <img
+      ref={imgRef}
+      alt={file.name}
+      width={22}
+      height={22}
+      className="h-[22px] w-[22px] shrink-0 rounded object-cover border border-border"
+    />
+  );
+}
+
 export function CommentAttachmentPicker({
   files,
   disabled = false,
@@ -59,22 +87,6 @@ export function CommentAttachmentPicker({
   compact = false,
 }: CommentAttachmentPickerProps) {
   const inputRef = useRef<HTMLInputElement | null>(null);
-
-  const previewUrls = useMemo(
-    () =>
-      files.map((file) =>
-        file.type.startsWith("image/") ? URL.createObjectURL(file) : null,
-      ),
-    [files],
-  );
-
-  useEffect(() => {
-    return () => {
-      for (const url of previewUrls) {
-        if (url) URL.revokeObjectURL(url);
-      }
-    };
-  }, [previewUrls]);
 
   const atLimit = files.length >= MAX_COMMENT_ATTACHMENTS;
 
@@ -105,24 +117,14 @@ export function CommentAttachmentPicker({
       {files.length > 0 && (
         <div className="flex flex-wrap gap-1.5" role="list" aria-label="Lampiran terpilih">
           {files.map((file, idx) => {
-            const previewUrl = previewUrls[idx];
             return (
               <div
                 key={`${file.name}-${file.size}-${file.lastModified}-${idx}`}
                 role="listitem"
                 className="flex max-w-full items-center gap-1.5 rounded-[7px] border border-border bg-background px-1.5 py-1 text-[10.5px] text-foreground"
               >
-                {previewUrl ? (
-                  // eslint-disable-next-line @next/next/no-img-element -- Local blob preview URL before upload
-                  <img
-                    src={previewUrl}
-                    alt={file.name}
-                    width={22}
-                    height={22}
-                    className="h-[22px] w-[22px] shrink-0 rounded object-cover border border-border"
-                  />
-                ) : file.type.startsWith("image/") ? (
-                  <ImageIcon className="h-3.5 w-3.5 shrink-0 text-accent" aria-hidden="true" />
+                {file.type.startsWith("image/") ? (
+                  <AttachmentImageThumb file={file} />
                 ) : (
                   <FileText className="h-3.5 w-3.5 shrink-0 text-accent" aria-hidden="true" />
                 )}

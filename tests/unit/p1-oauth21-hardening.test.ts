@@ -36,6 +36,79 @@ describe("P1-1 / P1-2 / P1-3: OAuth 2.1 reuse detection, resource validation, co
     ).toBe(false);
   });
 
+  it("refreshOAuthTokenTx fails closed when expired/revoked CIMD client fails resolveOAuthClient despite stale oauth_clients row", async () => {
+    const { oauthClients } = await import("@/db/schema");
+    const fetchSpy = vi
+      .spyOn(globalThis, "fetch")
+      .mockResolvedValue(new Response("Not Found", { status: 404 }));
+
+    vi.doMock("@/db/client", () => {
+      const dbMock = {
+        execute: async () => ({
+          rows: [
+            {
+              id: "tok-cimd-1",
+              family_id: "fam-cimd-1",
+              client_id: "https://cimd.example/client.json",
+              client_name: "Stale CIMD",
+              user_id: "u-1",
+              scopes: ["vibekit", "offline_access"],
+              resource: "https://vibekit.app/api/oauth/mcp",
+              refresh_expires_at: new Date(Date.now() + 60_000),
+              revoked_at: null,
+            },
+          ],
+        }),
+        select: () => ({
+          from: (table: unknown) => ({
+            where: () => ({
+              limit: async () =>
+                table === oauthClients
+                  ? [
+                      {
+                        id: "c-cimd-stale",
+                        clientId: "https://cimd.example/client.json",
+                        registrationType: "cimd",
+                        clientName: "Stale CIMD",
+                        clientSecretHash: null,
+                        redirectUris: ["https://cimd.example/cb"],
+                        grantTypes: ["authorization_code", "refresh_token"],
+                        tokenEndpointAuthMethod: "none",
+                        metadataFetchedAt: new Date(Date.now() - 2 * 60 * 60_000),
+                        createdAt: new Date(),
+                      },
+                    ]
+                  : [],
+            }),
+          }),
+        }),
+      };
+      return {
+        getDb: () => dbMock,
+        withTransaction: async (fn: (tx: unknown) => Promise<unknown>) =>
+          fn(dbMock),
+      };
+    });
+
+    try {
+      const { refreshOAuthTokenTx } = await import(
+        "@/db/repositories/oauth-repo"
+      );
+      const res = await refreshOAuthTokenTx({
+        refreshToken: "vkr_stale_cimd",
+        clientId: "https://cimd.example/client.json",
+      });
+
+      expect(res.ok).toBe(false);
+      if (!res.ok) {
+        expect(res.error).toBe("invalid_client");
+      }
+    } finally {
+      fetchSpy.mockRestore();
+      vi.doUnmock("@/db/client");
+    }
+  });
+
   it("refreshOAuthTokenTx fails closed when client record does not exist", async () => {
     vi.doMock("@/db/client", () => {
       const dbMock = {
@@ -317,11 +390,12 @@ describe("P1-1 / P1-2 / P1-3: OAuth 2.1 reuse detection, resource validation, co
     }
   });
 
-  it("POST /api/oauth/authorize/decision rejects missing or forged consent_token", async () => {
+  it("POST /api/oauth/authorize/decision rejects missing or forged consent_token and enforces fresh session", async () => {
+    const requireSessionMock = vi.fn().mockResolvedValue({
+      user: { id: "u-1", email: "u@example.com" },
+    });
     vi.doMock("@/lib/auth", () => ({
-      requireSession: async () => ({
-        user: { id: "u-1", email: "u@example.com" },
-      }),
+      requireSession: requireSessionMock,
     }));
     vi.doMock("@/db/repositories/oauth-repo", () => ({
       resolveOAuthClient: vi.fn().mockResolvedValue({
@@ -376,6 +450,9 @@ describe("P1-1 / P1-2 / P1-3: OAuth 2.1 reuse detection, resource validation, co
         }),
       );
       expect(forgedRes.status).toBe(403);
+      expect(requireSessionMock).toHaveBeenCalledWith({
+        disableCookieCache: true,
+      });
     } finally {
       vi.doUnmock("@/lib/auth");
       vi.doUnmock("@/db/repositories/oauth-repo");

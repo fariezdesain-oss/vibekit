@@ -389,7 +389,9 @@ export function adaptPageShellBgForPattern(sanitizedHtml: string): string {
           },
         });
 
-        return modified ? `${openTag}${csstree.generate(ast)}${closeTag}` : fullMatch;
+        return modified
+          ? `${openTag}${csstree.generate(ast).replaceAll("<", "\\3c ")}${closeTag}`
+          : fullMatch;
       } catch {
         return fullMatch;
       }

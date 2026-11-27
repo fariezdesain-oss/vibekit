@@ -1,16 +1,16 @@
 import { NextResponse } from "next/server";
 import { upsertAnswerTx } from "@/db/repositories/questions-repo";
 import { apiError, isValidUuid, parseJsonBody } from "@/lib/api-response";
-import { requireSession } from "@/lib/auth";
+import { guardSameOriginSession } from "@/lib/mutation-guard";
 import { saveAnswerItemSchema } from "@/lib/schemas/questions";
 
 export async function PUT(
   request: Request,
   context: { params: Promise<{ id: string }> },
 ) {
-  const session = await requireSession();
-  if (!session) {
-    return apiError("UNAUTHORIZED", "Silakan masuk terlebih dahulu.", 401);
+  const guard = await guardSameOriginSession(request);
+  if (!guard.ok) {
+    return guard.response;
   }
 
   const { id } = await context.params;
@@ -32,7 +32,7 @@ export async function PUT(
     );
   }
 
-  const saved = await upsertAnswerTx(session.user.id, id, parsed.data);
+  const saved = await upsertAnswerTx(guard.userId, id, parsed.data);
   if (!saved.ok) {
     if (saved.code === "VALIDATION_FAILED") {
       return apiError("VALIDATION_FAILED", saved.message, 400);

@@ -658,9 +658,14 @@ export function DesignWorkspace({
         setCanvasFullscreen(false);
       }
     };
+    let focusResetTimer: number | null = null;
     const onWindowFocus = () => {
       if (openingFileDialogRef.current) {
-        window.setTimeout(() => {
+        if (focusResetTimer !== null) {
+          window.clearTimeout(focusResetTimer);
+        }
+        focusResetTimer = window.setTimeout(() => {
+          focusResetTimer = null;
           openingFileDialogRef.current = false;
         }, 300);
       }
@@ -668,6 +673,9 @@ export function DesignWorkspace({
     document.addEventListener("fullscreenchange", onFullscreenChange);
     window.addEventListener("focus", onWindowFocus);
     return () => {
+      if (focusResetTimer !== null) {
+        window.clearTimeout(focusResetTimer);
+      }
       document.body.style.overflow = prevOverflow;
       document.removeEventListener("fullscreenchange", onFullscreenChange);
       window.removeEventListener("focus", onWindowFocus);
@@ -1353,6 +1361,7 @@ export function DesignWorkspace({
 
             <a
               href={`/api/designkit/projects/${projectId}/export.zip`}
+              download
               className={buttonVariants({
                 variant: "secondary",
                 size: "compact",

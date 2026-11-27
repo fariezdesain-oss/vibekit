@@ -489,6 +489,7 @@ export const designComments = pgTable(
     pageId: uuid("page_id")
       .notNull()
       .references(() => designPages.id, { onDelete: "cascade" }),
+    batchId: uuid("batch_id"),
     vkId: text("vk_id").notNull(),
     tag: text("tag").notNull(),
     textSnippet: text("text_snippet").notNull().default(""),

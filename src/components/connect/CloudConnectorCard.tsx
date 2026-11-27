@@ -1,7 +1,7 @@
 "use client";
 
 import { Check, Cloud, Copy, Globe, Trash2, Unplug } from "lucide-react";
-import { useEffect, useState, useSyncExternalStore } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 
@@ -37,6 +37,13 @@ export function CloudConnectorCard({
   const [loadingConnections, setLoadingConnections] = useState(true);
   const [revokingId, setRevokingId] = useState<string | null>(null);
   const [revokeError, setRevokeError] = useState<string | null>(null);
+  const copyTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (copyTimerRef.current) clearTimeout(copyTimerRef.current);
+    };
+  }, []);
 
   useEffect(() => {
     let cancelled = false;
@@ -76,8 +83,12 @@ export function CloudConnectorCard({
   async function copyUrl(key: string, value: string) {
     try {
       await navigator.clipboard.writeText(value);
+      if (copyTimerRef.current) clearTimeout(copyTimerRef.current);
       setCopiedKey(key);
-      setTimeout(() => setCopiedKey(null), 1800);
+      copyTimerRef.current = setTimeout(() => {
+        copyTimerRef.current = null;
+        setCopiedKey(null);
+      }, 1800);
     } catch {
       // ignore clipboard restrictions
     }

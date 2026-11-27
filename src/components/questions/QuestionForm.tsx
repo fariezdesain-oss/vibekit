@@ -68,6 +68,7 @@ export function QuestionForm({
   platforms = [],
   storageMode = null,
   questions,
+  initialLatestEventId,
 }: {
   projectId: string;
   initialStage: ProjectStage;
@@ -77,6 +78,7 @@ export function QuestionForm({
   platforms?: TargetPlatform[];
   storageMode?: StorageMode | null;
   questions: QuestionWithAnswerItem[];
+  initialLatestEventId?: number;
 }) {
   const router = useRouter();
   const [prevQuestions, setPrevQuestions] = useState(questions);
@@ -97,6 +99,8 @@ export function QuestionForm({
   const [submitting, setSubmitting] = useState(false);
   const [submitError, setSubmitError] = useState<string | null>(null);
   const timersRef = useRef<Map<string, ReturnType<typeof setTimeout>>>(new Map());
+  const failedKeysRef = useRef<Set<string>>(new Set());
+  const requestSeqRef = useRef<Map<string, number>>(new Map());
   const answersRef = useRef(answersMap);
 
   if (questions !== prevQuestions) {
@@ -110,6 +114,7 @@ export function QuestionForm({
 
   const { isDisconnected } = useProjectEvents(projectId, {
     initialStage,
+    initialLatestEventId,
     onNewEvents: () => {
       router.refresh();
     },
@@ -144,6 +149,8 @@ export function QuestionForm({
       value: string | string[] | null,
       skipped: boolean,
     ): Promise<boolean> => {
+      const seq = (requestSeqRef.current.get(key) ?? 0) + 1;
+      requestSeqRef.current.set(key, seq);
       setSaveState("saving");
       try {
         const res = await fetch(`/api/app/projects/${projectId}/answers`, {
@@ -151,10 +158,24 @@ export function QuestionForm({
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({ key, value, skipped }),
         });
-        setSaveState(res.ok ? "saved" : "error");
-        return res.ok;
+        const isLatestForKey = requestSeqRef.current.get(key) === seq;
+        if (res.ok) {
+          if (isLatestForKey) {
+            failedKeysRef.current.delete(key);
+            setSaveState(failedKeysRef.current.size > 0 ? "error" : "saved");
+          }
+          return true;
+        }
+        if (isLatestForKey) {
+          failedKeysRef.current.add(key);
+          setSaveState("error");
+        }
+        return false;
       } catch {
-        setSaveState("error");
+        if (requestSeqRef.current.get(key) === seq) {
+          failedKeysRef.current.add(key);
+          setSaveState("error");
+        }
         return false;
       }
     },
@@ -361,16 +382,25 @@ export function QuestionForm({
         }
       }
 
+      const keysToFlush = new Set<string>([
+        ...timersRef.current.keys(),
+        ...failedKeysRef.current,
+      ]);
       let allSaved = true;
-      for (const [key, timer] of timersRef.current.entries()) {
-        clearTimeout(timer);
+      for (const key of keysToFlush) {
+        const timer = timersRef.current.get(key);
+        if (timer) {
+          clearTimeout(timer);
+          timersRef.current.delete(key);
+        }
         const st = answersRef.current[key];
         if (st) {
           const ok = await persistAnswer(key, st.value, st.skipped);
           if (!ok) allSaved = false;
+        } else {
+          failedKeysRef.current.delete(key);
         }
       }
-      timersRef.current.clear();
 
       for (const item of pendingCustomSaves) {
         const ok = await persistAnswer(item.key, item.value, item.skipped);

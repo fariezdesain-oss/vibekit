@@ -58,6 +58,7 @@ interface PrdViewerProps {
   syncState?: ProjectSyncState;
   initialSections: PrdSectionViewItem[];
   initialRevisions: PrdRevisionItem[];
+  initialLatestEventId?: number;
 }
 
 export function PrdViewer({
@@ -68,6 +69,7 @@ export function PrdViewer({
   syncState = EMPTY_SYNC_STATE,
   initialSections,
   initialRevisions,
+  initialLatestEventId,
 }: PrdViewerProps) {
   const router = useRouter();
   const [prevInitialSections, setPrevInitialSections] = useState(initialSections);
@@ -104,6 +106,7 @@ export function PrdViewer({
 
   const { isDisconnected } = useProjectEvents(projectId, {
     initialStage: stage,
+    initialLatestEventId,
     onNewEvents: (data) => {
       if (
         data.stageChanged ||
@@ -331,6 +334,7 @@ export function PrdViewer({
           <div className="grid grid-cols-2 gap-1.5 border-t border-border pt-2.5 md:flex md:flex-col md:space-y-2 md:pt-3">
             <a
               href={`/api/app/projects/${projectId}/prd.md`}
+              download="prd.md"
               className={buttonVariants({
                 variant: "secondary",
                 size: "sm",

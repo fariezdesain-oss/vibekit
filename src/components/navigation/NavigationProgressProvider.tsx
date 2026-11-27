@@ -26,7 +26,7 @@ const SAFETY_TIMEOUT_MS = 15_000;
 function NavigationCompletionWatcher({
   onRouteCommit,
 }: {
-  onRouteCommit: () => void;
+  onRouteCommit: (committedRouteKey: string, isInitial: boolean) => void;
 }) {
   const pathname = usePathname();
   const searchParams = useSearchParams();
@@ -34,8 +34,9 @@ function NavigationCompletionWatcher({
   const prevKeyRef = useRef<string | null>(null);
 
   useEffect(() => {
-    if (prevKeyRef.current !== null && prevKeyRef.current !== routeKey) {
-      onRouteCommit();
+    const isInitial = prevKeyRef.current === null;
+    if (isInitial || prevKeyRef.current !== routeKey) {
+      onRouteCommit(routeKey, isInitial);
     }
     prevKeyRef.current = routeKey;
   }, [routeKey, onRouteCommit]);
@@ -50,6 +51,7 @@ export function NavigationProgressProvider() {
   const [label, setLabel] = useState("Memuat halaman...");
 
   const phaseRef = useRef<ProgressPhase>("idle");
+  const currentRouteKeyRef = useRef<string>("");
   const trickleTimerRef = useRef<number | null>(null);
   const pillTimerRef = useRef<number | null>(null);
   const completeTimerRef = useRef<number | null>(null);
@@ -136,20 +138,26 @@ export function NavigationProgressProvider() {
     [clearAllTimers, resetProgress],
   );
 
-  const handleRouteCommit = useCallback(() => {
-    if (phaseRef.current !== "loading") {
-      return;
-    }
-    if (rafRef.current !== null) {
-      window.cancelAnimationFrame(rafRef.current);
-    }
-    rafRef.current = window.requestAnimationFrame(() => {
-      rafRef.current = null;
-      completeNavigation();
-    });
-  }, [completeNavigation]);
+  const handleRouteCommit = useCallback(
+    (committedRouteKey: string, isInitial: boolean) => {
+      currentRouteKeyRef.current = committedRouteKey;
+      if (isInitial || phaseRef.current !== "loading") {
+        return;
+      }
+      if (rafRef.current !== null) {
+        window.cancelAnimationFrame(rafRef.current);
+      }
+      rafRef.current = window.requestAnimationFrame(() => {
+        rafRef.current = null;
+        completeNavigation();
+      });
+    },
+    [completeNavigation],
+  );
 
   useEffect(() => {
+    currentRouteKeyRef.current = `${window.location.pathname}${window.location.search}`;
+
     function handleDocumentClick(event: MouseEvent) {
       const target = event.target;
       if (!(target instanceof Element)) {
@@ -180,7 +188,15 @@ export function NavigationProgressProvider() {
     }
 
     function handlePopState() {
-      beginNavigation(`${window.location.pathname}${window.location.search}`);
+      const nextRouteKey = `${window.location.pathname}${window.location.search}`;
+      const normalizedCurrent = currentRouteKeyRef.current.endsWith("?")
+        ? currentRouteKeyRef.current.slice(0, -1)
+        : currentRouteKeyRef.current;
+      if (nextRouteKey === normalizedCurrent) {
+        return;
+      }
+      currentRouteKeyRef.current = nextRouteKey;
+      beginNavigation(nextRouteKey);
     }
 
     function handlePageShow(event: PageTransitionEvent) {
@@ -189,7 +205,7 @@ export function NavigationProgressProvider() {
       }
     }
 
-    document.addEventListener("click", handleDocumentClick, true);
+    document.addEventListener("click", handleDocumentClick);
     window.addEventListener("popstate", handlePopState);
     window.addEventListener("pageshow", handlePageShow);
 
@@ -202,7 +218,7 @@ export function NavigationProgressProvider() {
     });
 
     return () => {
-      document.removeEventListener("click", handleDocumentClick, true);
+      document.removeEventListener("click", handleDocumentClick);
       window.removeEventListener("popstate", handlePopState);
       window.removeEventListener("pageshow", handlePageShow);
       unsubscribe();

@@ -1,6 +1,7 @@
 import * as csstree from "css-tree";
 import { describe, expect, it } from "vitest";
 import { DEFAULT_DESIGN_FOUNDATIONS } from "@/design/foundations/catalog";
+import { sanitizeDesignHtml } from "@/design/sanitize";
 import {
   adaptPageShellBgForPattern,
   buildInteractiveStyleCss,
@@ -461,5 +462,31 @@ describe("DesignKit Style Kit base/motion CSS and renderFrameHtml injection", ()
     });
     expect(withNone).toContain("body.vk-style-maximalism:not([data-vk-pattern])");
     expect(withNone).toContain("background-image: none;");
+  });
+
+  it("keeps '<' escaped in <style> blocks after adaptPageShellBgForPattern so </style><meta> breakouts cannot happen", () => {
+    const raw = `
+      <style>
+        .app-shell {
+          min-height: 100vh;
+          background: var(--vk-color-bg);
+          content: "\\3c /style>\\3c meta http-equiv=refresh content='0;url=https://evil.example'>";
+        }
+      </style>
+      <main class="app-shell"><h1>Dasbor</h1><p>Konten halaman aman dengan teks cukup panjang.</p></main>
+    `;
+    const sanitized = sanitizeDesignHtml(raw);
+    const rendered = renderFrameHtml({
+      sanitizedHtml: sanitized.html,
+      tokens: resolveDesignTokens(null, null, "neo-brutalism"),
+      platform: "web",
+      uiStyle: "neo-brutalism",
+    });
+
+    const bodyStart = rendered.html.indexOf("<body");
+    const bodyHtml = rendered.html.slice(bodyStart);
+    expect(bodyHtml).not.toMatch(/<\/style>\s*<meta/i);
+    expect(bodyHtml).not.toMatch(/<meta\b/i);
+    expect(bodyHtml).toContain("\\3c /style>");
   });
 });

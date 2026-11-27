@@ -1,7 +1,6 @@
 import { NextResponse } from "next/server";
-import { getProjectForUser } from "@/db/repositories/projects-repo";
 import {
-  createTokenForUser,
+  createTokenForUserTx,
   listUserTokens,
 } from "@/db/repositories/tokens-repo";
 import { apiError, parseJsonBody } from "@/lib/api-response";
@@ -10,8 +9,6 @@ import { verifySameOriginMutation } from "@/lib/csrf";
 import { buildRateLimitHeaders, checkRateLimit } from "@/lib/ratelimit";
 import { createTokenSchema } from "@/lib/schemas/token";
 
-const MAX_ACTIVE_TOKENS_PER_USER = 50;
-
 export async function GET() {
   const session = await requireSession();
   if (!session) {
@@ -19,7 +16,15 @@ export async function GET() {
   }
 
   const tokens = await listUserTokens(session.user.id);
-  return NextResponse.json({ tokens });
+  return NextResponse.json(
+    { tokens },
+    {
+      headers: {
+        "Cache-Control": "private, no-store",
+        "X-Content-Type-Options": "nosniff",
+      },
+    },
+  );
 }
 
 export async function POST(request: Request) {
@@ -63,37 +68,29 @@ export async function POST(request: Request) {
     );
   }
 
-  const existingTokens = await listUserTokens(session.user.id);
-  if (existingTokens.length >= MAX_ACTIVE_TOKENS_PER_USER) {
-    return apiError(
-      "CONFLICT",
-      `Batas maksimal ${MAX_ACTIVE_TOKENS_PER_USER} token aktif per akun tercapai. Cabut token lama terlebih dahulu.`,
-      409,
-    );
-  }
-
-  if (parsed.data.projectId) {
-    const ownedProject = await getProjectForUser(
-      session.user.id,
-      parsed.data.projectId,
-    );
-    if (!ownedProject) {
-      return apiError("NOT_FOUND", "Project tidak ditemukan.", 404);
-    }
-  }
-
-  const result = await createTokenForUser(
-    session.user.id,
-    parsed.data.name,
-    parsed.data.projectId,
-    parsed.data.scopes,
-  );
-
-  return NextResponse.json(result, {
-    status: 201,
-    headers: {
-      "Cache-Control": "no-store",
-    },
+  const result = await createTokenForUserTx({
+    userId: session.user.id,
+    name: parsed.data.name,
+    projectId: parsed.data.projectId,
+    scopes: parsed.data.scopes,
   });
+
+  if (!result.ok) {
+    return apiError(
+      result.code,
+      result.message,
+      result.code === "CONFLICT" ? 409 : 404,
+    );
+  }
+
+  return NextResponse.json(
+    { token: result.token, plaintext: result.plaintext },
+    {
+      status: 201,
+      headers: {
+        "Cache-Control": "no-store",
+      },
+    },
+  );
 }
 

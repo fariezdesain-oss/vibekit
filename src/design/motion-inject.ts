@@ -15,9 +15,8 @@ export function injectMotionRuntimeIntoSrcDoc(
   if (!nonceMatch) return renderedSrcDoc;
   const nonce = nonceMatch[1]!;
   const safeCode = motionRuntimeCode.replace(/<\/script/gi, "<\\/script");
-  return renderedSrcDoc.replace(
-    "</body>",
-    () => `<script nonce="${nonce}" id="vk-motion-runtime">${safeCode}</script>\n</body>`,
-  );
+  const closeIdx = renderedSrcDoc.lastIndexOf("</body>");
+  if (closeIdx === -1) return renderedSrcDoc;
+  return `${renderedSrcDoc.slice(0, closeIdx)}<script nonce="${nonce}" id="vk-motion-runtime">${safeCode}</script>\n${renderedSrcDoc.slice(closeIdx)}`;
 }
 

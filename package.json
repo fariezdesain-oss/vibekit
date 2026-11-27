@@ -9,6 +9,7 @@
     "prebuild": "node scripts/build-motion-runtime.mjs",
     "build": "next build",
     "start": "next start",
+    "db:migrate": "drizzle-kit migrate",
     "check:env": "node scripts/check-env.mjs",
     "typecheck": "next typegen && tsc --noEmit",
     "lint": "eslint",

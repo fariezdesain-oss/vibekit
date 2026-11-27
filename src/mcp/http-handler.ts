@@ -274,7 +274,16 @@ export async function handleScopedMcpHttpRequest(
   await server.connect(transport);
 
   try {
-    return await transport.handleRequest(request, { parsedBody });
+    const response = await transport.handleRequest(request, { parsedBody });
+    const headers = new Headers(response.headers);
+    if (!headers.has("Cache-Control")) {
+      headers.set("Cache-Control", "no-store");
+    }
+    return new Response(response.body, {
+      status: response.status,
+      statusText: response.statusText,
+      headers,
+    });
   } finally {
     await server.close();
   }

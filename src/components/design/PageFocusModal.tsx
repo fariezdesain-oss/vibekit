@@ -209,7 +209,8 @@ export function PageFocusModal({
 
   useEffect(() => {
     function handleFocusMessage(event: MessageEvent) {
-      if (event.source !== focusIframeRef.current?.contentWindow) return;
+      const win = focusIframeRef.current?.contentWindow;
+      if (!win || event.source !== win) return;
       const parsed = vkActionMessageSchema.safeParse(event.data);
       if (parsed.success) {
         setFocusDummyAction(parsed.data);
@@ -376,6 +377,7 @@ export function PageFocusModal({
           <div className="flex flex-wrap items-center gap-1.5 sm:gap-2">
             <a
               href={`/api/designkit/projects/${projectId}/export/${page.key}.html`}
+              download={`${page.key}.html`}
               className="inline-flex h-8 sm:h-7 items-center gap-1 rounded-[7px] border border-border bg-surface-elevated px-2 text-[11px] font-medium text-foreground hover:border-accent/50"
             >
               <Download className="h-3 w-3" aria-hidden="true" />

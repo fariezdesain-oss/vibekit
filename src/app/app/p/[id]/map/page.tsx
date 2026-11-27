@@ -6,7 +6,10 @@ import {
   computeProjectSyncState,
   findUncoveredFeatureKeys,
 } from "@/core/sync-state";
-import { getLatestSyncEventIds } from "@/db/repositories/events-repo";
+import {
+  getLatestEventId,
+  getLatestSyncEventIds,
+} from "@/db/repositories/events-repo";
 import { getProjectStructure } from "@/db/repositories/features-repo";
 import { listPrdForProject } from "@/db/repositories/prd-repo";
 import { listTasksForProject } from "@/db/repositories/tasks-repo";
@@ -28,11 +31,12 @@ export default async function ProjectMapPage({
     notFound();
   }
 
-  const [data, prdData, tasksData, syncEvents] = await Promise.all([
+  const [data, prdData, tasksData, syncEvents, latestEventId] = await Promise.all([
     getProjectStructure(session.user.id, id),
     listPrdForProject(session.user.id, id),
     listTasksForProject(session.user.id, id),
     getLatestSyncEventIds(id),
+    getLatestEventId(session.user.id, id),
   ]);
   if (!data) {
     notFound();
@@ -102,6 +106,7 @@ export default async function ProjectMapPage({
           syncState.prdNeedsUpdate ||
           syncState.tasksNeedsUpdate
         }
+        initialLatestEventId={latestEventId}
       />
     </div>
   );

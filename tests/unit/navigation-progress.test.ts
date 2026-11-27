@@ -78,6 +78,18 @@ describe("navigation-progress core helpers", () => {
         href: "/app/connect?projectId=abc",
       }),
     ).toBe(false);
+    expect(
+      shouldTrackLinkClick({
+        ...baseClick,
+        href: "/api/designkit/projects/123/export.zip",
+      }),
+    ).toBe(false);
+    expect(
+      shouldTrackLinkClick({
+        ...baseClick,
+        href: "/api/app/projects/123/prd.md",
+      }),
+    ).toBe(false);
   });
 
   it("maps VibeKit and DesignKit routes to specific Indonesian labels", () => {

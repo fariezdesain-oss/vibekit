@@ -13,6 +13,7 @@ const SYNC_EVENT_TYPES = [
   "tasks.bulk_updated",
   "task.updated",
   "task.deleted",
+  "tasks.bulk_deleted",
 ] as const;
 
 async function deleteEventsWhereInTx(
@@ -203,6 +204,7 @@ export async function getLatestSyncEventIds(
     byType.get("tasks.bulk_updated") ?? 0,
     byType.get("task.updated") ?? 0,
     byType.get("task.deleted") ?? 0,
+    byType.get("tasks.bulk_deleted") ?? 0,
   );
   return {
     answersSubmittedId: byType.get("answers.submitted") ?? 0,

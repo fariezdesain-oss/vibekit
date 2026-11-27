@@ -2,7 +2,7 @@
 
 import { Check, Copy, Download, FolderGit2, Plus, Sparkles } from "lucide-react";
 import Link from "next/link";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
@@ -39,6 +39,13 @@ export function ConnectPageClient({
   );
   const [newIdeaDraft, setNewIdeaDraft] = useState("");
   const [copiedPrompt, setCopiedPrompt] = useState(false);
+  const copyTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (copyTimerRef.current) clearTimeout(copyTimerRef.current);
+    };
+  }, []);
 
   const isNewProjectMode = selectedProjectId === "";
   const starterPrompt = buildConnectStarterPrompt(
@@ -49,8 +56,12 @@ export function ConnectPageClient({
   async function copyStarterPrompt() {
     try {
       await navigator.clipboard.writeText(starterPrompt);
+      if (copyTimerRef.current) clearTimeout(copyTimerRef.current);
       setCopiedPrompt(true);
-      setTimeout(() => setCopiedPrompt(false), 2000);
+      copyTimerRef.current = setTimeout(() => {
+        copyTimerRef.current = null;
+        setCopiedPrompt(false);
+      }, 2000);
     } catch {
       // ignore
     }
@@ -234,6 +245,7 @@ export function ConnectPageClient({
           ).map((btn) => (
             <a
               key={btn.format}
+              download
               href={
                 selectedProjectId
                   ? `/api/app/projects/${selectedProjectId}/agent-rules?format=${btn.format}`

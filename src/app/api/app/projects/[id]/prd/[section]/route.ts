@@ -5,7 +5,7 @@ import {
   upsertPrdSectionTx,
 } from "@/db/repositories/prd-repo";
 import { apiError, isValidUuid, parseJsonBody } from "@/lib/api-response";
-import { requireSession } from "@/lib/auth";
+import { guardSameOriginSession } from "@/lib/mutation-guard";
 import {
   prdSectionEnumSchema,
   updatePrdDashboardSchema,
@@ -15,9 +15,9 @@ export async function PUT(
   request: Request,
   context: { params: Promise<{ id: string; section: string }> },
 ) {
-  const session = await requireSession();
-  if (!session) {
-    return apiError("UNAUTHORIZED", "Silakan masuk terlebih dahulu.", 401);
+  const guard = await guardSameOriginSession(request);
+  if (!guard.ok) {
+    return guard.response;
   }
 
   const { id, section } = await context.params;
@@ -49,7 +49,7 @@ export async function PUT(
   }
 
   const saved = await upsertPrdSectionTx({
-    userId: session.user.id,
+    userId: guard.userId,
     projectId: id,
     section: parsedSection.data,
     content: parsed.data.content_markdown,
@@ -79,9 +79,9 @@ export async function DELETE(
   request: Request,
   context: { params: Promise<{ id: string; section: string }> },
 ) {
-  const session = await requireSession();
-  if (!session) {
-    return apiError("UNAUTHORIZED", "Silakan masuk terlebih dahulu.", 401);
+  const guard = await guardSameOriginSession(request);
+  if (!guard.ok) {
+    return guard.response;
   }
 
   const { id, section } = await context.params;
@@ -105,13 +105,13 @@ export async function DELETE(
 
   const res = revisionId
     ? await deletePrdRevisionTx({
-        userId: session.user.id,
+        userId: guard.userId,
         projectId: id,
         section: parsedSection.data,
         revisionId,
       })
     : await clearPrdSectionRevisionsTx({
-        userId: session.user.id,
+        userId: guard.userId,
         projectId: id,
         section: parsedSection.data,
       });

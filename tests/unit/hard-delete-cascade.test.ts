@@ -140,7 +140,13 @@ describe("Hard-delete cascading & orphan reference cleanup", () => {
       expect.arrayContaining([
         { table: tasks, payload: { dependsOn: ["T-003"] } },
         { table: tasks, payload: { subFeatureKey: null } },
-        { table: designPages, payload: { featureKeys: ["kasir"] } },
+        {
+          table: designPages,
+          payload: expect.objectContaining({
+            featureKeys: ["kasir"],
+            updatedAt: expect.any(Date),
+          }),
+        },
       ]),
     );
   });

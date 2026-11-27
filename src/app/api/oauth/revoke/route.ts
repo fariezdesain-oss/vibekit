@@ -6,6 +6,7 @@ import {
   revokeOAuthTokenByValue,
   type ClientAuthMethodUsed,
 } from "@/db/repositories/oauth-repo";
+import { readRequestTextWithLimit } from "@/mcp/http-body";
 import {
   oauthErrorResponse,
   oauthJsonResponse,
@@ -43,9 +44,18 @@ export async function POST(request: Request) {
   let bodyClientId: string | null = null;
   let bodyClientSecret: string | null = null;
 
+  const bodyRead = await readRequestTextWithLimit(request, 65_536);
+  if (!bodyRead.ok) {
+    return oauthErrorResponse({
+      error: "invalid_request",
+      description: "Ukuran body pencabutan token melebihi batas 64 KB.",
+      status: 413,
+    });
+  }
+
   try {
     if (contentType.includes("application/json")) {
-      const body = (await request.json()) as {
+      const body = JSON.parse(bodyRead.text) as {
         token?: unknown;
         client_id?: unknown;
         client_secret?: unknown;
@@ -54,7 +64,7 @@ export async function POST(request: Request) {
       if (typeof body.client_id === "string") bodyClientId = body.client_id.trim() || null;
       if (typeof body.client_secret === "string") bodyClientSecret = body.client_secret || null;
     } else {
-      const form = new URLSearchParams(await request.text());
+      const form = new URLSearchParams(bodyRead.text);
       tokenValue = form.get("token") ?? "";
       bodyClientId = form.get("client_id")?.trim() || null;
       bodyClientSecret = form.get("client_secret") || null;

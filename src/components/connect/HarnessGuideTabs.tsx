@@ -1,7 +1,7 @@
 "use client";
 
 import { Check, Copy, Terminal } from "lucide-react";
-import { useId, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import {
@@ -30,6 +30,13 @@ export function HarnessGuideTabs({
   const [tab, setTab] = useState<HarnessTab>("claude");
   const [copied, setCopied] = useState(false);
   const tabIdPrefix = useId();
+  const copyTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (copyTimerRef.current) clearTimeout(copyTimerRef.current);
+    };
+  }, []);
 
   const snippets = buildMcpHarnessSnippets({
     serverName,
@@ -40,8 +47,12 @@ export function HarnessGuideTabs({
   async function copySnippet() {
     try {
       await navigator.clipboard.writeText(snippets[tab].code);
+      if (copyTimerRef.current) clearTimeout(copyTimerRef.current);
       setCopied(true);
-      setTimeout(() => setCopied(false), 2000);
+      copyTimerRef.current = setTimeout(() => {
+        copyTimerRef.current = null;
+        setCopied(false);
+      }, 2000);
     } catch {
       // ignore
     }

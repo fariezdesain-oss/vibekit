@@ -222,6 +222,29 @@ function normalizeUserBrief(raw: string | null | undefined): string | null {
   return trimmed.length > 0 ? trimmed : null;
 }
 
+function isSameCustomPalette(
+  a: DesignTokensOverride["customPalette"] | null | undefined,
+  b: DesignTokensOverride["customPalette"] | null | undefined,
+): boolean {
+  if (!a && !b) return true;
+  if (!a || !b) return false;
+  return (
+    (a.name ?? null) === (b.name ?? null) &&
+    (a.mode ?? null) === (b.mode ?? null) &&
+    a.bg.toLowerCase() === b.bg.toLowerCase() &&
+    a.surface.toLowerCase() === b.surface.toLowerCase() &&
+    (a.surfaceAlt?.toLowerCase() ?? null) === (b.surfaceAlt?.toLowerCase() ?? null) &&
+    a.text.toLowerCase() === b.text.toLowerCase() &&
+    (a.muted?.toLowerCase() ?? null) === (b.muted?.toLowerCase() ?? null) &&
+    (a.border?.toLowerCase() ?? null) === (b.border?.toLowerCase() ?? null) &&
+    a.primary.toLowerCase() === b.primary.toLowerCase() &&
+    (a.accent?.toLowerCase() ?? null) === (b.accent?.toLowerCase() ?? null) &&
+    (a.success?.toLowerCase() ?? null) === (b.success?.toLowerCase() ?? null) &&
+    (a.warning?.toLowerCase() ?? null) === (b.warning?.toLowerCase() ?? null) &&
+    (a.danger?.toLowerCase() ?? null) === (b.danger?.toLowerCase() ?? null)
+  );
+}
+
 export async function startDesignProjectTx(params: {
   userId: string;
   projectId: string;
@@ -254,6 +277,18 @@ export async function startDesignProjectTx(params: {
         ok: false as const,
         code: "VALIDATION_FAILED" as const,
         message: contrast.message,
+      };
+    }
+  }
+  if (params.tokensOverride?.customPalette?.primary) {
+    const customContrast = pickReadableContrast(
+      params.tokensOverride.customPalette.primary,
+    );
+    if (!customContrast.ok) {
+      return {
+        ok: false as const,
+        code: "VALIDATION_FAILED" as const,
+        message: customContrast.message,
       };
     }
   }
@@ -308,6 +343,18 @@ export async function startDesignProjectTx(params: {
 
     const uiStyle: DesignUiStyleSelection =
       params.uiStyle ?? CUSTOM_DESIGN_UI_STYLE_SLUG;
+    let initialTokensOverride: DesignTokensOverride | null =
+      params.tokensOverride ?? null;
+    if (
+      normalizedFoundationSlug !== null &&
+      initialTokensOverride?.customPalette
+    ) {
+      const restOverride = { ...initialTokensOverride };
+      delete restOverride.customPalette;
+      initialTokensOverride =
+        Object.keys(restOverride).length > 0 ? restOverride : null;
+    }
+
     let created;
     try {
       const [insertedRow] = await tx
@@ -317,7 +364,7 @@ export async function startDesignProjectTx(params: {
           platform: params.platform,
           foundationSlug: normalizedFoundationSlug,
           uiStyle,
-          tokensOverride: params.tokensOverride ?? null,
+          tokensOverride: initialTokensOverride,
           userBrief: normalizeUserBrief(params.userBrief),
           status: "planning",
         })
@@ -406,6 +453,18 @@ export async function updateDesignSetupTx(params: {
       };
     }
   }
+  if (params.tokensOverride?.customPalette?.primary) {
+    const customContrast = pickReadableContrast(
+      params.tokensOverride.customPalette.primary,
+    );
+    if (!customContrast.ok) {
+      return {
+        ok: false as const,
+        code: "VALIDATION_FAILED" as const,
+        message: customContrast.message,
+      };
+    }
+  }
 
   return withTransaction(async (tx) => {
     const [project] = await awaitForUpdate(
@@ -463,6 +522,15 @@ export async function updateDesignSetupTx(params: {
       params.tokensOverride !== undefined &&
       (params.tokensOverride?.colorMode ?? undefined) !==
         (design.tokensOverride?.colorMode ?? undefined);
+    const hasCustomPaletteChange =
+      params.tokensOverride !== undefined &&
+      (params.tokensOverride === null
+        ? Boolean(design.tokensOverride?.customPalette)
+        : params.tokensOverride.customPalette !== undefined &&
+          !isSameCustomPalette(
+            params.tokensOverride.customPalette,
+            design.tokensOverride?.customPalette,
+          ));
 
     const isStructuralUpdate =
       params.platform !== undefined ||
@@ -472,7 +540,8 @@ export async function updateDesignSetupTx(params: {
       hasPrimaryChange ||
       hasRadiusChange ||
       hasEffectChange ||
-      hasColorModeChange;
+      hasColorModeChange ||
+      hasCustomPaletteChange;
 
     const draftedCount = pages.filter((p) => p.status !== "planned").length;
     if (isStructuralUpdate && !canModifyDesignSetup(draftedCount)) {
@@ -498,6 +567,10 @@ export async function updateDesignSetupTx(params: {
       await ensureFoundationRowInDb(nextFoundationSlug, tx);
     }
 
+    const effectiveFoundationSlug = hasFoundationUpdate
+      ? nextFoundationSlug
+      : design.foundationSlug;
+
     let nextTokensOverride: DesignTokensOverride | null | undefined =
       params.tokensOverride !== undefined
         ? params.tokensOverride
@@ -510,9 +583,29 @@ export async function updateDesignSetupTx(params: {
       design.tokensOverride?.pageBackgroundPatterns
     ) {
       nextTokensOverride = {
-        ...params.tokensOverride,
+        ...nextTokensOverride,
         pageBackgroundPatterns: design.tokensOverride.pageBackgroundPatterns,
       };
+    }
+
+    if (
+      params.tokensOverride !== undefined &&
+      params.tokensOverride !== null &&
+      params.tokensOverride.customPalette === undefined &&
+      design.tokensOverride?.customPalette &&
+      effectiveFoundationSlug === null
+    ) {
+      nextTokensOverride = {
+        ...nextTokensOverride,
+        customPalette: design.tokensOverride.customPalette,
+      };
+    }
+
+    if (effectiveFoundationSlug !== null && nextTokensOverride?.customPalette) {
+      const restOverride = { ...nextTokensOverride };
+      delete restOverride.customPalette;
+      nextTokensOverride =
+        Object.keys(restOverride).length > 0 ? restOverride : null;
     }
 
     if (params.pageBackgroundPatternPatch) {

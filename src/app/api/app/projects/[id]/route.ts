@@ -7,6 +7,7 @@ import {
 import { listQuestionsWithAnswers } from "@/db/repositories/questions-repo";
 import { apiError, isValidUuid, parseJsonBody } from "@/lib/api-response";
 import { requireSession } from "@/lib/auth";
+import { guardSameOriginSession } from "@/lib/mutation-guard";
 import { updateProjectTitleSchema } from "@/lib/schemas/project";
 
 export async function GET(
@@ -39,9 +40,9 @@ export async function PATCH(
   request: Request,
   context: { params: Promise<{ id: string }> },
 ) {
-  const session = await requireSession();
-  if (!session) {
-    return apiError("UNAUTHORIZED", "Silakan masuk terlebih dahulu.", 401);
+  const guard = await guardSameOriginSession(request);
+  if (!guard.ok) {
+    return guard.response;
   }
 
   const { id } = await context.params;
@@ -64,7 +65,7 @@ export async function PATCH(
   }
 
   const updated = await updateProjectTitleTx(
-    session.user.id,
+    guard.userId,
     id,
     parsed.data.title,
   );
@@ -76,12 +77,12 @@ export async function PATCH(
 }
 
 export async function DELETE(
-  _request: Request,
+  request: Request,
   context: { params: Promise<{ id: string }> },
 ) {
-  const session = await requireSession();
-  if (!session) {
-    return apiError("UNAUTHORIZED", "Silakan masuk terlebih dahulu.", 401);
+  const guard = await guardSameOriginSession(request);
+  if (!guard.ok) {
+    return guard.response;
   }
 
   const { id } = await context.params;
@@ -89,7 +90,7 @@ export async function DELETE(
     return apiError("VALIDATION_FAILED", "ID project tidak valid.", 400);
   }
 
-  const deleted = await deleteProjectForUser(session.user.id, id);
+  const deleted = await deleteProjectForUser(guard.userId, id);
   if (!deleted) {
     return apiError("NOT_FOUND", "Project tidak ditemukan.", 404);
   }

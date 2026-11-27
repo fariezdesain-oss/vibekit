@@ -140,12 +140,21 @@ export async function POST(
       );
     }
 
+    let totalAttachmentBytes = 0;
     for (const file of rawFiles) {
       if (file.size > MAX_COMMENT_ATTACHMENT_BYTES) {
         return apiError(
           "VALIDATION_FAILED",
           `File "${file.name || "lampiran"}" (${formatReferenceBytes(file.size)}) melebihi batas maksimal 5 MB per file.`,
           400,
+        );
+      }
+      totalAttachmentBytes += file.size;
+      if (totalAttachmentBytes > MAX_COMMENT_ATTACHMENTS_REQUEST_BYTES) {
+        return apiError(
+          "VALIDATION_FAILED",
+          `Ukuran total unggahan melebihi batas maksimal ${formatReferenceBytes(MAX_COMMENT_ATTACHMENTS_REQUEST_BYTES)}.`,
+          413,
         );
       }
       const bytes = new Uint8Array(await file.arrayBuffer());

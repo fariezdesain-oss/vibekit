@@ -10,7 +10,7 @@ import {
   Loader2,
   WifiOff,
 } from "lucide-react";
-import { useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import type { AgentWaitStatus } from "@/lib/agent-progress";
@@ -44,6 +44,13 @@ export function WaitingAgentBanner({
   isDisconnected = false,
 }: WaitingAgentBannerProps) {
   const [copied, setCopied] = useState(false);
+  const copyTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (copyTimerRef.current) clearTimeout(copyTimerRef.current);
+    };
+  }, []);
 
   const shouldShowPrompt = showPrompt ?? status === "loading";
   const [prevShouldShowPrompt, setPrevShouldShowPrompt] =
@@ -71,8 +78,12 @@ export function WaitingAgentBanner({
   async function handleCopy() {
     try {
       await navigator.clipboard.writeText(defaultPrompt);
+      if (copyTimerRef.current) clearTimeout(copyTimerRef.current);
       setCopied(true);
-      setTimeout(() => setCopied(false), 2000);
+      copyTimerRef.current = setTimeout(() => {
+        copyTimerRef.current = null;
+        setCopied(false);
+      }, 2000);
     } catch {
       // Clipboard blocked in non-HTTPS contexts
     }

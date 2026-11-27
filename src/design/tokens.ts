@@ -232,7 +232,7 @@ export function resolveDesignTokens(
     color = adaptPaletteColorsToMode(palette.tokens.color, baseModeColors, mode);
   }
 
-  if (customPalette) {
+  if (!palette && customPalette) {
     const surfaceAlt =
       customPalette.surfaceAlt ??
       mixHex(

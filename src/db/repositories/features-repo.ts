@@ -253,6 +253,7 @@ export async function replaceProjectStructureTx(params: {
             featureKeys: pageRow.featureKeys.filter(
               (fk) => !removedFeatureSet.has(fk),
             ),
+            updatedAt: now,
           })
           .where(eq(designPages.id, pageRow.id));
       }

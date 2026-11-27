@@ -36,7 +36,7 @@ export interface DesignPageViewItem {
   notes: string | null;
   position: number;
   status: "planned" | "drafted" | "revising" | "approved";
-  html: string | null;
+  html?: string | null;
   version: number;
   lint: {
     errors: Array<{ rule: string; message: string; count: number; hint: string }>;
@@ -435,6 +435,11 @@ export function PlanEditor({
               </div>
 
               <div className="flex flex-wrap items-center gap-1.5 text-[11px]">
+                {page.featureKeys.length === 0 && (
+                  <Badge variant="warning">
+                    Belum ada fitur terkait — kaitkan fitur sebelum menyimpan
+                  </Badge>
+                )}
                 {page.featureKeys.map((fk) => (
                   <Badge key={fk} variant="accent">
                     {fk}

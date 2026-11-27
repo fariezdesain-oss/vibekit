@@ -49,6 +49,7 @@ interface KanbanBoardProps {
   designPages?: KanbanDesignPageOption[];
   initialTasks: KanbanTaskItem[];
   features: Array<{ key: string; title: string }>;
+  initialLatestEventId?: number;
 }
 
 const COLUMNS: Array<{
@@ -71,6 +72,7 @@ export function KanbanBoard({
   designPages = [],
   initialTasks,
   features,
+  initialLatestEventId,
 }: KanbanBoardProps) {
   const router = useRouter();
   const [prevInitialTasks, setPrevInitialTasks] = useState(initialTasks);
@@ -101,6 +103,7 @@ export function KanbanBoard({
 
   const { isDisconnected } = useProjectEvents(projectId, {
     initialStage,
+    initialLatestEventId,
     onNewEvents: () => {
       router.refresh();
     },

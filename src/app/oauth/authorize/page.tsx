@@ -169,7 +169,7 @@ export default async function OAuthAuthorizePage({
     grantTypes: client.grantTypes,
   });
 
-  const session = await getOptionalSession();
+  const session = await getOptionalSession({ disableCookieCache: true });
   const consentToken = session?.user?.id
     ? createOAuthConsentToken({
         userId: session.user.id,

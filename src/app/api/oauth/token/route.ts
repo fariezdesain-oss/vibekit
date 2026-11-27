@@ -8,6 +8,7 @@ import {
   refreshOAuthTokenTx,
   type ClientAuthMethodUsed,
 } from "@/db/repositories/oauth-repo";
+import { readRequestTextWithLimit } from "@/mcp/http-body";
 import {
   oauthErrorResponse,
   oauthJsonResponse,
@@ -27,27 +28,33 @@ export async function OPTIONS() {
 
 async function parseTokenBody(
   request: Request,
-): Promise<Record<string, string> | null> {
+): Promise<
+  | { ok: true; params: Record<string, string> }
+  | { ok: false; tooLarge: boolean }
+> {
   const contentType = request.headers.get("content-type")?.toLowerCase() ?? "";
+  const bodyRead = await readRequestTextWithLimit(request, 65_536);
+  if (!bodyRead.ok) {
+    return { ok: false, tooLarge: true };
+  }
   try {
     if (contentType.includes("application/json")) {
-      const json = (await request.json()) as Record<string, unknown>;
+      const json = JSON.parse(bodyRead.text) as Record<string, unknown>;
       const out: Record<string, string> = {};
       for (const [k, v] of Object.entries(json)) {
         if (typeof v === "string") out[k] = v;
       }
-      return out;
+      return { ok: true, params: out };
     }
 
-    const raw = await request.text();
-    const params = new URLSearchParams(raw);
+    const params = new URLSearchParams(bodyRead.text);
     const out: Record<string, string> = {};
     for (const [k, v] of params.entries()) {
       out[k] = v;
     }
-    return out;
+    return { ok: true, params: out };
   } catch {
-    return null;
+    return { ok: false, tooLarge: false };
   }
 }
 
@@ -66,14 +73,17 @@ export async function POST(request: Request) {
     );
   }
 
-  const params = await parseTokenBody(request);
-  if (!params) {
+  const parsedBody = await parseTokenBody(request);
+  if (!parsedBody.ok) {
     return oauthErrorResponse({
       error: "invalid_request",
-      description: "Body permintaan token tidak dapat dibaca.",
-      status: 400,
+      description: parsedBody.tooLarge
+        ? "Ukuran body permintaan token melebihi batas 64 KB."
+        : "Body permintaan token tidak dapat dibaca.",
+      status: parsedBody.tooLarge ? 413 : 400,
     });
   }
+  const params = parsedBody.params;
 
   const authHeader = request.headers.get("authorization");
   const basic = parseHttpBasicCredentials(authHeader);
