@@ -1,4 +1,4 @@
-import { existsSync, statSync } from "node:fs";
+import { existsSync, readFileSync, statSync } from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
 import { DEFAULT_DESIGN_FOUNDATIONS } from "@/design/foundations/catalog";
@@ -181,5 +181,67 @@ describe("Adaptive Motion Stack (GSAP + ScrollTrigger, Motion, Lenis)", () => {
     expect(words.length).toBeGreaterThanOrEqual(2);
     expect(heading.childNodes).toContain(childSpan);
     expect(childSpan.attrs["data-vk-id"]).toBe("v2");
+  });
+
+  it("includes preset card classes, headings, text content, and buttons in the built motion runtime bundle and emits data-vk-motion-profile for prototype viewer", async () => {
+    const bundlePath = path.join(process.cwd(), "public/vk-motion-runtime.js");
+    const bundle = readFileSync(bundlePath, "utf8");
+    for (const selector of [
+      ".nb-card",
+      ".cl-card",
+      ".gl-card",
+      ".mx-card",
+      ".nm-card",
+      "main h1",
+      'data-vk-reveal="text"',
+      'data-vk-reveal="button"',
+    ]) {
+      expect(bundle).toContain(selector);
+    }
+
+    const { buildInteractiveStyleCss, renderFrameHtml } = await import("@/design/render");
+    const { resolveDesignTokens } = await import("@/design/tokens");
+    const { buildClientPrototypeViewerHtml } = await import("@/design/prototype-viewer");
+
+    const customBtnCss = buildInteractiveStyleCss("custom");
+    expect(customBtnCss).toContain("@media (hover: hover) and (pointer: fine)");
+
+    const standalone = renderFrameHtml({
+      sanitizedHtml:
+        '<main><h1>Judul</h1><section><p>Pengantar</p><div class="nb-card">Kartu</div></section><button type="button" data-link="next">Lanjut</button></main>',
+      tokens: resolveDesignTokens(null, null, "custom"),
+      platform: "web",
+      uiStyle: "custom",
+      includeInspector: false,
+    }).html;
+
+    expect(standalone).toContain("script-src 'none'");
+    expect(standalone).not.toContain("<script");
+    expect(standalone).toContain("data-vk-motion-profile=");
+
+    const viewerHtml = buildClientPrototypeViewerHtml({
+      projectTitle: "Demo Motion",
+      platform: "web",
+      uiStyleName: "Bebas",
+      motionRuntimeCode: "window.__vkTest = 1;",
+      pages: [
+        {
+          key: "beranda",
+          title: "Beranda",
+          route: "/",
+          platform: "web",
+          file: "pages/beranda.html",
+          standaloneHtml: standalone,
+        },
+      ],
+    });
+    const scriptMatch =
+      /<script type="application\/json" id="vk-prototype-pages">([\s\S]*?)<\/script>/.exec(
+        viewerHtml,
+      );
+    expect(scriptMatch).not.toBeNull();
+    const pages = JSON.parse(scriptMatch![1]!) as Array<{ html: string }>;
+    expect(pages[0]?.html).toContain("data-vk-motion-profile=");
+    expect(pages[0]?.html).toContain('id="vk-motion-runtime"');
   });
 });

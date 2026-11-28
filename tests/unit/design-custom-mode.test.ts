@@ -312,12 +312,15 @@ describe("DesignKit Custom Mode (Mode Bebas) & custom_palette", () => {
       calmMatch![1]!.replaceAll("&quot;", '"'),
     ) as {
       lenis?: { enabled?: boolean };
-      gsapWords?: { enabled?: boolean };
-      motionCard?: { enabled?: boolean };
+      gsapWords?: { enabled?: boolean; y?: number };
+      motionCard?: { enabled?: boolean; hoverY?: number; hoverScale?: number };
     };
-    expect(calmProfile.lenis?.enabled).toBe(true);
-    expect(calmProfile.gsapWords?.enabled).toBe(false);
-    expect(calmProfile.motionCard?.enabled).toBe(false);
+    expect(calmProfile.lenis?.enabled).toBe(false);
+    expect(calmProfile.gsapWords?.enabled).toBe(true);
+    expect(calmProfile.gsapWords?.y).toBe(8);
+    expect(calmProfile.motionCard?.enabled).toBe(true);
+    expect(calmProfile.motionCard?.hoverY).toBe(0);
+    expect(calmProfile.motionCard?.hoverScale).toBe(1);
 
     const contractId = getHtmlContract("web", "id", { isCustomStyle: true });
     expect(contractId).toContain("Lucide");

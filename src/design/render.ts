@@ -569,6 +569,7 @@ export function buildInteractiveStyleCss(
       `${prefix}:where(h1, h2, h3, h4) { font-family: var(--vk-font-display); }`,
       `${prefix}:where(${customBtnBase}) { cursor: pointer; transition: transform 140ms ease, box-shadow 140ms ease, background-color 140ms ease, border-color 140ms ease, opacity 140ms ease; }`,
       `${prefix}:where(a[data-vk-target], a[data-link]) { cursor: pointer; transition: color 140ms ease, opacity 140ms ease, transform 140ms ease; }`,
+      `@media (hover: hover) and (pointer: fine) { ${prefix}:where(${customBtnBase}):hover:not(:disabled):not([aria-disabled='true']) { transform: var(--vk-btn-hover-transform); opacity: 0.94; } ${prefix}:where(a[data-vk-target], a[data-link]):hover { opacity: 0.85; } }`,
       `${prefix}:where(${customBtnActive}):active:not(:disabled):not([aria-disabled='true']), ${prefix}:where(button${customNonKit}, [role='button']${customNonKit}).vk-btn-pressed { transform: var(--vk-btn-active-transform); }`,
       `${prefix}:where(${customBtnBase}, a):focus-visible { outline: 2px solid var(--vk-color-accent); outline-offset: 2px; }`,
       `${prefix}:where(${customBtnDisabled}):disabled, ${prefix}:where([role='button']${customNonKit})[aria-disabled='true'] { opacity: 0.55; cursor: not-allowed; transform: none; }`,
@@ -818,46 +819,44 @@ html.lenis, html.lenis body { height: auto; }
   const motionTag = safeMotionCode
     ? `<script nonce="${nonce}" id="vk-motion-runtime">${safeMotionCode}</script>`
     : "";
-  const motionProfileAttr = hasAnyScript
-    ? (() => {
-        const isCalm = params.effectLevel === "calm";
-        const payload = isCustomStyle
-          ? JSON.stringify({
-              lenis: {
-                enabled: true,
-                lerp: 0.1,
-                duration: 1.0,
-                smoothWheel: true,
-              },
-              gsapWords: {
-                enabled: !isCalm,
-                y: 14,
-                duration: 0.45,
-                stagger: 0.04,
-              },
-              motionCard: {
-                enabled: !isCalm,
-                enterY: 10,
-                enterScale: 0.99,
-                duration: 0.28,
-                hoverY: -2,
-                hoverScale: 1.005,
-              },
-            })
-          : (() => {
-              const mp = resolveMotionStackProfile(
-                styleDef!.slug,
-                params.effectLevel ?? "balanced",
-              );
-              return JSON.stringify({
-                lenis: mp.lenis,
-                gsapWords: mp.gsapWords,
-                motionCard: mp.motionCard,
-              });
-            })();
-        return ` data-vk-motion-profile="${escapeHtmlAttr(payload)}"`;
-      })()
-    : "";
+  const motionProfileAttr = (() => {
+    const isCalm = params.effectLevel === "calm";
+    const payload = isCustomStyle
+      ? JSON.stringify({
+          lenis: {
+            enabled: !isCalm,
+            lerp: 0.1,
+            duration: 1.0,
+            smoothWheel: true,
+          },
+          gsapWords: {
+            enabled: true,
+            y: isCalm ? 8 : 14,
+            duration: isCalm ? 0.28 : 0.45,
+            stagger: 0.04,
+          },
+          motionCard: {
+            enabled: true,
+            enterY: isCalm ? 8 : 12,
+            enterScale: 0.99,
+            duration: isCalm ? 0.26 : 0.34,
+            hoverY: isCalm ? 0 : -2,
+            hoverScale: isCalm ? 1 : 1.005,
+          },
+        })
+      : (() => {
+          const mp = resolveMotionStackProfile(
+            styleDef!.slug,
+            params.effectLevel ?? "balanced",
+          );
+          return JSON.stringify({
+            lenis: mp.lenis,
+            gsapWords: mp.gsapWords,
+            motionCard: mp.motionCard,
+          });
+        })();
+    return ` data-vk-motion-profile="${escapeHtmlAttr(payload)}"`;
+  })();
 
   const themeAttr = params.tokens.mode === "dark" ? ' data-theme="dark"' : "";
   const patternAttr =
