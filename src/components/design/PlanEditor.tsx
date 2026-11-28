@@ -5,16 +5,13 @@ import {
   ArrowUp,
   CheckCircle2,
   RotateCcw,
-  Search,
   Trash2,
-  X,
 } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useMemo, useState } from "react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
-import { Input } from "@/components/ui/input";
 import { resolveDesignPagePlatform } from "@/core/design-state";
 import { readApiErrorMessage } from "@/lib/http-client";
 import type {
@@ -70,7 +67,6 @@ export function PlanEditor({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [platformFilter, setPlatformFilter] = useState<"all" | "web" | "mobile">("all");
-  const [searchQuery, setSearchQuery] = useState("");
 
   if (initialPages !== prevInitialPages) {
     setPrevInitialPages(initialPages);
@@ -81,8 +77,7 @@ export function PlanEditor({
 
   const isMultiPlatform = projectPlatform === "both";
   const effectivePlatformFilter = isMultiPlatform ? platformFilter : "all";
-  const trimmedQuery = searchQuery.trim().toLowerCase();
-  const isFiltered = effectivePlatformFilter !== "all" || trimmedQuery.length > 0;
+  const isFiltered = effectivePlatformFilter !== "all";
 
   const platformCounts = useMemo(() => {
     let web = 0;
@@ -104,20 +99,16 @@ export function PlanEditor({
         index,
         resolvedPlatform: resolveDesignPagePlatform(page.platform, projectPlatform),
       }))
-      .filter(({ page, resolvedPlatform }) => {
+      .filter(({ resolvedPlatform }) => {
         if (
           effectivePlatformFilter !== "all" &&
           resolvedPlatform !== effectivePlatformFilter
         ) {
           return false;
         }
-        if (trimmedQuery.length > 0) {
-          const hay = `${page.title} ${page.key} ${page.route}`.toLowerCase();
-          if (!hay.includes(trimmedQuery)) return false;
-        }
         return true;
       });
-  }, [pages, projectPlatform, effectivePlatformFilter, trimmedQuery]);
+  }, [pages, projectPlatform, effectivePlatformFilter]);
 
   function movePage(index: number, delta: -1 | 1) {
     const target = index + delta;
@@ -280,63 +271,37 @@ export function PlanEditor({
         </div>
       </div>
 
-      {(isMultiPlatform || pages.length > 6) && (
+      {isMultiPlatform && (
         <div className="flex flex-wrap items-center justify-between gap-2 rounded-[10px] border border-border bg-surface px-3 py-2">
-          {isMultiPlatform && (
-            <div
-              role="group"
-              aria-label="Filter platform halaman rencana"
-              className="inline-flex items-center gap-1 rounded-[8px] border border-border bg-background p-0.5"
-            >
-              {(
-                [
-                  ["all", `Semua (${platformCounts.all})`],
-                  ["web", `Web (${platformCounts.web})`],
-                  ["mobile", `Mobile (${platformCounts.mobile})`],
-                ] as const
-              ).map(([filterKey, label]) => {
-                const active = effectivePlatformFilter === filterKey;
-                return (
-                  <button
-                    key={filterKey}
-                    type="button"
-                    aria-pressed={active}
-                    onClick={() => setPlatformFilter(filterKey)}
-                    className={`min-h-[44px] sm:min-h-[28px] rounded-[6px] px-2.5 py-1 text-[11px] font-medium transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-accent ${
-                      active
-                        ? "bg-accent/15 text-foreground font-semibold border border-accent/40"
-                        : "text-muted hover:text-foreground border border-transparent"
-                    }`}
-                  >
-                    {label}
-                  </button>
-                );
-              })}
-            </div>
-          )}
-
-          <div className="relative flex-1 min-w-[200px] sm:max-w-xs ml-auto">
-            <Search
-              className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted"
-              aria-hidden="true"
-            />
-            <Input
-              value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
-              placeholder="Cari halaman, rute, atau key..."
-              aria-label="Cari halaman rencana"
-              className="h-9 sm:h-8 pl-8 pr-8 text-xs"
-            />
-            {searchQuery.length > 0 && (
-              <button
-                type="button"
-                onClick={() => setSearchQuery("")}
-                aria-label="Bersihkan pencarian halaman"
-                className="absolute right-1.5 top-1/2 -translate-y-1/2 inline-flex h-6 w-6 items-center justify-center rounded text-muted hover:text-foreground cursor-pointer focus-visible:outline-2 focus-visible:outline-accent"
-              >
-                <X className="h-3.5 w-3.5" aria-hidden="true" />
-              </button>
-            )}
+          <div
+            role="group"
+            aria-label="Filter platform halaman rencana"
+            className="inline-flex items-center gap-1 rounded-[8px] border border-border bg-background p-0.5"
+          >
+            {(
+              [
+                ["all", `Semua (${platformCounts.all})`],
+                ["web", `Web (${platformCounts.web})`],
+                ["mobile", `Mobile (${platformCounts.mobile})`],
+              ] as const
+            ).map(([filterKey, label]) => {
+              const active = effectivePlatformFilter === filterKey;
+              return (
+                <button
+                  key={filterKey}
+                  type="button"
+                  aria-pressed={active}
+                  onClick={() => setPlatformFilter(filterKey)}
+                  className={`min-h-[44px] sm:min-h-[28px] rounded-[6px] px-2.5 py-1 text-[11px] font-medium transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-accent ${
+                    active
+                      ? "bg-accent/15 text-foreground font-semibold border border-accent/40"
+                      : "text-muted hover:text-foreground border border-transparent"
+                  }`}
+                >
+                  {label}
+                </button>
+              );
+            })}
           </div>
         </div>
       )}
@@ -350,15 +315,16 @@ export function PlanEditor({
       {visibleEntries.length === 0 ? (
         <Card className="p-6 text-center space-y-2">
           <p className="text-xs text-muted">
-            Tidak ada halaman yang cocok dengan filter atau kata kunci saat ini.
+            {pages.length === 0
+              ? "Belum ada rencana halaman. Menunggu AI agent menyusun rencana halaman lewat MCP DesignKit."
+              : "Tidak ada halaman yang cocok dengan filter platform saat ini."}
           </p>
-          {isFiltered && (
+          {isFiltered && pages.length > 0 && (
             <Button
               variant="secondary"
               size="compact"
               onClick={() => {
                 setPlatformFilter("all");
-                setSearchQuery("");
               }}
             >
               Reset filter

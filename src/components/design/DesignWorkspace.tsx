@@ -13,7 +13,6 @@ import {
   MousePointerClick,
   Palette,
   RotateCcw,
-  Search,
   Shrink,
   Sun,
   Trash2,
@@ -55,7 +54,6 @@ import { UiStylePicker } from "@/components/design/UiStylePicker";
 import { WaitingAgentBanner } from "@/components/layout/WaitingAgentBanner";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
-import { Input } from "@/components/ui/input";
 import {
   canCompleteDesignWorkspace,
   resolveDesignPagePlatform,
@@ -68,16 +66,19 @@ import {
   trapDialogTabKey,
 } from "@/design/focus-helpers";
 import {
+  buildDesignWorkspaceTabs,
   buildStitchAgentPrompt,
   buildStitchQueuePrompt,
   computeFrameLayout,
   computeRevisionPopoverPosition,
   getDesignWorkspaceTurnState,
   getFrameBoxMetrics,
+  resolveDefaultDesignWorkspaceTab,
   resolveFrameViewportForPage,
   REVISION_POPOVER_HEIGHT,
   REVISION_POPOVER_WIDTH,
   type CanvasTool,
+  type DesignWorkspaceTab,
   type RevisionPopoverPosition,
 } from "@/design/canvas-flow";
 import {
@@ -171,8 +172,8 @@ export function DesignWorkspace({
   initialLatestEventId,
 }: DesignWorkspaceProps) {
   const router = useRouter();
-  const [tab, setTab] = useState<"canvas" | "plan" | "designmd">(
-    status === "plan_ready" ? "plan" : "canvas",
+  const [tab, setTab] = useState<DesignWorkspaceTab>(() =>
+    resolveDefaultDesignWorkspaceTab(status),
   );
   const defaultViewport: DeviceViewportKey =
     platform === "mobile" ? "mobile_390" : "desktop";
@@ -192,7 +193,6 @@ export function DesignWorkspace({
   );
   const [activeTool, setActiveTool] = useState<CanvasTool>("select");
   const [platformFilter, setPlatformFilter] = useState<"all" | "web" | "mobile">("all");
-  const [pageSearchQuery, setPageSearchQuery] = useState("");
   const [selectedPageKey, setSelectedPageKey] = useState<string | null>(null);
   const [pulseTargetKey, setPulseTargetKey] = useState<string | null>(null);
   const [selectionState, setSelectionState] = useState<{
@@ -318,7 +318,6 @@ export function DesignWorkspace({
 
   const isMultiPlatform = platform === "both";
   const effectivePlatformFilter = isMultiPlatform ? platformFilter : "all";
-  const trimmedPageSearch = pageSearchQuery.trim().toLowerCase();
 
   const platformCounts = useMemo(() => {
     let web = 0;
@@ -334,18 +333,13 @@ export function DesignWorkspace({
   }, [pages, platform]);
 
   const visiblePages = useMemo(() => {
-    return pages.filter((p) => {
-      const pagePlat = resolveDesignPagePlatform(p.platform, platform);
-      if (effectivePlatformFilter !== "all" && pagePlat !== effectivePlatformFilter) {
-        return false;
-      }
-      if (trimmedPageSearch.length > 0) {
-        const haystack = `${p.title} ${p.key} ${p.route}`.toLowerCase();
-        if (!haystack.includes(trimmedPageSearch)) return false;
-      }
-      return true;
-    });
-  }, [pages, platform, effectivePlatformFilter, trimmedPageSearch]);
+    if (effectivePlatformFilter === "all") return pages;
+    return pages.filter(
+      (p) =>
+        resolveDesignPagePlatform(p.platform, platform) ===
+        effectivePlatformFilter,
+    );
+  }, [pages, platform, effectivePlatformFilter]);
 
   const commentMode = activeTool === "comment";
   const canvasActive = tab === "canvas" && visiblePages.length > 0;
@@ -501,7 +495,6 @@ export function DesignWorkspace({
       const currentlyVisible = visiblePages.some((p) => p.key === pageKey);
       if (!currentlyVisible) {
         setPlatformFilter("all");
-        setPageSearchQuery("");
         window.requestAnimationFrame(() => handleZoomToPage(pageKey));
         return;
       }
@@ -1277,13 +1270,7 @@ export function DesignWorkspace({
       <div className="flex flex-col gap-2.5 sm:gap-4">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="flex items-center gap-1 overflow-x-auto no-scrollbar">
-            {(
-              [
-                ["canvas", "Canvas"],
-                ["plan", `Rencana (${pages.length})`],
-                ["designmd", "DESIGN.md"],
-              ] as const
-            ).map(([id, label]) => (
+            {buildDesignWorkspaceTabs(pages.length).map(({ id, label }) => (
               <button
                 key={id}
                 type="button"
@@ -1630,6 +1617,7 @@ export function DesignWorkspace({
               canApprove={status === "plan_ready"}
               canEdit={
                 (status === "planning" || status === "plan_ready") &&
+                pages.length > 0 &&
                 pages.every((p) => p.status === "planned")
               }
               onApproved={() => setTab("canvas")}
@@ -1645,8 +1633,8 @@ export function DesignWorkspace({
 
         {tab === "canvas" && (isMultiPlatform || pages.length > 6) && (
           <div className="flex flex-col gap-2 rounded-[10px] border border-border bg-surface px-3 py-2">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              {isMultiPlatform && (
+            {isMultiPlatform && (
+              <div className="flex flex-wrap items-center justify-between gap-2">
                 <div
                   role="group"
                   aria-label="Filter platform kanvas"
@@ -1678,32 +1666,8 @@ export function DesignWorkspace({
                     );
                   })}
                 </div>
-              )}
-
-              <div className="relative flex-1 min-w-[200px] sm:max-w-xs ml-auto">
-                <Search
-                  className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted"
-                  aria-hidden="true"
-                />
-                <Input
-                  value={pageSearchQuery}
-                  onChange={(e) => setPageSearchQuery(e.target.value)}
-                  placeholder="Cari atau lompat ke halaman..."
-                  aria-label="Cari halaman di kanvas"
-                  className="h-9 sm:h-8 pl-8 pr-8 text-xs"
-                />
-                {pageSearchQuery.length > 0 && (
-                  <button
-                    type="button"
-                    onClick={() => setPageSearchQuery("")}
-                    aria-label="Bersihkan pencarian halaman"
-                    className="absolute right-1.5 top-1/2 -translate-y-1/2 inline-flex h-6 w-6 items-center justify-center rounded text-muted hover:text-foreground cursor-pointer focus-visible:outline-2 focus-visible:outline-accent"
-                  >
-                    <X className="h-3.5 w-3.5" aria-hidden="true" />
-                  </button>
-                )}
               </div>
-            </div>
+            )}
 
             {visiblePages.length > 0 && (
               <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-0.5">
@@ -1765,14 +1729,13 @@ export function DesignWorkspace({
               ) : visiblePages.length === 0 ? (
                 <div className="flex h-[460px] sm:h-[600px] flex-col items-center justify-center gap-2.5 p-6 text-center">
                   <p className="text-sm text-muted">
-                    Tidak ada halaman yang cocok dengan filter atau pencarian saat ini.
+                    Tidak ada halaman yang cocok dengan filter platform saat ini.
                   </p>
                   <Button
                     variant="secondary"
                     size="compact"
                     onClick={() => {
                       setPlatformFilter("all");
-                      setPageSearchQuery("");
                     }}
                   >
                     Reset filter

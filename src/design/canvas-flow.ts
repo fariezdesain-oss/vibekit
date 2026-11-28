@@ -4,7 +4,11 @@ import {
 } from "@/components/design/DeviceToggle";
 import type { DesignPageViewItem } from "@/components/design/PlanEditor";
 import { resolveDesignPagePlatform } from "@/core/design-state";
-import type { DesignPagePlatform, DesignPlatform } from "@/lib/schemas/design";
+import type {
+  DesignPagePlatform,
+  DesignPlatform,
+  DesignProjectStatus,
+} from "@/lib/schemas/design";
 
 export type CanvasTool = "select" | "comment" | "prototype";
 
@@ -357,4 +361,35 @@ export function computeRevisionPopoverPosition(params: {
   );
 
   return { placement, left: Math.round(left), top };
+}
+
+export type DesignWorkspaceTab = "plan" | "canvas" | "designmd";
+
+export interface DesignWorkspaceTabItem {
+  id: DesignWorkspaceTab;
+  label: string;
+}
+
+/**
+ * Selects the initial DesignWorkspace tab: opens on Rencana while the plan is
+ * being authored or awaiting approval, then defaults to Canvas during build/done.
+ */
+export function resolveDefaultDesignWorkspaceTab(
+  status: DesignProjectStatus,
+): DesignWorkspaceTab {
+  return status === "planning" || status === "plan_ready" ? "plan" : "canvas";
+}
+
+/**
+ * Returns DesignWorkspace navigation tabs in canonical workflow order:
+ * Rencana -> Canvas -> DESIGN.md.
+ */
+export function buildDesignWorkspaceTabs(
+  pageCount: number,
+): DesignWorkspaceTabItem[] {
+  return [
+    { id: "plan", label: `Rencana (${pageCount})` },
+    { id: "canvas", label: "Canvas" },
+    { id: "designmd", label: "DESIGN.md" },
+  ];
 }

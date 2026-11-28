@@ -1,12 +1,14 @@
 import { describe, expect, it } from "vitest";
 import type { DesignPageViewItem } from "@/components/design/PlanEditor";
 import {
+  buildDesignWorkspaceTabs,
   buildStitchAgentPrompt,
   buildStitchQueuePrompt,
   computeFrameLayout,
   computeRevisionPopoverPosition,
   getDesignWorkspaceTurnState,
   getFrameBoxMetrics,
+  resolveDefaultDesignWorkspaceTab,
   REVISION_POPOVER_WIDTH,
 } from "@/design/canvas-flow";
 import { extractFlowEdges } from "@/design/canvas-flow-edges";
@@ -237,5 +239,23 @@ describe("DesignKit Stitch canvas layout, flow connectors, and prompt builder", 
     expect(mobileMetrics.outerHeight).toBe(
       webMobileMetrics.outerHeight + 22,
     );
+  });
+
+  it("defaults workspace tab to plan during planning/plan_ready and orders tabs as Rencana, Canvas, DESIGN.md", () => {
+    expect(resolveDefaultDesignWorkspaceTab("planning")).toBe("plan");
+    expect(resolveDefaultDesignWorkspaceTab("plan_ready")).toBe("plan");
+    expect(resolveDefaultDesignWorkspaceTab("building")).toBe("canvas");
+    expect(resolveDefaultDesignWorkspaceTab("done")).toBe("canvas");
+
+    expect(buildDesignWorkspaceTabs(7)).toEqual([
+      { id: "plan", label: "Rencana (7)" },
+      { id: "canvas", label: "Canvas" },
+      { id: "designmd", label: "DESIGN.md" },
+    ]);
+    expect(buildDesignWorkspaceTabs(0)).toEqual([
+      { id: "plan", label: "Rencana (0)" },
+      { id: "canvas", label: "Canvas" },
+      { id: "designmd", label: "DESIGN.md" },
+    ]);
   });
 });
