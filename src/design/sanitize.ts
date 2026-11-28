@@ -83,6 +83,7 @@ const ALLOWED_TAGS = new Set([
   "svg",
   "path",
   "circle",
+  "ellipse",
   "rect",
   "line",
   "polyline",
@@ -90,7 +91,12 @@ const ALLOWED_TAGS = new Set([
   "g",
   "defs",
   "lineargradient",
+  "radialgradient",
   "stop",
+  "clippath",
+  "mask",
+  "text",
+  "tspan",
   "title",
   "use",
 ]);
@@ -155,6 +161,7 @@ const ALLOWED_TAG_ATTRS: Record<string, Set<string>> = {
     "viewbox",
     "width",
     "height",
+    "preserveaspectratio",
     "fill",
     "stroke",
     "stroke-width",
@@ -172,16 +179,41 @@ const ALLOWED_TAG_ATTRS: Record<string, Set<string>> = {
     "stroke-linejoin",
     "stroke-dasharray",
     "opacity",
+    "transform",
+    "clip-path",
+    "mask",
   ]),
-  circle: new Set(["cx", "cy", "r", "fill", "stroke", "stroke-width", "stroke-dasharray", "opacity"]),
-  rect: new Set(["x", "y", "width", "height", "rx", "ry", "fill", "stroke", "stroke-width", "stroke-dasharray", "opacity"]),
+  circle: new Set(["cx", "cy", "r", "fill", "stroke", "stroke-width", "stroke-dasharray", "opacity", "transform", "clip-path", "mask"]),
+  ellipse: new Set(["cx", "cy", "rx", "ry", "fill", "stroke", "stroke-width", "stroke-dasharray", "opacity", "transform", "clip-path", "mask"]),
+  rect: new Set(["x", "y", "width", "height", "rx", "ry", "fill", "stroke", "stroke-width", "stroke-dasharray", "opacity", "transform", "clip-path", "mask"]),
   line: new Set(["x1", "y1", "x2", "y2", "stroke", "stroke-width", "stroke-linecap", "stroke-dasharray", "opacity"]),
-  polyline: new Set(["points", "fill", "stroke", "stroke-width", "stroke-linecap", "stroke-linejoin", "stroke-dasharray", "opacity"]),
-  polygon: new Set(["points", "fill", "stroke", "stroke-width", "stroke-linejoin", "stroke-dasharray", "opacity"]),
-  g: new Set(["fill", "stroke", "transform", "opacity"]),
+  polyline: new Set(["points", "fill", "stroke", "stroke-width", "stroke-linecap", "stroke-linejoin", "stroke-dasharray", "opacity", "transform", "clip-path", "mask"]),
+  polygon: new Set(["points", "fill", "stroke", "stroke-width", "stroke-linejoin", "stroke-dasharray", "opacity", "transform", "clip-path", "mask"]),
+  g: new Set(["fill", "stroke", "transform", "opacity", "clip-path", "mask"]),
   defs: new Set(),
   lineargradient: new Set(["id", "x1", "y1", "x2", "y2", "gradientunits"]),
+  radialgradient: new Set(["id", "cx", "cy", "r", "fx", "fy", "gradientunits"]),
   stop: new Set(["offset", "stop-color", "stop-opacity"]),
+  clippath: new Set(["id", "clippathunits"]),
+  mask: new Set(["id", "x", "y", "width", "height", "maskunits"]),
+  text: new Set([
+    "x",
+    "y",
+    "dx",
+    "dy",
+    "text-anchor",
+    "dominant-baseline",
+    "font-size",
+    "font-weight",
+    "font-family",
+    "letter-spacing",
+    "fill",
+    "stroke",
+    "stroke-width",
+    "opacity",
+    "transform",
+  ]),
+  tspan: new Set(["x", "y", "dx", "dy", "fill", "font-size", "font-weight", "opacity"]),
   progress: new Set(["value", "max"]),
   meter: new Set(["value", "min", "max", "low", "high", "optimum"]),
 };
@@ -203,7 +235,7 @@ function isSafeSvgPaintValue(rawVal: string): {
     return { ok: isLocalFragment, isExternalUrl: !isLocalFragment };
   }
   if (
-    /(?:url|src|image|image-set|-webkit-image-set|-moz-image-set|expression)\s*\(|(?:javascript|vbscript|data):/i.test(
+    /(?:url|src|image|image-set|-webkit-image-set|-moz-image-set|expression)\s*\(|(?:javascript|vbscript|data|https?):|\/\//i.test(
       val,
     )
   ) {
@@ -756,6 +788,23 @@ export function sanitizeDesignHtml(rawHtml: string): SanitizeHtmlResult {
           continue;
         }
 
+        if (attrName === "clip-path" || attrName === "mask") {
+          const val = attr.value.trim();
+          const isSafeRef =
+            val.toLowerCase() === "none" ||
+            /^url\(\s*['"]?#[A-Za-z_][A-Za-z0-9_.:-]*['"]?\s*\)$/i.test(val);
+          if (!isSafeRef) {
+            const checked = isSafeSvgPaintValue(val);
+            recordRemoval(
+              counts,
+              checked.isExternalUrl ? "external-url" : attrName,
+            );
+            continue;
+          }
+          cleanedAttrs.push({ name: attrName, value: val });
+          continue;
+        }
+
         cleanedAttrs.push({ name: attrName, value: attr.value });
       }
 
@@ -797,4 +846,51 @@ export function sanitizeDesignHtml(rawHtml: string): SanitizeHtmlResult {
     })),
   };
 }
+
+/**
+ * Sanitizes standalone project-level stylesheet CSS (`shared_css`) using the same
+ * strict `css-tree` AST allowlist used for `<style>` blocks inside pages.
+ */
+export function sanitizeDesignCss(rawCss: string): {
+  css: string;
+  sanitized: SanitizedItemReport[];
+} {
+  const counts = new Map<string, number>();
+  const trimmed = rawCss.trim();
+  if (!trimmed) {
+    return { css: "", sanitized: [] };
+  }
+  const css = sanitizeCssText(trimmed, counts).trim();
+  return {
+    css,
+    sanitized: [...counts.entries()].map(([removed, count]) => ({
+      removed,
+      count,
+    })),
+  };
+}
+
+/**
+ * Extracts unique CSS class names declared in a stylesheet (e.g. `shared_css`),
+ * preserving first-seen declaration order.
+ */
+export function extractCssClassNames(cssText: string): string[] {
+  const trimmed = cssText.trim();
+  if (!trimmed) return [];
+  const names = new Set<string>();
+  try {
+    const ast = csstree.parse(trimmed, { parseAtrulePrelude: true });
+    csstree.walk(ast, {
+      enter(node: csstree.CssNode) {
+        if (node.type === "ClassSelector" && node.name) {
+          names.add(node.name);
+        }
+      },
+    });
+  } catch {
+    return [];
+  }
+  return [...names];
+}
+
 

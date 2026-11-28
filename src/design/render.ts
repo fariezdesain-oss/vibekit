@@ -15,6 +15,7 @@ import { resolveMotionStackProfile } from "@/design/styles/kit/motion-stack";
 import { resolveStyleKit } from "@/design/styles/kit/registry";
 import { renderBackgroundPatternCss } from "@/design/styles/pattern-css";
 import { renderSidebarHoverKitCss } from "@/design/styles/kit/sidebar-hover-dna";
+import { sanitizeDesignCss } from "@/design/sanitize";
 import { buildGoogleFontsHref, renderCssVariables } from "@/design/tokens";
 import type {
   DesignBackgroundPatternTone,
@@ -616,6 +617,7 @@ export function renderScopedStylePreviewCss(params: {
   backgroundPatternTone?: DesignBackgroundPatternTone | null;
   hasCustomPalette?: boolean;
   hasPrimaryOverride?: boolean;
+  sharedCss?: string | null;
   scopeClass: string;
 }): string {
   const isCustomStyle = isCustomDesignUiStyle(params.uiStyle);
@@ -674,7 +676,21 @@ ${scopeSelector}::before, ${scopeSelector}::after {
         scopeSelector,
       });
   const scopedStyle = buildInteractiveStyleCss(params.uiStyle, scopeSelector);
-  return [scopedVars, scopedBase, scopedKit, bridgeCss, patternCss, scopedStyle]
+  const safeSharedCss = params.sharedCss?.trim()
+    ? sanitizeDesignCss(params.sharedCss).css
+    : "";
+  const scopedShared = safeSharedCss
+    ? scopeCssToSelector(safeSharedCss, scopeSelector)
+    : "";
+  return [
+    scopedVars,
+    scopedBase,
+    scopedKit,
+    bridgeCss,
+    patternCss,
+    scopedStyle,
+    scopedShared,
+  ]
     .filter(Boolean)
     .join("\n");
 }
@@ -702,6 +718,7 @@ export function renderFrameHtml(params: {
   backgroundPatternTone?: DesignBackgroundPatternTone | null;
   hasCustomPalette?: boolean;
   hasPrimaryOverride?: boolean;
+  sharedCss?: string | null;
   language?: string;
   includeInspector?: boolean;
   motionRuntimeCode?: string | null;
@@ -756,6 +773,9 @@ export function renderFrameHtml(params: {
         tone: patternTone,
       });
   const styleCss = buildInteractiveStyleCss(effectiveStyleKey);
+  const sharedCss = params.sharedCss?.trim()
+    ? sanitizeDesignCss(params.sharedCss).css
+    : "";
   const lang = params.language === "en" ? "en" : "id";
   const includeInspector = params.includeInspector ?? true;
   const safeMotionCode =
@@ -863,6 +883,7 @@ html.lenis, html.lenis body { height: auto; }
   <style id="vk-kit-bridge">${bridgeCss}</style>
   <style id="vk-pattern">${patternCss}</style>
   <style id="vk-style">${styleCss}</style>
+  <style id="vk-shared">${sharedCss}</style>
 </head>
 <body class="${bodyClass}"${patternAttr}${motionProfileAttr}${canvasAttr}>
 ${kit ? kit.asset.spriteSvg : ""}
@@ -879,6 +900,7 @@ export function renderCustomStyleReferenceHtml(params: {
   tokens: DesignTokens;
   platform: DesignPlatform;
   userBrief?: string | null;
+  sharedCss?: string | null;
   language?: string;
 }): string {
   const briefHtml = params.userBrief?.trim()
@@ -902,6 +924,7 @@ export function renderCustomStyleReferenceHtml(params: {
     tokens: params.tokens,
     platform: params.platform,
     uiStyle: "custom",
+    sharedCss: params.sharedCss,
     language: params.language,
     includeInspector: false,
   }).html;

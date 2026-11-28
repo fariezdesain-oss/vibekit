@@ -2,7 +2,7 @@ import { createDesignKitMcpServer } from "@/mcp/designkit/server";
 import { handleOAuthMcpHttpRequest } from "@/mcp/oauth-http-handler";
 
 export const runtime = "nodejs";
-export const maxDuration = 60;
+export const maxDuration = 300;
 
 async function handle(request: Request) {
   return handleOAuthMcpHttpRequest(request, {

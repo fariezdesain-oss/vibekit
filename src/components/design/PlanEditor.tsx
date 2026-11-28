@@ -13,7 +13,13 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { resolveDesignPagePlatform } from "@/core/design-state";
-import { readApiErrorMessage } from "@/lib/http-client";
+import {
+  AppFetchError,
+  DEFAULT_MUTATION_TIMEOUT_MS,
+  fetchWithTimeout,
+  notifySessionExpired,
+  readApiErrorMessage,
+} from "@/lib/http-client";
 import type {
   DesignPagePlatform,
   DesignPageState,
@@ -41,6 +47,8 @@ export interface DesignPageViewItem {
     info?: Array<{ rule: string; message: string; count: number; hint: string }>;
   } | null;
   openComments: number;
+  claimedAt?: string | null;
+  updatedAt?: string | null;
 }
 
 interface PlanEditorProps {
@@ -147,23 +155,30 @@ export function PlanEditor({
     setBusy(true);
     setError(null);
     try {
-      const res = await fetch(`/api/designkit/projects/${projectId}/plan`, {
-        method: "PUT",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          pages: nextPages.map((p) => ({
-            key: p.key,
-            title: p.title,
-            purpose: p.purpose,
-            route: p.route,
-            platform: p.platform ?? undefined,
-            feature_keys: p.featureKeys,
-            sections: p.sections,
-            states: p.states,
-            notes: p.notes ?? undefined,
-          })),
-        }),
-      });
+      const res = await fetchWithTimeout(
+        `/api/designkit/projects/${projectId}/plan`,
+        {
+          method: "PUT",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            pages: nextPages.map((p) => ({
+              key: p.key,
+              title: p.title,
+              purpose: p.purpose,
+              route: p.route,
+              platform: p.platform ?? undefined,
+              feature_keys: p.featureKeys,
+              sections: p.sections,
+              states: p.states,
+              notes: p.notes ?? undefined,
+            })),
+          }),
+        },
+        DEFAULT_MUTATION_TIMEOUT_MS,
+      );
+      if (res.status === 401) {
+        notifySessionExpired();
+      }
       if (!res.ok) {
         if (rollbackPages) {
           setPages(rollbackPages);
@@ -172,21 +187,27 @@ export function PlanEditor({
           }
         }
         setError(
-          await readApiErrorMessage(res, "Gagal menyimpan perubahan rencana."),
+          res.status === 401
+            ? "Sesi login Anda telah berakhir. Silakan masuk kembali."
+            : await readApiErrorMessage(res, "Gagal menyimpan perubahan rencana."),
         );
         return false;
       }
       setDirty(false);
       router.refresh();
       return true;
-    } catch {
+    } catch (err) {
       if (rollbackPages) {
         setPages(rollbackPages);
         if (typeof rollbackDirty === "boolean") {
           setDirty(rollbackDirty);
         }
       }
-      setError("Gagal terhubung ke server.");
+      setError(
+        err instanceof AppFetchError && err.kind === "timeout"
+          ? "Permintaan ke server melebihi batas waktu. Coba lagi."
+          : "Gagal terhubung ke server.",
+      );
       return false;
     } finally {
       setBusy(false);
@@ -201,12 +222,20 @@ export function PlanEditor({
     setBusy(true);
     setError(null);
     try {
-      const res = await fetch(
+      const res = await fetchWithTimeout(
         `/api/designkit/projects/${projectId}/plan/${endpoint}`,
         { method: "POST" },
+        DEFAULT_MUTATION_TIMEOUT_MS,
       );
+      if (res.status === 401) {
+        notifySessionExpired();
+      }
       if (!res.ok) {
-        setError(await readApiErrorMessage(res, "Gagal memproses rencana."));
+        setError(
+          res.status === 401
+            ? "Sesi login Anda telah berakhir. Silakan masuk kembali."
+            : await readApiErrorMessage(res, "Gagal memproses rencana."),
+        );
         return;
       }
       setDirty(false);
@@ -214,8 +243,12 @@ export function PlanEditor({
         onApproved?.();
       }
       router.refresh();
-    } catch {
-      setError("Gagal terhubung ke server.");
+    } catch (err) {
+      setError(
+        err instanceof AppFetchError && err.kind === "timeout"
+          ? "Permintaan ke server melebihi batas waktu. Coba lagi."
+          : "Gagal terhubung ke server.",
+      );
     } finally {
       setBusy(false);
     }

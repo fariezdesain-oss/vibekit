@@ -566,4 +566,98 @@ describe("DesignKit setup IDOR & plan edit guards", () => {
         .tokensOverride,
     ).toEqual({ colorMode: "light" });
   });
+
+  it("preserves typography and sharedCss on non-structural pattern updates and locks them once pages are drafted", async () => {
+    const typography = { display: "Instrument Serif" as const, body: "Inter" as const };
+    const sharedCss = ".vkx-card{padding:16px}";
+    let currentDesign = {
+      id: "dp-1",
+      projectId: "proj-1",
+      platform: "web" as const,
+      foundationSlug: null as string | null,
+      uiStyle: "custom" as const,
+      tokensOverride: {
+        colorMode: "light" as const,
+        effectLevel: "balanced" as const,
+        typography,
+        sharedCss,
+      } as Record<string, unknown>,
+      userBrief: "Clean studio",
+      status: "building" as const,
+      planApprovedAt: new Date(),
+    };
+
+    mockSelect.mockImplementation(() => ({
+      from: (table: unknown) => ({
+        where: () => {
+          if (table === projects) {
+            return { limit: async () => [{ id: "proj-1" }] };
+          }
+          if (table === designProjects) {
+            return { limit: async () => [currentDesign] };
+          }
+          if (table === designPages) {
+            return [{ key: "beranda", status: "drafted" }];
+          }
+          return { limit: async () => [] };
+        },
+      }),
+    }));
+    mockUpdate.mockImplementation(() => ({
+      set: (values: Record<string, unknown>) => ({
+        where: () => ({
+          returning: async () => {
+            currentDesign = { ...currentDesign, ...values };
+            return [currentDesign];
+          },
+        }),
+      }),
+    }));
+    mockInsert.mockImplementation(() => ({
+      values: () => ({
+        returning: async () => [{ id: "ev-1", projectId: "proj-1" }],
+      }),
+    }));
+
+    const lockedTypographyRes = await updateDesignSetupTx({
+      userId: "user-1",
+      projectId: "proj-1",
+      tokensOverride: {
+        colorMode: "light",
+        typography: { display: "Sora", body: "Inter" },
+      },
+    });
+    expect(lockedTypographyRes.ok).toBe(false);
+    if (!lockedTypographyRes.ok) {
+      expect(lockedTypographyRes.code).toBe("CONFLICT");
+    }
+
+    const lockedSharedCssRes = await updateDesignSetupTx({
+      userId: "user-1",
+      projectId: "proj-1",
+      tokensOverride: {
+        colorMode: "light",
+        sharedCss: ".vkx-card { padding: 24px; }",
+      },
+    });
+    expect(lockedSharedCssRes.ok).toBe(false);
+    if (!lockedSharedCssRes.ok) {
+      expect(lockedSharedCssRes.code).toBe("CONFLICT");
+    }
+
+    const preservedRes = await updateDesignSetupTx({
+      userId: "user-1",
+      projectId: "proj-1",
+      tokensOverride: {
+        colorMode: "light",
+        effectLevel: "balanced",
+        backgroundPattern: "dots",
+      },
+    });
+    expect(preservedRes.ok).toBe(true);
+    if (preservedRes.ok) {
+      expect(preservedRes.design.tokensOverride?.typography).toEqual(typography);
+      expect(preservedRes.design.tokensOverride?.sharedCss).toBe(sharedCss);
+    }
+  });
 });

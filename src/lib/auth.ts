@@ -14,6 +14,9 @@ function createAuth() {
     process.env.BETTER_AUTH_URL?.trim() ||
     process.env.NEXT_PUBLIC_APP_URL?.trim() ||
     (process.env.NODE_ENV !== "production" ? "http://localhost:3000" : undefined);
+  const useSecureCookies = Boolean(
+    configuredBaseUrl?.startsWith("https://") || process.env.VERCEL === "1",
+  );
 
   return betterAuth({
     secret: process.env.BETTER_AUTH_SECRET?.trim() || undefined,
@@ -29,12 +32,15 @@ function createAuth() {
       maxPasswordLength: 128,
     },
     session: {
+      expiresIn: 60 * 60 * 24 * 7,
+      updateAge: 60 * 60 * 24,
       cookieCache: {
         enabled: true,
         maxAge: 60 * 5,
       },
     },
     advanced: {
+      useSecureCookies,
       defaultCookieAttributes: {
         httpOnly: true,
         sameSite: "lax",

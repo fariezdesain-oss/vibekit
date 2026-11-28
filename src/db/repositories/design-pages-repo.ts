@@ -29,9 +29,10 @@ import {
 } from "@/db/schema";
 import { lintDesignPage } from "@/design/lint";
 import { pickReadableContrast } from "@/design/contrast";
-import { sanitizeDesignHtml } from "@/design/sanitize";
+import { sanitizeDesignCss, sanitizeDesignHtml } from "@/design/sanitize";
 import type {
   DesignCustomPalette,
+  DesignCustomTypography,
   DesignPageState,
   DesignPlanPageInput,
 } from "@/lib/schemas/design";
@@ -44,6 +45,8 @@ export async function saveDesignPlanTx(params: {
   pages: DesignPlanPageInput[];
   source: "mcp" | "user";
   customPalette?: DesignCustomPalette | null;
+  typography?: DesignCustomTypography | null;
+  sharedCss?: string | null;
 }) {
   return withTransaction(async (tx) => {
     const [project] = await awaitForUpdate(
@@ -241,6 +244,38 @@ export async function saveDesignPlanTx(params: {
       };
     }
 
+    let typographySaved = false;
+    if (params.typography) {
+      typographySaved = true;
+      shouldUpdateTokensOverride = true;
+      nextTokensOverride = {
+        ...(nextTokensOverride ?? {}),
+        typography: params.typography,
+      };
+    }
+
+    let sharedCssSaved = false;
+    if (params.sharedCss !== undefined) {
+      const rawShared = params.sharedCss ?? "";
+      const cleanShared = rawShared.trim()
+        ? sanitizeDesignCss(rawShared)
+        : { css: "", sanitized: [] };
+      if (cleanShared.css.length > 0) {
+        sharedCssSaved = true;
+        shouldUpdateTokensOverride = true;
+        nextTokensOverride = {
+          ...(nextTokensOverride ?? {}),
+          sharedCss: cleanShared.css,
+        };
+      } else if (nextTokensOverride?.sharedCss !== undefined) {
+        shouldUpdateTokensOverride = true;
+        const restOverride = { ...nextTokensOverride };
+        delete restOverride.sharedCss;
+        nextTokensOverride =
+          Object.keys(restOverride).length > 0 ? restOverride : null;
+      }
+    }
+
     await tx
       .update(designProjects)
       .set({
@@ -256,6 +291,8 @@ export async function saveDesignPlanTx(params: {
       pageCount: inserted.length,
       source: params.source,
       ...(customPaletteSaved ? { customPaletteSaved: true } : {}),
+      ...(typographySaved ? { typographySaved: true } : {}),
+      ...(sharedCssSaved ? { sharedCssSaved: true } : {}),
     });
 
     return {
@@ -263,6 +300,8 @@ export async function saveDesignPlanTx(params: {
       pages: inserted,
       status: nextStatus,
       customPaletteSaved,
+      typographySaved,
+      sharedCssSaved,
     };
   });
 }
@@ -581,6 +620,7 @@ export async function saveDesignPageTx(params: {
     const lint = lintDesignPage({
       html: clean.html,
       cssText: clean.cssText,
+      sharedCss: design.tokensOverride?.sharedCss ?? null,
       visibleText: clean.visibleText,
       plannedStates: page.states,
       platform: effectivePagePlatform,
@@ -712,11 +752,23 @@ export async function getDesignPageWithVersions(
     .limit(1);
   if (!page) return null;
 
-  const versions = await getDb()
-    .select()
-    .from(designPageVersions)
-    .where(eq(designPageVersions.pageId, page.id))
-    .orderBy(desc(designPageVersions.version));
+  const [versions, openCountRows] = await Promise.all([
+    getDb()
+      .select()
+      .from(designPageVersions)
+      .where(eq(designPageVersions.pageId, page.id))
+      .orderBy(desc(designPageVersions.version)),
+    getDb()
+      .select({ total: sql<number>`count(*)::int` })
+      .from(designComments)
+      .where(
+        and(
+          eq(designComments.pageId, page.id),
+          eq(designComments.status, "open"),
+        ),
+      ),
+  ]);
+  const openComments = Number(openCountRows[0]?.total ?? 0);
 
   const targetVersion =
     version !== undefined
@@ -735,6 +787,7 @@ export async function getDesignPageWithVersions(
       version: page.version,
       lint: targetVersion?.version === page.version ? targetVersion.lint : page.lint,
       versions,
+      openComments,
     };
   }
 
@@ -748,6 +801,7 @@ export async function getDesignPageWithVersions(
     version: targetVersion?.version ?? page.version,
     lint: targetVersion?.lint ?? page.lint,
     versions,
+    openComments,
   };
 }
 
@@ -876,6 +930,14 @@ export async function claimNextDesignWorkTx(userId: string, projectId: string) {
       .set({ claimedAt: now, updatedAt: now })
       .where(eq(designPages.id, chosen.id))
       .returning();
+
+    if (claimedPage) {
+      await recordEventInTx(tx, projectId, "design.page_claimed", {
+        pageKey: claimedPage.key,
+        workType: chosen.work_type,
+        claimedAt: now.toISOString(),
+      });
+    }
 
     const comments =
       chosen.work_type === "revise"
@@ -1117,6 +1179,67 @@ export async function setDesignPageApprovalTx(params: {
     });
 
     return { ok: true as const, page: updated };
+  });
+}
+
+export async function releaseDesignPageClaimTx(params: {
+  userId: string;
+  projectId: string;
+  pageKey: string;
+}) {
+  return withTransaction(async (tx) => {
+    const [project] = await awaitForUpdate(
+      tx
+        .select({ id: projects.id })
+        .from(projects)
+        .where(
+          and(eq(projects.id, params.projectId), eq(projects.userId, params.userId)),
+        )
+        .limit(1),
+    );
+    if (!project) {
+      return {
+        ok: false as const,
+        code: "NOT_FOUND" as const,
+        message: "Project tidak ditemukan.",
+      };
+    }
+
+    const [page] = await awaitForUpdate(
+      tx
+        .select()
+        .from(designPages)
+        .where(
+          and(
+            eq(designPages.projectId, params.projectId),
+            eq(designPages.key, params.pageKey),
+          ),
+        )
+        .limit(1),
+    );
+    if (!page) {
+      return {
+        ok: false as const,
+        code: "NOT_FOUND" as const,
+        message: "Halaman desain tidak ditemukan.",
+      };
+    }
+
+    const now = new Date();
+    const [updated] = await tx
+      .update(designPages)
+      .set({
+        claimedAt: null,
+        updatedAt: now,
+      })
+      .where(eq(designPages.id, page.id))
+      .returning();
+
+    await recordEventInTx(tx, params.projectId, "design.page_claim_released", {
+      pageKey: page.key,
+    });
+
+    return { ok: true as const, page: updated ?? page };
   });
 }
 

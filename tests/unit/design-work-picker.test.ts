@@ -7,9 +7,9 @@ import {
 describe("Design work picker & parallel concurrency", () => {
   const now = new Date("2026-11-19T10:00:00.000Z");
 
-  it("prioritizes revise (oldest open comment) ahead of planned draft and respects stale 10m claims", () => {
-    const fifteenMinAgo = new Date(now.getTime() - 15 * 60 * 1000);
-    const fiveMinAgo = new Date(now.getTime() - 5 * 60 * 1000);
+  it("prioritizes revise (oldest open comment) ahead of planned draft and respects stale 5m claims", () => {
+    const sixMinAgo = new Date(now.getTime() - 6 * 60 * 1000);
+    const twoMinAgo = new Date(now.getTime() - 2 * 60 * 1000);
 
     const pages: DesignWorkCandidate[] = [
       {
@@ -26,7 +26,7 @@ describe("Design work picker & parallel concurrency", () => {
         key: "halaman-2",
         position: 1,
         status: "revising",
-        claimedAt: fiveMinAgo, // actively claimed (< 10 min)
+        claimedAt: twoMinAgo, // actively claimed (< 5 min)
         openCommentCount: 2,
         oldestOpenCommentAt: new Date("2026-11-19T08:00:00.000Z"),
       },
@@ -35,7 +35,7 @@ describe("Design work picker & parallel concurrency", () => {
         key: "halaman-3",
         position: 2,
         status: "revising",
-        claimedAt: fifteenMinAgo, // stale claim (> 10 min)
+        claimedAt: sixMinAgo, // stale claim (> 5 min)
         openCommentCount: 1,
         oldestOpenCommentAt: new Date("2026-11-19T09:00:00.000Z"),
       },

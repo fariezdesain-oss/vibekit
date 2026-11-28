@@ -19,6 +19,10 @@ import {
   type DesignUiStyleSlug,
 } from "@/design/styles/catalog";
 import { resolveStyleKit } from "@/design/styles/kit/registry";
+import {
+  CURATED_FONT_WEIGHT_MAP,
+  buildCuratedFontStack,
+} from "@/design/typography";
 import type {
   DesignEffectLevel,
   DesignPlatform,
@@ -52,27 +56,6 @@ const SYSTEM_FONT_FAMILIES = new Set([
   "Quicksand",
   "Menlo",
   "Consolas",
-]);
-
-const FONT_WEIGHT_SPEC = new Map<string, string>([
-  ["Archivo Black", "400"],
-  ["DM Serif Display", "400"],
-  ["Hedvig Letters Serif", "400"],
-  ["Cal Sans", "400"],
-  ["Bungee", "400"],
-  ["Space Grotesk", "500;700"],
-  ["Space Mono", "400;700"],
-  ["Fredoka", "400;500;600;700"],
-  ["DM Mono", "400;500"],
-  ["DM Sans", "400;500;600;700;800"],
-  ["Work Sans", "400;600"],
-  ["Plus Jakarta Sans", "600;700;800"],
-  ["Inter", "400;500;600;700;800"],
-  ["JetBrains Mono", "400;500"],
-  ["Manrope", "400;500;600;700;800"],
-  ["Nunito", "400;600;700;800"],
-  ["Nunito Sans", "400;600;700"],
-  ["IBM Plex Mono", "400;500;600"],
 ]);
 
 const DARK_NATIVE_TOKENS_BY_STYLE: Record<DesignUiStyleSlug, DesignTokens["color"]> = {
@@ -296,10 +279,17 @@ export function resolveDesignTokens(
           lg: Math.max(0, Math.round(baseRadius.lg * presetMult)),
         };
 
+  const customTypography = override?.typography;
   const font = {
-    display: native.font.display,
-    body: native.font.body,
-    mono: native.font.mono,
+    display: customTypography?.display
+      ? buildCuratedFontStack(customTypography.display, "display")
+      : native.font.display,
+    body: customTypography?.body
+      ? buildCuratedFontStack(customTypography.body, "body")
+      : native.font.body,
+    mono: customTypography?.mono
+      ? buildCuratedFontStack(customTypography.mono, "mono")
+      : native.font.mono,
   };
 
   const shadow = {
@@ -680,7 +670,7 @@ function collectGoogleFontFamilies(
 function formatGoogleFontsHref(families: readonly string[]): string {
   const query = families
     .map((f) => {
-      const w = FONT_WEIGHT_SPEC.get(f) ?? "400;500;600;700";
+      const w = CURATED_FONT_WEIGHT_MAP.get(f) ?? "400;500;600;700";
       return `family=${encodeURIComponent(f)}:wght@${w}`;
     })
     .join("&");

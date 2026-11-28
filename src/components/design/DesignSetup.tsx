@@ -29,6 +29,7 @@ import {
 } from "@/components/design/DesignPickerModal";
 import { DesignReferenceStrip } from "@/components/design/DesignReferenceStrip";
 import { resolveStylePreviewClasses } from "@/components/design/style-stage-helpers";
+import { SessionExpiredModal } from "@/components/layout/SessionExpiredModal";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Textarea } from "@/components/ui/textarea";
@@ -57,7 +58,13 @@ import {
   buildCatalogGoogleFontsHref,
   resolveDesignTokens,
 } from "@/design/tokens";
-import { readApiErrorMessage, readJsonSafe } from "@/lib/http-client";
+import {
+  AppFetchError,
+  DEFAULT_MUTATION_TIMEOUT_MS,
+  fetchAppApi,
+  readApiErrorMessage,
+  readJsonSafe,
+} from "@/lib/http-client";
 import type {
   DesignBackgroundPatternTone,
   DesignColorMode,
@@ -298,17 +305,20 @@ export function DesignSetup({
         formData.append("files", file);
       }
 
-      const res = await fetch(
+      const res = await fetchAppApi(
         `/api/designkit/projects/${projectId}/references`,
         {
           method: "POST",
           body: formData,
         },
+        DEFAULT_MUTATION_TIMEOUT_MS,
       );
 
       if (!res.ok) {
         setError(
-          await readApiErrorMessage(res, "Gagal mengunggah file referensi."),
+          res.status === 401
+            ? "Sesi login Anda telah berakhir. Silakan masuk kembali."
+            : await readApiErrorMessage(res, "Gagal mengunggah file referensi."),
         );
         return;
       }
@@ -325,8 +335,12 @@ export function DesignSetup({
           `Sebagian file dilewati karena batas maksimal ${MAX_DESIGN_REFERENCES} lampiran per project.`,
         );
       }
-    } catch {
-      setError("Gagal terhubung ke server saat mengunggah file referensi.");
+    } catch (err) {
+      setError(
+        err instanceof AppFetchError && err.kind === "timeout"
+          ? "Unggahan file referensi melebihi batas waktu. Coba lagi."
+          : "Gagal terhubung ke server saat mengunggah file referensi.",
+      );
     } finally {
       setUploadingCount((prev) => Math.max(0, prev - candidates.length));
     }
@@ -340,19 +354,26 @@ export function DesignSetup({
       return next;
     });
     try {
-      const res = await fetch(
+      const res = await fetchAppApi(
         `/api/designkit/projects/${projectId}/references/${refId}`,
         { method: "DELETE" },
+        DEFAULT_MUTATION_TIMEOUT_MS,
       );
       if (!res.ok) {
         setError(
-          await readApiErrorMessage(res, "Gagal menghapus file referensi."),
+          res.status === 401
+            ? "Sesi login Anda telah berakhir. Silakan masuk kembali."
+            : await readApiErrorMessage(res, "Gagal menghapus file referensi."),
         );
         return;
       }
       setReferences((prev) => prev.filter((item) => item.id !== refId));
-    } catch {
-      setError("Gagal terhubung ke server saat menghapus lampiran.");
+    } catch (err) {
+      setError(
+        err instanceof AppFetchError && err.kind === "timeout"
+          ? "Permintaan ke server melebihi batas waktu. Coba lagi."
+          : "Gagal terhubung ke server saat menghapus lampiran.",
+      );
     } finally {
       setDeletingIds((prev) => {
         const next = new Set(prev);
@@ -443,25 +464,37 @@ export function DesignSetup({
       }
 
       const trimmedBrief = userBrief.trim();
-      const res = await fetch(`/api/designkit/projects/${projectId}`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          platform,
-          foundation_slug: foundationSlug,
-          ui_style: uiStyle,
-          tokens_override:
-            Object.keys(override).length > 0 ? override : undefined,
-          ...(trimmedBrief ? { user_brief: trimmedBrief } : {}),
-        }),
-      });
+      const res = await fetchAppApi(
+        `/api/designkit/projects/${projectId}`,
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            platform,
+            foundation_slug: foundationSlug,
+            ui_style: uiStyle,
+            tokens_override:
+              Object.keys(override).length > 0 ? override : undefined,
+            ...(trimmedBrief ? { user_brief: trimmedBrief } : {}),
+          }),
+        },
+        DEFAULT_MUTATION_TIMEOUT_MS,
+      );
       if (!res.ok) {
-        setError(await readApiErrorMessage(res, "Gagal memulai desain."));
+        setError(
+          res.status === 401
+            ? "Sesi login Anda telah berakhir. Silakan masuk kembali."
+            : await readApiErrorMessage(res, "Gagal memulai desain."),
+        );
         return;
       }
       router.refresh();
-    } catch {
-      setError("Gagal terhubung ke server saat memulai desain.");
+    } catch (err) {
+      setError(
+        err instanceof AppFetchError && err.kind === "timeout"
+          ? "Permintaan ke server melebihi batas waktu. Coba lagi."
+          : "Gagal terhubung ke server saat memulai desain.",
+      );
     } finally {
       setSubmitting(false);
     }
@@ -469,6 +502,7 @@ export function DesignSetup({
 
   return (
     <div className="mx-auto flex w-full max-w-3xl flex-1 flex-col justify-center gap-4 px-3 py-5 sm:px-4 sm:py-10">
+      <SessionExpiredModal currentPath={`/designkit/p/${projectId}`} />
       {!isCustomStyle && <link rel="stylesheet" href={catalogFontsHref} />}
       {scopedPreviewCss && <style>{scopedPreviewCss}</style>}
 

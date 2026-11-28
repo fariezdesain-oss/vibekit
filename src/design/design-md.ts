@@ -13,6 +13,7 @@ import {
 } from "@/design/styles/catalog";
 import { buildStyleKitMarkdownSection } from "@/design/styles/kit/contract";
 import { renderCssVariables } from "@/design/tokens";
+import { extractPrimaryFontName } from "@/design/typography";
 import type {
   DesignBackgroundPatternTone,
   DesignCustomPalette,
@@ -43,6 +44,7 @@ export function generateDesignMd(params: {
   pageBackgroundPatterns?: Readonly<Record<string, DesignPagePatternEntry>> | null;
   effectLevel?: DesignEffectLevel | null;
   radiusPreset?: DesignRadiusPreset | null;
+  sharedCss?: string | null;
   tokens: DesignTokens;
   pages: ReadonlyArray<{
     key: string;
@@ -139,13 +141,23 @@ export function generateDesignMd(params: {
 
   const notesSectionNumber = briefLines.length > 0 ? 6 : 5;
 
+  const activeDisplayFont = extractPrimaryFontName(
+    params.tokens.font.display,
+    isCustomStyle ? "Plus Jakarta Sans" : styleDef.fontDisplayName,
+  );
+  const activeBodyFont = extractPrimaryFontName(params.tokens.font.body, "Inter");
+  const activeMonoFont = extractPrimaryFontName(
+    params.tokens.font.mono,
+    "JetBrains Mono",
+  );
+
   const paletteSummary = params.customPalette
     ? `${escapeMdCell(params.customPalette.name ?? "Palet Kustom Referensi")} (ekstraksi dari referensi pengguna)`
     : params.foundation
-      ? `${params.foundation.name} (\`${params.foundation.slug}\`, font display \`${isCustomStyle ? "Plus Jakarta Sans" : styleDef.fontDisplayName}\`)`
+      ? `${params.foundation.name} (\`${params.foundation.slug}\`, font display \`${activeDisplayFont}\`)`
       : isCustomStyle
         ? "Bebas (mengikuti gambar palet & arahan pengguna)"
-        : `Warna Asli Gaya (${styleDef.number}. ${styleDef.name}, font display \`${styleDef.fontDisplayName}\`)`;
+        : `Warna Asli Gaya (${styleDef.number}. ${styleDef.name}, font display \`${activeDisplayFont}\`)`;
 
   const comboSummary =
     !isCustomStyle &&
@@ -224,6 +236,7 @@ export function generateDesignMd(params: {
     ...(comboSummary
       ? [`- **Kombinasi Pola Proyek (${params.backgroundPatternCombo!.length}):** ${comboSummary}`]
       : []),
+    `- **Tipografi:** Display \`${activeDisplayFont}\` · Body \`${activeBodyFont}\` · Mono \`${activeMonoFont}\``,
     `- **Mode:** ${params.tokens.mode}`,
     "",
     "## 1. Token Desain (CSS Variables)",
@@ -235,6 +248,17 @@ export function generateDesignMd(params: {
     "## 2. Paduan Gaya UI/UX & Palet Warna",
     "",
     ...styleSectionLines,
+    ...(params.sharedCss?.trim()
+      ? [
+          "### Master Components CSS (Shared Project Styles)",
+          "Stylesheet bersama berikut otomatis disuntikkan ke seluruh halaman proyek (`#vk-shared`) agar header, sidebar, kartu, tombol, dan tabel konsisten lintas layer:",
+          "",
+          "```css",
+          params.sharedCss.trim(),
+          "```",
+          "",
+        ]
+      : []),
     "## 3. Aturan Platform",
     "",
     platformRules.map((r) => `- ${r}`).join("\n"),

@@ -1,5 +1,11 @@
 import type { SelectedElementPayload } from "@/design/inspector-helpers";
-import { readApiErrorMessage } from "@/lib/http-client";
+import {
+  AppFetchError,
+  DEFAULT_MUTATION_TIMEOUT_MS,
+  fetchWithTimeout,
+  notifySessionExpired,
+  readApiErrorMessage,
+} from "@/lib/http-client";
 
 export const QUICK_REVISION_CHIPS = [
   "Lebih ringkas",
@@ -81,37 +87,57 @@ export async function submitAreaComment(params: {
       for (const file of params.files) {
         formData.append("files", file);
       }
-      res = await fetch(endpoint, {
-        method: "POST",
-        body: formData,
-      });
+      res = await fetchWithTimeout(
+        endpoint,
+        {
+          method: "POST",
+          body: formData,
+        },
+        DEFAULT_MUTATION_TIMEOUT_MS,
+      );
     } else if (isBatch) {
-      res = await fetch(endpoint, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          targets: targets.map((el) => ({
-            vk_id: el.vk_id,
-            tag: el.tag,
-            text_snippet: el.text.slice(0, 80),
-            rect: el.rect,
-          })),
-          text: params.text.trim(),
-        }),
-      });
+      res = await fetchWithTimeout(
+        endpoint,
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            targets: targets.map((el) => ({
+              vk_id: el.vk_id,
+              tag: el.tag,
+              text_snippet: el.text.slice(0, 80),
+              rect: el.rect,
+            })),
+            text: params.text.trim(),
+          }),
+        },
+        DEFAULT_MUTATION_TIMEOUT_MS,
+      );
     } else {
       const single = targets[0]!;
-      res = await fetch(endpoint, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          vk_id: single.vk_id,
-          tag: single.tag,
-          text_snippet: single.text.slice(0, 80),
-          rect: single.rect,
-          text: params.text.trim(),
-        }),
-      });
+      res = await fetchWithTimeout(
+        endpoint,
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            vk_id: single.vk_id,
+            tag: single.tag,
+            text_snippet: single.text.slice(0, 80),
+            rect: single.rect,
+            text: params.text.trim(),
+          }),
+        },
+        DEFAULT_MUTATION_TIMEOUT_MS,
+      );
+    }
+
+    if (res.status === 401) {
+      notifySessionExpired();
+      return {
+        ok: false,
+        message: "Sesi login Anda telah berakhir. Silakan masuk kembali.",
+      };
     }
 
     if (!res.ok) {
@@ -121,7 +147,13 @@ export async function submitAreaComment(params: {
       };
     }
     return { ok: true };
-  } catch {
+  } catch (err) {
+    if (err instanceof AppFetchError && err.kind === "timeout") {
+      return {
+        ok: false,
+        message: "Permintaan ke server melebihi batas waktu. Coba lagi.",
+      };
+    }
     return { ok: false, message: "Gagal terhubung ke server." };
   }
 }

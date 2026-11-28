@@ -8,6 +8,7 @@ import {
 } from "@/db/repositories/tokens-repo";
 import { isValidUuid } from "@/lib/api-response";
 import { requireSession } from "@/lib/auth";
+import { buildSessionExpiredLoginPath } from "@/lib/auth-guard";
 import { resolveConnectAppOrigin } from "@/lib/mcp-harness-guides";
 
 export default async function DesignKitConnectPage({
@@ -16,7 +17,14 @@ export default async function DesignKitConnectPage({
   searchParams: Promise<{ projectId?: string }>;
 }) {
   const session = await requireSession();
-  if (!session) redirect("/login");
+  if (!session) {
+    const rawParams = await searchParams;
+    const nextPath =
+      rawParams.projectId && isValidUuid(rawParams.projectId)
+        ? `/designkit/connect?projectId=${rawParams.projectId}`
+        : "/designkit/connect";
+    redirect(buildSessionExpiredLoginPath(nextPath));
+  }
 
   const [{ projectId: rawProjectId }, reqHeaders, tokens, hasConnected] =
     await Promise.all([

@@ -79,6 +79,7 @@ export async function GET(
     backgroundPatternTone: effectivePagePattern.tone,
     hasCustomPalette: Boolean(foundation),
     hasPrimaryOverride: Boolean(summary.design.tokensOverride?.primary),
+    sharedCss: summary.design.tokensOverride?.sharedCss ?? null,
     language: summary.project.language,
   });
 

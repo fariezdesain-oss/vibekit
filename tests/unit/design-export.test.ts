@@ -57,9 +57,11 @@ describe("DesignKit tokens, renderer, and ZIP export", () => {
     const files = unzipSync(zipBytes);
     expect(Object.keys(files).sort()).toEqual([
       "DESIGN.md",
+      "index.html",
       "manifest.json",
       "pages/layar-kasir.html",
       "style-reference.html",
+      "tokens/figma-variables.json",
     ]);
 
     const designMd = strFromU8(files["DESIGN.md"]!);
@@ -74,6 +76,17 @@ describe("DesignKit tokens, renderer, and ZIP export", () => {
     const pageHtml = strFromU8(files["pages/layar-kasir.html"]!);
     expect(pageHtml).not.toContain("<script");
     expect(pageHtml).toContain("Layar Kasir");
+
+    const figmaTokens = JSON.parse(
+      strFromU8(files["tokens/figma-variables.json"]!),
+    ) as { $metadata: { format: string }; color: { primary: { $type: string; $value: string } } };
+    expect(figmaTokens.$metadata.format).toBe("w3c-design-tokens");
+    expect(figmaTokens.color.primary.$type).toBe("color");
+    expect(figmaTokens.color.primary.$value).toBe(tokens.color.primary);
+
+    const viewerHtml = strFromU8(files["index.html"]!);
+    expect(viewerHtml).toContain('id="vk-prototype-pages"');
+    expect(viewerHtml).toContain("Layar Kasir");
   });
 
   it("escapes HTML characters in fallback title and purpose when page html is null", () => {
@@ -220,6 +233,56 @@ describe("DesignKit tokens, renderer, and ZIP export", () => {
     expect(md).toContain(`--vk-dna-radius-card: ${tokens.radius.md}px;`);
     expect(refHtml).toContain(`--nb-radius: ${tokens.radius.md}px;`);
     expect(pageHtml).toContain(`--nb-radius: ${tokens.radius.md}px;`);
+  });
+
+  it("forwards custom typography and sharedCss into DESIGN.md, figma-variables.json, pages/*.html, and index.html", () => {
+    const typography = {
+      display: "Instrument Serif" as const,
+      body: "Inter" as const,
+      mono: "Geist Mono" as const,
+    };
+    const sharedCss = ".studio-shell { max-width: 1200px; margin: 0 auto; }";
+    const tokens = resolveDesignTokens(
+      null,
+      { typography, sharedCss },
+      "custom",
+    );
+    const zipBytes = buildDesignExportZip({
+      projectTitle: "Studio Mewah",
+      platform: "web",
+      foundation: null,
+      typography,
+      sharedCss,
+      uiStyle: "custom",
+      tokens,
+      pages: [
+        {
+          key: "beranda",
+          title: "Beranda",
+          route: "/",
+          purpose: "Halaman utama studio mewah.",
+          status: "approved",
+          version: 1,
+          html: '<main class="studio-shell"><h1>Studio Mewah</h1><button type="button" data-link="katalog">Katalog</button></main>',
+        },
+      ],
+    });
+
+    const files = unzipSync(zipBytes);
+    const md = strFromU8(files["DESIGN.md"]!);
+    const pageHtml = strFromU8(files["pages/beranda.html"]!);
+    const figma = JSON.parse(
+      strFromU8(files["tokens/figma-variables.json"]!),
+    ) as { typography: { fontFamily: { display: { $value: string }; mono: { $value: string } } } };
+    const viewerHtml = strFromU8(files["index.html"]!);
+
+    expect(md).toContain("Display `Instrument Serif` · Body `Inter` · Mono `Geist Mono`");
+    expect(md).toContain("Master Components CSS");
+    expect(md).toContain(".studio-shell");
+    expect(pageHtml).toContain(`<style id="vk-shared">.studio-shell{max-width:1200px;margin:0 auto}</style>`);
+    expect(figma.typography.fontFamily.display.$value).toBe("Instrument Serif");
+    expect(figma.typography.fontFamily.mono.$value).toBe("Geist Mono");
+    expect(viewerHtml).toContain("Studio Mewah - Interactive Prototype");
   });
 });
 

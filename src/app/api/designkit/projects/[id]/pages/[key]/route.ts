@@ -30,7 +30,9 @@ export async function GET(
     return apiError("VALIDATION_FAILED", "Key halaman tidak valid.", 400);
   }
 
-  const versionParam = new URL(request.url).searchParams.get("version");
+  const reqUrl = new URL(request.url);
+  const versionParam = reqUrl.searchParams.get("version");
+  const canvasMode = reqUrl.searchParams.get("canvasMode") === "1";
   let version: number | undefined;
   if (versionParam !== null) {
     if (!/^[1-9]\d*$/.test(versionParam)) {
@@ -86,8 +88,10 @@ export async function GET(
         backgroundPatternTone: effectivePagePattern.tone,
         hasCustomPalette: Boolean(foundation),
         hasPrimaryOverride: Boolean(summary.design.tokensOverride?.primary),
+        sharedCss: summary.design.tokensOverride?.sharedCss ?? null,
         language: summary.project.language,
         includeInspector: true,
+        canvasMode,
       }).html;
     }
   }
@@ -95,6 +99,10 @@ export async function GET(
   return NextResponse.json(
     {
       ...data,
+      openComments:
+        "openComments" in data && typeof data.openComments === "number"
+          ? data.openComments
+          : 0,
       renderedHtml,
     },
     {

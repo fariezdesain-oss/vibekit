@@ -8,6 +8,7 @@ import {
   formatDesignUiStyleDisplayName,
   resolveEffectivePagePattern,
 } from "@/design/styles/catalog";
+import { extractPrimaryFontName } from "@/design/typography";
 import { getTaskDesignSchema } from "@/lib/schemas/design";
 import { formatMcpError, formatMcpSuccess } from "@/mcp/format";
 import type { McpToolDefinition } from "@/mcp/types";
@@ -60,7 +61,12 @@ export const getTaskDesignTool: McpToolDefinition<typeof getTaskDesignSchema> =
         references,
         designNotes: summary.design.designNotes,
       });
-      const { uiStyleSelection, cssVariables, designMd } = artifacts;
+      const { uiStyleSelection, tokens, cssVariables, designMd } = artifacts;
+      const activeTypography = {
+        display: extractPrimaryFontName(tokens.font.display, "Plus Jakarta Sans"),
+        body: extractPrimaryFontName(tokens.font.body, "Inter"),
+        mono: extractPrimaryFontName(tokens.font.mono, "JetBrains Mono"),
+      };
       const include = new Set(
         input.include ??
           (input.page_key ? ["design_md", "tokens", "html"] : ["design_md", "tokens"]),
@@ -97,6 +103,8 @@ export const getTaskDesignTool: McpToolDefinition<typeof getTaskDesignSchema> =
           ui_style: uiStyleSelection,
           ui_style_name: formatDesignUiStyleDisplayName(uiStyleSelection),
           custom_palette: summary.design.tokensOverride?.customPalette ?? null,
+          typography: activeTypography,
+          shared_css: summary.design.tokensOverride?.sharedCss ?? null,
           status: summary.design.status,
           pages: summary.pages.map((p) => {
             const pPat = resolveEffectivePagePattern({

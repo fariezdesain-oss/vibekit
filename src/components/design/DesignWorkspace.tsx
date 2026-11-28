@@ -1,6 +1,7 @@
 "use client";
 
 import {
+  AlertTriangle,
   BookOpen,
   Check,
   CheckCircle2,
@@ -8,14 +9,18 @@ import {
   Expand,
   ExternalLink,
   FileArchive,
+  LogIn,
   MessageSquare,
   Moon,
   MousePointerClick,
   Palette,
+  RefreshCw,
   RotateCcw,
   Shrink,
   Sun,
   Trash2,
+  Unlock,
+  WifiOff,
   X,
   ZoomIn,
   ZoomOut,
@@ -51,6 +56,7 @@ import {
 } from "@/components/design/PlanEditor";
 import { StyleShowcaseStage } from "@/components/design/StyleShowcaseStage";
 import { UiStylePicker } from "@/components/design/UiStylePicker";
+import { SessionExpiredModal } from "@/components/layout/SessionExpiredModal";
 import { WaitingAgentBanner } from "@/components/layout/WaitingAgentBanner";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
@@ -69,8 +75,10 @@ import {
   buildDesignWorkspaceTabs,
   buildStitchAgentPrompt,
   buildStitchQueuePrompt,
+  computeDesignProgressHealth,
   computeFrameLayout,
   computeRevisionPopoverPosition,
+  formatElapsedDuration,
   getDesignWorkspaceTurnState,
   getFrameBoxMetrics,
   resolveDefaultDesignWorkspaceTab,
@@ -119,7 +127,16 @@ import {
 } from "@/hooks/useCanvasShortcuts";
 import { useProjectEvents } from "@/hooks/useProjectEvents";
 import { useSmoothCanvasWheel } from "@/hooks/useSmoothCanvasWheel";
-import { readApiErrorMessage } from "@/lib/http-client";
+import { buildSessionExpiredLoginPath } from "@/lib/auth-guard";
+import {
+  AppFetchError,
+  DEFAULT_MUTATION_TIMEOUT_MS,
+  DEFAULT_POLL_TIMEOUT_MS,
+  fetchWithTimeout,
+  notifySessionExpired,
+  readApiErrorMessage,
+  readJsonSafe,
+} from "@/lib/http-client";
 import type {
   DesignBackgroundPatternTone,
   DesignColorMode,
@@ -152,6 +169,7 @@ interface DesignWorkspaceProps {
   designMd: string;
   initialStage?: string;
   initialLatestEventId?: number;
+  initialNowMs?: number;
 }
 
 export function DesignWorkspace({
@@ -170,8 +188,60 @@ export function DesignWorkspace({
   designMd,
   initialStage,
   initialLatestEventId,
+  initialNowMs,
 }: DesignWorkspaceProps) {
   const router = useRouter();
+  const [prevPagesProp, setPrevPagesProp] = useState(pages);
+  const [localPages, setLocalPages] = useState<DesignPageViewItem[]>(pages);
+  const localPagesRef = useRef<DesignPageViewItem[]>(pages);
+  const [prevFramesProp, setPrevFramesProp] = useState(renderedFrames);
+  const [localRenderedFrames, setLocalRenderedFrames] =
+    useState<Record<string, string>>(renderedFrames);
+
+  if (pages !== prevPagesProp) {
+    setPrevPagesProp(pages);
+    setLocalPages(pages);
+  }
+  if (renderedFrames !== prevFramesProp) {
+    setPrevFramesProp(renderedFrames);
+    setLocalRenderedFrames(renderedFrames);
+  }
+
+  useEffect(() => {
+    localPagesRef.current = localPages;
+  }, [localPages]);
+
+  const [lastActivityMs, setLastActivityMs] = useState<number>(() => {
+    let latest = 0;
+    for (const p of pages) {
+      for (const rawTs of [p.updatedAt, p.claimedAt]) {
+        if (!rawTs) continue;
+        const parsed = Date.parse(rawTs);
+        if (Number.isFinite(parsed) && parsed > latest) {
+          latest = parsed;
+        }
+      }
+    }
+    return latest > 0 ? latest : (initialNowMs ?? 0);
+  });
+  const [nowMs, setNowMs] = useState<number>(() => {
+    if (typeof initialNowMs === "number" && initialNowMs > 0) {
+      return initialNowMs;
+    }
+    let latest = 0;
+    for (const p of pages) {
+      for (const rawTs of [p.updatedAt, p.claimedAt]) {
+        if (!rawTs) continue;
+        const parsed = Date.parse(rawTs);
+        if (Number.isFinite(parsed) && parsed > latest) {
+          latest = parsed;
+        }
+      }
+    }
+    return latest;
+  });
+  const [releasingClaim, setReleasingClaim] = useState(false);
+
   const [tab, setTab] = useState<DesignWorkspaceTab>(() =>
     resolveDefaultDesignWorkspaceTab(status),
   );
@@ -322,24 +392,24 @@ export function DesignWorkspace({
   const platformCounts = useMemo(() => {
     let web = 0;
     let mobile = 0;
-    for (const p of pages) {
+    for (const p of localPages) {
       if (resolveDesignPagePlatform(p.platform, platform) === "mobile") {
         mobile += 1;
       } else {
         web += 1;
       }
     }
-    return { all: pages.length, web, mobile };
-  }, [pages, platform]);
+    return { all: localPages.length, web, mobile };
+  }, [localPages, platform]);
 
   const visiblePages = useMemo(() => {
-    if (effectivePlatformFilter === "all") return pages;
-    return pages.filter(
+    if (effectivePlatformFilter === "all") return localPages;
+    return localPages.filter(
       (p) =>
         resolveDesignPagePlatform(p.platform, platform) ===
         effectivePlatformFilter,
     );
-  }, [pages, platform, effectivePlatformFilter]);
+  }, [localPages, platform, effectivePlatformFilter]);
 
   const commentMode = activeTool === "comment";
   const canvasActive = tab === "canvas" && visiblePages.length > 0;
@@ -703,15 +773,194 @@ export function DesignWorkspace({
     return () => window.removeEventListener("keydown", onKeyDown);
   }, [styleRefOpen]);
 
-  const { isDisconnected } = useProjectEvents(projectId, {
+  const { isDisconnected, connectionState, retryNow } = useProjectEvents(projectId, {
     initialStage,
     initialLatestEventId,
-    onNewEvents: (data) => {
+    onNewEvents: async (data) => {
       if (
         data.stageChanged ||
         data.events.some((ev) => ev.type.startsWith("design."))
       ) {
+        setLastActivityMs(Date.now());
+      }
+
+      const designEvents = data.events.filter((ev) =>
+        ev.type.startsWith("design."),
+      );
+      if (data.stageChanged) {
         router.refresh();
+        return true;
+      }
+      if (designEvents.length === 0) {
+        return true;
+      }
+
+      const claimEvents = designEvents.filter(
+        (ev) =>
+          ev.type === "design.page_claimed" ||
+          ev.type === "design.page_claim_released",
+      );
+      const savedPageEvents = designEvents.filter(
+        (ev) => ev.type === "design.page_saved",
+      );
+      const otherStructuralEvents = designEvents.filter(
+        (ev) =>
+          ev.type !== "design.page_claimed" &&
+          ev.type !== "design.page_claim_released" &&
+          ev.type !== "design.page_saved",
+      );
+
+      if (claimEvents.length > 0) {
+        setLocalPages((prev) =>
+          prev.map((page) => {
+            let nextClaimedAt = page.claimedAt;
+            for (const ev of claimEvents) {
+              const evKey =
+                typeof ev.payload.pageKey === "string" ? ev.payload.pageKey : null;
+              if (evKey !== page.key) continue;
+              if (ev.type === "design.page_claimed") {
+                nextClaimedAt =
+                  typeof ev.payload.claimedAt === "string"
+                    ? ev.payload.claimedAt
+                    : new Date().toISOString();
+              } else {
+                nextClaimedAt = null;
+              }
+            }
+            return nextClaimedAt !== page.claimedAt
+              ? { ...page, claimedAt: nextClaimedAt }
+              : page;
+          }),
+        );
+      }
+
+      if (otherStructuralEvents.length > 0) {
+        router.refresh();
+        return true;
+      }
+
+      if (savedPageEvents.length === 0) {
+        return true;
+      }
+
+      const savedKeys = Array.from(
+        new Set(
+          savedPageEvents
+            .map((ev) =>
+              typeof ev.payload.pageKey === "string" ? ev.payload.pageKey : null,
+            )
+            .filter((k): k is string => Boolean(k)),
+        ),
+      );
+
+      if (savedKeys.length === 0) {
+        router.refresh();
+        return true;
+      }
+
+      try {
+        const results = await Promise.all(
+          savedKeys.map(async (pageKey) => {
+            const res = await fetchWithTimeout(
+              `/api/designkit/projects/${projectId}/pages/${encodeURIComponent(pageKey)}?canvasMode=1`,
+              { cache: "no-store" },
+              DEFAULT_POLL_TIMEOUT_MS,
+            );
+            if (res.status === 401) {
+              notifySessionExpired();
+              return { ok: false as const, unauthorized: true };
+            }
+            if (!res.ok) {
+              return { ok: false as const, unauthorized: false };
+            }
+            const json = await readJsonSafe<{
+              page?: {
+                id: string;
+                key: string;
+                title: string;
+                purpose: string;
+                route: string;
+                platform?: DesignPageViewItem["platform"];
+                featureKeys: string[];
+                sections: string[];
+                states: DesignPageViewItem["states"];
+                notes: string | null;
+                position: number;
+                status: DesignPageViewItem["status"];
+                version: number;
+                lint: DesignPageViewItem["lint"];
+                claimedAt?: string | null;
+                updatedAt?: string | null;
+              };
+              openComments?: number;
+              renderedHtml?: string | null;
+            }>(res);
+            if (!json?.page) {
+              return { ok: false as const, unauthorized: false };
+            }
+            return { ok: true as const, pageKey, json };
+          }),
+        );
+
+        if (results.some((r) => !r.ok)) {
+          return false;
+        }
+
+        const okResults = results.filter(
+          (r): r is Extract<(typeof results)[number], { ok: true }> => r.ok,
+        );
+
+        const existingKeySet = new Set(localPagesRef.current.map((p) => p.key));
+        const hasNewUnknownPage = okResults.some(
+          (r) => !existingKeySet.has(r.pageKey),
+        );
+        if (hasNewUnknownPage) {
+          router.refresh();
+          return true;
+        }
+
+        const byKey = new Map(
+          okResults.map((r) => [r.pageKey, r.json] as const),
+        );
+        setLocalPages((prev) =>
+          prev.map((p) => {
+            const fetched = byKey.get(p.key);
+            if (!fetched?.page) return p;
+            return {
+              ...p,
+              title: fetched.page.title,
+              purpose: fetched.page.purpose,
+              route: fetched.page.route,
+              platform: fetched.page.platform ?? p.platform,
+              featureKeys: fetched.page.featureKeys,
+              sections: fetched.page.sections,
+              states: fetched.page.states,
+              notes: fetched.page.notes,
+              position: fetched.page.position,
+              status: fetched.page.status,
+              version: fetched.page.version,
+              lint: fetched.page.lint,
+              openComments:
+                typeof fetched.openComments === "number"
+                  ? fetched.openComments
+                  : p.openComments,
+              claimedAt: fetched.page.claimedAt ?? null,
+              updatedAt: fetched.page.updatedAt ?? new Date().toISOString(),
+            };
+          }),
+        );
+        setLocalRenderedFrames((prev) => {
+          const next = { ...prev };
+          for (const [k, fetched] of byKey) {
+            if (typeof fetched.renderedHtml === "string") {
+              next[k] = fetched.renderedHtml;
+            }
+          }
+          return next;
+        });
+        return true;
+      } catch {
+        return false;
       }
     },
   });
@@ -789,7 +1038,7 @@ export function DesignWorkspace({
   const handleTriggerAction = useCallback(
     (pageKey: string, action: DummyActionPayload) => {
       setSelectedPageKey(pageKey);
-      const resolved = resolveDummyTargetPage(action, pages, pageKey);
+      const resolved = resolveDummyTargetPage(action, localPages, pageKey);
       if (activeTool === "prototype" && resolved.targetPage) {
         setActiveDummyAction(null);
         setSelectedPageKey(resolved.targetPage.key);
@@ -799,7 +1048,7 @@ export function DesignWorkspace({
       }
       setActiveDummyAction({ pageKey, action });
     },
-    [activeTool, pages, revealAndZoomToPage],
+    [activeTool, localPages, revealAndZoomToPage],
   );
 
   async function handlePageAction(
@@ -808,10 +1057,16 @@ export function DesignWorkspace({
   ): Promise<boolean> {
     setActionError(null);
     try {
-      const res = await fetch(
+      const res = await fetchWithTimeout(
         `/api/designkit/projects/${projectId}/pages/${pageKey}/${action}`,
         { method: "POST" },
+        DEFAULT_MUTATION_TIMEOUT_MS,
       );
+      if (res.status === 401) {
+        notifySessionExpired();
+        setActionError("Sesi login Anda telah berakhir. Silakan masuk kembali.");
+        return false;
+      }
       if (!res.ok) {
         setActionError(
           await readApiErrorMessage(
@@ -823,8 +1078,12 @@ export function DesignWorkspace({
       }
       router.refresh();
       return true;
-    } catch {
-      setActionError("Gagal terhubung ke server.");
+    } catch (err) {
+      setActionError(
+        err instanceof AppFetchError && err.kind === "timeout"
+          ? "Permintaan ke server melebihi batas waktu. Coba lagi."
+          : "Gagal terhubung ke server.",
+      );
       return false;
     }
   }
@@ -833,10 +1092,16 @@ export function DesignWorkspace({
     setBusy(true);
     setActionError(null);
     try {
-      const res = await fetch(
+      const res = await fetchWithTimeout(
         `/api/designkit/projects/${projectId}/${action}`,
         { method: "POST" },
+        DEFAULT_MUTATION_TIMEOUT_MS,
       );
+      if (res.status === 401) {
+        notifySessionExpired();
+        setActionError("Sesi login Anda telah berakhir. Silakan masuk kembali.");
+        return;
+      }
       if (!res.ok) {
         setActionError(
           await readApiErrorMessage(res, "Gagal memperbarui status desain."),
@@ -844,8 +1109,12 @@ export function DesignWorkspace({
         return;
       }
       router.refresh();
-    } catch {
-      setActionError("Gagal terhubung ke server.");
+    } catch (err) {
+      setActionError(
+        err instanceof AppFetchError && err.kind === "timeout"
+          ? "Permintaan ke server melebihi batas waktu. Coba lagi."
+          : "Gagal terhubung ke server.",
+      );
     } finally {
       setBusy(false);
     }
@@ -860,9 +1129,16 @@ export function DesignWorkspace({
     setBusy(true);
     setActionError(null);
     try {
-      const res = await fetch(`/api/designkit/projects/${projectId}`, {
-        method: "DELETE",
-      });
+      const res = await fetchWithTimeout(
+        `/api/designkit/projects/${projectId}`,
+        { method: "DELETE" },
+        DEFAULT_MUTATION_TIMEOUT_MS,
+      );
+      if (res.status === 401) {
+        notifySessionExpired();
+        setActionError("Sesi login Anda telah berakhir. Silakan masuk kembali.");
+        return;
+      }
       if (!res.ok) {
         setActionError(
           await readApiErrorMessage(res, "Gagal menghapus desain project."),
@@ -873,19 +1149,63 @@ export function DesignWorkspace({
       setSelectionState({ targets: null, limitReached: false });
       setSelectedPageKey(null);
       router.refresh();
-    } catch {
-      setActionError("Gagal terhubung ke server.");
+    } catch (err) {
+      setActionError(
+        err instanceof AppFetchError && err.kind === "timeout"
+          ? "Permintaan ke server melebihi batas waktu. Coba lagi."
+          : "Gagal terhubung ke server.",
+      );
     } finally {
       setBusy(false);
     }
   }
 
-  const openCommentCount = pages.reduce((sum, p) => sum + p.openComments, 0);
+  const handleReleaseClaim = useCallback(
+    async (pageKey: string) => {
+      if (releasingClaim) return;
+      setReleasingClaim(true);
+      setActionError(null);
+      try {
+        const res = await fetchWithTimeout(
+          `/api/designkit/projects/${projectId}/pages/${encodeURIComponent(pageKey)}/release-claim`,
+          { method: "POST" },
+          DEFAULT_MUTATION_TIMEOUT_MS,
+        );
+        if (res.status === 401) {
+          notifySessionExpired();
+          setActionError("Sesi login Anda telah berakhir. Silakan masuk kembali.");
+          return;
+        }
+        if (!res.ok) {
+          setActionError(
+            await readApiErrorMessage(res, "Gagal melepas kunci halaman."),
+          );
+          return;
+        }
+        setLocalPages((prev) =>
+          prev.map((p) => (p.key === pageKey ? { ...p, claimedAt: null } : p)),
+        );
+        setLastActivityMs(Date.now());
+        retryNow();
+      } catch (err) {
+        setActionError(
+          err instanceof AppFetchError && err.kind === "timeout"
+            ? "Permintaan ke server melebihi batas waktu. Coba lagi."
+            : "Gagal terhubung ke server.",
+        );
+      } finally {
+        setReleasingClaim(false);
+      }
+    },
+    [projectId, releasingClaim, retryNow],
+  );
+
+  const openCommentCount = localPages.reduce((sum, p) => sum + p.openComments, 0);
   const focusedPage = focusedPageKey
-    ? (pages.find((p) => p.key === focusedPageKey) ?? null)
+    ? (localPages.find((p) => p.key === focusedPageKey) ?? null)
     : null;
   const selectedPage = selectedPageKey
-    ? (pages.find((p) => p.key === selectedPageKey) ?? null)
+    ? (localPages.find((p) => p.key === selectedPageKey) ?? null)
     : null;
 
   const frameBoxes = useMemo(
@@ -921,7 +1241,7 @@ export function DesignWorkspace({
     !activeDummyAction;
   const activePromptPageKey = pendingTargets?.pageKey ?? selectedPage?.key ?? null;
   const activePromptPage = activePromptPageKey
-    ? (pages.find((p) => p.key === activePromptPageKey) ?? null)
+    ? (localPages.find((p) => p.key === activePromptPageKey) ?? null)
     : null;
   const activePromptFrameMetrics = useMemo(() => {
     const pPlat = resolveDesignPagePlatform(activePromptPage?.platform, platform);
@@ -1046,19 +1366,19 @@ export function DesignWorkspace({
     pendingTargets,
     viewport,
     commentsMinimized,
-    pages.length,
+    localPages.length,
     schedulePromptAnchorUpdate,
   ]);
 
   const canComplete = canCompleteDesignWorkspace({
     status,
-    pages,
+    pages: localPages,
     openCommentCount,
   });
 
   const canEditSetup =
     (status === "planning" || status === "plan_ready") &&
-    pages.every((p) => p.status === "planned");
+    localPages.every((p) => p.status === "planned");
 
   const catalogFontsHref = useMemo(
     () =>
@@ -1115,10 +1435,10 @@ export function DesignWorkspace({
 
   const overriddenPageCount = useMemo(
     () =>
-      pages.filter((p) =>
+      localPages.filter((p) =>
         Boolean(tokensOverride?.pageBackgroundPatterns?.[p.key]),
       ).length,
-    [pages, tokensOverride?.pageBackgroundPatterns],
+    [localPages, tokensOverride?.pageBackgroundPatterns],
   );
 
   const isCustomStyle = isCustomDesignUiStyle(uiStyle);
@@ -1172,19 +1492,32 @@ export function DesignWorkspace({
     setBusy(true);
     setActionError(null);
     try {
-      const res = await fetch(`/api/designkit/projects/${projectId}`, {
-        method: "PATCH",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(payload),
-      });
+      const res = await fetchWithTimeout(
+        `/api/designkit/projects/${projectId}`,
+        {
+          method: "PATCH",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(payload),
+        },
+        DEFAULT_MUTATION_TIMEOUT_MS,
+      );
+      if (res.status === 401) {
+        notifySessionExpired();
+        setActionError("Sesi login Anda telah berakhir. Silakan masuk kembali.");
+        return false;
+      }
       if (!res.ok) {
         setActionError(await readApiErrorMessage(res, fallbackError));
         return false;
       }
       router.refresh();
       return true;
-    } catch {
-      setActionError("Gagal terhubung ke server.");
+    } catch (err) {
+      setActionError(
+        err instanceof AppFetchError && err.kind === "timeout"
+          ? "Permintaan ke server melebihi batas waktu. Coba lagi."
+          : "Gagal terhubung ke server.",
+      );
       return false;
     } finally {
       setBusy(false);
@@ -1250,27 +1583,90 @@ export function DesignWorkspace({
   const turnState = getDesignWorkspaceTurnState({
     projectId,
     status,
-    pages,
+    pages: localPages,
     openCommentCount,
   });
 
+  const shouldTickProgress =
+    turnState.actor === "agent" && connectionState === "connected";
+
+  useEffect(() => {
+    if (!shouldTickProgress) return;
+    const immediate = window.setTimeout(() => {
+      setNowMs(Date.now());
+    }, 0);
+    const timer = window.setInterval(() => {
+      setNowMs(Date.now());
+    }, 1_000);
+    return () => {
+      window.clearTimeout(immediate);
+      window.clearInterval(timer);
+    };
+  }, [shouldTickProgress]);
+
+  const progressHealth = computeDesignProgressHealth({
+    status,
+    pages: localPages,
+    openCommentCount,
+    nowMs,
+    lastActivityMs,
+  });
+
+  const bannerStallNotice =
+    progressHealth.level === "slow" || progressHealth.level === "stalled"
+      ? {
+          level: progressHealth.level,
+          message: progressHealth.message ?? "Menunggu respons dari agent.",
+          activePageKey: progressHealth.activePageKey,
+          releasingClaim,
+          onReleaseClaim:
+            progressHealth.canReleaseClaim && progressHealth.activePageKey
+              ? () => void handleReleaseClaim(progressHealth.activePageKey!)
+              : undefined,
+        }
+      : null;
+
+  const activeClaimElapsedLabel =
+    progressHealth.activePageKey && progressHealth.level !== "idle"
+      ? formatElapsedDuration(progressHealth.elapsedMs)
+      : null;
+
   return (
     <main className="mx-auto flex w-full max-w-7xl flex-1 flex-col gap-3 sm:gap-5 px-2.5 py-2.5 sm:px-4 sm:py-5">
+      {!canvasFullscreen && (
+        <SessionExpiredModal
+          open={connectionState === "session_expired"}
+          currentPath={`/designkit/p/${projectId}`}
+          onRecovered={() => {
+            retryNow();
+            router.refresh();
+          }}
+        />
+      )}
       <WaitingAgentBanner
         projectId={projectId}
         status={turnState.bannerStatus}
         statusLabel={turnState.statusLabel}
-        title={turnState.title}
+        title={
+          progressHealth.activePageKey &&
+          progressHealth.level === "active" &&
+          progressHealth.message
+            ? progressHealth.message
+            : turnState.title
+        }
         description={`Platform: ${platform === "both" ? "WEB + MOBILE" : platform.toUpperCase()} · Palet: ${foundationName}${uiStyleName ? ` · Gaya: ${uiStyleName}` : ""}${isCustomStyle ? "" : ` · Latar: ${activeProjectPattern.label}`}`}
         showPrompt={turnState.showPrompt}
         promptText={turnState.promptText}
         isDisconnected={isDisconnected}
+        connectionState={connectionState}
+        onRetryNow={retryNow}
+        stallNotice={bannerStallNotice}
       />
 
       <div className="flex flex-col gap-2.5 sm:gap-4">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="flex items-center gap-1 overflow-x-auto no-scrollbar">
-            {buildDesignWorkspaceTabs(pages.length).map(({ id, label }) => (
+            {buildDesignWorkspaceTabs(localPages.length).map(({ id, label }) => (
               <button
                 key={id}
                 type="button"
@@ -1613,12 +2009,12 @@ export function DesignWorkspace({
             <PlanEditor
               projectId={projectId}
               projectPlatform={platform}
-              pages={pages}
+              pages={localPages}
               canApprove={status === "plan_ready"}
               canEdit={
                 (status === "planning" || status === "plan_ready") &&
-                pages.length > 0 &&
-                pages.every((p) => p.status === "planned")
+                localPages.length > 0 &&
+                localPages.every((p) => p.status === "planned")
               }
               onApproved={() => setTab("canvas")}
             />
@@ -1631,7 +2027,7 @@ export function DesignWorkspace({
           </div>
         )}
 
-        {tab === "canvas" && (isMultiPlatform || pages.length > 6) && (
+        {tab === "canvas" && (isMultiPlatform || localPages.length > 6) && (
           <div className="flex flex-col gap-2 rounded-[10px] border border-border bg-surface px-3 py-2">
             {isMultiPlatform && (
               <div className="flex flex-wrap items-center justify-between gap-2">
@@ -1713,6 +2109,16 @@ export function DesignWorkspace({
                 : "flex flex-col gap-3 sm:gap-4 lg:flex-row",
             )}
           >
+            {canvasFullscreen && (
+              <SessionExpiredModal
+                open={connectionState === "session_expired"}
+                currentPath={`/designkit/p/${projectId}`}
+                onRecovered={() => {
+                  retryNow();
+                  router.refresh();
+                }}
+              />
+            )}
             <div
               ref={canvasViewportRef}
               className={cn(
@@ -1722,7 +2128,93 @@ export function DesignWorkspace({
                   : "min-h-[460px] h-[66dvh] sm:h-auto sm:min-h-[600px]",
               )}
             >
-              {pages.length === 0 ? (
+              {(connectionState !== "connected" ||
+                progressHealth.level === "stalled" ||
+                (canvasFullscreen && progressHealth.level !== "idle")) && (
+                <div
+                  role="status"
+                  data-canvas-overlay="true"
+                  className={cn(
+                    "pointer-events-auto absolute left-1/2 top-14 sm:top-3 z-30 flex w-[min(36rem,calc(100%-1.5rem))] -translate-x-1/2 flex-wrap items-center justify-between gap-2 rounded-[10px] border px-3 py-1.5 text-[11px] shadow-lg",
+                    connectionState !== "connected" ||
+                      progressHealth.level === "stalled"
+                      ? "border-warning/50 bg-surface/95 text-warning"
+                      : "border-accent/40 bg-surface/95 text-foreground",
+                  )}
+                >
+                  <div className="flex items-center gap-1.5 min-w-0">
+                    {connectionState === "session_expired" ? (
+                      <AlertTriangle className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                    ) : connectionState !== "connected" ? (
+                      <WifiOff className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                    ) : (
+                      <AlertTriangle className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                    )}
+                    <span className="truncate font-medium">
+                      {connectionState === "session_expired"
+                        ? "Sesi login berakhir. Pembaruan kanvas dihentikan."
+                        : connectionState === "timeout"
+                          ? "Server lambat / timeout (504). Mencoba ulang otomatis..."
+                          : connectionState === "rate_limited"
+                            ? "Batas permintaan sementara tercapai (429)."
+                            : connectionState === "offline"
+                              ? "Koneksi ke server terputus."
+                              : progressHealth.message ??
+                                "Menunggu progres desain dari agent."}
+                    </span>
+                  </div>
+                  <div className="flex items-center gap-1.5 shrink-0">
+                    {connectionState === "session_expired" ? (
+                      <a
+                        href={buildSessionExpiredLoginPath(
+                          `/designkit/p/${projectId}`,
+                        )}
+                        className={buttonVariants({
+                          variant: "primary",
+                          size: "compact",
+                          className: "min-h-[36px] sm:min-h-6 px-2 text-[10.5px]",
+                        })}
+                      >
+                        <LogIn className="h-3 w-3" aria-hidden="true" />
+                        Masuk Kembali
+                      </a>
+                    ) : (
+                      <>
+                        <Button
+                          type="button"
+                          variant="secondary"
+                          size="compact"
+                          onClick={retryNow}
+                          className="min-h-[36px] sm:min-h-6 px-2 text-[10.5px]"
+                        >
+                          <RefreshCw className="h-3 w-3" aria-hidden="true" />
+                          Cek Ulang
+                        </Button>
+                        {progressHealth.canReleaseClaim &&
+                          progressHealth.activePageKey && (
+                            <Button
+                              type="button"
+                              variant="secondary"
+                              size="compact"
+                              disabled={releasingClaim}
+                              onClick={() =>
+                                void handleReleaseClaim(
+                                  progressHealth.activePageKey!,
+                                )
+                              }
+                              className="min-h-[36px] sm:min-h-6 px-2 text-[10.5px]"
+                            >
+                              <Unlock className="h-3 w-3" aria-hidden="true" />
+                              Lepas Kunci
+                            </Button>
+                          )}
+                      </>
+                    )}
+                  </div>
+                </div>
+              )}
+
+              {localPages.length === 0 ? (
                 <div className="flex h-[600px] items-center justify-center p-6 text-center text-sm text-muted">
                   Belum ada halaman. Menunggu agent menyusun rencana desain.
                 </div>
@@ -1900,7 +2392,7 @@ export function DesignWorkspace({
                             variant="primary"
                             className="min-h-[44px] sm:min-h-8 shrink-0"
                             onClick={() => {
-                              const plannedCount = pages.filter(
+                              const plannedCount = localPages.filter(
                                 (p) => p.status === "planned",
                               ).length;
                               const queuePrompt = buildStitchQueuePrompt({
@@ -1978,13 +2470,13 @@ export function DesignWorkspace({
                         (() => {
                           const resolved = resolveDummyTargetPage(
                             activeDummyAction.action,
-                            pages,
+                            localPages,
                             activeDummyAction.pageKey,
                           );
                           const dummyEntries = buildDummyActionPreviewEntries(
                             activeDummyAction.action,
                           );
-                          const sourcePage = pages.find(
+                          const sourcePage = localPages.find(
                             (p) => p.key === activeDummyAction.pageKey,
                           );
                           return (
@@ -2214,9 +2706,25 @@ export function DesignWorkspace({
                               key={page.key}
                               projectId={projectId}
                               page={page}
-                              renderedSrcDoc={renderedFrames[page.key] ?? null}
+                              renderedSrcDoc={localRenderedFrames[page.key] ?? null}
                               platform={pagePlatform}
                               viewport={pageViewport}
+                              connectionState={connectionState}
+                              isActivelyClaimed={
+                                progressHealth.activePageKey === page.key &&
+                                progressHealth.level !== "idle"
+                              }
+                              hasOtherActiveClaim={
+                                Boolean(progressHealth.activePageKey) &&
+                                progressHealth.activePageKey !== page.key &&
+                                progressHealth.level !== "idle"
+                              }
+                              claimElapsedLabel={
+                                progressHealth.activePageKey === page.key
+                                  ? activeClaimElapsedLabel
+                                  : null
+                              }
+                              isStalled={progressHealth.level === "stalled"}
                               commentMode={commentMode}
                               prototypeMode={activeTool === "prototype"}
                               spacePanning={spacePanning}
@@ -2434,8 +2942,8 @@ export function DesignWorkspace({
           key={focusedPage.key}
           projectId={projectId}
           page={focusedPage}
-          pages={pages}
-          initialRenderedHtml={renderedFrames[focusedPage.key] ?? null}
+          pages={localPages}
+          initialRenderedHtml={localRenderedFrames[focusedPage.key] ?? null}
           platform={focusedPlatform}
           viewport={focusedViewport}
           actionError={actionError}

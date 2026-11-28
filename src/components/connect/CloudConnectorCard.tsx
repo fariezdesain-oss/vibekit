@@ -4,6 +4,12 @@ import { Check, Cloud, Copy, Globe, Trash2, Unplug } from "lucide-react";
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
+import {
+  AppFetchError,
+  DEFAULT_MUTATION_TIMEOUT_MS,
+  DEFAULT_POLL_TIMEOUT_MS,
+  fetchAppApi,
+} from "@/lib/http-client";
 
 interface OAuthConnectionItem {
   id: string;
@@ -47,7 +53,7 @@ export function CloudConnectorCard({
 
   useEffect(() => {
     let cancelled = false;
-    fetch("/api/app/oauth-connections")
+    fetchAppApi("/api/app/oauth-connections", {}, DEFAULT_POLL_TIMEOUT_MS)
       .then(async (res) => {
         if (!res.ok) return;
         const data = (await res.json()) as {
@@ -98,21 +104,31 @@ export function CloudConnectorCard({
     setRevokingId(id);
     setRevokeError(null);
     try {
-      const res = await fetch(`/api/app/oauth-connections/${id}`, {
-        method: "DELETE",
-      });
+      const res = await fetchAppApi(
+        `/api/app/oauth-connections/${id}`,
+        {
+          method: "DELETE",
+        },
+        DEFAULT_MUTATION_TIMEOUT_MS,
+      );
       if (!res.ok) {
         const errBody = (await res.json().catch(() => null)) as {
           error?: { message?: string };
         } | null;
         setRevokeError(
-          errBody?.error?.message ?? "Gagal mencabut akses koneksi OAuth.",
+          res.status === 401
+            ? "Sesi login Anda telah berakhir. Silakan masuk kembali."
+            : (errBody?.error?.message ?? "Gagal mencabut akses koneksi OAuth."),
         );
         return;
       }
       setConnections((prev) => prev.filter((c) => c.id !== id));
-    } catch {
-      setRevokeError("Koneksi jaringan terganggu saat mencabut akses OAuth.");
+    } catch (err) {
+      setRevokeError(
+        err instanceof AppFetchError && err.kind === "timeout"
+          ? "Permintaan ke server melebihi batas waktu saat mencabut akses OAuth."
+          : "Koneksi jaringan terganggu saat mencabut akses OAuth.",
+      );
     } finally {
       setRevokingId(null);
     }

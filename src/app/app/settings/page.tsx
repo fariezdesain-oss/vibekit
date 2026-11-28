@@ -6,11 +6,12 @@ import { BrandLogo } from "@/components/layout/BrandLogo";
 import { ThemeToggle } from "@/components/layout/ThemeToggle";
 import { buttonVariants } from "@/components/ui/button";
 import { requireSession } from "@/lib/auth";
+import { buildSessionExpiredLoginPath } from "@/lib/auth-guard";
 
 export default async function SettingsPage() {
   const session = await requireSession();
   if (!session) {
-    redirect("/login");
+    redirect(buildSessionExpiredLoginPath("/app/settings"));
   }
 
   return (

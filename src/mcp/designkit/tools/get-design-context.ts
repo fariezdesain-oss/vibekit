@@ -7,7 +7,12 @@ import { listDesignReferencesForProject } from "@/db/repositories/design-referen
 import { getProjectStructure } from "@/db/repositories/features-repo";
 import { listPrdForProject } from "@/db/repositories/prd-repo";
 import { buildResolvedDesignArtifacts } from "@/design/resolved-artifacts";
+import { extractCssClassNames } from "@/design/sanitize";
 import { resolveDesignUiStylePattern } from "@/design/styles/catalog";
+import {
+  extractPrimaryFontName,
+  listCuratedGoogleFontsByRole,
+} from "@/design/typography";
 import { buildChartSnippets } from "@/design/styles/kit/charts";
 import {
   buildCompactClassContract,
@@ -119,6 +124,16 @@ export const getDesignContextTool: McpToolDefinition<
       : (design.tokensOverride?.pageBackgroundPatterns ?? {});
     const referencePayload = buildMcpReferencePayload(references);
     const customPalette = design.tokensOverride?.customPalette ?? null;
+    const sharedCss = design.tokensOverride?.sharedCss ?? null;
+    const sharedCssClasses = sharedCss ? extractCssClassNames(sharedCss) : [];
+    const activeTypography = {
+      display: extractPrimaryFontName(
+        tokens.font.display,
+        isCustomStyle ? "Plus Jakarta Sans" : uiStyleDef.fontDisplayName,
+      ),
+      body: extractPrimaryFontName(tokens.font.body, "Inter"),
+      mono: extractPrimaryFontName(tokens.font.mono, "JetBrains Mono"),
+    };
     const paletteDisplayName = foundation
       ? foundation.name
       : customPalette
@@ -141,6 +156,13 @@ export const getDesignContextTool: McpToolDefinition<
         page_background_patterns: pageBackgroundPatterns,
         user_brief: design.userBrief ?? null,
         custom_palette: customPalette,
+        typography: activeTypography,
+        curated_fonts: listCuratedGoogleFontsByRole(),
+        shared_css: sharedCss,
+        shared_css_classes: sharedCssClasses,
+        shared_css_guidance: isCustomStyle
+          ? "Anda dapat mendefinisikan shared_css & typography lewat save_design_plan agar Header/Navbar/Sidebar/Card/Button identik di semua halaman seperti Master Components Figma. Kelas shared_css otomatis disuntikkan via #vk-shared."
+          : "Opsional definisikan shared_css untuk komponen tata letak bersama (shell, topbar, sidebar, kartu khusus) & typography override di save_design_plan tanpa menghilangkan DNA asli Style Kit.",
         references: referencePayload.items,
         references_guidance: isCustomStyle
           ? "MODE BEBAS AKTIF: user_brief dan references (gambar contoh template + gambar palet warna multimodal) adalah SPESIFIKASI VISUAL UTAMA. Ekstrak hex warna dari gambar palet/arahan pengguna lalu kirimkan lewat parameter optional save_design_plan.custom_palette agar token --vk-color-* dan DESIGN.md sinkron di seluruh halaman. Bangun HTML dengan CSS kustom yang setia pada gaya yang diminta sambil tetap mematuhi keamanan & aksesibilitas kontrak HTML."
@@ -158,9 +180,7 @@ export const getDesignContextTool: McpToolDefinition<
         foundation: {
           slug: foundation?.slug ?? null,
           name: paletteDisplayName,
-          font_display_name: isCustomStyle
-            ? "Plus Jakarta Sans"
-            : uiStyleDef.fontDisplayName,
+          font_display_name: activeTypography.display,
           tokens,
           css_variables: cssVariables,
           rules_md:
@@ -248,6 +268,7 @@ export const getDesignContextTool: McpToolDefinition<
         projectId: summary.project.id,
         designUrl: `${ctx.appBaseUrl}/designkit/p/${summary.project.id}`,
         language: summary.project.language,
+        isCustomStyle,
       }),
       extraContent:
         referencePayload.imageBlocks.length > 0

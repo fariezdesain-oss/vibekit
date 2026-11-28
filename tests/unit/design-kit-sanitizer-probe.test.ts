@@ -65,13 +65,15 @@ describe("DesignKit sanitizer capability probes for Style Kit & Showcase", () =>
     expect(css).toContain("backdrop-filter");
   });
 
-  it("svg path with class and stroke-linecap and local <use href='#...'> survive; external <use>, <text>, <ellipse> are removed", () => {
+  it("svg path, local <use href='#...'>, <text>, and <ellipse> survive while external <use> and <foreignObject> are removed", () => {
     const raw = `
       <svg viewBox="0 0 100 100" width="100" height="100">
         <path class="spark-line" d="M 10 80 L 50 20 L 90 40" stroke="#111" stroke-width="2" stroke-linecap="round" fill="none" />
         <use href="#icon-check" />
+        <use href="https://evil.example/icons.svg#x" />
         <text x="10" y="20">Label</text>
         <ellipse cx="50" cy="50" rx="20" ry="10" />
+        <foreignObject><script>alert(1)</script></foreignObject>
       </svg>
     `;
     const result = sanitizeDesignHtml(raw);
@@ -81,12 +83,14 @@ describe("DesignKit sanitizer capability probes for Style Kit & Showcase", () =>
     expect(result.html).toContain('class="spark-line"');
     expect(result.html).toContain('stroke-linecap="round"');
     expect(result.html).toContain('<use href="#icon-check"');
-    expect(result.html).not.toContain("<text");
-    expect(result.html).not.toContain("<ellipse");
+    expect(result.html).toContain("<text");
+    expect(result.html).toContain("<ellipse");
+    expect(result.html).not.toContain("https://evil.example");
+    expect(result.html).not.toContain("<foreignobject");
+    expect(result.html).not.toContain("<script");
 
     const removedMap = new Map(result.sanitized.map((item) => [item.removed, item.count]));
-    expect(removedMap.has("<use>")).toBe(false);
-    expect(removedMap.get("<text>")).toBe(1);
-    expect(removedMap.get("<ellipse>")).toBe(1);
+    expect(removedMap.get("external-url")).toBe(1);
+    expect(removedMap.get("<foreignobject>")).toBe(1);
   });
 });

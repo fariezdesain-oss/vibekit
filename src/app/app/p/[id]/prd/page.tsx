@@ -8,18 +8,20 @@ import { getProjectSyncStateForProject } from "@/db/repositories/project-sync-re
 import { listTasksForProject } from "@/db/repositories/tasks-repo";
 import { isValidUuid } from "@/lib/api-response";
 import { requireSession } from "@/lib/auth";
+import { buildSessionExpiredLoginPath } from "@/lib/auth-guard";
 
 export default async function ProjectPrdPage({
   params,
 }: {
   params: Promise<{ id: string }>;
 }) {
-  const session = await requireSession();
+  const [{ id }, session] = await Promise.all([params, requireSession()]);
   if (!session) {
-    redirect("/login");
+    redirect(
+      buildSessionExpiredLoginPath(isValidUuid(id) ? `/app/p/${id}/prd` : "/app"),
+    );
   }
 
-  const { id } = await params;
   if (!isValidUuid(id)) {
     notFound();
   }

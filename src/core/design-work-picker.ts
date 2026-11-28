@@ -1,6 +1,6 @@
 import type { DesignPageStatus } from "@/lib/schemas/design";
 
-export const STALE_DESIGN_CLAIM_MS = 10 * 60 * 1000; // 10 minutes (§9 get_next_design_work)
+export const STALE_DESIGN_CLAIM_MS = 5 * 60 * 1000; // 5 minutes (§9 get_next_design_work)
 
 export interface DesignWorkCandidate {
   id: string;

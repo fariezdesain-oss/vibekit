@@ -6,7 +6,12 @@ import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
-import { readApiErrorMessage } from "@/lib/http-client";
+import {
+  AppFetchError,
+  DEFAULT_MUTATION_TIMEOUT_MS,
+  fetchAppApi,
+  readApiErrorMessage,
+} from "@/lib/http-client";
 import type { FeaturePriority } from "@/lib/schemas/structure";
 import type { KanbanDesignPageOption } from "./TaskCard";
 
@@ -40,30 +45,42 @@ export function TaskCreateModal({
     setError(null);
     setSubmitting(true);
     try {
-      const res = await fetch(`/api/app/projects/${projectId}/tasks`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          title,
-          description,
-          feature_key: featureKey,
-          phase,
-          priority,
-          ...(designPageKey ? { design_page_key: designPageKey } : {}),
-          acceptance_criteria: criteria
-            .split("\n")
-            .map((line) => line.trim())
-            .filter((line) => line.length >= 5),
-        }),
-      });
+      const res = await fetchAppApi(
+        `/api/app/projects/${projectId}/tasks`,
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            title,
+            description,
+            feature_key: featureKey,
+            phase,
+            priority,
+            ...(designPageKey ? { design_page_key: designPageKey } : {}),
+            acceptance_criteria: criteria
+              .split("\n")
+              .map((line) => line.trim())
+              .filter((line) => line.length >= 5),
+          }),
+        },
+        DEFAULT_MUTATION_TIMEOUT_MS,
+      );
       if (!res.ok) {
-        setError(await readApiErrorMessage(res, "Gagal menambah task."));
+        setError(
+          res.status === 401
+            ? "Sesi login Anda telah berakhir. Silakan masuk kembali."
+            : await readApiErrorMessage(res, "Gagal menambah task."),
+        );
         return;
       }
       onCreated();
       onClose();
-    } catch {
-      setError("Gagal terhubung ke server.");
+    } catch (err) {
+      setError(
+        err instanceof AppFetchError && err.kind === "timeout"
+          ? "Permintaan ke server melebihi batas waktu. Coba lagi."
+          : "Gagal terhubung ke server.",
+      );
     } finally {
       setSubmitting(false);
     }

@@ -4,7 +4,9 @@ import { ConnectPageClient } from "@/components/connect/ConnectPageClient";
 import { AppHeader } from "@/components/layout/AppHeader";
 import { listProjectsForUser } from "@/db/repositories/projects-repo";
 import { listUserTokens } from "@/db/repositories/tokens-repo";
+import { isValidUuid } from "@/lib/api-response";
 import { requireSession } from "@/lib/auth";
+import { buildSessionExpiredLoginPath } from "@/lib/auth-guard";
 import { resolveConnectAppOrigin } from "@/lib/mcp-harness-guides";
 
 export default async function ConnectPage({
@@ -14,7 +16,12 @@ export default async function ConnectPage({
 }) {
   const session = await requireSession();
   if (!session) {
-    redirect("/login");
+    const rawParams = await searchParams;
+    const nextPath =
+      rawParams.projectId && isValidUuid(rawParams.projectId)
+        ? `/app/connect?projectId=${rawParams.projectId}`
+        : "/app/connect";
+    redirect(buildSessionExpiredLoginPath(nextPath));
   }
 
   const [params, reqHeaders, tokens, projects] = await Promise.all([

@@ -24,13 +24,15 @@ describe("DesignKitLayout provider and session guard", () => {
     vi.clearAllMocks();
   });
 
-  it("redirects unauthenticated visitors to /login", async () => {
+  it("redirects unauthenticated visitors to /login with next and session_expired reason", async () => {
     mockRequireSession.mockResolvedValue(null);
 
     await expect(DesignKitLayout({ children: "child-node" })).rejects.toThrow(
-      "NEXT_REDIRECT:/login",
+      "NEXT_REDIRECT:/login?next=%2Fdesignkit&reason=session_expired",
     );
-    expect(mockRedirect).toHaveBeenCalledWith("/login");
+    expect(mockRedirect).toHaveBeenCalledWith(
+      "/login?next=%2Fdesignkit&reason=session_expired",
+    );
   });
 
   it("wraps authenticated children with QueryProvider so useQuery hooks have a QueryClient", async () => {

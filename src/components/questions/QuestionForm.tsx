@@ -17,7 +17,12 @@ import {
 } from "@/core/templates";
 import { useProjectEvents } from "@/hooks/useProjectEvents";
 import { deriveQuestionsBannerState } from "@/lib/agent-progress";
-import { readJsonSafe } from "@/lib/http-client";
+import {
+  AppFetchError,
+  DEFAULT_MUTATION_TIMEOUT_MS,
+  fetchAppApi,
+  readJsonSafe,
+} from "@/lib/http-client";
 import {
   addCustomMultiSelectOption,
   buildQuestionAnswerState,
@@ -112,7 +117,7 @@ export function QuestionForm({
     answersRef.current = answersMap;
   }, [answersMap]);
 
-  const { isDisconnected } = useProjectEvents(projectId, {
+  const { isDisconnected, connectionState, retryNow } = useProjectEvents(projectId, {
     initialStage,
     initialLatestEventId,
     onNewEvents: () => {
@@ -153,11 +158,15 @@ export function QuestionForm({
       requestSeqRef.current.set(key, seq);
       setSaveState("saving");
       try {
-        const res = await fetch(`/api/app/projects/${projectId}/answers`, {
-          method: "PUT",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ key, value, skipped }),
-        });
+        const res = await fetchAppApi(
+          `/api/app/projects/${projectId}/answers`,
+          {
+            method: "PUT",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ key, value, skipped }),
+          },
+          DEFAULT_MUTATION_TIMEOUT_MS,
+        );
         const isLatestForKey = requestSeqRef.current.get(key) === seq;
         if (res.ok) {
           if (isLatestForKey) {
@@ -243,6 +252,8 @@ export function QuestionForm({
           title={bannerState.title}
           description={bannerState.description}
           isDisconnected={isDisconnected}
+          connectionState={connectionState}
+          onRetryNow={retryNow}
         />
       </div>
     );
@@ -435,15 +446,23 @@ export function QuestionForm({
         });
       }
 
-      const res = await fetch(`/api/app/projects/${projectId}/answers/submit`, {
-        method: "POST",
-      });
+      const res = await fetchAppApi(
+        `/api/app/projects/${projectId}/answers/submit`,
+        {
+          method: "POST",
+        },
+        DEFAULT_MUTATION_TIMEOUT_MS,
+      );
       const json = await readJsonSafe<{
         project?: { answersSubmittedAt?: string };
         error?: { message?: string };
       }>(res);
       if (!res.ok) {
-        setSubmitError(json?.error?.message ?? "Gagal mengirim jawaban.");
+        setSubmitError(
+          res.status === 401
+            ? "Sesi login Anda telah berakhir. Silakan masuk kembali."
+            : (json?.error?.message ?? "Gagal mengirim jawaban."),
+        );
         return;
       }
       setSubmittedAtLocal(json?.project?.answersSubmittedAt ?? new Date().toISOString());
@@ -451,8 +470,12 @@ export function QuestionForm({
         setAnswersUpdatedLocal(true);
       }
       router.refresh();
-    } catch {
-      setSubmitError("Gagal terhubung ke server.");
+    } catch (err) {
+      setSubmitError(
+        err instanceof AppFetchError && err.kind === "timeout"
+          ? "Permintaan ke server melebihi batas waktu. Coba lagi."
+          : "Gagal terhubung ke server.",
+      );
     } finally {
       setSubmitting(false);
     }

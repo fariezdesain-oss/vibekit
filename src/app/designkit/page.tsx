@@ -7,6 +7,7 @@ import { buttonVariants } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { listUserDesignProjects } from "@/db/repositories/design-projects-repo";
 import { requireSession } from "@/lib/auth";
+import { buildSessionExpiredLoginPath } from "@/lib/auth-guard";
 
 const STATUS_LABELS: Record<string, string> = {
   not_started: "Belum dimulai",
@@ -18,7 +19,7 @@ const STATUS_LABELS: Record<string, string> = {
 
 export default async function DesignKitHomePage() {
   const session = await requireSession();
-  if (!session) redirect("/login");
+  if (!session) redirect(buildSessionExpiredLoginPath("/designkit"));
 
   const items = await listUserDesignProjects(session.user.id);
 

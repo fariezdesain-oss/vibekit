@@ -6,7 +6,10 @@ import {
   contrastRatio,
   isValidHexColor,
 } from "@/design/contrast";
-import type { SanitizedItemReport } from "@/design/sanitize";
+import {
+  extractCssClassNames,
+  type SanitizedItemReport,
+} from "@/design/sanitize";
 import {
   isCustomDesignUiStyle,
   resolveDesignUiStyleBySlug,
@@ -82,6 +85,7 @@ function getTextContent(node: Node): string {
 export function lintDesignPage(params: {
   html: string;
   cssText: string;
+  sharedCss?: string | null;
   visibleText: string;
   plannedStates: readonly DesignPageState[];
   platform: DesignPlatform;
@@ -115,6 +119,7 @@ export function lintDesignPage(params: {
   const headings: number[] = [];
   const foundStates = new Set<string>();
   const labelForSet = new Set<string>();
+  const usedHtmlClasses = new Set<string>();
   let imgWithoutAlt = 0;
   let inputWithoutLabel = 0;
   let buttonWithoutText = 0;
@@ -175,6 +180,12 @@ export function lintDesignPage(params: {
   const walk = (node: Node, insideLabel = false) => {
     if (isElement(node)) {
       const tag = node.tagName.toLowerCase();
+      const rawClassAttr = getAttr(node, "class");
+      if (rawClassAttr) {
+        for (const clsToken of rawClassAttr.split(/\s+/)) {
+          if (clsToken) usedHtmlClasses.add(clsToken);
+        }
+      }
       if (/^h[1-6]$/.test(tag)) {
         headings.push(Number(tag[1]));
       }
@@ -250,7 +261,7 @@ export function lintDesignPage(params: {
           kitControlViolations += 1;
         }
       }
-      if (tag === "svg" && activeStyleKit) {
+      if (tag === "svg" && (activeStyleKit || isCustomStyle)) {
         const cls = getAttr(node, "class") ?? "";
         const viewBox = getAttr(node, "viewBox") ?? "";
         const widthNum = Number(getAttr(node, "width") ?? "24");
@@ -258,7 +269,10 @@ export function lintDesignPage(params: {
         const isIconSized =
           !cls.includes("vk-chart") &&
           Math.max(widthNum || 24, heightNum || 24) <= 48 &&
-          (viewBox === "0 0 24 24" || viewBox === "0 0 12 12" || viewBox === "");
+          (isCustomStyle ||
+            viewBox === "0 0 24 24" ||
+            viewBox === "0 0 12 12" ||
+            viewBox === "");
         if (isIconSized) {
           const fillAttr = getAttr(node, "fill")?.toLowerCase() ?? "";
           const strokeWidthAttr = getAttr(node, "stroke-width");
@@ -281,20 +295,36 @@ export function lintDesignPage(params: {
             seenIconModes.add(strokeWidth >= 2.0 ? "bold" : "fine");
           }
 
-          if (activeStyleKit.iconDialect === "pixel") {
-            if (viewBox !== "0 0 12 12" || (hasAnyShape && !hasRectOnly)) {
-              svgDialectViolations += 1;
+          if (activeStyleKit) {
+            if (activeStyleKit.iconDialect === "pixel") {
+              if (viewBox !== "0 0 12 12" || (hasAnyShape && !hasRectOnly)) {
+                svgDialectViolations += 1;
+              }
+            } else if (activeStyleKit.iconDialect === "solid") {
+              if (fillAttr === "none" && !Number.isNaN(strokeWidth)) {
+                svgDialectViolations += 1;
+              }
+            } else if (activeStyleKit.iconDialect === "line-fine") {
+              if (!Number.isNaN(strokeWidth) && strokeWidth >= 2.1) {
+                svgDialectViolations += 1;
+              }
+            } else if (activeStyleKit.iconDialect === "line-bold") {
+              if (
+                fillAttr === "none" &&
+                !Number.isNaN(strokeWidth) &&
+                strokeWidth < 2.0
+              ) {
+                svgDialectViolations += 1;
+              }
             }
-          } else if (activeStyleKit.iconDialect === "solid") {
-            if (fillAttr === "none" && !Number.isNaN(strokeWidth)) {
+          } else if (isCustomStyle) {
+            if (!viewBox.trim()) {
               svgDialectViolations += 1;
-            }
-          } else if (activeStyleKit.iconDialect === "line-fine") {
-            if (!Number.isNaN(strokeWidth) && strokeWidth >= 2.1) {
-              svgDialectViolations += 1;
-            }
-          } else if (activeStyleKit.iconDialect === "line-bold") {
-            if (fillAttr === "none" && !Number.isNaN(strokeWidth) && strokeWidth < 2.0) {
+            } else if (
+              fillAttr === "none" &&
+              !Number.isNaN(strokeWidth) &&
+              strokeWidth > 2.5
+            ) {
               svgDialectViolations += 1;
             }
           }
@@ -930,15 +960,19 @@ export function lintDesignPage(params: {
     });
   }
 
-  // L24: SVG icon dialect conformance
+  // L24: SVG icon dialect conformance (Preset Style Kits & Mode Bebas)
   const mixedIconDialects = seenIconModes.size > 1 ? 1 : 0;
   const totalIconIssues = svgDialectViolations + mixedIconDialects;
   if (totalIconIssues > 0) {
     warnings.push({
       rule: "L24",
-      message: `${totalIconIssues} ikon SVG tidak selaras dengan dialek "${activeStyleKit?.iconDialect ?? "aktif"}" atau mencampur beberapa dialek ikon.`,
+      message: isCustomStyle
+        ? `${totalIconIssues} ikon SVG pada Mode Bebas tidak seragam atau belum mengikuti standar Lucide (viewBox="0 0 24 24", stroke-width <= 2.5).`
+        : `${totalIconIssues} ikon SVG tidak selaras dengan dialek "${activeStyleKit?.iconDialect ?? "aktif"}" atau mencampur beberapa dialek ikon.`,
       count: totalIconIssues,
-      hint: "Ambil ikon langsung dari ui_style.kit.icon_library pada get_design_context.",
+      hint: isCustomStyle
+        ? 'Gunakan ikon SVG inline bergaya Lucide secara konsisten (viewBox="0 0 24 24", fill="none", stroke="currentColor", stroke-width="2").'
+        : "Ambil ikon langsung dari ui_style.kit.icon_library pada get_design_context.",
     });
   }
 
@@ -1022,6 +1056,58 @@ export function lintDesignPage(params: {
       message: `${opaqueShellBackgroundCount} aturan wrapper setinggi viewport (100vh/100dvh) memakai latar solid var(--vk-color-bg) yang dapat menutupi pola latar body.`,
       count: opaqueShellBackgroundCount,
       hint: "Gunakan background: transparent pada root wrapper halaman (.app-shell, .auth-wrap, .vk-screen) agar pola latar body tetap terlihat.",
+    });
+  }
+
+  // L31: Project Master Components (shared_css) reuse across pages
+  const BUILTIN_CLASS_PREFIX_RE = /^(?:vk|nb|cl|gl|mx|nm)-/;
+  const sharedCustomClasses = extractCssClassNames(params.sharedCss ?? "").filter(
+    (c) => !BUILTIN_CLASS_PREFIX_RE.test(c),
+  );
+  if (sharedCustomClasses.length >= 2) {
+    const reusedCount = sharedCustomClasses.filter((c) =>
+      usedHtmlClasses.has(c),
+    ).length;
+    if (reusedCount === 0) {
+      const sampleClasses = sharedCustomClasses
+        .slice(0, 8)
+        .map((c) => `.${c}`)
+        .join(", ");
+      warnings.push({
+        rule: "L31",
+        message: `Halaman ini belum menggunakan kelas Master Component dari shared_css proyek (${sampleClasses}).`,
+        count: 1,
+        hint: "Gunakan kelas komponen bersama dari shared_css (mis. shell, header/sidebar, kartu, atau tombol proyek) agar seluruh layer identik seperti Master Components Figma.",
+      });
+    }
+  }
+
+  // L32: Responsive & layout craft check for multi-breakpoint web screens
+  const combinedCss = `${params.cssText}\n${params.sharedCss ?? ""}`;
+  const hasResponsiveCss =
+    /@media\b/i.test(combinedCss) ||
+    /\bauto-(?:fit|fill)\b|\bclamp\s*\(/i.test(combinedCss);
+  const hasResponsiveKitGrid = [
+    "vk-grid",
+    "vk-split",
+    "nb-grid",
+    "cl-grid",
+    "gl-grid",
+    "mx-grid",
+    "nm-grid",
+  ].some((cls) => usedHtmlClasses.has(cls));
+  if (
+    params.platform === "web" &&
+    params.visibleText.trim().length >= 300 &&
+    !hasResponsiveCss &&
+    !hasResponsiveKitGrid
+  ) {
+    warnings.push({
+      rule: "L32",
+      message:
+        "Layout Web belum mendefinisikan breakpoint responsif (@media, auto-fit/auto-fill, clamp(), atau grid responsif kit).",
+      count: 1,
+      hint: "Tambahkan @media (max-width: ...) atau CSS Grid auto-fit/minmax() agar halaman rapi di Desktop 1440px, Tablet 768px, dan Ponsel 390px.",
     });
   }
 

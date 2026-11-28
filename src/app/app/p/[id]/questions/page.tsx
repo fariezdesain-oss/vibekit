@@ -7,18 +7,22 @@ import { getProjectSyncStateForProject } from "@/db/repositories/project-sync-re
 import { listQuestionsWithAnswers } from "@/db/repositories/questions-repo";
 import { isValidUuid } from "@/lib/api-response";
 import { requireSession } from "@/lib/auth";
+import { buildSessionExpiredLoginPath } from "@/lib/auth-guard";
 
 export default async function ProjectQuestionsPage({
   params,
 }: {
   params: Promise<{ id: string }>;
 }) {
-  const session = await requireSession();
+  const [{ id }, session] = await Promise.all([params, requireSession()]);
   if (!session) {
-    redirect("/login");
+    redirect(
+      buildSessionExpiredLoginPath(
+        isValidUuid(id) ? `/app/p/${id}/questions` : "/app",
+      ),
+    );
   }
 
-  const { id } = await params;
   if (!isValidUuid(id)) {
     notFound();
   }

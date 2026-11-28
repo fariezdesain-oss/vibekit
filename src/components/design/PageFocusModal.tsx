@@ -43,7 +43,14 @@ import {
   type DesignUiStyleSelection,
 } from "@/design/styles/catalog";
 import { formatDateTimeId } from "@/lib/format-date";
-import { readApiErrorMessage, readJsonSafe } from "@/lib/http-client";
+import {
+  AppFetchError,
+  DEFAULT_MUTATION_TIMEOUT_MS,
+  DEFAULT_POLL_TIMEOUT_MS,
+  fetchAppApi,
+  readApiErrorMessage,
+  readJsonSafe,
+} from "@/lib/http-client";
 import type {
   DesignBackgroundPatternTone,
   DesignColorMode,
@@ -152,15 +159,29 @@ export function PageFocusModal({
       pagePatternOverride?.pattern ?? null,
       pagePatternOverride?.tone ?? null,
     ],
+    retry: (failureCount, err) => {
+      if (err instanceof AppFetchError && err.kind === "unauthorized") {
+        return false;
+      }
+      return failureCount < 1;
+    },
     queryFn: async () => {
       const query =
         requestedVersion !== null && requestedVersion > 0
           ? `?version=${requestedVersion}`
           : "";
-      const res = await fetch(
+      const res = await fetchAppApi(
         `/api/designkit/projects/${projectId}/pages/${page.key}${query}`,
         { cache: "no-store" },
+        DEFAULT_POLL_TIMEOUT_MS,
       );
+      if (res.status === 401) {
+        throw new AppFetchError(
+          "unauthorized",
+          "Sesi login Anda telah berakhir. Silakan masuk kembali.",
+          { status: 401 },
+        );
+      }
       if (!res.ok) {
         throw new Error("Gagal memuat riwayat versi halaman desain.");
       }
@@ -297,13 +318,16 @@ export function PageFocusModal({
     setVersionClearing(true);
     try {
       const query = versionId ? `?versionId=${versionId}` : "";
-      const res = await fetch(
+      const res = await fetchAppApi(
         `/api/designkit/projects/${projectId}/pages/${page.key}${query}`,
         { method: "DELETE" },
+        DEFAULT_MUTATION_TIMEOUT_MS,
       );
       if (!res.ok) {
         setVersionActionError(
-          await readApiErrorMessage(res, "Gagal menghapus riwayat versi desain."),
+          res.status === 401
+            ? "Sesi login Anda telah berakhir. Silakan masuk kembali."
+            : await readApiErrorMessage(res, "Gagal menghapus riwayat versi desain."),
         );
         return;
       }
@@ -313,8 +337,12 @@ export function PageFocusModal({
       await queryClient.invalidateQueries({
         queryKey: ["designkit-page-version", projectId, page.key],
       });
-    } catch {
-      setVersionActionError("Gagal terhubung ke server.");
+    } catch (err) {
+      setVersionActionError(
+        err instanceof AppFetchError && err.kind === "timeout"
+          ? "Permintaan ke server melebihi batas waktu. Coba lagi."
+          : "Gagal terhubung ke server.",
+      );
     } finally {
       setVersionClearing(false);
     }

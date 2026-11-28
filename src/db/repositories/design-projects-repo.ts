@@ -22,6 +22,7 @@ import {
   tasks,
 } from "@/db/schema";
 import { pickReadableContrast } from "@/design/contrast";
+import { sanitizeDesignCss } from "@/design/sanitize";
 import {
   CUSTOM_DESIGN_UI_STYLE_SLUG,
   mergePageBackgroundPatternOverride,
@@ -71,40 +72,37 @@ export async function getDesignProjectSummaryForUser(
 
   if (!project) return null;
 
-  const [design] = await getDb()
-    .select()
-    .from(designProjects)
-    .where(eq(designProjects.projectId, projectId))
-    .limit(1);
-
-  const pages = await getDb()
-    .select()
-    .from(designPages)
-    .where(eq(designPages.projectId, projectId))
-    .orderBy(asc(designPages.position));
-
-  const openCommentRows =
-    pages.length > 0
-      ? await getDb()
-          .select({
-            pageId: designComments.pageId,
-            total: count(),
-          })
-          .from(designComments)
-          .innerJoin(designPages, eq(designComments.pageId, designPages.id))
-          .where(
-            and(
-              eq(designPages.projectId, projectId),
-              eq(designComments.status, "open"),
-            ),
-          )
-          .groupBy(designComments.pageId)
-      : [];
+  const [[design], pages, openCommentRows, prdCompleteness] = await Promise.all([
+    getDb()
+      .select()
+      .from(designProjects)
+      .where(eq(designProjects.projectId, projectId))
+      .limit(1),
+    getDb()
+      .select()
+      .from(designPages)
+      .where(eq(designPages.projectId, projectId))
+      .orderBy(asc(designPages.position)),
+    getDb()
+      .select({
+        pageId: designComments.pageId,
+        total: count(),
+      })
+      .from(designComments)
+      .innerJoin(designPages, eq(designComments.pageId, designPages.id))
+      .where(
+        and(
+          eq(designPages.projectId, projectId),
+          eq(designComments.status, "open"),
+        ),
+      )
+      .groupBy(designComments.pageId),
+    getPrdCompletenessForProject(projectId),
+  ]);
 
   const openCommentsByPageId = new Map(
     openCommentRows.map((r) => [r.pageId, Number(r.total)]),
   );
-  const prdCompleteness = await getPrdCompletenessForProject(projectId);
 
   return assembleDesignProjectSummary({
     project,
@@ -245,6 +243,38 @@ function isSameCustomPalette(
   );
 }
 
+function isSameTypography(
+  a: DesignTokensOverride["typography"] | null | undefined,
+  b: DesignTokensOverride["typography"] | null | undefined,
+): boolean {
+  if (!a && !b) return true;
+  if (!a || !b) return false;
+  return (
+    a.display === b.display &&
+    a.body === b.body &&
+    (a.mono ?? null) === (b.mono ?? null)
+  );
+}
+
+function sanitizeSharedCssInOverride(
+  override: DesignTokensOverride | null | undefined,
+): DesignTokensOverride | null {
+  if (!override) return null;
+  if (override.sharedCss === undefined) {
+    return Object.keys(override).length > 0 ? override : null;
+  }
+  const cleanCss = sanitizeDesignCss(override.sharedCss).css;
+  if (cleanCss.length > 0) {
+    return {
+      ...override,
+      sharedCss: cleanCss,
+    };
+  }
+  const restOverride = { ...override };
+  delete restOverride.sharedCss;
+  return Object.keys(restOverride).length > 0 ? restOverride : null;
+}
+
 export async function startDesignProjectTx(params: {
   userId: string;
   projectId: string;
@@ -344,7 +374,7 @@ export async function startDesignProjectTx(params: {
     const uiStyle: DesignUiStyleSelection =
       params.uiStyle ?? CUSTOM_DESIGN_UI_STYLE_SLUG;
     let initialTokensOverride: DesignTokensOverride | null =
-      params.tokensOverride ?? null;
+      sanitizeSharedCssInOverride(params.tokensOverride);
     if (
       normalizedFoundationSlug !== null &&
       initialTokensOverride?.customPalette
@@ -531,6 +561,26 @@ export async function updateDesignSetupTx(params: {
             params.tokensOverride.customPalette,
             design.tokensOverride?.customPalette,
           ));
+    const hasTypographyChange =
+      params.tokensOverride !== undefined &&
+      (params.tokensOverride === null
+        ? Boolean(design.tokensOverride?.typography)
+        : params.tokensOverride.typography !== undefined &&
+          !isSameTypography(
+            params.tokensOverride.typography,
+            design.tokensOverride?.typography,
+          ));
+    const normalizedIncomingSharedCss =
+      params.tokensOverride?.sharedCss !== undefined
+        ? sanitizeDesignCss(params.tokensOverride.sharedCss).css
+        : undefined;
+    const hasSharedCssChange =
+      params.tokensOverride !== undefined &&
+      (params.tokensOverride === null
+        ? Boolean(design.tokensOverride?.sharedCss)
+        : normalizedIncomingSharedCss !== undefined &&
+          normalizedIncomingSharedCss !==
+            (design.tokensOverride?.sharedCss ?? ""));
 
     const isStructuralUpdate =
       params.platform !== undefined ||
@@ -541,7 +591,9 @@ export async function updateDesignSetupTx(params: {
       hasRadiusChange ||
       hasEffectChange ||
       hasColorModeChange ||
-      hasCustomPaletteChange;
+      hasCustomPaletteChange ||
+      hasTypographyChange ||
+      hasSharedCssChange;
 
     const draftedCount = pages.filter((p) => p.status !== "planned").length;
     if (isStructuralUpdate && !canModifyDesignSetup(draftedCount)) {
@@ -599,6 +651,34 @@ export async function updateDesignSetupTx(params: {
         ...nextTokensOverride,
         customPalette: design.tokensOverride.customPalette,
       };
+    }
+
+    if (
+      params.tokensOverride !== undefined &&
+      params.tokensOverride !== null &&
+      params.tokensOverride.typography === undefined &&
+      design.tokensOverride?.typography
+    ) {
+      nextTokensOverride = {
+        ...nextTokensOverride,
+        typography: design.tokensOverride.typography,
+      };
+    }
+
+    if (
+      params.tokensOverride !== undefined &&
+      params.tokensOverride !== null &&
+      params.tokensOverride.sharedCss === undefined &&
+      design.tokensOverride?.sharedCss
+    ) {
+      nextTokensOverride = {
+        ...nextTokensOverride,
+        sharedCss: design.tokensOverride.sharedCss,
+      };
+    }
+
+    if (nextTokensOverride && nextTokensOverride.sharedCss !== undefined) {
+      nextTokensOverride = sanitizeSharedCssInOverride(nextTokensOverride);
     }
 
     if (effectiveFoundationSlug !== null && nextTokensOverride?.customPalette) {

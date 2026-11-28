@@ -50,3 +50,11 @@ export function sanitizePostLoginRedirect(
   return isAllowed ? trimmed : "/app";
 }
 
+export function buildSessionExpiredLoginPath(
+  currentPath?: string | null,
+): string {
+  const safeNext = sanitizePostLoginRedirect(currentPath);
+  return `/login?next=${encodeURIComponent(safeNext)}&reason=session_expired`;
+}
+
+

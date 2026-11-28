@@ -31,16 +31,22 @@ import {
 } from "@/design/styles/catalog";
 import { isValidUuid } from "@/lib/api-response";
 import { requireSession } from "@/lib/auth";
+import { buildSessionExpiredLoginPath } from "@/lib/auth-guard";
 
 export default async function DesignKitProjectPage({
   params,
 }: {
   params: Promise<{ id: string }>;
 }) {
-  const session = await requireSession();
-  if (!session) redirect("/login");
+  const [{ id }, session] = await Promise.all([params, requireSession()]);
+  if (!session) {
+    redirect(
+      buildSessionExpiredLoginPath(
+        isValidUuid(id) ? `/designkit/p/${id}` : "/designkit",
+      ),
+    );
+  }
 
-  const { id } = await params;
   if (!isValidUuid(id)) notFound();
 
   const [summary, foundations, hasConnected, references] = await Promise.all([
@@ -157,6 +163,7 @@ export default async function DesignKitProjectPage({
         backgroundPatternTone: effectivePagePattern.tone,
         hasCustomPalette: Boolean(activeFoundation),
         hasPrimaryOverride: Boolean(design.tokensOverride?.primary),
+        sharedCss: design.tokensOverride?.sharedCss ?? null,
         language: summary.project.language,
         includeInspector: true,
         canvasMode: true,
@@ -205,6 +212,8 @@ export default async function DesignKitProjectPage({
           version: p.version,
           lint: p.lint,
           openComments: p.openComments,
+          claimedAt: p.claimedAt ? p.claimedAt.toISOString() : null,
+          updatedAt: p.updatedAt ? p.updatedAt.toISOString() : null,
         }))}
         renderedFrames={renderedFrames}
         comments={(comments ?? []).map((c) => ({

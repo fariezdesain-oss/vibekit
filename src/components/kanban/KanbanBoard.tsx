@@ -25,7 +25,13 @@ import {
   reconcileSelectedKeys,
   reconcileTasksOnRefresh,
 } from "@/lib/live-sync";
-import { readApiErrorMessage, readJsonSafe } from "@/lib/http-client";
+import {
+  AppFetchError,
+  DEFAULT_MUTATION_TIMEOUT_MS,
+  fetchAppApi,
+  readApiErrorMessage,
+  readJsonSafe,
+} from "@/lib/http-client";
 import type {
   DesignPageStatus,
   DesignProjectStatus,
@@ -101,7 +107,7 @@ export function KanbanBoard({
     useSensor(PointerSensor, { activationConstraint: { distance: 6 } }),
   );
 
-  const { isDisconnected } = useProjectEvents(projectId, {
+  const { isDisconnected, connectionState, retryNow } = useProjectEvents(projectId, {
     initialStage,
     initialLatestEventId,
     onNewEvents: () => {
@@ -136,24 +142,34 @@ export function KanbanBoard({
     setActionError(null);
     setApprovingExecution(true);
     try {
-      const res = await fetch(`/api/app/projects/${projectId}/approve`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ gate: "execution" }),
-      });
+      const res = await fetchAppApi(
+        `/api/app/projects/${projectId}/approve`,
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ gate: "execution" }),
+        },
+        DEFAULT_MUTATION_TIMEOUT_MS,
+      );
       if (!res.ok) {
         setActionError(
-          await readApiErrorMessage(
-            res,
-            "Gagal mengonfirmasi pengerjaan task oleh agent.",
-          ),
+          res.status === 401
+            ? "Sesi login Anda telah berakhir. Silakan masuk kembali."
+            : await readApiErrorMessage(
+                res,
+                "Gagal mengonfirmasi pengerjaan task oleh agent.",
+              ),
         );
         return;
       }
       setExecutionApprovedLocal(true);
       router.refresh();
-    } catch {
-      setActionError("Gagal terhubung ke server.");
+    } catch (err) {
+      setActionError(
+        err instanceof AppFetchError && err.kind === "timeout"
+          ? "Permintaan ke server melebihi batas waktu. Coba lagi."
+          : "Gagal terhubung ke server.",
+      );
     } finally {
       setApprovingExecution(false);
     }
@@ -218,17 +234,23 @@ export function KanbanBoard({
       prev.map((t) => (t.key === key ? { ...t, ...localPatch } : t)),
     );
     try {
-      const res = await fetch(`/api/app/projects/${projectId}/tasks/${key}`, {
-        method: "PATCH",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(patch),
-      });
+      const res = await fetchAppApi(
+        `/api/app/projects/${projectId}/tasks/${key}`,
+        {
+          method: "PATCH",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(patch),
+        },
+        DEFAULT_MUTATION_TIMEOUT_MS,
+      );
       if (!res.ok) {
         if (prevTask) {
           setTasks((prev) => prev.map((t) => (t.key === key ? prevTask : t)));
         }
         setActionError(
-          await readApiErrorMessage(res, "Gagal memperbarui task."),
+          res.status === 401
+            ? "Sesi login Anda telah berakhir. Silakan masuk kembali."
+            : await readApiErrorMessage(res, "Gagal memperbarui task."),
         );
         return false;
       }
@@ -280,11 +302,15 @@ export function KanbanBoard({
       );
       router.refresh();
       return true;
-    } catch {
+    } catch (err) {
       if (prevTask) {
         setTasks((prev) => prev.map((t) => (t.key === key ? prevTask : t)));
       }
-      setActionError("Gagal terhubung ke server saat memperbarui task.");
+      setActionError(
+        err instanceof AppFetchError && err.kind === "timeout"
+          ? "Permintaan ke server melebihi batas waktu saat memperbarui task."
+          : "Gagal terhubung ke server saat memperbarui task.",
+      );
       return false;
     }
   }
@@ -304,11 +330,15 @@ export function KanbanBoard({
     setSelectedKeys(new Set());
 
     try {
-      const res = await fetch(`/api/app/projects/${projectId}/tasks`, {
-        method: "PATCH",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ keys, status }),
-      });
+      const res = await fetchAppApi(
+        `/api/app/projects/${projectId}/tasks`,
+        {
+          method: "PATCH",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ keys, status }),
+        },
+        DEFAULT_MUTATION_TIMEOUT_MS,
+      );
       if (!res.ok) {
         setTasks((prev) =>
           prev.map((t) => {
@@ -317,30 +347,44 @@ export function KanbanBoard({
           }),
         );
         setActionError(
-          await readApiErrorMessage(res, "Gagal memperbarui status task massal."),
+          res.status === 401
+            ? "Sesi login Anda telah berakhir. Silakan masuk kembali."
+            : await readApiErrorMessage(res, "Gagal memperbarui status task massal."),
         );
         return;
       }
       router.refresh();
-    } catch {
+    } catch (err) {
       setTasks((prev) =>
         prev.map((t) => {
           const oldStatus = prevStatusByKey.get(t.key);
           return oldStatus !== undefined ? { ...t, status: oldStatus } : t;
         }),
       );
-      setActionError("Gagal terhubung ke server saat memperbarui task.");
+      setActionError(
+        err instanceof AppFetchError && err.kind === "timeout"
+          ? "Permintaan ke server melebihi batas waktu saat memperbarui task."
+          : "Gagal terhubung ke server saat memperbarui task.",
+      );
     }
   }
 
   async function handleDeleteTask(key: string) {
     setActionError(null);
     try {
-      const res = await fetch(`/api/app/projects/${projectId}/tasks/${key}`, {
-        method: "DELETE",
-      });
+      const res = await fetchAppApi(
+        `/api/app/projects/${projectId}/tasks/${key}`,
+        {
+          method: "DELETE",
+        },
+        DEFAULT_MUTATION_TIMEOUT_MS,
+      );
       if (!res.ok) {
-        setActionError(await readApiErrorMessage(res, "Gagal menghapus task."));
+        setActionError(
+          res.status === 401
+            ? "Sesi login Anda telah berakhir. Silakan masuk kembali."
+            : await readApiErrorMessage(res, "Gagal menghapus task."),
+        );
         return;
       }
       setTasks((prev) => prev.filter((t) => t.key !== key));
@@ -352,8 +396,12 @@ export function KanbanBoard({
       });
       setDetailTask(null);
       router.refresh();
-    } catch {
-      setActionError("Gagal terhubung ke server saat menghapus task.");
+    } catch (err) {
+      setActionError(
+        err instanceof AppFetchError && err.kind === "timeout"
+          ? "Permintaan ke server melebihi batas waktu saat menghapus task."
+          : "Gagal terhubung ke server saat menghapus task.",
+      );
     }
   }
 
@@ -376,11 +424,15 @@ export function KanbanBoard({
     }
 
     try {
-      const res = await fetch(`/api/app/projects/${projectId}/tasks`, {
-        method: "DELETE",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ keys }),
-      });
+      const res = await fetchAppApi(
+        `/api/app/projects/${projectId}/tasks`,
+        {
+          method: "DELETE",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ keys }),
+        },
+        DEFAULT_MUTATION_TIMEOUT_MS,
+      );
       if (!res.ok) {
         setTasks((prev) => {
           const existing = new Set(prev.map((t) => t.key));
@@ -388,18 +440,24 @@ export function KanbanBoard({
           return [...prev, ...toRestore];
         });
         setActionError(
-          await readApiErrorMessage(res, "Gagal menghapus task terpilih."),
+          res.status === 401
+            ? "Sesi login Anda telah berakhir. Silakan masuk kembali."
+            : await readApiErrorMessage(res, "Gagal menghapus task terpilih."),
         );
         return;
       }
       router.refresh();
-    } catch {
+    } catch (err) {
       setTasks((prev) => {
         const existing = new Set(prev.map((t) => t.key));
         const toRestore = removedTasks.filter((t) => !existing.has(t.key));
         return [...prev, ...toRestore];
       });
-      setActionError("Gagal terhubung ke server saat menghapus task terpilih.");
+      setActionError(
+        err instanceof AppFetchError && err.kind === "timeout"
+          ? "Permintaan ke server melebihi batas waktu saat menghapus task terpilih."
+          : "Gagal terhubung ke server saat menghapus task terpilih.",
+      );
     }
   }
 
@@ -465,6 +523,8 @@ export function KanbanBoard({
           title={bannerState.title}
           description={bannerState.description}
           isDisconnected={isDisconnected}
+          connectionState={connectionState}
+          onRetryNow={retryNow}
         />
         {designBannerNode}
         <div className="flex justify-end">
@@ -539,6 +599,8 @@ export function KanbanBoard({
           ) : undefined
         }
         isDisconnected={isDisconnected}
+        connectionState={connectionState}
+        onRetryNow={retryNow}
       />
 
       {designBannerNode}

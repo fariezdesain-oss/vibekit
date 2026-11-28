@@ -167,6 +167,7 @@ export async function readDesignKitResource(
           tokens,
           platform: summary.design.platform,
           userBrief: summary.design.userBrief,
+          sharedCss: summary.design.tokensOverride?.sharedCss ?? null,
           language: summary.project.language,
         })
       : renderStyleShowcaseDocument({

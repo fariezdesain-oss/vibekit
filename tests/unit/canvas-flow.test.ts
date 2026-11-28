@@ -4,8 +4,12 @@ import {
   buildDesignWorkspaceTabs,
   buildStitchAgentPrompt,
   buildStitchQueuePrompt,
+  computeDesignProgressHealth,
   computeFrameLayout,
   computeRevisionPopoverPosition,
+  DESIGN_PROGRESS_SLOW_MS,
+  DESIGN_PROGRESS_STALLED_MS,
+  formatElapsedDuration,
   getDesignWorkspaceTurnState,
   getFrameBoxMetrics,
   resolveDefaultDesignWorkspaceTab,
@@ -257,5 +261,66 @@ describe("DesignKit Stitch canvas layout, flow connectors, and prompt builder", 
       { id: "canvas", label: "Canvas" },
       { id: "designmd", label: "DESIGN.md" },
     ]);
+  });
+
+  it("computes active, slow, stalled, and idle progress health states for DesignKit", () => {
+    const baseNow = Date.parse("2026-11-28T10:10:00.000Z");
+    const activeClaimAt = new Date(baseNow - 45_000).toISOString();
+    const slowClaimAt = new Date(baseNow - DESIGN_PROGRESS_SLOW_MS - 5_000).toISOString();
+    const stalledClaimAt = new Date(
+      baseNow - DESIGN_PROGRESS_STALLED_MS - 60_000,
+    ).toISOString();
+
+    expect(formatElapsedDuration(72_000)).toBe("01:12");
+
+    const active = computeDesignProgressHealth({
+      status: "building",
+      pages: [
+        { ...makePage({ key: "layer-1", title: "Layer 1", route: "/" }), status: "drafted", claimedAt: null },
+        { ...makePage({ key: "layer-2", title: "Layer 2", route: "/2" }), status: "planned", claimedAt: activeClaimAt },
+      ],
+      openCommentCount: 0,
+      nowMs: baseNow,
+      lastActivityMs: baseNow - 45_000,
+    });
+    expect(active.level).toBe("active");
+    expect(active.activePageKey).toBe("layer-2");
+    expect(active.canReleaseClaim).toBe(false);
+
+    const slow = computeDesignProgressHealth({
+      status: "building",
+      pages: [
+        { ...makePage({ key: "layer-2", title: "Layer 2", route: "/2" }), status: "planned", claimedAt: slowClaimAt },
+      ],
+      openCommentCount: 0,
+      nowMs: baseNow,
+      lastActivityMs: baseNow - DESIGN_PROGRESS_SLOW_MS - 5_000,
+    });
+    expect(slow.level).toBe("slow");
+    expect(slow.canReleaseClaim).toBe(true);
+
+    const stalled = computeDesignProgressHealth({
+      status: "building",
+      pages: [
+        { ...makePage({ key: "layer-2", title: "Layer 2", route: "/2" }), status: "planned", claimedAt: stalledClaimAt },
+      ],
+      openCommentCount: 0,
+      nowMs: baseNow,
+      lastActivityMs: baseNow - DESIGN_PROGRESS_STALLED_MS - 60_000,
+    });
+    expect(stalled.level).toBe("stalled");
+    expect(stalled.canReleaseClaim).toBe(true);
+    expect(stalled.message).toContain("Layer 2");
+
+    const idle = computeDesignProgressHealth({
+      status: "building",
+      pages: [
+        { ...makePage({ key: "layer-1", title: "Layer 1", route: "/" }), status: "approved", claimedAt: null },
+      ],
+      openCommentCount: 0,
+      nowMs: baseNow,
+      lastActivityMs: baseNow - 600_000,
+    });
+    expect(idle.level).toBe("idle");
   });
 });

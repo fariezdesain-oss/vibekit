@@ -18,7 +18,12 @@ import type { SelectedElementPayload } from "@/components/design/PageFrame";
 import type { PendingAreaTargets } from "@/design/inspector-helpers";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { readApiErrorMessage } from "@/lib/http-client";
+import {
+  AppFetchError,
+  DEFAULT_MUTATION_TIMEOUT_MS,
+  fetchAppApi,
+  readApiErrorMessage,
+} from "@/lib/http-client";
 import { cn } from "@/lib/utils";
 
 export interface DesignCommentViewItem {
@@ -95,7 +100,7 @@ export function CommentSidebar({
     setBusyId(c.id);
     setError(null);
     try {
-      const res = await fetch(
+      const res = await fetchAppApi(
         `/api/designkit/projects/${projectId}/comments/${c.id}`,
         {
           method: "PATCH",
@@ -104,7 +109,12 @@ export function CommentSidebar({
             status: c.status === "open" ? "resolved" : "open",
           }),
         },
+        DEFAULT_MUTATION_TIMEOUT_MS,
       );
+      if (res.status === 401) {
+        setError("Sesi login Anda telah berakhir. Silakan masuk kembali.");
+        return;
+      }
       if (!res.ok) {
         setError(
           await readApiErrorMessage(res, "Gagal memperbarui status komentar."),
@@ -112,8 +122,12 @@ export function CommentSidebar({
         return;
       }
       onChanged();
-    } catch {
-      setError("Gagal terhubung ke server.");
+    } catch (err) {
+      setError(
+        err instanceof AppFetchError && err.kind === "timeout"
+          ? "Permintaan ke server melebihi batas waktu. Coba lagi."
+          : "Gagal terhubung ke server.",
+      );
     } finally {
       setBusyId(null);
     }
@@ -124,19 +138,28 @@ export function CommentSidebar({
     setBusyId(cid);
     setError(null);
     try {
-      const res = await fetch(
+      const res = await fetchAppApi(
         `/api/designkit/projects/${projectId}/comments/${cid}`,
         {
           method: "DELETE",
         },
+        DEFAULT_MUTATION_TIMEOUT_MS,
       );
+      if (res.status === 401) {
+        setError("Sesi login Anda telah berakhir. Silakan masuk kembali.");
+        return;
+      }
       if (!res.ok) {
         setError(await readApiErrorMessage(res, "Gagal menghapus komentar."));
         return;
       }
       onChanged();
-    } catch {
-      setError("Gagal terhubung ke server.");
+    } catch (err) {
+      setError(
+        err instanceof AppFetchError && err.kind === "timeout"
+          ? "Permintaan ke server melebihi batas waktu. Coba lagi."
+          : "Gagal terhubung ke server.",
+      );
     } finally {
       setBusyId(null);
     }

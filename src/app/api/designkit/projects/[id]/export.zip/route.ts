@@ -1,3 +1,5 @@
+import { readFile } from "node:fs/promises";
+import path from "node:path";
 import { resolveDesignFoundationBySlug } from "@/db/repositories/design-foundations-repo";
 import { getDesignProjectSummaryForUser } from "@/db/repositories/design-projects-repo";
 import { listDesignReferencesForProject } from "@/db/repositories/design-references-repo";
@@ -44,11 +46,21 @@ export async function GET(
     summary.design.tokensOverride,
     summary.design.uiStyle,
   );
+  let motionRuntimeCode: string | null = null;
+  try {
+    motionRuntimeCode = await readFile(
+      path.join(process.cwd(), "public", "vk-motion-runtime.js"),
+      "utf8",
+    );
+  } catch {
+    motionRuntimeCode = null;
+  }
   const zipBytes = buildDesignExportZip({
     projectTitle: summary.project.title,
     platform: summary.design.platform,
     foundation,
     customPalette: summary.design.tokensOverride?.customPalette ?? null,
+    typography: summary.design.tokensOverride?.typography ?? null,
     uiStyle: summary.design.uiStyle,
     effectLevel,
     radiusPreset: summary.design.tokensOverride?.radiusPreset,
@@ -60,6 +72,8 @@ export async function GET(
     pageBackgroundPatterns:
       summary.design.tokensOverride?.pageBackgroundPatterns,
     hasPrimaryOverride: Boolean(summary.design.tokensOverride?.primary),
+    sharedCss: summary.design.tokensOverride?.sharedCss ?? null,
+    motionRuntimeCode,
     tokens,
     pages: summary.pages,
     userBrief: summary.design.userBrief,

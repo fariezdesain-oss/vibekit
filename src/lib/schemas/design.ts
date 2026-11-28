@@ -7,6 +7,10 @@ import {
   CUSTOM_DESIGN_UI_STYLE_SLUG,
   DESIGN_UI_STYLE_SELECTION_SLUGS,
 } from "@/design/styles/catalog";
+import {
+  isCuratedGoogleFont,
+  resolveCuratedGoogleFont,
+} from "@/design/typography";
 
 export const designPagePlatformSchema = z.enum(["web", "mobile"]);
 export type DesignPagePlatform = z.infer<typeof designPagePlatformSchema>;
@@ -89,6 +93,39 @@ export const designCustomPaletteSchema = z
   })
   .strict();
 
+export const MAX_SHARED_DESIGN_CSS_LENGTH = 24_000;
+
+export const curatedFontNameSchema = z
+  .string()
+  .trim()
+  .min(2)
+  .max(60)
+  .refine((v) => isCuratedGoogleFont(v), {
+    message:
+      "Nama font harus berasal dari daftar curated Google Fonts DesignKit.",
+  })
+  .transform((v) => resolveCuratedGoogleFont(v)!.name);
+
+export const designCustomTypographySchema = z
+  .object({
+    display: curatedFontNameSchema,
+    body: curatedFontNameSchema,
+    mono: curatedFontNameSchema.optional(),
+  })
+  .strict();
+
+export type DesignCustomTypography = z.infer<
+  typeof designCustomTypographySchema
+>;
+
+export const designSharedCssSchema = z
+  .string()
+  .trim()
+  .max(
+    MAX_SHARED_DESIGN_CSS_LENGTH,
+    `shared_css maksimal ${MAX_SHARED_DESIGN_CSS_LENGTH} karakter.`,
+  );
+
 export type DesignCustomPalette = z.infer<typeof designCustomPaletteSchema>;
 
 export const designTokensOverrideSchema = z
@@ -98,6 +135,8 @@ export const designTokensOverrideSchema = z
     effectLevel: designEffectLevelSchema.optional(),
     colorMode: designColorModeSchema.optional(),
     customPalette: designCustomPaletteSchema.optional(),
+    typography: designCustomTypographySchema.optional(),
+    sharedCss: designSharedCssSchema.optional(),
     backgroundPattern: patternSlugSchema.optional(),
     backgroundPatternTone: designBackgroundPatternToneSchema.optional(),
     backgroundPatternCombo: z
@@ -196,6 +235,8 @@ export const saveDesignPlanSchema = z.object({
     .min(MIN_DESIGN_PAGES)
     .max(MAX_DESIGN_PAGES_BOTH),
   custom_palette: designCustomPaletteSchema.nullable().optional(),
+  typography: designCustomTypographySchema.nullable().optional(),
+  shared_css: designSharedCssSchema.nullable().optional(),
 });
 
 export const dashboardSaveDesignPlanSchema = z.object({

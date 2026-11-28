@@ -12,14 +12,14 @@ export function getHtmlContract(
       "1. Send a <body> fragment (may include one or more <style> blocks). No <html>/<head> needed.",
       "2. FORBIDDEN: <script>, on* attributes, javascript:, <iframe>/<object>/<embed>/<base>/<meta>, <form action>, @import, external url(), <link>, external <img src>.",
       isCustomStyle
-        ? "3. Icons/images (Custom Mode): use clean Lucide-style inline SVG icons (viewBox=\"0 0 24 24\", stroke=\"currentColor\", stroke-width=\"2\", stroke-linecap=\"round\", stroke-linejoin=\"round\") or data: URI; replace photos with styled placeholder blocks using design tokens (no external URLs)."
-        : "3. Icons/images: inline SVG or data: URI; replace photos with styled placeholder blocks using design tokens.",
+        ? "3. Icons/images (Custom Mode): use clean Lucide-style inline SVG icons (viewBox=\"0 0 24 24\", stroke=\"currentColor\", stroke-width=\"2\", stroke-linecap=\"round\", stroke-linejoin=\"round\") or data: URI; safe vector chart elements (<ellipse>, <radialGradient>, <clipPath>, <mask>, <text>, <tspan>) are supported; replace photos with styled placeholder blocks using design tokens (no external URLs)."
+        : "3. Icons/images: inline SVG or data: URI; safe vector chart elements (<ellipse>, <radialGradient>, <clipPath>, <mask>, <text>, <tspan>) are supported; replace photos with styled placeholder blocks using design tokens.",
       isCustomStyle
-        ? "4. Colors/sizes (Custom Mode): use var(--vk-*) CSS variables (populated from custom_palette/foundation) alongside any custom CSS, hex colors, gradients, borders, and typography needed to faithfully match the user's brief, template screenshot, and color palette image. Spacing in multiples of 4px."
-        : "4. Colors/sizes: ONLY use var(--vk-*) CSS variables (and rgba/gradient helpers required by the selected UI style). Spacing in multiples of 4px. Radius from --vk-radius-* / --vk-btn-radius.",
+        ? "4. Colors/sizes (Custom Mode): use var(--vk-*) CSS variables (populated from custom_palette/foundation and chosen typography) alongside any custom CSS, hex colors, gradients, borders, and typography needed to faithfully match the user's brief, template screenshot, and color palette image. Spacing in multiples of 4px; apply tabular-nums on metrics/prices."
+        : "4. Colors/sizes: ONLY use var(--vk-*) CSS variables (and rgba/gradient helpers required by the selected UI style). Spacing in multiples of 4px. Radius from --vk-radius-* / --vk-btn-radius; apply tabular-nums on metrics/prices.",
       isCustomStyle
-        ? "5. CUSTOM / REFERENCE-DRIVEN STYLE: faithfully follow user_brief, attached template screenshots/HTML, and uploaded color palette images first. If the user did not specify a particular visual style, default to a clean shadcn/ui-inspired aesthetic (thin 1px border, rounded-lg/xl radii via --vk-radius-md/--vk-radius-lg, high contrast, light/dark support). Do NOT force preset kit classes (.nb-*/.cl-*/.gl-*/.mx-*/.nm-*)."
-        : "5. STYLE + OPTIONAL COLOR PALETTE: build with the chosen ui_style.kit classes (.nb-*, .cl-*, .gl-*, .mx-*, .nm-* or .vk-*) and rules, preserving the chosen background_pattern. When color_palette is provided, blend var(--vk-color-*) smoothly; when null, preserve the style's authentic native palette & typography. Use icons ONLY from ui_style.kit.icon_library.",
+        ? "5. FIGMA-GRADE CUSTOM STYLE & MASTER COMPONENTS: faithfully follow user_brief, attached template screenshots/HTML, and uploaded color palette images first. Reuse shared_css classes from design_brief.shared_css_classes identically across every page (shell, navbar/sidebar, cards, buttons, tables). If no specific style is stated, use crisp shadcn/ui aesthetics (1px hairline border, layered elevation, intentional whitespace, responsive Desktop/Tablet/Mobile breakpoints). Do NOT force preset kit classes (.nb-*/.cl-*/.gl-*/.mx-*/.nm-*)."
+        : "5. STYLE + MASTER COMPONENTS + PALETTE: build with ui_style.kit classes (.nb-*, .cl-*, .gl-*, .mx-*, .nm-* or .vk-*) while reusing project shared_css classes (if defined in design_brief.shared_css_classes) for unified navigation/shell layout, preserving background_pattern and icons from ui_style.kit.icon_library. Maintain clean responsive breakpoints across Desktop/Tablet/Mobile.",
       "6. INTERACTIVE BUTTONS MANDATORY: every action control MUST be a semantic <button type=\"button|submit\" class=\"vk-btn ...\">, <input type=\"submit|button\" class=\"vk-btn ...\">, or <a href=\"#\" data-link=\"page_key\"> (never passive <div>/<span> fake buttons).",
       "7. Semantics & accessibility: exactly one <h1>, ordered headings, <nav>, <main>, alt on images, <label>/aria-label on inputs, contrast >= 4.5:1.",
       '8. States: mark empty/loading/error/success blocks with data-state="empty|loading|error|success".',
@@ -41,14 +41,14 @@ export function getHtmlContract(
     "1. Kirim fragmen <body> (boleh disertai satu atau beberapa blok <style>). Tidak perlu <html>/<head>.",
     "2. DILARANG: <script>, atribut on*, javascript:, <iframe>/<object>/<embed>/<base>/<meta>, <form action>, @import, url() eksternal, <link>, <img src> eksternal.",
     isCustomStyle
-      ? "3. Gambar & ikon (Mode Bebas): gunakan ikon SVG inline bersih bergaya Lucide (viewBox=\"0 0 24 24\", stroke=\"currentColor\", stroke-width=\"2\", stroke-linecap=\"round\", stroke-linejoin=\"round\") atau data: URI; foto diganti blok placeholder bertoken desain (tanpa URL eksternal)."
-      : "3. Gambar & ikon: SVG inline atau data: URI; foto diganti blok placeholder bergaya memakai token desain.",
+      ? "3. Gambar & ikon (Mode Bebas): gunakan ikon SVG inline bersih bergaya Lucide (viewBox=\"0 0 24 24\", stroke=\"currentColor\", stroke-width=\"2\", stroke-linecap=\"round\", stroke-linejoin=\"round\") atau data: URI; elemen grafik vektor aman (<ellipse>, <radialGradient>, <clipPath>, <mask>, <text>, <tspan>) didukung; foto diganti blok placeholder bertoken desain (tanpa URL eksternal)."
+      : "3. Gambar & ikon: SVG inline atau data: URI; elemen grafik vektor aman (<ellipse>, <radialGradient>, <clipPath>, <mask>, <text>, <tspan>) didukung; foto diganti blok placeholder bergaya memakai token desain.",
     isCustomStyle
-      ? "4. Warna/ukuran (Mode Bebas): gunakan variabel var(--vk-*) (diisi dari custom_palette/foundation) serta bebas menulis CSS kustom, warna hex, gradien, radius, dan tipografi sesuai teks arahan, gambar contoh template, dan gambar palet user. Jarak kelipatan 4px."
-      : "4. Warna/ukuran: gunakan variabel var(--vk-*) untuk warna & font fondasi (rgba/gradient diperbolehkan seperlunya mengikuti resep gaya UI). Jarak kelipatan 4px. Radius dari --vk-radius-* / --vk-btn-radius.",
+      ? "4. Warna/ukuran (Mode Bebas): gunakan variabel var(--vk-*) (diisi dari custom_palette/foundation serta typography pilihan) bersama CSS kustom, hex, gradien, radius, dan tipografi sesuai teks arahan, gambar contoh template, dan gambar palet user. Jarak kelipatan 4px; terapkan tabular-nums pada angka/harga."
+      : "4. Warna/ukuran: gunakan variabel var(--vk-*) untuk warna & font fondasi (rgba/gradient diperbolehkan seperlunya mengikuti resep gaya UI). Jarak kelipatan 4px. Radius dari --vk-radius-* / --vk-btn-radius; terapkan tabular-nums pada angka/harga.",
     isCustomStyle
-      ? "5. GAYA BEBAS / BERBASIS REFERENSI: ikuti user_brief, gambar/HTML contoh template, dan gambar palet warna user sebagai prioritas utama. Jika user tidak menyebut gaya visual spesifik, jadikan estetika clean bergaya shadcn/ui (border tipis 1px, sudut membulat --vk-radius-md/--vk-radius-lg, kontras tinggi, dukung terang/gelap) sebagai standar bawaan. JANGAN memaksakan kelas kit preset (.nb-*/.cl-*/.gl-*/.mx-*/.nm-*)."
-      : "5. GAYA + PALET WARNA OPSIONAL: bangun dengan kelas ui_style.kit (.nb-*, .cl-*, .gl-*, .mx-*, .nm-* atau .vk-*) dan patuhi background_pattern aktif. Jika color_palette dipilih, adaptasikan warna (--vk-color-*); jika null, pertahankan warna & tipografi asli gaya. Ikon hanya dari ui_style.kit.icon_library.",
+      ? "5. GAYA BEBAS / KUALITAS FIGMA & MASTER COMPONENTS: ikuti user_brief, gambar/HTML contoh template, dan gambar palet warna user sebagai prioritas utama. Gunakan kembali kelas dari design_brief.shared_css_classes secara identik di setiap halaman (shell, navbar/sidebar, kartu, tombol, tabel). Jika user tidak menyebut gaya spesifik, pakai estetika clean bergaya shadcn/ui (border 1px halus, hierarki elevasi jelas, breakpoint responsif Desktop/Tablet/Ponsel). JANGAN memaksakan kelas kit preset (.nb-*/.cl-*/.gl-*/.mx-*/.nm-*)."
+      : "5. GAYA + MASTER COMPONENTS + PALET: bangun dengan kelas ui_style.kit (.nb-*, .cl-*, .gl-*, .mx-*, .nm-* atau .vk-*), gunakan kelas shared_css proyek (bila tersedia di design_brief.shared_css_classes) untuk keseragaman shell/navigasi lintas layer, patuhi background_pattern aktif, dan pakai ikon dari ui_style.kit.icon_library. Lengkapi breakpoint responsif Desktop/Tablet/Ponsel.",
     "6. WAJIB TOMBOL INTERAKTIF: setiap tombol aksi WAJIB memakai <button type=\"button|submit\" class=\"vk-btn ...\">, <input type=\"submit|button\" class=\"vk-btn ...\">, atau <a href=\"#\" data-link=\"page_key\"> (DILARANG membuat tombol palsu dari <div>/<span> pasif).",
     "7. Semantik & aksesibilitas: tepat satu <h1>, heading berurutan, <nav>, <main>, alt pada gambar, <label>/aria-label pada input, kontras >= 4.5:1.",
     '8. State: tandai blok kosong/memuat/galat/sukses dengan data-state="empty|loading|error|success".',
@@ -99,6 +99,7 @@ export function getPlanDesignNextSteps(language?: string): string[] {
       "Read the PRD (user_flow, core_features) and feature structure. Define pages/screens for the main user flows.",
       "One page = one clear purpose. Every Phase 1 feature MUST be covered by at least one page.",
       'Limits: Web 1-30 pages, Mobile 1-25 screens, Both (Web + Mobile) 1-50 total (max 30 Web + 25 Mobile; specify platform: "web" | "mobile" per page on "both"). For large plans, save core pages via save_design_plan and append additional waves via add_design_pages (1-20/call).',
+      "For Figma-grade cross-page consistency (Custom Mode & Preset Styles): optionally include typography (display/body/mono from curated_fonts) and shared_css (project Master Component CSS for navbar/sidebar/cards/buttons/tables), plus custom_palette when extracting colors in Custom Mode.",
       "Call save_design_plan. DO NOT draft pages before the user approves the plan.",
     ];
   }
@@ -106,6 +107,7 @@ export function getPlanDesignNextSteps(language?: string): string[] {
     "Baca PRD (user_flow, core_features) dan struktur fitur. Tentukan halaman/layar yang membentuk alur utama pengguna.",
     "Satu halaman = satu tujuan jelas. Semua fitur Fase 1 WAJIB tercakup minimal satu halaman.",
     'Batas kapasitas: Web 1-30 halaman, Mobile 1-25 layar, Both (Web + Mobile) 1-50 total (maks 30 Web + 25 Mobile; cantumkan platform: "web" | "mobile" per halaman pada mode both). Untuk puluhan halaman, simpan halaman inti dulu lewat save_design_plan lalu tambahkan gelombang lanjutan via add_design_pages (1-20/panggilan).',
+    "Agar konsistensi lintas layer menyamai Master Components Figma (Mode Bebas maupun 6 Gaya Preset): opsional sertakan typography (display/body/mono dari curated_fonts) dan shared_css (CSS komponen bersama proyek: navbar/sidebar/kartu/tombol/tabel), serta custom_palette jika mengekstrak palet referensi di Mode Bebas.",
     "Panggil save_design_plan. Jangan membuat halaman sebelum user menyetujui rencana.",
   ];
 }
@@ -115,6 +117,7 @@ export function getDesignContextNextSteps(params: {
   projectId: string;
   designUrl: string;
   language?: string;
+  isCustomStyle?: boolean;
 }): string[] {
   const isEn = params.language === "en";
   switch (params.status) {
@@ -134,11 +137,15 @@ export function getDesignContextNextSteps(params: {
       return isEn
         ? [
             `Call get_next_design_work with project_id "${params.projectId}" to claim the next pending revision or planned page.`,
-            "Ensure every page blends the Foundation palette/typography with ui_style visual_traits & interactive button states.",
+            params.isCustomStyle
+              ? "Ensure every page follows user_brief/references, reuses shared_css Master Component classes, applies crisp typography & Lucide-style SVGs, and includes semantic interactive states."
+              : "Ensure every page blends the Foundation palette/typography with ui_style visual_traits, project shared_css classes, and interactive button states.",
           ]
         : [
             `Panggil get_next_design_work dengan project_id "${params.projectId}" untuk mengambil tugas revisi atau draft halaman berikutnya.`,
-            "Pastikan setiap halaman memadukan palet/font Foundation + ciri gaya ui_style + tombol interaktif (:hover/:active/:focus-visible).",
+            params.isCustomStyle
+              ? "Pastikan setiap halaman mengikuti user_brief/referensi, memakai kembali kelas Master Component dari shared_css, tipografi rapi, ikon SVG Lucide konsisten, serta tombol interaktif semantik."
+              : "Pastikan setiap halaman memadukan palet/font Foundation + ciri gaya ui_style + kelas shared_css proyek + tombol interaktif (:hover/:active/:focus-visible).",
           ];
     case "done":
       return isEn

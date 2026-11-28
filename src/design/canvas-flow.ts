@@ -393,3 +393,113 @@ export function buildDesignWorkspaceTabs(
     { id: "designmd", label: "DESIGN.md" },
   ];
 }
+
+export const DESIGN_PROGRESS_SLOW_MS = 2 * 60 * 1000;
+export const DESIGN_PROGRESS_STALLED_MS = 4 * 60 * 1000;
+
+export type DesignProgressHealthLevel = "idle" | "active" | "slow" | "stalled";
+
+export interface DesignProgressHealth {
+  level: DesignProgressHealthLevel;
+  activePageKey: string | null;
+  activePageTitle: string | null;
+  elapsedMs: number;
+  message: string | null;
+  canReleaseClaim: boolean;
+}
+
+export function formatElapsedDuration(elapsedMs: number): string {
+  const totalSeconds = Math.max(0, Math.floor(elapsedMs / 1_000));
+  const minutes = Math.floor(totalSeconds / 60);
+  const seconds = totalSeconds % 60;
+  return `${String(minutes).padStart(2, "0")}:${String(seconds).padStart(2, "0")}`;
+}
+
+export function computeDesignProgressHealth(params: {
+  status: DesignProjectStatus;
+  pages: ReadonlyArray<
+    Pick<DesignPageViewItem, "key" | "title" | "status" | "claimedAt" | "updatedAt">
+  >;
+  openCommentCount: number;
+  nowMs: number;
+  lastActivityMs: number;
+}): DesignProgressHealth {
+  const isBuildingWork =
+    params.status === "building" &&
+    (params.openCommentCount > 0 ||
+      params.pages.some((p) => p.status === "planned" || p.status === "revising"));
+
+  if (params.status !== "planning" && !isBuildingWork) {
+    return {
+      level: "idle",
+      activePageKey: null,
+      activePageTitle: null,
+      elapsedMs: 0,
+      message: null,
+      canReleaseClaim: false,
+    };
+  }
+
+  let activeClaimedPage:
+    | (Pick<DesignPageViewItem, "key" | "title" | "status" | "claimedAt" | "updatedAt"> & {
+        claimedAtMs: number;
+      })
+    | null = null;
+
+  for (const page of params.pages) {
+    if (page.status !== "planned" && page.status !== "revising") continue;
+    if (!page.claimedAt) continue;
+    const claimedAtMs = Date.parse(page.claimedAt);
+    if (!Number.isFinite(claimedAtMs)) continue;
+    if (!activeClaimedPage || claimedAtMs > activeClaimedPage.claimedAtMs) {
+      activeClaimedPage = { ...page, claimedAtMs };
+    }
+  }
+
+  const referenceMs = activeClaimedPage
+    ? activeClaimedPage.claimedAtMs
+    : params.lastActivityMs;
+  const elapsedMs = Math.max(0, params.nowMs - referenceMs);
+  const canReleaseClaim = Boolean(
+    activeClaimedPage && elapsedMs >= DESIGN_PROGRESS_SLOW_MS,
+  );
+
+  if (elapsedMs >= DESIGN_PROGRESS_STALLED_MS) {
+    const minutes = Math.max(1, Math.floor(elapsedMs / 60_000));
+    return {
+      level: "stalled",
+      activePageKey: activeClaimedPage?.key ?? null,
+      activePageTitle: activeClaimedPage?.title ?? null,
+      elapsedMs,
+      message: activeClaimedPage
+        ? `Halaman "${activeClaimedPage.title}" belum selesai selama ${minutes} menit. Sesi agent di chat Anda mungkin berhenti atau mengalami timeout.`
+        : `Belum ada progres baru selama ${minutes} menit. Sesi agent di chat Anda mungkin berhenti atau belum dijalankan.`,
+      canReleaseClaim,
+    };
+  }
+
+  if (elapsedMs >= DESIGN_PROGRESS_SLOW_MS) {
+    return {
+      level: "slow",
+      activePageKey: activeClaimedPage?.key ?? null,
+      activePageTitle: activeClaimedPage?.title ?? null,
+      elapsedMs,
+      message: activeClaimedPage
+        ? `Halaman "${activeClaimedPage.title}" sedang dikerjakan lebih lama dari biasanya (${formatElapsedDuration(elapsedMs)}).`
+        : `Menunggu respons dari agent (${formatElapsedDuration(elapsedMs)}).`,
+      canReleaseClaim,
+    };
+  }
+
+  return {
+    level: "active",
+    activePageKey: activeClaimedPage?.key ?? null,
+    activePageTitle: activeClaimedPage?.title ?? null,
+    elapsedMs,
+    message: activeClaimedPage
+      ? `Agent sedang merancang "${activeClaimedPage.title}" (${formatElapsedDuration(elapsedMs)}).`
+      : null,
+    canReleaseClaim: false,
+  };
+}
+

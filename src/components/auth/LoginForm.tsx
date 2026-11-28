@@ -1,5 +1,6 @@
 "use client";
 
+import { AlertTriangle } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState, type FormEvent } from "react";
@@ -15,7 +16,13 @@ import { sanitizePostLoginRedirect } from "@/lib/auth-guard";
 import { startNavigation } from "@/lib/navigation-progress";
 import { loginSchema } from "@/lib/schemas/auth";
 
-export function LoginForm({ nextUrl }: { nextUrl: string }) {
+export function LoginForm({
+  nextUrl,
+  reason,
+}: {
+  nextUrl: string;
+  reason?: string;
+}) {
   const router = useRouter();
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -71,6 +78,22 @@ export function LoginForm({ nextUrl }: { nextUrl: string }) {
           Lanjutkan proyek vibecoding dan pantau progres agent kamu.
         </p>
       </div>
+
+      {reason === "session_expired" && (
+        <div
+          role="status"
+          className="mb-4 flex items-start gap-2 rounded-[8px] sm:rounded-[10px] border border-warning/45 bg-warning/10 px-3 py-2 text-xs text-warning"
+        >
+          <AlertTriangle
+            className="mt-0.5 h-3.5 w-3.5 shrink-0"
+            aria-hidden="true"
+          />
+          <span>
+            Sesi login Anda telah berakhir. Masuk kembali untuk langsung
+            melanjutkan ke halaman terakhir.
+          </span>
+        </div>
+      )}
 
       <form onSubmit={handleSubmit} className="space-y-3 sm:space-y-4">
         <div>

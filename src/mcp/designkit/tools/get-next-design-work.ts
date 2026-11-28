@@ -10,10 +10,12 @@ import { getDesignProjectSummaryForUser } from "@/db/repositories/design-project
 import { listDesignReferencesForProject } from "@/db/repositories/design-references-repo";
 import { getProjectStructure } from "@/db/repositories/features-repo";
 import { buildResolvedDesignArtifacts } from "@/design/resolved-artifacts";
+import { extractCssClassNames } from "@/design/sanitize";
 import {
   resolveDesignUiStylePattern,
   resolveEffectivePagePattern,
 } from "@/design/styles/catalog";
+import { extractPrimaryFontName } from "@/design/typography";
 import {
   buildCompactClassContract,
   buildCompactDnaSummary,
@@ -106,6 +108,16 @@ export const getNextDesignWorkTool: McpToolDefinition<
     } = artifacts;
     const styleKit = isCustomStyle ? null : resolveStyleKit(uiStyleDef.slug);
     const customPalette = summary.design?.tokensOverride?.customPalette ?? null;
+    const sharedCss = summary.design?.tokensOverride?.sharedCss ?? null;
+    const sharedCssClasses = sharedCss ? extractCssClassNames(sharedCss) : [];
+    const activeTypography = {
+      display: extractPrimaryFontName(
+        resolvedTokens.font.display,
+        isCustomStyle ? "Plus Jakarta Sans" : uiStyleDef.fontDisplayName,
+      ),
+      body: extractPrimaryFontName(resolvedTokens.font.body, "Inter"),
+      mono: extractPrimaryFontName(resolvedTokens.font.mono, "JetBrains Mono"),
+    };
     const patternCombo = isCustomStyle
       ? []
       : (summary.design?.tokensOverride?.backgroundPatternCombo ?? []).map(
@@ -126,6 +138,9 @@ export const getNextDesignWorkTool: McpToolDefinition<
       })),
       using_style_native_palette: !foundation && !customPalette,
       custom_palette: customPalette,
+      typography: activeTypography,
+      shared_css: sharedCss,
+      shared_css_classes: sharedCssClasses,
       background_pattern: activePattern,
       background_pattern_tone: defaultPatternTone,
       background_pattern_combo: patternCombo,
@@ -149,9 +164,7 @@ export const getNextDesignWorkTool: McpToolDefinition<
               ? "Bebas (Ikuti Referensi)"
               : "Warna Asli Gaya"),
         mode: resolvedTokens.mode,
-        font_display: isCustomStyle
-          ? "Plus Jakarta Sans"
-          : uiStyleDef.fontDisplayName,
+        font_display: activeTypography.display,
         font_stack_display: resolvedTokens.font.display,
       },
       resolved_colors: {

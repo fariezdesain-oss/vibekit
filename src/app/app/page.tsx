@@ -5,12 +5,13 @@ import { listProjectsForUser } from "@/db/repositories/projects-repo";
 import { getTaskCountsMap } from "@/db/repositories/tasks-repo";
 import { listActiveTemplates } from "@/db/repositories/templates-repo";
 import { requireSession } from "@/lib/auth";
+import { buildSessionExpiredLoginPath } from "@/lib/auth-guard";
 import { computeProjectTaskProgress } from "@/lib/live-sync";
 
 export default async function AppHomePage() {
   const session = await requireSession();
   if (!session) {
-    redirect("/login");
+    redirect(buildSessionExpiredLoginPath("/app"));
   }
 
   const [rows, templates] = await Promise.all([

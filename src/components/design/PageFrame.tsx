@@ -37,6 +37,7 @@ import {
   type SelectedElementPayload,
 } from "@/design/inspector-helpers";
 import type { SmoothWheelInput } from "@/hooks/useSmoothCanvasWheel";
+import type { PollingConnectionState } from "@/hooks/useProjectEvents";
 import type {
   DesignBackgroundPatternTone,
   DesignPlatform,
@@ -79,6 +80,11 @@ interface PageFrameProps {
   onApprove: (pageKey: string) => Promise<boolean> | void;
   onRequestRevision: (pageKey: string) => Promise<boolean> | void;
   onFocus: (pageKey: string) => void;
+  connectionState?: PollingConnectionState;
+  isActivelyClaimed?: boolean;
+  hasOtherActiveClaim?: boolean;
+  claimElapsedLabel?: string | null;
+  isStalled?: boolean;
 }
 
 export function PageFrame({
@@ -109,6 +115,11 @@ export function PageFrame({
   onApprove,
   onRequestRevision,
   onFocus,
+  connectionState = "connected",
+  isActivelyClaimed = false,
+  hasOtherActiveClaim = false,
+  claimElapsedLabel = null,
+  isStalled = false,
 }: PageFrameProps) {
   const containerRef = useRef<HTMLDivElement | null>(null);
   const iframeRef = useRef<HTMLIFrameElement | null>(null);
@@ -491,7 +502,9 @@ export function PageFrame({
             ? "border-accent ring-4 ring-accent/70 shadow-xl"
             : isSelected
               ? "border-accent ring-2 ring-accent/60 shadow-lg"
-              : "border-border shadow-sm hover:border-accent/50",
+              : isActivelyClaimed && !isStalled
+                ? "border-accent/60 shadow-md"
+                : "border-border shadow-sm hover:border-accent/50",
         )}
         style={{ width: `${outerWidth}px` }}
       >
@@ -512,8 +525,42 @@ export function PageFrame({
         >
 
           {!renderedSrcDoc ? (
-            <div className="flex h-full items-center justify-center p-4 text-center text-xs text-muted">
-              Menunggu agent merancang halaman &ldquo;{page.title}&rdquo;...
+            <div className="flex h-full flex-col items-center justify-center gap-2 p-4 text-center text-xs text-muted">
+              {connectionState !== "connected" ? (
+                <span>
+                  Pembaruan terhenti sementara. Periksa banner status di atas.
+                </span>
+              ) : isActivelyClaimed && isStalled ? (
+                <span className="text-warning">
+                  Proses halaman &ldquo;{page.title}&rdquo; tampak terhenti. Cek
+                  chat agent atau lepaskan kunci klaim di atas.
+                </span>
+              ) : isActivelyClaimed ? (
+                <>
+                  <span className="font-medium text-foreground">
+                    Sedang dirancang agent...
+                  </span>
+                  {claimElapsedLabel && (
+                    <span className="rounded-full border border-accent/40 bg-accent/15 px-2 py-0.5 font-mono text-[11px] text-accent">
+                      {claimElapsedLabel}
+                    </span>
+                  )}
+                </>
+              ) : hasOtherActiveClaim ? (
+                <span>
+                  Halaman &ldquo;{page.title}&rdquo; dalam antrean setelah
+                  halaman aktif selesai.
+                </span>
+              ) : isStalled ? (
+                <span className="text-warning">
+                  Belum ada progres untuk &ldquo;{page.title}&rdquo;. Periksa
+                  sesi chat agent Anda.
+                </span>
+              ) : (
+                <span>
+                  Menunggu agent merancang halaman &ldquo;{page.title}&rdquo;...
+                </span>
+              )}
             </div>
           ) : !motionRuntimeReady ? (
             <div className="flex h-full items-center justify-center p-4 text-center text-xs text-muted">

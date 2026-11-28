@@ -101,6 +101,7 @@ export function buildResolvedDesignArtifacts(params: {
       : params.tokensOverride?.pageBackgroundPatterns,
     effectLevel,
     radiusPreset: params.tokensOverride?.radiusPreset,
+    sharedCss: params.tokensOverride?.sharedCss ?? null,
     tokens,
     pages: params.pages,
     userBrief: params.userBrief,

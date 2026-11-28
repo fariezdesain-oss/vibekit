@@ -16,7 +16,13 @@ import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { formatDateId, formatDateTimeId } from "@/lib/format-date";
-import { readApiErrorMessage, readJsonSafe } from "@/lib/http-client";
+import {
+  AppFetchError,
+  DEFAULT_MUTATION_TIMEOUT_MS,
+  fetchAppApi,
+  readApiErrorMessage,
+  readJsonSafe,
+} from "@/lib/http-client";
 import { removeRevokedToken } from "@/lib/live-sync";
 import type { TokenScope } from "@/lib/schemas/token";
 import {
@@ -111,9 +117,13 @@ export function TokenManager({
     setLoadingTokenId(tokenId);
     setError(null);
     try {
-      const res = await fetch(`/api/app/tokens/${tokenId}/reveal`, {
-        method: "POST",
-      });
+      const res = await fetchAppApi(
+        `/api/app/tokens/${tokenId}/reveal`,
+        {
+          method: "POST",
+        },
+        DEFAULT_MUTATION_TIMEOUT_MS,
+      );
       const json = await readJsonSafe<{
         plaintext?: string;
         error?: { code?: string; message?: string };
@@ -128,15 +138,23 @@ export function TokenManager({
             markTokenUnrevealable(prev, tokenId, unrevealableReason),
           );
         }
-        setError(json?.error?.message ?? "Gagal membuka nilai token.");
+        setError(
+          res.status === 401
+            ? "Sesi login Anda telah berakhir. Silakan masuk kembali."
+            : (json?.error?.message ?? "Gagal membuka nilai token."),
+        );
         return null;
       }
       const plaintext = json.plaintext;
       setRevealedMap((prev) => ({ ...prev, [tokenId]: plaintext }));
       onTokenSelected?.(plaintext);
       return plaintext;
-    } catch {
-      setError("Gagal terhubung ke server saat mengambil token.");
+    } catch (err) {
+      setError(
+        err instanceof AppFetchError && err.kind === "timeout"
+          ? "Permintaan ke server melebihi batas waktu saat mengambil token."
+          : "Gagal terhubung ke server saat mengambil token.",
+      );
       return null;
     } finally {
       setLoadingTokenId(null);
@@ -179,16 +197,24 @@ export function TokenManager({
     setLoadingTokenId(tok.id);
     setError(null);
     try {
-      const res = await fetch(`/api/app/tokens/${tok.id}/rotate`, {
-        method: "POST",
-      });
+      const res = await fetchAppApi(
+        `/api/app/tokens/${tok.id}/rotate`,
+        {
+          method: "POST",
+        },
+        DEFAULT_MUTATION_TIMEOUT_MS,
+      );
       const json = await readJsonSafe<{
         token?: TokenListItem;
         plaintext?: string;
         error?: { message?: string };
       }>(res);
       if (!res.ok || !json?.token || !json.plaintext) {
-        setError(json?.error?.message ?? "Gagal membuat ulang nilai token.");
+        setError(
+          res.status === 401
+            ? "Sesi login Anda telah berakhir. Silakan masuk kembali."
+            : (json?.error?.message ?? "Gagal membuat ulang nilai token."),
+        );
         return;
       }
 
@@ -200,8 +226,12 @@ export function TokenManager({
       setBannerToken(plaintext);
       onTokenCreated(plaintext);
       onTokenSelected?.(plaintext);
-    } catch {
-      setError("Gagal terhubung ke server saat membuat ulang token.");
+    } catch (err) {
+      setError(
+        err instanceof AppFetchError && err.kind === "timeout"
+          ? "Permintaan ke server melebihi batas waktu saat membuat ulang token."
+          : "Gagal terhubung ke server saat membuat ulang token.",
+      );
     } finally {
       setLoadingTokenId(null);
     }
@@ -222,17 +252,25 @@ export function TokenManager({
     setUpdatingScopeId(tok.id);
     setError(null);
     try {
-      const res = await fetch(`/api/app/tokens/${tok.id}`, {
-        method: "PATCH",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ scopes: next }),
-      });
+      const res = await fetchAppApi(
+        `/api/app/tokens/${tok.id}`,
+        {
+          method: "PATCH",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ scopes: next }),
+        },
+        DEFAULT_MUTATION_TIMEOUT_MS,
+      );
       const json = await readJsonSafe<{
         token?: TokenListItem;
         error?: { message?: string };
       }>(res);
       if (!res.ok || !json?.token) {
-        setError(json?.error?.message ?? "Gagal mengubah scope token.");
+        setError(
+          res.status === 401
+            ? "Sesi login Anda telah berakhir. Silakan masuk kembali."
+            : (json?.error?.message ?? "Gagal mengubah scope token."),
+        );
         return;
       }
       setTokens((prev) =>
@@ -240,8 +278,12 @@ export function TokenManager({
           item.id === tok.id ? { ...item, scopes: json.token!.scopes } : item,
         ),
       );
-    } catch {
-      setError("Gagal terhubung ke server saat mengubah scope token.");
+    } catch (err) {
+      setError(
+        err instanceof AppFetchError && err.kind === "timeout"
+          ? "Permintaan ke server melebihi batas waktu saat mengubah scope token."
+          : "Gagal terhubung ke server saat mengubah scope token.",
+      );
     } finally {
       setUpdatingScopeId(null);
     }
@@ -253,18 +295,26 @@ export function TokenManager({
     setCreating(true);
     setError(null);
     try {
-      const res = await fetch("/api/app/tokens", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ name: name.trim(), scopes: selectedScopes }),
-      });
+      const res = await fetchAppApi(
+        "/api/app/tokens",
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ name: name.trim(), scopes: selectedScopes }),
+        },
+        DEFAULT_MUTATION_TIMEOUT_MS,
+      );
       const json = await readJsonSafe<{
         token?: TokenListItem;
         plaintext?: string;
         error?: { message?: string };
       }>(res);
       if (!res.ok || !json?.token || !json.plaintext) {
-        setError(json?.error?.message ?? "Gagal membuat token.");
+        setError(
+          res.status === 401
+            ? "Sesi login Anda telah berakhir. Silakan masuk kembali."
+            : (json?.error?.message ?? "Gagal membuat token."),
+        );
         return;
       }
 
@@ -279,8 +329,12 @@ export function TokenManager({
       onTokenCreated(plaintext);
       onTokenSelected?.(plaintext);
       setName("");
-    } catch {
-      setError("Gagal terhubung ke server.");
+    } catch (err) {
+      setError(
+        err instanceof AppFetchError && err.kind === "timeout"
+          ? "Permintaan ke server melebihi batas waktu. Coba lagi."
+          : "Gagal terhubung ke server.",
+      );
     } finally {
       setCreating(false);
     }
@@ -295,9 +349,17 @@ export function TokenManager({
     setError(null);
     setRevokingId(id);
     try {
-      const res = await fetch(`/api/app/tokens/${id}`, { method: "DELETE" });
+      const res = await fetchAppApi(
+        `/api/app/tokens/${id}`,
+        { method: "DELETE" },
+        DEFAULT_MUTATION_TIMEOUT_MS,
+      );
       if (!res.ok) {
-        setError(await readApiErrorMessage(res, "Gagal mencabut token."));
+        setError(
+          res.status === 401
+            ? "Sesi login Anda telah berakhir. Silakan masuk kembali."
+            : await readApiErrorMessage(res, "Gagal mencabut token."),
+        );
         return;
       }
       const revokedPlaintext = revealedMap[id];

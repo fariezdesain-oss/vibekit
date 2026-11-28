@@ -9,15 +9,19 @@ import {
   renderCustomStyleReferenceHtml,
   renderFrameHtml,
 } from "@/design/render";
+import { buildFigmaVariablesJson } from "@/design/figma-tokens";
+import { buildClientPrototypeViewerHtml } from "@/design/prototype-viewer";
 import { buildResolvedDesignArtifacts } from "@/design/resolved-artifacts";
 import {
   resolveEffectivePagePattern,
   type DesignUiStyleSelection,
 } from "@/design/styles/catalog";
 import { renderStyleShowcaseDocument } from "@/design/styles/kit/showcase";
+import { extractPrimaryFontName } from "@/design/typography";
 import type {
   DesignBackgroundPatternTone,
   DesignCustomPalette,
+  DesignCustomTypography,
   DesignEffectLevel,
   DesignPagePatternEntry,
   DesignPagePlatform,
@@ -64,6 +68,7 @@ export function renderStandalonePageHtml(params: {
   backgroundPatternTone?: DesignBackgroundPatternTone | null;
   hasCustomPalette?: boolean;
   hasPrimaryOverride?: boolean;
+  sharedCss?: string | null;
   language?: string;
 }): string {
   return renderFrameHtml({
@@ -77,6 +82,7 @@ export function renderStandalonePageHtml(params: {
     backgroundPatternTone: params.backgroundPatternTone,
     hasCustomPalette: params.hasCustomPalette,
     hasPrimaryOverride: params.hasPrimaryOverride,
+    sharedCss: params.sharedCss,
     language: params.language,
     includeInspector: false,
   }).html;
@@ -87,6 +93,7 @@ export function buildDesignExportZip(params: {
   platform: DesignPlatform;
   foundation: DesignFoundationSeed | null | undefined;
   customPalette?: DesignCustomPalette | null;
+  typography?: DesignCustomTypography | null;
   uiStyle?: DesignUiStyleSelection | string | null;
   effectLevel?: DesignEffectLevel | null;
   radiusPreset?: DesignRadiusPreset | null;
@@ -96,6 +103,8 @@ export function buildDesignExportZip(params: {
   backgroundPatternCombo?: readonly DesignPagePatternEntry[] | null;
   pageBackgroundPatterns?: Readonly<Record<string, DesignPagePatternEntry>> | null;
   hasPrimaryOverride?: boolean;
+  sharedCss?: string | null;
+  motionRuntimeCode?: string | null;
   tokens: DesignTokens;
   pages: readonly ExportDesignPageInput[];
   userBrief?: string | null;
@@ -108,9 +117,11 @@ export function buildDesignExportZip(params: {
   const tokensOverride = {
     ...(params.tokens.mode ? { colorMode: params.tokens.mode } : {}),
     ...(params.customPalette ? { customPalette: params.customPalette } : {}),
+    ...(params.typography ? { typography: params.typography } : {}),
     ...(params.hasPrimaryOverride ? { primary: params.tokens.color.primary } : {}),
     ...(params.effectLevel ? { effectLevel: params.effectLevel } : {}),
     ...(params.radiusPreset ? { radiusPreset: params.radiusPreset } : {}),
+    ...(params.sharedCss?.trim() ? { sharedCss: params.sharedCss.trim() } : {}),
     ...(params.backgroundPattern ? { backgroundPattern: params.backgroundPattern } : {}),
     ...(params.backgroundPatternTone
       ? { backgroundPatternTone: params.backgroundPatternTone }
@@ -174,6 +185,12 @@ export function buildDesignExportZip(params: {
     uiStyleName: isCustomStyle
       ? "Bebas (Arahan & Referensi)"
       : styleDef.name,
+    typography: {
+      display: extractPrimaryFontName(params.tokens.font.display, "Plus Jakarta Sans"),
+      body: extractPrimaryFontName(params.tokens.font.body, "Inter"),
+      mono: extractPrimaryFontName(params.tokens.font.mono, "JetBrains Mono"),
+    },
+    hasSharedCss: Boolean(params.sharedCss?.trim()),
     effectLevel,
     backgroundPattern: activePattern.id,
     backgroundPatternTone: defaultPatternTone,
@@ -198,6 +215,7 @@ export function buildDesignExportZip(params: {
         tokens: params.tokens,
         platform: referencePlatform,
         userBrief: params.userBrief,
+        sharedCss: params.sharedCss,
         language: params.language,
       })
     : renderStyleShowcaseDocument({
@@ -214,13 +232,7 @@ export function buildDesignExportZip(params: {
         hasPrimaryOverride: params.hasPrimaryOverride,
       }).html;
 
-  const files: Record<string, Uint8Array> = {
-    "DESIGN.md": strToU8(designMd),
-    "manifest.json": strToU8(JSON.stringify(manifest, null, 2)),
-    "style-reference.html": strToU8(styleReferenceHtml),
-  };
-
-  for (const { page, safeKey, pagePat } of resolvedPages) {
+  const renderedStandalonePages = resolvedPages.map(({ page, safeKey, pagePat }) => {
     const sanitizedHtml =
       page.html && page.html.trim().length > 0
         ? page.html
@@ -237,9 +249,47 @@ export function buildDesignExportZip(params: {
       backgroundPatternTone: pagePat.tone,
       hasCustomPalette,
       hasPrimaryOverride: params.hasPrimaryOverride,
+      sharedCss: params.sharedCss,
       language: params.language,
     });
-    files[`pages/${safeKey}.html`] = strToU8(standalone);
+    return {
+      key: page.key,
+      title: page.title,
+      route: page.route,
+      platform: pagePlatform,
+      file: `pages/${safeKey}.html`,
+      standaloneHtml: standalone,
+    };
+  });
+
+  const figmaTokensDoc = buildFigmaVariablesJson({
+    projectTitle: params.projectTitle,
+    platform: params.platform,
+    uiStyle: uiStyleSelection,
+    tokens: params.tokens,
+    customPalette: params.customPalette,
+    exportedAt: manifest.exportedAt,
+  });
+
+  const prototypeViewerHtml = buildClientPrototypeViewerHtml({
+    projectTitle: params.projectTitle,
+    platform: params.platform,
+    uiStyleName: manifest.uiStyleName,
+    pages: renderedStandalonePages,
+    motionRuntimeCode: params.motionRuntimeCode,
+    language: params.language,
+  });
+
+  const files: Record<string, Uint8Array> = {
+    "DESIGN.md": strToU8(designMd),
+    "manifest.json": strToU8(JSON.stringify(manifest, null, 2)),
+    "style-reference.html": strToU8(styleReferenceHtml),
+    "tokens/figma-variables.json": strToU8(JSON.stringify(figmaTokensDoc, null, 2)),
+    "index.html": strToU8(prototypeViewerHtml),
+  };
+
+  for (const pageEntry of renderedStandalonePages) {
+    files[pageEntry.file] = strToU8(pageEntry.standaloneHtml);
   }
 
   return zipSync(files);

@@ -27,7 +27,13 @@ import {
   derivePrdBannerState,
 } from "@/lib/agent-progress";
 import { formatDateTimeId } from "@/lib/format-date";
-import { readApiErrorMessage, readJsonSafe } from "@/lib/http-client";
+import {
+  AppFetchError,
+  DEFAULT_MUTATION_TIMEOUT_MS,
+  fetchAppApi,
+  readApiErrorMessage,
+  readJsonSafe,
+} from "@/lib/http-client";
 import { startNavigation } from "@/lib/navigation-progress";
 import { reconcilePrdOnRefresh } from "@/lib/live-sync";
 import {
@@ -104,7 +110,7 @@ export function PrdViewer({
     setRevisions(initialRevisions);
   }
 
-  const { isDisconnected } = useProjectEvents(projectId, {
+  const { isDisconnected, connectionState, retryNow } = useProjectEvents(projectId, {
     initialStage: stage,
     initialLatestEventId,
     onNewEvents: (data) => {
@@ -141,38 +147,48 @@ export function PrdViewer({
 
   async function handleDeleteRevision(revisionId: string): Promise<string | null> {
     try {
-      const res = await fetch(
+      const res = await fetchAppApi(
         `/api/app/projects/${projectId}/prd/${activeSection}?revisionId=${revisionId}`,
         { method: "DELETE" },
+        DEFAULT_MUTATION_TIMEOUT_MS,
       );
       if (!res.ok) {
-        return await readApiErrorMessage(res, "Gagal menghapus revisi PRD.");
+        return res.status === 401
+          ? "Sesi login Anda telah berakhir. Silakan masuk kembali."
+          : await readApiErrorMessage(res, "Gagal menghapus revisi PRD.");
       }
       setRevisions((prev) => prev.filter((r) => r.id !== revisionId));
       router.refresh();
       return null;
-    } catch {
-      return "Gagal terhubung ke server saat menghapus revisi PRD.";
+    } catch (err) {
+      return err instanceof AppFetchError && err.kind === "timeout"
+        ? "Permintaan ke server melebihi batas waktu saat menghapus revisi PRD."
+        : "Gagal terhubung ke server saat menghapus revisi PRD.";
     }
   }
 
   async function handleClearSectionRevisions(): Promise<string | null> {
     try {
-      const res = await fetch(
+      const res = await fetchAppApi(
         `/api/app/projects/${projectId}/prd/${activeSection}`,
         { method: "DELETE" },
+        DEFAULT_MUTATION_TIMEOUT_MS,
       );
       if (!res.ok) {
-        return await readApiErrorMessage(
-          res,
-          "Gagal membersihkan riwayat revisi PRD.",
-        );
+        return res.status === 401
+          ? "Sesi login Anda telah berakhir. Silakan masuk kembali."
+          : await readApiErrorMessage(
+              res,
+              "Gagal membersihkan riwayat revisi PRD.",
+            );
       }
       setRevisions((prev) => prev.filter((r) => r.section !== activeSection));
       router.refresh();
       return null;
-    } catch {
-      return "Gagal terhubung ke server saat membersihkan riwayat revisi.";
+    } catch (err) {
+      return err instanceof AppFetchError && err.kind === "timeout"
+        ? "Permintaan ke server melebihi batas waktu saat membersihkan riwayat revisi."
+        : "Gagal terhubung ke server saat membersihkan riwayat revisi.";
     }
   }
 
@@ -197,17 +213,20 @@ export function PrdViewer({
     setSaving(true);
     setError(null);
     try {
-      const res = await fetch(
+      const res = await fetchAppApi(
         `/api/app/projects/${projectId}/prd/${activeSection}`,
         {
           method: "PUT",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({ content_markdown: draftContent }),
         },
+        DEFAULT_MUTATION_TIMEOUT_MS,
       );
       if (!res.ok) {
         setError(
-          await readApiErrorMessage(res, "Gagal menyimpan perubahan PRD."),
+          res.status === 401
+            ? "Sesi login Anda telah berakhir. Silakan masuk kembali."
+            : await readApiErrorMessage(res, "Gagal menyimpan perubahan PRD."),
         );
         return;
       }
@@ -230,8 +249,12 @@ export function PrdViewer({
       });
       setIsEditing(false);
       router.refresh();
-    } catch {
-      setError("Gagal terhubung ke server.");
+    } catch (err) {
+      setError(
+        err instanceof AppFetchError && err.kind === "timeout"
+          ? "Permintaan ke server melebihi batas waktu. Coba lagi."
+          : "Gagal terhubung ke server.",
+      );
     } finally {
       setSaving(false);
     }
@@ -264,17 +287,23 @@ export function PrdViewer({
       setApprovingTasks(true);
       let navigating = false;
       try {
-        const res = await fetch(`/api/app/projects/${projectId}/approve`, {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ gate: "prd" }),
-        });
+        const res = await fetchAppApi(
+          `/api/app/projects/${projectId}/approve`,
+          {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ gate: "prd" }),
+          },
+          DEFAULT_MUTATION_TIMEOUT_MS,
+        );
         if (!res.ok) {
           setError(
-            await readApiErrorMessage(
-              res,
-              "Gagal mengonfirmasi lanjut ke Kanban Task.",
-            ),
+            res.status === 401
+              ? "Sesi login Anda telah berakhir. Silakan masuk kembali."
+              : await readApiErrorMessage(
+                  res,
+                  "Gagal mengonfirmasi lanjut ke Kanban Task.",
+                ),
           );
           return;
         }
@@ -283,8 +312,12 @@ export function PrdViewer({
         startNavigation(targetPath);
         router.push(targetPath);
         router.refresh();
-      } catch {
-        setError("Gagal terhubung ke server.");
+      } catch (err) {
+        setError(
+          err instanceof AppFetchError && err.kind === "timeout"
+            ? "Permintaan ke server melebihi batas waktu. Coba lagi."
+            : "Gagal terhubung ke server.",
+        );
         return;
       } finally {
         if (!navigating) {
@@ -321,6 +354,8 @@ export function PrdViewer({
               : undefined
         }
         isDisconnected={isDisconnected}
+        connectionState={connectionState}
+        onRetryNow={retryNow}
       />
 
       <div className="flex flex-col gap-3 sm:gap-6 md:grid md:grid-cols-[260px_1fr]">

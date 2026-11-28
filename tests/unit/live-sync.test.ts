@@ -10,7 +10,12 @@ import {
   reconcileTasksOnRefresh,
   removeMultiSelectOption,
 } from "@/lib/live-sync";
-import { hasStageChangedSincePoll } from "@/hooks/useProjectEvents";
+import {
+  computeNextPollIntervalMs,
+  hasStageChangedSincePoll,
+  resolvePollingConnectionState,
+} from "@/hooks/useProjectEvents";
+import { AppFetchError } from "@/lib/http-client";
 import type { DashboardProjectItem } from "@/components/projects/IdeaHomeClient";
 import type { FeatureTreeNode } from "@/db/repositories/features-repo";
 import type { KanbanTaskItem } from "@/components/kanban/TaskCard";
@@ -185,5 +190,47 @@ describe("Live polling client state reconciliation", () => {
     expect(hasStageChangedSincePoll(undefined, "design")).toBe(false);
     expect(hasStageChangedSincePoll("design", "design")).toBe(false);
     expect(hasStageChangedSincePoll("design", "implementation")).toBe(true);
+  });
+
+  it("stops polling on 401/403, honors 429 retryAfterMs, and applies exponential backoff on 504/network", () => {
+    const unauthErr = new AppFetchError("unauthorized", "401", { status: 401 });
+    expect(resolvePollingConnectionState(unauthErr)).toBe("session_expired");
+    expect(
+      computeNextPollIntervalMs({ error: unauthErr, failureCount: 1 }),
+    ).toBe(false);
+
+    const forbiddenErr = new AppFetchError("forbidden", "403", { status: 403 });
+    expect(
+      computeNextPollIntervalMs({ error: forbiddenErr, failureCount: 1 }),
+    ).toBe(false);
+
+    const rateErr = new AppFetchError("rate_limited", "429", {
+      status: 429,
+      retryAfterMs: 18_000,
+    });
+    expect(resolvePollingConnectionState(rateErr)).toBe("rate_limited");
+    expect(
+      computeNextPollIntervalMs({ error: rateErr, failureCount: 1 }),
+    ).toBe(18_000);
+
+    const timeoutErr = new AppFetchError("timeout", "504", { status: 504 });
+    expect(resolvePollingConnectionState(timeoutErr)).toBe("timeout");
+    expect(
+      computeNextPollIntervalMs({ error: timeoutErr, failureCount: 1 }),
+    ).toBe(3_000);
+    expect(
+      computeNextPollIntervalMs({ error: timeoutErr, failureCount: 2 }),
+    ).toBe(6_000);
+    expect(
+      computeNextPollIntervalMs({ error: timeoutErr, failureCount: 3 }),
+    ).toBe(12_000);
+    expect(
+      computeNextPollIntervalMs({ error: timeoutErr, failureCount: 10 }),
+    ).toBe(30_000);
+
+    expect(resolvePollingConnectionState(null)).toBe("connected");
+    expect(computeNextPollIntervalMs({ error: null, failureCount: 0 })).toBe(
+      3_000,
+    );
   });
 });

@@ -23,7 +23,12 @@ import {
   buildProjectSyncPrompt,
   deriveMapBannerState,
 } from "@/lib/agent-progress";
-import { readApiErrorMessage } from "@/lib/http-client";
+import {
+  AppFetchError,
+  DEFAULT_MUTATION_TIMEOUT_MS,
+  fetchAppApi,
+  readApiErrorMessage,
+} from "@/lib/http-client";
 import { startNavigation } from "@/lib/navigation-progress";
 import {
   reconcileFeaturesOnRefresh,
@@ -155,7 +160,7 @@ export function MindMapCanvas({
     () => new Set(),
   );
 
-  const { isDisconnected } = useProjectEvents(projectId, {
+  const { isDisconnected, connectionState, retryNow } = useProjectEvents(projectId, {
     initialStage: stage,
     initialLatestEventId,
     onNewEvents: (data) => {
@@ -272,19 +277,26 @@ export function MindMapCanvas({
     setError(null);
     setSaveMessage(null);
     try {
-      const res = await fetch(`/api/app/projects/${projectId}/structure`, {
-        method: "PUT",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          summary: initialSummary ?? undefined,
-          features: nextFeatures,
-        }),
-      });
+      const res = await fetchAppApi(
+        `/api/app/projects/${projectId}/structure`,
+        {
+          method: "PUT",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            summary: initialSummary ?? undefined,
+            features: nextFeatures,
+          }),
+        },
+        DEFAULT_MUTATION_TIMEOUT_MS,
+      );
       if (!res.ok) {
-        const errorMessage = await readApiErrorMessage(
-          res,
-          "Gagal menyimpan perubahan struktur.",
-        );
+        const errorMessage =
+          res.status === 401
+            ? "Sesi login Anda telah berakhir. Silakan masuk kembali."
+            : await readApiErrorMessage(
+                res,
+                "Gagal menyimpan perubahan struktur.",
+              );
         setError(errorMessage);
         return { ok: false, errorMessage };
       }
@@ -296,8 +308,11 @@ export function MindMapCanvas({
       }
       router.refresh();
       return { ok: true };
-    } catch {
-      const errorMessage = "Gagal terhubung ke server.";
+    } catch (err) {
+      const errorMessage =
+        err instanceof AppFetchError && err.kind === "timeout"
+          ? "Permintaan ke server melebihi batas waktu. Coba lagi."
+          : "Gagal terhubung ke server.";
       setError(errorMessage);
       return { ok: false, errorMessage };
     } finally {
@@ -412,14 +427,20 @@ export function MindMapCanvas({
       setApprovingPrd(true);
       let navigating = false;
       try {
-        const res = await fetch(`/api/app/projects/${projectId}/approve`, {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ gate: "structure" }),
-        });
+        const res = await fetchAppApi(
+          `/api/app/projects/${projectId}/approve`,
+          {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ gate: "structure" }),
+          },
+          DEFAULT_MUTATION_TIMEOUT_MS,
+        );
         if (!res.ok) {
           setError(
-            await readApiErrorMessage(res, "Gagal mengonfirmasi lanjut ke PRD."),
+            res.status === 401
+              ? "Sesi login Anda telah berakhir. Silakan masuk kembali."
+              : await readApiErrorMessage(res, "Gagal mengonfirmasi lanjut ke PRD."),
           );
           return;
         }
@@ -428,8 +449,12 @@ export function MindMapCanvas({
         startNavigation(targetPath);
         router.push(targetPath);
         router.refresh();
-      } catch {
-        setError("Gagal terhubung ke server.");
+      } catch (err) {
+        setError(
+          err instanceof AppFetchError && err.kind === "timeout"
+            ? "Permintaan ke server melebihi batas waktu. Coba lagi."
+            : "Gagal terhubung ke server.",
+        );
         return;
       } finally {
         if (!navigating) {
@@ -454,6 +479,8 @@ export function MindMapCanvas({
           title={bannerState.title}
           description={bannerState.description}
           isDisconnected={isDisconnected}
+          connectionState={connectionState}
+          onRetryNow={retryNow}
         />
       </div>
     );
@@ -489,6 +516,8 @@ export function MindMapCanvas({
                 : undefined
           }
           isDisconnected={isDisconnected}
+          connectionState={connectionState}
+          onRetryNow={retryNow}
         />
       </div>
       <div className="flex flex-nowrap overflow-x-auto no-scrollbar sm:flex-wrap items-center justify-between gap-1.5 sm:gap-2 border-b border-border bg-surface/70 px-2.5 py-1.5 sm:px-4">

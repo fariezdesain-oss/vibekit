@@ -44,7 +44,13 @@ import {
 } from "@/core/templates";
 import type { StarterTemplateItem } from "@/db/repositories/templates-repo";
 import { formatDateId } from "@/lib/format-date";
-import { readApiErrorMessage, readJsonSafe } from "@/lib/http-client";
+import {
+  AppFetchError,
+  DEFAULT_MUTATION_TIMEOUT_MS,
+  fetchAppApi,
+  readApiErrorMessage,
+  readJsonSafe,
+} from "@/lib/http-client";
 import { reconcileProjectsOnRefresh } from "@/lib/live-sync";
 import { IDEA_MIN_LENGTH } from "@/lib/schemas/project";
 import { cn } from "@/lib/utils";
@@ -270,17 +276,21 @@ export function IdeaHomeClient({
     setSubmitting(true);
     let navigating = false;
     try {
-      const res = await fetch("/api/app/projects", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          idea: trimmed,
-          language,
-          platforms,
-          storage_mode: storageMode,
-          ...(selectedTemplate ? { template_slug: selectedTemplate.slug } : {}),
-        }),
-      });
+      const res = await fetchAppApi(
+        "/api/app/projects",
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            idea: trimmed,
+            language,
+            platforms,
+            storage_mode: storageMode,
+            ...(selectedTemplate ? { template_slug: selectedTemplate.slug } : {}),
+          }),
+        },
+        DEFAULT_MUTATION_TIMEOUT_MS,
+      );
 
       const json = await readJsonSafe<{
         project?: DashboardProjectItem;
@@ -288,7 +298,11 @@ export function IdeaHomeClient({
       }>(res);
 
       if (!res.ok || !json?.project) {
-        setError(json?.error?.message ?? "Gagal membuat project.");
+        setError(
+          res.status === 401
+            ? "Sesi login Anda telah berakhir. Silakan masuk kembali."
+            : (json?.error?.message ?? "Gagal membuat project."),
+        );
         return;
       }
 
@@ -297,8 +311,12 @@ export function IdeaHomeClient({
       startNavigation(targetPath);
       router.push(targetPath);
       router.refresh();
-    } catch {
-      setError("Gagal terhubung ke server.");
+    } catch (err) {
+      setError(
+        err instanceof AppFetchError && err.kind === "timeout"
+          ? "Permintaan ke server melebihi batas waktu. Coba lagi."
+          : "Gagal terhubung ke server.",
+      );
     } finally {
       if (!navigating) {
         setSubmitting(false);
@@ -311,21 +329,33 @@ export function IdeaHomeClient({
     if (!trimmed) return;
     setError(null);
     try {
-      const res = await fetch(`/api/app/projects/${id}`, {
-        method: "PATCH",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ title: trimmed }),
-      });
+      const res = await fetchAppApi(
+        `/api/app/projects/${id}`,
+        {
+          method: "PATCH",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ title: trimmed }),
+        },
+        DEFAULT_MUTATION_TIMEOUT_MS,
+      );
       if (!res.ok) {
-        setError(await readApiErrorMessage(res, "Gagal mengubah nama project."));
+        setError(
+          res.status === 401
+            ? "Sesi login Anda telah berakhir. Silakan masuk kembali."
+            : await readApiErrorMessage(res, "Gagal mengubah nama project."),
+        );
         return;
       }
       setProjects((prev) =>
         prev.map((p) => (p.id === id ? { ...p, title: trimmed } : p)),
       );
       setEditingId(null);
-    } catch {
-      setError("Gagal terhubung ke server saat mengubah nama project.");
+    } catch (err) {
+      setError(
+        err instanceof AppFetchError && err.kind === "timeout"
+          ? "Permintaan ke server melebihi batas waktu saat mengubah nama project."
+          : "Gagal terhubung ke server saat mengubah nama project.",
+      );
     }
   }
 
@@ -337,14 +367,26 @@ export function IdeaHomeClient({
 
     setError(null);
     try {
-      const res = await fetch(`/api/app/projects/${id}`, { method: "DELETE" });
+      const res = await fetchAppApi(
+        `/api/app/projects/${id}`,
+        { method: "DELETE" },
+        DEFAULT_MUTATION_TIMEOUT_MS,
+      );
       if (!res.ok) {
-        setError(await readApiErrorMessage(res, "Gagal menghapus project."));
+        setError(
+          res.status === 401
+            ? "Sesi login Anda telah berakhir. Silakan masuk kembali."
+            : await readApiErrorMessage(res, "Gagal menghapus project."),
+        );
         return;
       }
       setProjects((prev) => prev.filter((p) => p.id !== id));
-    } catch {
-      setError("Gagal terhubung ke server saat menghapus project.");
+    } catch (err) {
+      setError(
+        err instanceof AppFetchError && err.kind === "timeout"
+          ? "Permintaan ke server melebihi batas waktu saat menghapus project."
+          : "Gagal terhubung ke server saat menghapus project.",
+      );
     }
   }
 

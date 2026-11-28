@@ -6,6 +6,8 @@ import {
   isCustomDesignUiStyle,
   resolveDesignUiStyleBySlug,
 } from "@/design/styles/catalog";
+import { resolveDesignTokens } from "@/design/tokens";
+import { extractPrimaryFontName } from "@/design/typography";
 import { projectIdInputSchema } from "@/lib/schemas/project";
 import { formatMcpError, formatMcpSuccess } from "@/mcp/format";
 import type { McpToolDefinition } from "@/mcp/types";
@@ -95,6 +97,19 @@ export const getDesignStatusTool: McpToolDefinition<
         : summary.design.foundationSlug ??
           (isCustomStyle ? "Bebas (Ikuti Referensi)" : "Warna Asli Gaya"));
     const styleDef = resolveDesignUiStyleBySlug(summary.design.uiStyle);
+    const resolvedTokens = resolveDesignTokens(
+      foundation,
+      summary.design.tokensOverride,
+      summary.design.uiStyle,
+    );
+    const activeTypography = {
+      display: extractPrimaryFontName(
+        resolvedTokens.font.display,
+        isCustomStyle ? "Plus Jakarta Sans" : styleDef.fontDisplayName,
+      ),
+      body: extractPrimaryFontName(resolvedTokens.font.body, "Inter"),
+      mono: extractPrimaryFontName(resolvedTokens.font.mono, "JetBrains Mono"),
+    };
     const status = summary.design.status;
     let nextSteps: string[];
     if (status === "planning") {
@@ -146,6 +161,8 @@ export const getDesignStatusTool: McpToolDefinition<
         foundation_name: foundationLabel,
         color_palette: summary.design.foundationSlug,
         custom_palette: customPalette,
+        typography: activeTypography,
+        has_shared_css: Boolean(summary.design.tokensOverride?.sharedCss?.trim()),
         background_pattern: isCustomStyle
           ? "none"
           : (summary.design.tokensOverride?.backgroundPattern ?? "none"),

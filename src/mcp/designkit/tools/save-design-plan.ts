@@ -10,7 +10,7 @@ export const saveDesignPlanTool: McpToolDefinition<
 > = {
   name: "save_design_plan",
   description:
-    "Menyimpan rencana daftar halaman/layar (1-30 Web, 1-25 Mobile, 1-50 Both Web+Mobile) yang mencakup seluruh fitur Fase 1, serta opsional menyimpan custom_palette hasil ekstraksi gambar palet/arahan pengguna.",
+    "Menyimpan rencana daftar halaman/layar (1-30 Web, 1-25 Mobile, 1-50 Both Web+Mobile) yang mencakup seluruh fitur Fase 1, serta opsional menyimpan custom_palette, pasangan font typography (display/body/mono), dan shared_css Master Components lintas halaman.",
   inputSchema: saveDesignPlanSchema,
   fixHint:
     'Pastikan 1-30 halaman Web, 1-25 Mobile, atau 1-50 Both (sertakan platform: "web" | "mobile" per halaman pada mode both), key kebab-case unik, semua feature_keys valid, dan semua fitur Fase 1 tercakup.',
@@ -59,6 +59,8 @@ export const saveDesignPlanTool: McpToolDefinition<
       pages: input.pages,
       source: "mcp",
       customPalette: input.custom_palette ?? undefined,
+      typography: input.typography ?? undefined,
+      sharedCss: input.shared_css ?? undefined,
     });
 
     if (!saved.ok) {
@@ -77,6 +79,8 @@ export const saveDesignPlanTool: McpToolDefinition<
         page_count: saved.pages.length,
         status: saved.status,
         custom_palette_saved: saved.customPaletteSaved,
+        typography_saved: saved.typographySaved,
+        shared_css_saved: saved.sharedCssSaved,
         design_url: designUrl,
       },
       nextSteps:

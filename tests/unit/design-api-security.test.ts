@@ -35,6 +35,7 @@ vi.mock("@/db/repositories/design-pages-repo", () => ({
   approveOrRejectPlanTx: vi.fn(),
   setDesignPageApprovalTx: vi.fn(),
   completeOrReopenDesignTx: vi.fn(),
+  releaseDesignPageClaimTx: vi.fn(),
 }));
 
 vi.mock("@/db/repositories/design-comments-repo", () => ({
@@ -95,6 +96,7 @@ describe("DesignKit API CSRF, validation, export headers, and Zod limits", () =>
     const pageRoute = await import("@/app/api/designkit/projects/[id]/pages/[key]/route");
     const pageApproveRoute = await import("@/app/api/designkit/projects/[id]/pages/[key]/approve/route");
     const pageRevisionRoute = await import("@/app/api/designkit/projects/[id]/pages/[key]/request-revision/route");
+    const pageReleaseClaimRoute = await import("@/app/api/designkit/projects/[id]/pages/[key]/release-claim/route");
     const pageCommentsRoute = await import("@/app/api/designkit/projects/[id]/pages/[key]/comments/route");
     const commentByIdRoute = await import("@/app/api/designkit/projects/[id]/comments/[cid]/route");
 
@@ -114,6 +116,7 @@ describe("DesignKit API CSRF, validation, export headers, and Zod limits", () =>
       pageRoute.DELETE(makeCrossSiteRequest("DELETE", "http://localhost/api/designkit/projects/1/pages/beranda"), ctxKey),
       pageApproveRoute.POST(makeCrossSiteRequest("POST", "http://localhost/api/designkit/projects/1/pages/beranda/approve"), ctxKey),
       pageRevisionRoute.POST(makeCrossSiteRequest("POST", "http://localhost/api/designkit/projects/1/pages/beranda/request-revision"), ctxKey),
+      pageReleaseClaimRoute.POST(makeCrossSiteRequest("POST", "http://localhost/api/designkit/projects/1/pages/beranda/release-claim"), ctxKey),
       pageCommentsRoute.POST(makeCrossSiteRequest("POST", "http://localhost/api/designkit/projects/1/pages/beranda/comments", "{}"), ctxKey),
       commentByIdRoute.PATCH(makeCrossSiteRequest("PATCH", "http://localhost/api/designkit/projects/1/comments/2", "{}"), ctxCid),
       commentByIdRoute.DELETE(makeCrossSiteRequest("DELETE", "http://localhost/api/designkit/projects/1/comments/2"), ctxCid),

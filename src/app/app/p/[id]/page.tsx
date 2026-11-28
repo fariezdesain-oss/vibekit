@@ -2,18 +2,18 @@ import { notFound, redirect } from "next/navigation";
 import { getProjectForUser } from "@/db/repositories/projects-repo";
 import { isValidUuid } from "@/lib/api-response";
 import { requireSession } from "@/lib/auth";
+import { buildSessionExpiredLoginPath } from "@/lib/auth-guard";
 
 export default async function ProjectStageRedirectPage({
   params,
 }: {
   params: Promise<{ id: string }>;
 }) {
-  const session = await requireSession();
+  const [{ id }, session] = await Promise.all([params, requireSession()]);
   if (!session) {
-    redirect("/login");
+    redirect(buildSessionExpiredLoginPath(isValidUuid(id) ? `/app/p/${id}` : "/app"));
   }
 
-  const { id } = await params;
   if (!isValidUuid(id)) {
     notFound();
   }
