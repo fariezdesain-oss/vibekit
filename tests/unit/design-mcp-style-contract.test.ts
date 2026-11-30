@@ -43,6 +43,11 @@ vi.mock("@/db/repositories/design-references-repo", () => ({
   listDesignReferencesForProject: mockListReferences,
 }));
 
+vi.mock("@/db/repositories/project-attachments-repo", () => ({
+  listProjectAttachmentsForProject: vi.fn().mockResolvedValue([]),
+  listProjectAttachmentMetaForProject: vi.fn().mockResolvedValue([]),
+}));
+
 vi.mock("@/db/repositories/design-pages-repo", () => ({
   claimNextDesignWorkTx: mockClaimWork,
   getDesignPageWithVersions: vi.fn(),
@@ -230,7 +235,7 @@ describe("DesignKit MCP Style Kit contract & resources", () => {
     const toolsRes = (await handlers.get("tools/list")!({
       method: "tools/list",
     })) as { tools: unknown[] };
-    expect(toolsRes.tools).toHaveLength(28);
+    expect(toolsRes.tools).toHaveLength(29);
 
     const readRes = (await handlers.get("resources/read")!({
       method: "resources/read",

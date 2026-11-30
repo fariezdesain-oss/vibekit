@@ -1,9 +1,9 @@
+import { resolveDesignPagePlatform } from "@/core/design-state";
 import {
   DEVICE_DIMENSIONS,
+  type DesignPageViewItem,
   type DeviceViewportKey,
-} from "@/components/design/DeviceToggle";
-import type { DesignPageViewItem } from "@/components/design/PlanEditor";
-import { resolveDesignPagePlatform } from "@/core/design-state";
+} from "@/design/types";
 import type {
   DesignPagePlatform,
   DesignPlatform,

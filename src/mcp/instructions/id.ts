@@ -2,11 +2,16 @@ import { stageAtLeast } from "@/core/state-machine";
 import type { InstructionPack } from "./types";
 
 export const ID_INSTRUCTIONS: InstructionPack = {
-  startProjectSteps: (projectId: string) => [
+  startProjectSteps: (projectId: string, options?: { hasAttachments?: boolean }) => [
     `Tulis file .vibekit/project.json di root repo berisi {"project_id":"${projectId}"}.`,
+    ...(options?.hasAttachments
+      ? [
+          "User melampirkan file referensi Ide (lihat idea_attachments dan blok gambar di respons ini). Baca seluruh dokumen & gambar tersebut terlebih dahulu sebelum menyusun pertanyaan, dan jangan tanyakan ulang detail yang sudah tertulis jelas di lampiran.",
+        ]
+      : []),
     "Buat 6-7 pertanyaan klarifikasi (boleh hingga maksimal 8 jika ide kompleks atau ada pertanyaan domain krusial) dalam bahasa sederhana, mencakup: (a) siapa pengguna/perannya & kebiasaan saat ini (type: text); (b) aksi & tampilan pertama saat membuka aplikasi (single_select, 4-5 opsi); (c) fitur-fitur utama yang diinginkan (multi_select, 4-6 opsi, JANGAN gunakan max_select agar user bebas memilih sebanyak mungkin); (d) alur kerja utama & aturan bisnis khusus sesuai keinginan user (type: text); (e) output, laporan, atau integrasi eksternal yang dibutuhkan seperti cetak/ekspor/notifikasi/offline (multi_select, 4-6 opsi, tanpa max_select); (f) keunggulan & alasan user betah memakai aplikasi ini (multi_select, 4-6 opsi, tanpa max_select); (g) catatan kreativitas bebas, gaya tampilan, atau batasan khusus lainnya (type: text).",
     "Setiap opsi maksimal 40 karakter, spesifik dan relevan dengan ide (bukan generik), dengan allow_other=true agar user bebas menambahkan idenya sendiri.",
-    `Panggil save_questions dengan project_id "${projectId}" dan daftar pertanyaan tersebut. Jika user sudah menyebutkan platform, jenis database (local/non_local), atau starter template di teks idea namun field tersebut masih kosong, Anda dapat sekalian mengisinya lewat parameter opsional platforms, storage_mode, dan template_slug pada save_questions.`,
+    `Panggil save_questions dengan project_id "${projectId}" dan daftar pertanyaan tersebut. Jika user sudah menyebutkan platform, jenis database (local/non_local), atau starter template di teks idea maupun lampiran namun field tersebut masih kosong, Anda dapat sekalian mengisinya lewat parameter opsional platforms, storage_mode, dan template_slug pada save_questions.`,
   ],
   saveQuestionsNextSteps: (answerUrl: string) => [
     `Beri tahu user: buka tautan ${answerUrl}, jawab pertanyaan, lalu tekan tombol "Bikin Struktur".`,
@@ -19,10 +24,12 @@ export const ID_INSTRUCTIONS: InstructionPack = {
   ],
   fetchAnswersStep: (projectId: string) =>
     `Panggil get_answers dengan project_id "${projectId}".`,
-  answeredAnswersSteps: () => [
-    "Baca idea dan seluruh jawaban user (untuk jawaban yang dilewati, gunakan asumsi paling masuk akal).",
+  answeredAnswersSteps: (options?: { hasAttachments?: boolean }) => [
+    options?.hasAttachments
+      ? "Baca idea, seluruh lampiran Ide (idea_attachments & blok gambar pada get_answers), dan seluruh jawaban user (untuk jawaban yang dilewati, gunakan fakta dari lampiran atau asumsi paling masuk akal)."
+      : "Baca idea dan seluruh jawaban user (untuk jawaban yang dilewati, gunakan asumsi paling masuk akal).",
     "Susun 4-8 fitur utama (masing-masing 2-5 sub-fitur) dengan fase 1-4: Fase 1 = fondasi agar produk bisa dipakai pertama kali; Fase 2 = pelengkap fitur inti; Fase 3 = laporan/keamanan/nilai tambah; Fase 4 = penyesuaian & polesan.",
-    "Judul fitur singkat (maks 4 kata), deskripsi satu kalimat, key kebab-case unik. Jangan menambah fitur yang tidak didukung ide atau jawaban user.",
+    "Judul fitur singkat (maks 4 kata), deskripsi satu kalimat, key kebab-case unik. Jangan menambah fitur yang tidak didukung ide, lampiran, atau jawaban user.",
     "Panggil save_structure dengan project_id dan daftar fitur tersebut.",
   ],
   saveStructureNextSteps: (mapUrl?: string, options?: { structureApproved?: boolean }) =>
@@ -38,11 +45,16 @@ export const ID_INSTRUCTIONS: InstructionPack = {
     missing: string[],
     prdUrl?: string,
     designUrl?: string,
-    options?: { prdApproved?: boolean },
+    options?: { prdApproved?: boolean; hasAttachments?: boolean },
   ) =>
     missing.length > 0
       ? [
           `Lanjutkan menulis bagian PRD berikutnya: "${missing[0]}" menggunakan save_prd_section. Bagian tersisa: ${missing.join(", ")}.`,
+          ...(options?.hasAttachments
+            ? [
+                "Project ini memiliki file lampiran Ide — panggil get_project_attachments bila perlu membaca detail teks dokumen atau gambar referensi asli saat menulis PRD.",
+              ]
+            : []),
         ]
       : options?.prdApproved
         ? [
@@ -53,16 +65,20 @@ export const ID_INSTRUCTIONS: InstructionPack = {
             `Tanyakan apakah user ingin merancang tampilan di DesignKit dulu (disarankan untuk project ber-UI via ${designUrl ?? "DesignKit (/designkit)"}) atau langsung menekan tombol "Buka Kanban Task".`,
             'Minta user kembali ke sini dan mengetik "lanjut" setelah menekan "Buka Kanban Task" (atau selesai di DesignKit). JANGAN memanggil create_tasks sebelum user memilih dan menekan tombol tersebut.',
           ],
-  prdReadyForTasksSteps: (hasDesign?: boolean) =>
+  prdReadyForTasksSteps: (
+    hasDesign?: boolean,
+    options?: { hasAttachments?: boolean },
+  ) =>
     hasDesign
       ? [
-          "User sudah menyetujui PRD dan desain DesignKit sudah tersedia! Panggil get_prd, get_structure, dan get_task_design terlebih dahulu untuk membaca DESIGN.md serta daftar halaman desain.",
-          'Pastikan bagian "architecture" PRD memuat kontrak API. Pecah task dengan pola potongan per fitur (UI dengan data contoh + design_page_key -> API -> Integrasi UI ke API), key T-001.., dan acceptance_criteria 1-8 butir yang merujuk desain.',
-          "Aturan depends_on dan lingkup: UI bergantung pada task tema; API bergantung pada skema DB; Integrasi bergantung pada UI dan API fitur yang sama. Task non-UI tidak memakai design_page_key. Untuk Mobile (Expo), ikuti token dan struktur desain HTML, bukan HTML mentah.",
+          `User sudah menyetujui PRD dan desain DesignKit sudah tersedia! Panggil get_prd, get_structure, dan get_task_design (opsional include=["design_md","tokens","motion","references"] jika ada lampiran teks)${options?.hasAttachments ? ", serta get_project_attachments bila ada spesifikasi/contoh data dari lampiran Ide" : ""} terlebih dahulu untuk membaca DESIGN.md, token --vk-*, typography, shared_css, pattern_css, motion_stack, serta pages[].sections dan pages[].states.`,
+          'Pastikan bagian "architecture" PRD memuat kontrak API. Sertakan task setup/tema Fase 1 untuk memasang motion_stack.packages (gsap + motion + lenis untuk 6 gaya resmi; framer-motion + lucide-react untuk Mode Bebas), memasang CSS global (--vk-*, shared_css, motion_css, pattern_css), memuat Google Fonts typography, serta menyiapkan shared layout/navigation shell lintas halaman; lalu pecah fitur berurutan (UI dengan data contoh + design_page_key -> API -> Integrasi UI ke API), key T-001..',
+          "Setiap task UI wajib memiliki acceptance_criteria (1-8 butir) yang memverifikasi seluruh sections, states (empty/loading/error), modal CRUD aksesibel (focus trap + Esc), serta efek motion/interaksi sesuai motion_stack (entrance, hover/press taktil, dan prefers-reduced-motion).",
+          "Aturan depends_on dan lingkup: UI bergantung pada task tema/fondasi; API bergantung pada skema DB; Integrasi bergantung pada UI dan API fitur yang sama. Task non-UI tidak memakai design_page_key. Untuk Mobile (Expo), ikuti token, struktur, dan transisi native, bukan HTML mentah.",
           "Panggil create_tasks (maks 100 task per panggilan).",
         ]
       : [
-          "User sudah menyetujui PRD! Panggil get_prd dan get_structure.",
+          `User sudah menyetujui PRD! Panggil get_prd dan get_structure${options?.hasAttachments ? " (serta get_project_attachments untuk meninjau file lampiran Ide bila dibutuhkan)" : ""}.`,
           "Pecah menjadi task kecil (~15-60 menit kerja agent per task) dengan pola potongan per fitur (UI dengan data contoh -> API -> Integrasi UI ke API), key T-001.., acceptance_criteria 1-8 butir, dan depends_on yang valid (UI bergantung tema, API bergantung skema DB, Integrasi bergantung UI+API; task pertama fase 1 wajib setup proyek; task non-UI tanpa design_page_key; Mobile Expo mengikuti struktur/token).",
           "Panggil create_tasks (maks 100 task per panggilan).",
         ],

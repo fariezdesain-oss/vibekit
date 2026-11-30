@@ -1,14 +1,17 @@
+import { buildMcpProjectAttachmentPayload } from "@/core/project-attachments";
 import { getProjectStructure } from "@/db/repositories/features-repo";
 import {
   compileFullPrdMarkdown,
   listPrdForProject,
 } from "@/db/repositories/prd-repo";
+import { listProjectAttachmentsForProject } from "@/db/repositories/project-attachments-repo";
+import { getProjectForUser } from "@/db/repositories/projects-repo";
 import { listTasksForProject } from "@/db/repositories/tasks-repo";
 import type { AuthenticatedTokenContext } from "@/db/repositories/tokens-repo";
 import { isValidUuid } from "@/lib/api-response";
 
 const RESOURCE_URI_REGEX =
-  /^vibekit:\/\/project\/([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})\/(prd|structure|tasks)$/i;
+  /^vibekit:\/\/project\/([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})\/(prd|structure|tasks|attachments)$/i;
 
 export function listVibeKitResourceTemplates() {
   return [
@@ -30,6 +33,12 @@ export function listVibeKitResourceTemplates() {
       description: "Daftar seluruh task dan status implementasi project.",
       mimeType: "application/json",
     },
+    {
+      uriTemplate: "vibekit://project/{project_id}/attachments",
+      name: "Project Idea Attachments",
+      description: "Daftar dan isi teks file lampiran Ide project dalam format JSON.",
+      mimeType: "application/json",
+    },
   ];
 }
 
@@ -43,7 +52,11 @@ export async function readVibeKitResource(
   }
 
   const projectId = match[1]!.toLowerCase();
-  const kind = match[2]!.toLowerCase() as "prd" | "structure" | "tasks";
+  const kind = match[2]!.toLowerCase() as
+    | "prd"
+    | "structure"
+    | "tasks"
+    | "attachments";
 
   if (!isValidUuid(projectId)) {
     throw new Error(`Resource URI tidak valid: ${uri}`);
@@ -84,6 +97,28 @@ export async function readVibeKitResource(
           mimeType: "application/json",
           text: JSON.stringify(
             { summary: data.summary, features: data.features },
+            null,
+            2,
+          ),
+        },
+      ],
+    };
+  }
+
+  if (kind === "attachments") {
+    const project = await getProjectForUser(auth.userId, projectId);
+    if (!project) {
+      throw new Error("Project tidak ditemukan.");
+    }
+    const rows = await listProjectAttachmentsForProject(auth.userId, projectId);
+    const payload = buildMcpProjectAttachmentPayload(rows, { source: "idea" });
+    return {
+      contents: [
+        {
+          uri,
+          mimeType: "application/json",
+          text: JSON.stringify(
+            { count: payload.items.length, attachments: payload.items },
             null,
             2,
           ),

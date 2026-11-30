@@ -1,5 +1,5 @@
 import type { DesignStatusOrNotStarted } from "@/core/design-state";
-import type { DesignCommentRect, DesignLintResultJson } from "@/db/schema";
+import type { DesignCommentRect, DesignLintResultJson } from "@/design/types";
 import type { DesignPageStatus } from "@/lib/schemas/design";
 
 const PAGE_STATUS_LABELS: Record<DesignPageStatus, string> = {

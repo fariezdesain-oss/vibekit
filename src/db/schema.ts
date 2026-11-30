@@ -16,12 +16,17 @@ import {
 
 import type { DesignAttachmentKind } from "@/core/design-comment-attachments";
 import type { DesignReferenceKind } from "@/core/design-references";
+import type { ProjectAttachmentKind } from "@/core/project-attachments";
 import type {
   StorageMode,
   TargetPlatform,
   TemplateStorageSupport,
 } from "@/core/templates";
 import type { DesignTokens } from "@/design/foundations/catalog";
+import type {
+  DesignCommentRect,
+  DesignLintResultJson,
+} from "@/design/types";
 import type {
   DesignCommentStatus,
   DesignPagePlatform,
@@ -31,6 +36,8 @@ import type {
 } from "@/lib/schemas/design";
 export * from "./auth-schema";
 import { users } from "./auth-schema";
+
+export type { DesignCommentRect, DesignLintResultJson };
 
 export const projectStageEnum = pgEnum("project_stage", [
   "idea",
@@ -344,19 +351,6 @@ export const tasks = pgTable(
   ],
 );
 
-export interface DesignLintResultJson {
-  errors: Array<{ rule: string; message: string; count: number; hint: string }>;
-  warnings: Array<{ rule: string; message: string; count: number; hint: string }>;
-  info?: Array<{ rule: string; message: string; count: number; hint: string }>;
-}
-
-export interface DesignCommentRect {
-  x: number;
-  y: number;
-  width: number;
-  height: number;
-}
-
 export const designFoundations = pgTable("design_foundations", {
   id: uuid("id").defaultRandom().primaryKey(),
   slug: text("slug").notNull().unique(),
@@ -398,6 +392,31 @@ export const designProjects = pgTable("design_projects", {
     .notNull()
     .defaultNow(),
 });
+
+export const projectAttachments = pgTable(
+  "project_attachments",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    projectId: uuid("project_id")
+      .notNull()
+      .references(() => projects.id, { onDelete: "cascade" }),
+    filename: text("filename").notNull(),
+    mimeType: text("mime_type").notNull(),
+    kind: text("kind").$type<ProjectAttachmentKind>().notNull(),
+    sizeBytes: integer("size_bytes").notNull(),
+    dataBase64: text("data_base64"),
+    textContent: text("text_content"),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+  },
+  (table) => [
+    index("project_attachments_project_created_idx").on(
+      table.projectId,
+      table.createdAt,
+    ),
+  ],
+);
 
 export const designReferences = pgTable(
   "design_references",

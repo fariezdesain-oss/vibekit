@@ -1,0 +1,538 @@
+import { and, eq, inArray } from "drizzle-orm";
+import {
+  validateAdditionalDesignPagesBatch,
+  validateDesignPlan,
+} from "@/core/design-plan-validator";
+import {
+  diffRemovedDesignPageKeys,
+  resolveDesignPagePlatform,
+} from "@/core/design-state";
+import { withTransaction } from "@/db/client";
+import {
+  deleteDesignEventsInTx,
+  recordEventInTx,
+} from "@/db/repositories/events-repo";
+import {
+  designPages,
+  designProjects,
+  features,
+  projects,
+  tasks,
+} from "@/db/schema";
+import { awaitForUpdate, isPgUniqueViolation } from "@/db/tx-helpers";
+import { pickReadableContrast } from "@/design/contrast";
+import { sanitizeDesignCss } from "@/design/sanitize";
+import type {
+  DesignCustomPalette,
+  DesignCustomTypography,
+  DesignPlanPageInput,
+} from "@/lib/schemas/design";
+
+export async function saveDesignPlanTx(params: {
+  userId: string;
+  projectId: string;
+  pages: DesignPlanPageInput[];
+  source: "mcp" | "user";
+  customPalette?: DesignCustomPalette | null;
+  typography?: DesignCustomTypography | null;
+  sharedCss?: string | null;
+}) {
+  return withTransaction(async (tx) => {
+    const [project] = await awaitForUpdate(
+      tx
+        .select({ id: projects.id })
+        .from(projects)
+        .where(
+          and(eq(projects.id, params.projectId), eq(projects.userId, params.userId)),
+        )
+        .limit(1),
+    );
+    if (!project) {
+      return { ok: false as const, code: "NOT_FOUND" as const, errors: ["Project tidak ditemukan."] };
+    }
+
+    const [design] = await awaitForUpdate(
+      tx
+        .select()
+        .from(designProjects)
+        .where(eq(designProjects.projectId, params.projectId))
+        .limit(1),
+    );
+    if (!design) {
+      return { ok: false as const, code: "DESIGN_NOT_READY" as const, errors: ["Desain belum dimulai."] };
+    }
+
+    const existingPages = await tx
+      .select({ key: designPages.key, status: designPages.status })
+      .from(designPages)
+      .where(eq(designPages.projectId, params.projectId));
+
+    if (
+      (design.status !== "planning" && design.status !== "plan_ready") ||
+      existingPages.some((p) => p.status !== "planned")
+    ) {
+      return {
+        ok: false as const,
+        code: "CONFLICT" as const,
+        errors: [
+          "Rencana terkunci dan tidak bisa ditimpa karena pembuatan halaman sudah berjalan atau ada halaman yang telah dibuat.",
+        ],
+      };
+    }
+
+    const removedPageKeys = diffRemovedDesignPageKeys(
+      existingPages.map((p) => p.key),
+      params.pages.map((p) => p.key),
+    );
+
+    const featureRows = await tx
+      .select({
+        key: features.key,
+        phase: features.phase,
+        parentId: features.parentId,
+      })
+      .from(features)
+      .where(eq(features.projectId, params.projectId));
+
+    const parentFeatures = featureRows.filter((f) => f.parentId === null);
+    const validFeatureKeys = new Set(parentFeatures.map((f) => f.key));
+    const phase1FeatureKeys = parentFeatures
+      .filter((f) => f.phase === 1)
+      .map((f) => f.key);
+
+    const validation = validateDesignPlan(params.pages, {
+      platform: design.platform,
+      validFeatureKeys,
+      phase1FeatureKeys,
+    });
+    if (!validation.valid) {
+      return {
+        ok: false as const,
+        code: "VALIDATION_FAILED" as const,
+        errors: validation.errors,
+      };
+    }
+
+    if (params.customPalette?.primary) {
+      const contrast = pickReadableContrast(params.customPalette.primary);
+      if (!contrast.ok) {
+        return {
+          ok: false as const,
+          code: "VALIDATION_FAILED" as const,
+          errors: [contrast.message],
+        };
+      }
+    }
+
+    await tx
+      .delete(designPages)
+      .where(eq(designPages.projectId, params.projectId));
+
+    if (removedPageKeys.length > 0) {
+      await tx
+        .update(tasks)
+        .set({
+          designPageKey: null,
+          designVersion: null,
+          designStale: false,
+        })
+        .where(
+          and(
+            eq(tasks.projectId, params.projectId),
+            inArray(tasks.designPageKey, removedPageKeys),
+          ),
+        );
+      await deleteDesignEventsInTx(tx, params.projectId, removedPageKeys);
+    }
+
+    let inserted;
+    try {
+      inserted = await tx
+        .insert(designPages)
+        .values(
+          params.pages.map((p, idx) => ({
+            projectId: params.projectId,
+            key: p.key,
+            title: p.title,
+            purpose: p.purpose,
+            route: p.route,
+            platform: resolveDesignPagePlatform(p.platform, design.platform),
+            featureKeys: p.feature_keys,
+            sections: p.sections,
+            states: p.states ?? [],
+            notes: p.notes ?? null,
+            position: idx,
+            status: "planned" as const,
+          })),
+        )
+        .returning();
+    } catch (err) {
+      if (isPgUniqueViolation(err)) {
+        return {
+          ok: false as const,
+          code: "CONFLICT" as const,
+          errors: ["Terjadi konflik penyimpanan rencana desain. Coba lagi."],
+        };
+      }
+      throw err;
+    }
+
+    const now = new Date();
+    const nextStatus =
+      design.status === "planning" || design.status === "plan_ready"
+        ? "plan_ready"
+        : design.status;
+
+    let nextTokensOverride = design.tokensOverride;
+    let shouldUpdateTokensOverride = false;
+    if (
+      removedPageKeys.length > 0 &&
+      design.tokensOverride?.pageBackgroundPatterns
+    ) {
+      const removedSet = new Set(removedPageKeys);
+      const nextPagePatterns: Record<
+        string,
+        NonNullable<typeof design.tokensOverride.pageBackgroundPatterns>[string]
+      > = {};
+      let removedAny = false;
+      for (const [key, entry] of Object.entries(
+        design.tokensOverride.pageBackgroundPatterns,
+      )) {
+        if (removedSet.has(key)) {
+          removedAny = true;
+        } else {
+          nextPagePatterns[key] = entry;
+        }
+      }
+      if (removedAny) {
+        shouldUpdateTokensOverride = true;
+        if (Object.keys(nextPagePatterns).length > 0) {
+          nextTokensOverride = {
+            ...design.tokensOverride,
+            pageBackgroundPatterns: nextPagePatterns,
+          };
+        } else {
+          const restOverride = { ...design.tokensOverride };
+          delete restOverride.pageBackgroundPatterns;
+          nextTokensOverride =
+            Object.keys(restOverride).length > 0 ? restOverride : null;
+        }
+      }
+    }
+
+    let customPaletteSaved = false;
+    if (params.customPalette && design.foundationSlug === null) {
+      customPaletteSaved = true;
+      shouldUpdateTokensOverride = true;
+      nextTokensOverride = {
+        ...(nextTokensOverride ?? {}),
+        customPalette: params.customPalette,
+        ...(params.customPalette.mode
+          ? { colorMode: params.customPalette.mode }
+          : {}),
+      };
+    }
+
+    let typographySaved = false;
+    if (params.typography) {
+      typographySaved = true;
+      shouldUpdateTokensOverride = true;
+      nextTokensOverride = {
+        ...(nextTokensOverride ?? {}),
+        typography: params.typography,
+      };
+    }
+
+    let sharedCssSaved = false;
+    if (params.sharedCss !== undefined) {
+      const rawShared = params.sharedCss ?? "";
+      const cleanShared = rawShared.trim()
+        ? sanitizeDesignCss(rawShared)
+        : { css: "", sanitized: [] };
+      if (cleanShared.css.length > 0) {
+        sharedCssSaved = true;
+        shouldUpdateTokensOverride = true;
+        nextTokensOverride = {
+          ...(nextTokensOverride ?? {}),
+          sharedCss: cleanShared.css,
+        };
+      } else if (nextTokensOverride?.sharedCss !== undefined) {
+        shouldUpdateTokensOverride = true;
+        const restOverride = { ...nextTokensOverride };
+        delete restOverride.sharedCss;
+        nextTokensOverride =
+          Object.keys(restOverride).length > 0 ? restOverride : null;
+      }
+    }
+
+    await tx
+      .update(designProjects)
+      .set({
+        status: nextStatus,
+        ...(shouldUpdateTokensOverride
+          ? { tokensOverride: nextTokensOverride }
+          : {}),
+        updatedAt: now,
+      })
+      .where(eq(designProjects.id, design.id));
+
+    await recordEventInTx(tx, params.projectId, "design.plan_saved", {
+      pageCount: inserted.length,
+      source: params.source,
+      ...(customPaletteSaved ? { customPaletteSaved: true } : {}),
+      ...(typographySaved ? { typographySaved: true } : {}),
+      ...(sharedCssSaved ? { sharedCssSaved: true } : {}),
+    });
+
+    return {
+      ok: true as const,
+      pages: inserted,
+      status: nextStatus,
+      customPaletteSaved,
+      typographySaved,
+      sharedCssSaved,
+    };
+  });
+}
+
+export async function addDesignPagesTx(params: {
+  userId: string;
+  projectId: string;
+  pages: DesignPlanPageInput[];
+  source: "mcp" | "user";
+}) {
+  return withTransaction(async (tx) => {
+    const [project] = await awaitForUpdate(
+      tx
+        .select({ id: projects.id })
+        .from(projects)
+        .where(
+          and(eq(projects.id, params.projectId), eq(projects.userId, params.userId)),
+        )
+        .limit(1),
+    );
+    if (!project) {
+      return {
+        ok: false as const,
+        code: "NOT_FOUND" as const,
+        errors: ["Project tidak ditemukan."],
+      };
+    }
+
+    const [design] = await awaitForUpdate(
+      tx
+        .select()
+        .from(designProjects)
+        .where(eq(designProjects.projectId, params.projectId))
+        .limit(1),
+    );
+    if (!design) {
+      return {
+        ok: false as const,
+        code: "DESIGN_NOT_READY" as const,
+        errors: ["Desain belum dimulai."],
+      };
+    }
+
+    if (design.status !== "building" && design.status !== "plan_ready") {
+      return {
+        ok: false as const,
+        code: "FORBIDDEN_STAGE" as const,
+        errors: [
+          `Halaman tambahan hanya bisa ditambahkan saat status "plan_ready" atau "building" (saat ini: "${design.status}").`,
+        ],
+      };
+    }
+
+    const existingPages = await tx
+      .select({
+        key: designPages.key,
+        platform: designPages.platform,
+        position: designPages.position,
+      })
+      .from(designPages)
+      .where(eq(designPages.projectId, params.projectId));
+
+    const featureRows = await tx
+      .select({ key: features.key, parentId: features.parentId })
+      .from(features)
+      .where(eq(features.projectId, params.projectId));
+    const validFeatureKeys = new Set(
+      featureRows.filter((f) => f.parentId === null).map((f) => f.key),
+    );
+
+    const validation = validateAdditionalDesignPagesBatch(params.pages, {
+      platform: design.platform,
+      existingPages,
+      validFeatureKeys,
+    });
+    if (!validation.valid) {
+      return {
+        ok: false as const,
+        code: "VALIDATION_FAILED" as const,
+        errors: validation.errors,
+      };
+    }
+
+    const basePosition =
+      existingPages.reduce((max, p) => Math.max(max, p.position), -1) + 1;
+
+    let inserted;
+    try {
+      inserted = await tx
+        .insert(designPages)
+        .values(
+          params.pages.map((page, idx) => ({
+            projectId: params.projectId,
+            key: page.key,
+            title: page.title,
+            purpose: page.purpose,
+            route: page.route,
+            platform: resolveDesignPagePlatform(page.platform, design.platform),
+            featureKeys: page.feature_keys,
+            sections: page.sections,
+            states: page.states ?? [],
+            notes: page.notes ?? null,
+            position: basePosition + idx,
+            status: "planned" as const,
+          })),
+        )
+        .returning();
+    } catch (err) {
+      if (isPgUniqueViolation(err)) {
+        return {
+          ok: false as const,
+          code: "CONFLICT" as const,
+          errors: ["Salah satu key halaman sudah digunakan pada proyek ini."],
+        };
+      }
+      throw err;
+    }
+
+    if (inserted.length === 1) {
+      const single = inserted[0]!;
+      await recordEventInTx(tx, params.projectId, "design.page_added", {
+        pageKey: single.key,
+        title: single.title,
+        route: single.route,
+        source: params.source,
+      });
+    } else {
+      await recordEventInTx(tx, params.projectId, "design.pages_added", {
+        pageKeys: inserted.map((p) => p.key),
+        count: inserted.length,
+        source: params.source,
+      });
+    }
+
+    return {
+      ok: true as const,
+      pages: inserted,
+      totalPages: existingPages.length + inserted.length,
+      designStatus: design.status,
+    };
+  });
+}
+
+export async function addDesignPageTx(params: {
+  userId: string;
+  projectId: string;
+  page: DesignPlanPageInput;
+  source: "mcp" | "user";
+}) {
+  const res = await addDesignPagesTx({
+    userId: params.userId,
+    projectId: params.projectId,
+    pages: [params.page],
+    source: params.source,
+  });
+  if (!res.ok) return res;
+  return {
+    ok: true as const,
+    page: res.pages[0]!,
+    designStatus: res.designStatus,
+  };
+}
+
+export async function approveOrRejectPlanTx(params: {
+  userId: string;
+  projectId: string;
+  action: "approve" | "reject";
+}) {
+  return withTransaction(async (tx) => {
+    const [project] = await awaitForUpdate(
+      tx
+        .select({ id: projects.id })
+        .from(projects)
+        .where(
+          and(eq(projects.id, params.projectId), eq(projects.userId, params.userId)),
+        )
+        .limit(1),
+    );
+    if (!project) {
+      return {
+        ok: false as const,
+        code: "NOT_FOUND" as const,
+        message: "Project tidak ditemukan.",
+      };
+    }
+
+    const [design] = await awaitForUpdate(
+      tx
+        .select()
+        .from(designProjects)
+        .where(eq(designProjects.projectId, params.projectId))
+        .limit(1),
+    );
+    if (!design) {
+      return {
+        ok: false as const,
+        code: "NOT_FOUND" as const,
+        message: "Desain tidak ditemukan.",
+      };
+    }
+
+    if (design.status !== "plan_ready") {
+      return {
+        ok: false as const,
+        code: "CONFLICT" as const,
+        message: `Rencana desain hanya bisa disetujui atau ditolak saat status "plan_ready" (saat ini: "${design.status}").`,
+      };
+    }
+
+    if (params.action === "approve") {
+      const pages = await tx
+        .select({ id: designPages.id })
+        .from(designPages)
+        .where(eq(designPages.projectId, params.projectId));
+      if (pages.length === 0) {
+        return {
+          ok: false as const,
+          code: "CONFLICT" as const,
+          message: "Rencana desain belum memiliki halaman untuk disetujui.",
+        };
+      }
+    }
+
+    const now = new Date();
+    const nextStatus = params.action === "approve" ? "building" : "planning";
+    const [updated] = await tx
+      .update(designProjects)
+      .set({
+        status: nextStatus,
+        planApprovedAt: params.action === "approve" ? now : null,
+        updatedAt: now,
+      })
+      .where(eq(designProjects.id, design.id))
+      .returning();
+
+    await recordEventInTx(
+      tx,
+      params.projectId,
+      params.action === "approve" ? "design.plan_approved" : "design.status_changed",
+      { status: nextStatus },
+    );
+
+    return { ok: true as const, design: updated };
+  });
+}

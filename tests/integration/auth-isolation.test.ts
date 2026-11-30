@@ -297,7 +297,7 @@ describe("Cross-user authorization isolation", () => {
       result?: { resources?: Array<{ uri: string }> };
     };
     const uris = json.result?.resources?.map((r) => r.uri) ?? [];
-    expect(uris.length).toBe(3);
+    expect(uris.length).toBe(4);
     expect(uris.every((uri) => uri.includes(PROJECT_A_ID))).toBe(true);
     expect(uris.some((uri) => uri.includes(PROJECT_B_ID))).toBe(false);
   });

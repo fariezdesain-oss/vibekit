@@ -1,18 +1,19 @@
 # VibeKit
 
-Platform web + server MCP remote untuk membantu pemula vibecoding: dari **ide → pertanyaan klarifikasi → peta fitur (mind map) → PRD 7 bagian → papan Kanban → implementasi bertahap oleh AI agent** (Claude Code, Codex, Antigravity, dll.) melalui Model Context Protocol (MCP).
+Platform web + server MCP remote untuk membantu pemula vibecoding: dari **ide (beserta lampiran gambar/dokumen opsional) → pertanyaan klarifikasi → peta fitur (mind map) → PRD 7 bagian → papan Kanban → implementasi bertahap oleh AI agent** (Claude Code, Codex, Antigravity, dll.) melalui Model Context Protocol (MCP).
 
 ## Arsitektur & Prinsip Utama
 - **Agent = otak.** Agent milik pengguna merumuskan pertanyaan klarifikasi, peta fitur, PRD, task, dan menulis kode di komputer pengguna.
 - **VibeKit = tangan + memori + pemandu.** Menyimpan state project di PostgreSQL, memvalidasi skema dengan Zod, mengembalikan `LANGKAH_BERIKUTNYA` di setiap tool MCP, dan menampilkan dashboard live (polling 3 detik).
 - **Zero LLM cost di server:** Tidak ada pemanggilan LLM dari server VibeKit dan tidak ada kode sumber pengguna yang disimpan di server.
+- **Lampiran Input Ide Lintas Tahap (`ProjectAttachment`):** Pengguna dapat melampirkan hingga **5 file (`<= 2 MB/file`)** saat input Ide atau halaman Pertanyaan (`PNG`/`JPEG`/`WebP`, `PDF` berbasis teks, `DOCX`/`XLSX`, serta file teks/kode `MD`/`TXT`/`CSV`/`JSON`/`YAML`/`SQL`/`HTML`/`CSS`/`SVG`), yang dibaca AI melalui tool MCP `get_project_attachments`, resource `vibekit://project/{project_id}/attachments`, `get_project_status`, `get_answers`, `get_design_context`/`get_next_design_work`, serta `get_next_task` (total **18** tool VibeKit + **11** tool DesignKit = **29** tool gabungan).
 
 ## Tech Stack
 - **Framework:** Next.js 16 (App Router, TypeScript `strict: true`)
 - **UI:** Tailwind CSS v4, `lucide-react`, `@xyflow/react`, `@dnd-kit/core` + `@dnd-kit/sortable`, `react-markdown` + `remark-gfm`
 - **Database:** PostgreSQL (Neon) + Drizzle ORM + `node-postgres` (`pg.Pool`, `max: 5`)
 - **Auth:** Better Auth (email + password)
-- **MCP Server:** `@modelcontextprotocol/sdk` (`WebStandardStreamableHTTPServerTransport`, stateless, `POST /api/mcp`)
+- **MCP Server:** `@modelcontextprotocol/sdk` (`WebStandardStreamableHTTPServerTransport`, stateless, `POST /api/mcp`, `POST /api/designkit/mcp`, serta endpoint OAuth 2.1 `POST /api/oauth/mcp`, `/api/oauth/designkit/mcp`, `/api/oauth/all/mcp`)
 - **Client Data:** TanStack Query (polling `/events` tiap 3 detik)
 - **Rate Limit:** Upstash Ratelimit (opsional, env-driven)
 
@@ -44,7 +45,7 @@ Platform web + server MCP remote untuk membantu pemula vibecoding: dari **ide �
    pnpm tsx scripts/seed-templates.ts
    pnpm tsx scripts/seed-foundations.ts
    ```
-   *(Catatan: 18 starter template dan 25 palet warna/fondasi bawaan + 6 Kit Gaya UI/UX Resmi lengkap dengan Style Kit & Showcase spesimen hidup juga tersedia otomatis dari fallback katalog meski seed manual belum dijalankan ulang. Transisi tahap Struktur -> PRD -> Kanban -> Eksekusi dijaga oleh Human-in-the-Loop Approval Gates, dan DesignKit berjalan opsional sebagai endpoint MCP terpisah `POST /api/designkit/mcp`.)*
+   *(Catatan: 18 starter template dan 25 palet warna/fondasi bawaan + 6 Kit Gaya UI/UX Resmi lengkap dengan Style Kit & Showcase spesimen hidup + Mode Bebas (`custom`) + paket handoff ekspor ZIP (`tokens/figma-variables.json` W3C Design Tokens dan `index.html` Interactive Prototype Viewer) juga tersedia otomatis dari fallback katalog meski seed manual belum dijalankan ulang. Transisi tahap Struktur -> PRD -> Kanban -> Eksekusi dijaga oleh Human-in-the-Loop Approval Gates, dan DesignKit berjalan opsional sebagai endpoint MCP terpisah `POST /api/designkit/mcp` maupun gabungan `POST /api/oauth/all/mcp`.)*
 
 5. Jalankan server pengembangan:
    ```bash
@@ -71,7 +72,7 @@ Platform web + server MCP remote untuk membantu pemula vibecoding: dari **ide �
    pnpm tsx scripts/seed-templates.ts
    pnpm tsx scripts/seed-foundations.ts
    ```
-4. Verifikasi endpoint `/api/mcp` dan `/api/designkit/mcp` berjalan pada `runtime = "nodejs"` (`maxDuration = 60`).
+4. Verifikasi ke-5 endpoint MCP (`/api/mcp`, `/api/designkit/mcp`, `/api/oauth/mcp`, `/api/oauth/designkit/mcp`, dan `/api/oauth/all/mcp`) berjalan pada `runtime = "nodejs"` (`maxDuration = 300`).
 5. Buka `/app/connect`, buat token API baru, lalu jalankan smoke test terhadap domain produksi:
    ```bash
    pnpm tsx scripts/smoke-mcp.ts --url https://<domain-anda>/api/mcp --token vk_...

@@ -2,11 +2,16 @@ import { stageAtLeast } from "@/core/state-machine";
 import type { InstructionPack } from "./types";
 
 export const EN_INSTRUCTIONS: InstructionPack = {
-  startProjectSteps: (projectId: string) => [
+  startProjectSteps: (projectId: string, options?: { hasAttachments?: boolean }) => [
     `Write .vibekit/project.json at repo root with {"project_id":"${projectId}"}.`,
+    ...(options?.hasAttachments
+      ? [
+          "The user attached reference files with their Idea (see idea_attachments and any image blocks in this response). Read all attached documents and images first before crafting questions, and avoid asking redundant questions already answered in the attachments.",
+        ]
+      : []),
     "Create 6-7 clarification questions (up to 8 if the idea is complex or needs crucial domain clarification) in plain language covering: (a) target roles & current workflow/workaround (type: text); (b) first screen/action when opening the app (single_select, 4-5 options); (c) desired core features (multi_select, 4-6 options, DO NOT cap with max_select so users can pick freely); (d) main step-by-step workflow & custom business rules (type: text); (e) required outputs, reports, or external integrations (multi_select, 4-6 options, no max_select); (f) strengths & what brings users back (multi_select, 4-6 options, no max_select); (g) open creative notes, UI style, or custom constraints (type: text).",
     "Keep each option concise (max 40 chars), specific to the idea, and keep allow_other=true.",
-    `Call save_questions with project_id "${projectId}" and the questions array. If the user explicitly specified platforms, database mode (local/non_local), or a starter template in the idea text while those project fields are still empty, you may populate them via the optional platforms, storage_mode, and template_slug parameters on save_questions.`,
+    `Call save_questions with project_id "${projectId}" and the questions array. If the user explicitly specified platforms, database mode (local/non_local), or a starter template in the idea text or attachments while those project fields are still empty, you may populate them via the optional platforms, storage_mode, and template_slug parameters on save_questions.`,
   ],
   saveQuestionsNextSteps: (answerUrl: string) => [
     `Tell the user to open ${answerUrl}, answer the questions, and click "Bikin Struktur".`,
@@ -19,8 +24,10 @@ export const EN_INSTRUCTIONS: InstructionPack = {
   ],
   fetchAnswersStep: (projectId: string) =>
     `Call get_answers with project_id "${projectId}".`,
-  answeredAnswersSteps: () => [
-    "Read the idea and all answers (for skipped items, pick the simplest reasonable assumption).",
+  answeredAnswersSteps: (options?: { hasAttachments?: boolean }) => [
+    options?.hasAttachments
+      ? "Read the idea, all attached Idea files (idea_attachments & image blocks in get_answers), and all user answers (for skipped items, rely on attachment facts or the simplest reasonable assumption)."
+      : "Read the idea and all answers (for skipped items, pick the simplest reasonable assumption).",
     "Organize 4-8 main features (2-5 sub-features each) across phases 1-4 (Phase 1 = minimum usable foundation).",
     "Keep feature titles short (max 4 words), one-sentence descriptions, unique kebab-case keys. Do not invent unsupported features.",
     "Call save_structure with project_id and the features tree.",
@@ -38,11 +45,16 @@ export const EN_INSTRUCTIONS: InstructionPack = {
     missing: string[],
     prdUrl?: string,
     designUrl?: string,
-    options?: { prdApproved?: boolean },
+    options?: { prdApproved?: boolean; hasAttachments?: boolean },
   ) =>
     missing.length > 0
       ? [
           `Write the next missing PRD section: "${missing[0]}" via save_prd_section. Remaining: ${missing.join(", ")}.`,
+          ...(options?.hasAttachments
+            ? [
+                "This project has Idea file attachments — call get_project_attachments if you need to re-read full document text or original reference images while writing the PRD.",
+              ]
+            : []),
         ]
       : options?.prdApproved
         ? [
@@ -53,16 +65,20 @@ export const EN_INSTRUCTIONS: InstructionPack = {
             `Ask if the user wants to design the UI in DesignKit first (recommended for UI projects at ${designUrl ?? "DesignKit (/designkit)"}) or proceed by clicking "Buka Kanban Task".`,
             'Ask the user to reply "lanjut" or "continue" after clicking. DO NOT call create_tasks until the user chooses and confirms.',
           ],
-  prdReadyForTasksSteps: (hasDesign?: boolean) =>
+  prdReadyForTasksSteps: (
+    hasDesign?: boolean,
+    options?: { hasAttachments?: boolean },
+  ) =>
     hasDesign
       ? [
-          "PRD approved and DesignKit pages are ready! Call get_prd, get_structure, and get_task_design first to read DESIGN.md and the approved design pages.",
-          'Ensure the PRD "architecture" section specifies API contracts. Break tasks into vertical feature slices (UI with sample data + design_page_key -> API -> UI-to-API integration), keys T-001.., and 1-8 design-aware acceptance_criteria.',
-          "Follow depends_on and scope rules: UI depends_on theme; API depends_on DB schema; Integration depends_on both UI and API of the same feature. Non-UI tasks must omit design_page_key. For Mobile (Expo), follow the HTML design's tokens and structure rather than raw HTML.",
+          `PRD approved and DesignKit pages are ready! Call get_prd, get_structure, and get_task_design (include=["design_md","tokens","motion","references"] if text attachments exist)${options?.hasAttachments ? ", plus get_project_attachments if raw Idea attachment specs/sample data are needed" : ""} first to inspect DESIGN.md, --vk-* tokens, typography, shared_css, pattern_css, motion_stack, and pages[].sections/states.`,
+          'Ensure the PRD "architecture" section specifies API contracts. Include a Phase 1 theme/foundation task to install motion_stack.packages (gsap + motion + lenis for the 6 official styles; framer-motion + lucide-react for Mode Bebas), configure global CSS (--vk-*, shared_css, motion_css, pattern_css), Google Fonts typography, and shared layout/navigation shell; then slice features vertically (UI with sample data + design_page_key -> API -> UI-to-API integration), keys T-001..',
+          "Every UI task must include 1-8 acceptance_criteria covering all page sections, states (empty/loading/error), accessible CRUD modals (focus trap + Esc), and motion/interaction fidelity from motion_stack (entrance, tactile hover/press, and prefers-reduced-motion).",
+          "Follow depends_on and scope rules: UI depends_on theme/foundation; API depends_on DB schema; Integration depends_on both UI and API of the same feature. Non-UI tasks must omit design_page_key. For Mobile (Expo), follow design tokens, structure, and native transitions rather than raw HTML.",
           "Call create_tasks (max 100 tasks per call).",
         ]
       : [
-          "PRD approved by user! Call get_prd and get_structure.",
+          `PRD approved by user! Call get_prd and get_structure${options?.hasAttachments ? " (and get_project_attachments to inspect uploaded Idea files if needed)" : ""}.`,
           "Break work into small verifiable tasks using vertical feature slices (UI with sample data -> API -> UI-to-API integration), keys T-001.., 1-8 acceptance_criteria, valid depends_on (UI depends_on theme, API depends_on DB schema, Integration depends_on UI+API; first phase 1 task = project setup; non-UI tasks omit design_page_key; Mobile Expo follows design tokens/structure).",
           "Call create_tasks (max 100 tasks per call).",
         ],

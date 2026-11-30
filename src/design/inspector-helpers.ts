@@ -1,5 +1,5 @@
 import { z } from "zod";
-import type { DesignPageViewItem } from "@/components/design/PlanEditor";
+import type { DesignPageViewItem } from "@/design/types";
 
 export const elementRectSchema = z.object({
   x: z.number(),

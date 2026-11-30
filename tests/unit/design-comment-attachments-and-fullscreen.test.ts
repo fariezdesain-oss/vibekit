@@ -54,6 +54,11 @@ vi.mock("@/db/repositories/design-references-repo", () => ({
   listDesignReferencesForProject: mockListReferences,
 }));
 
+vi.mock("@/db/repositories/project-attachments-repo", () => ({
+  listProjectAttachmentsForProject: vi.fn().mockResolvedValue([]),
+  listProjectAttachmentMetaForProject: vi.fn().mockResolvedValue([]),
+}));
+
 vi.mock("@/db/repositories/design-pages-repo", () => ({
   claimNextDesignWorkTx: mockClaimWork,
   getDesignPageWithVersions: vi.fn(),

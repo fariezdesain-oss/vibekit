@@ -18,8 +18,14 @@ import {
 } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useEffect, useMemo, useState, type FormEvent } from "react";
+import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import { startNavigation } from "@/lib/navigation-progress";
+import {
+  ProjectAttachmentList,
+  ProjectAttachmentTrigger,
+  stageProjectAttachmentFiles,
+  type StagedProjectAttachment,
+} from "@/components/projects/ProjectAttachmentPicker";
 import { TemplatePickerModal } from "@/components/templates/TemplatePickerModal";
 import { TemplateSelectedCard } from "@/components/templates/TemplateSelectedCard";
 import { EmptyState } from "@/components/ui/EmptyState";
@@ -139,8 +145,31 @@ export function IdeaHomeClient({
   const [showTemplateModal, setShowTemplateModal] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [stagedAttachments, setStagedAttachments] = useState<
+    StagedProjectAttachment[]
+  >([]);
+  const [attachmentError, setAttachmentError] = useState<string | null>(null);
+  const [uploadingAttachments, setUploadingAttachments] = useState(false);
+  const [isDraggingFiles, setIsDraggingFiles] = useState(false);
+  const [pendingProjectId, setPendingProjectId] = useState<string | null>(null);
+  const createdProjectIdRef = useRef<string | null>(null);
+  const stagedAttachmentsRef = useRef<StagedProjectAttachment[]>([]);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [editingTitle, setEditingTitle] = useState("");
+
+  useEffect(() => {
+    stagedAttachmentsRef.current = stagedAttachments;
+  }, [stagedAttachments]);
+
+  useEffect(() => {
+    return () => {
+      for (const item of stagedAttachmentsRef.current) {
+        if (item.previewUrl?.startsWith("blob:")) {
+          URL.revokeObjectURL(item.previewUrl);
+        }
+      }
+    };
+  }, []);
 
   useEffect(() => {
     const delay = idea.trim().length < 4 ? 0 : 250;
@@ -264,9 +293,36 @@ export function IdeaHomeClient({
       })
     : true;
 
+  function handleStageFiles(incomingFiles: File[]) {
+    const result = stageProjectAttachmentFiles(
+      stagedAttachments.length,
+      incomingFiles,
+    );
+    if (result.errorMessage) {
+      setAttachmentError(result.errorMessage);
+    } else {
+      setAttachmentError(null);
+    }
+    if (result.staged.length > 0) {
+      setStagedAttachments((prev) => [...prev, ...result.staged]);
+    }
+  }
+
+  function handleRemoveStagedAttachment(id: string) {
+    setAttachmentError(null);
+    setStagedAttachments((prev) => {
+      const target = prev.find((item) => item.id === id);
+      if (target?.previewUrl?.startsWith("blob:")) {
+        URL.revokeObjectURL(target.previewUrl);
+      }
+      return prev.filter((item) => item.id !== id);
+    });
+  }
+
   async function handleCreate(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
     setError(null);
+    setAttachmentError(null);
     const trimmed = idea.trim();
     if (trimmed.length < 10) {
       setError("Ceritakan ide aplikasimu minimal 10 karakter.");
@@ -276,37 +332,84 @@ export function IdeaHomeClient({
     setSubmitting(true);
     let navigating = false;
     try {
-      const res = await fetchAppApi(
-        "/api/app/projects",
-        {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            idea: trimmed,
-            language,
-            platforms,
-            storage_mode: storageMode,
-            ...(selectedTemplate ? { template_slug: selectedTemplate.slug } : {}),
-          }),
-        },
-        DEFAULT_MUTATION_TIMEOUT_MS,
-      );
+      let projectId = createdProjectIdRef.current;
 
-      const json = await readJsonSafe<{
-        project?: DashboardProjectItem;
-        error?: { message?: string };
-      }>(res);
-
-      if (!res.ok || !json?.project) {
-        setError(
-          res.status === 401
-            ? "Sesi login Anda telah berakhir. Silakan masuk kembali."
-            : (json?.error?.message ?? "Gagal membuat project."),
+      if (!projectId) {
+        const res = await fetchAppApi(
+          "/api/app/projects",
+          {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              idea: trimmed,
+              language,
+              platforms,
+              storage_mode: storageMode,
+              ...(selectedTemplate
+                ? { template_slug: selectedTemplate.slug }
+                : {}),
+            }),
+          },
+          DEFAULT_MUTATION_TIMEOUT_MS,
         );
-        return;
+
+        const json = await readJsonSafe<{
+          project?: DashboardProjectItem;
+          error?: { message?: string };
+        }>(res);
+
+        if (!res.ok || !json?.project) {
+          setError(
+            res.status === 401
+              ? "Sesi login Anda telah berakhir. Silakan masuk kembali."
+              : (json?.error?.message ?? "Gagal membuat project."),
+          );
+          return;
+        }
+
+        projectId = json.project.id;
+        createdProjectIdRef.current = projectId;
+        setPendingProjectId(projectId);
       }
 
-      const targetPath = `/app/p/${json.project.id}/questions`;
+      if (stagedAttachments.length > 0) {
+        setUploadingAttachments(true);
+        const formData = new FormData();
+        for (const item of stagedAttachments) {
+          formData.append("files", item.file);
+        }
+
+        const uploadRes = await fetchAppApi(
+          `/api/app/projects/${projectId}/attachments`,
+          { method: "POST", body: formData },
+          DEFAULT_MUTATION_TIMEOUT_MS,
+        );
+        const uploadJson = await readJsonSafe<{
+          error?: { message?: string };
+        }>(uploadRes);
+
+        if (!uploadRes.ok) {
+          const uploadErrMsg =
+            uploadRes.status === 401
+              ? "Sesi login Anda telah berakhir. Silakan masuk kembali."
+              : (uploadJson?.error?.message ??
+                "Project sudah dibuat, tetapi gagal mengunggah file lampiran.");
+          setAttachmentError(uploadErrMsg);
+          setError(
+            "Project berhasil dibuat, namun unggahan lampiran gagal. Hapus atau perbaiki file bermasalah lalu coba lagi, atau lanjutkan ke halaman pertanyaan.",
+          );
+          return;
+        }
+
+        for (const item of stagedAttachments) {
+          if (item.previewUrl?.startsWith("blob:")) {
+            URL.revokeObjectURL(item.previewUrl);
+          }
+        }
+        setStagedAttachments([]);
+      }
+
+      const targetPath = `/app/p/${projectId}/questions`;
       navigating = true;
       startNavigation(targetPath);
       router.push(targetPath);
@@ -318,6 +421,7 @@ export function IdeaHomeClient({
           : "Gagal terhubung ke server.",
       );
     } finally {
+      setUploadingAttachments(false);
       if (!navigating) {
         setSubmitting(false);
       }
@@ -407,7 +511,28 @@ export function IdeaHomeClient({
         </p>
 
         <form onSubmit={handleCreate} className="mt-4 sm:mt-7 text-left">
-          <div className="rounded-[10px] sm:rounded-[12px] border border-border bg-surface p-3 sm:p-4 shadow-lg focus-within:border-accent/60 transition-colors">
+          <div
+            onDragOver={(e) => {
+              if (!submitting && e.dataTransfer.types.includes("Files")) {
+                e.preventDefault();
+                setIsDraggingFiles(true);
+              }
+            }}
+            onDragLeave={() => setIsDraggingFiles(false)}
+            onDrop={(e) => {
+              setIsDraggingFiles(false);
+              if (submitting) return;
+              const dropped = Array.from(e.dataTransfer.files ?? []);
+              if (dropped.length > 0) {
+                e.preventDefault();
+                handleStageFiles(dropped);
+              }
+            }}
+            className={cn(
+              "rounded-[10px] sm:rounded-[12px] border bg-surface p-3 sm:p-4 shadow-lg focus-within:border-accent/60 transition-colors",
+              isDraggingFiles ? "border-accent bg-accent/5" : "border-border",
+            )}
+          >
             <Textarea
               aria-label="Ide aplikasi"
               placeholder="Contoh: Aku mau bikin program kasir sederhana untuk warung kelontong..."
@@ -419,9 +544,36 @@ export function IdeaHomeClient({
                   setDismissedSuggestionKeys(new Set());
                 }
               }}
+              onPaste={(e) => {
+                if (submitting) return;
+                const pastedFiles = Array.from(e.clipboardData?.files ?? []);
+                if (pastedFiles.length > 0) {
+                  e.preventDefault();
+                  handleStageFiles(pastedFiles);
+                }
+              }}
               rows={4}
               className="border-0 bg-transparent px-1 py-1 text-[13px] sm:text-base leading-relaxed focus-visible:outline-none resize-none min-h-[96px] sm:min-h-[140px] max-h-[320px] overflow-y-auto"
             />
+
+            {(stagedAttachments.length > 0 ||
+              uploadingAttachments ||
+              Boolean(attachmentError)) && (
+              <div className="mt-2 border-t border-border/50 pt-2">
+                <ProjectAttachmentList
+                  items={stagedAttachments}
+                  variant="inline"
+                  renderTriggerInSlot={false}
+                  uploading={uploadingAttachments}
+                  disabled={submitting}
+                  isDragging={isDraggingFiles}
+                  errorMessage={attachmentError}
+                  onClearError={() => setAttachmentError(null)}
+                  onSelectFiles={handleStageFiles}
+                  onRemoveItem={handleRemoveStagedAttachment}
+                />
+              </div>
+            )}
 
             <div className="mt-2.5 sm:mt-3 flex flex-wrap items-center justify-between gap-2 sm:gap-2.5 border-t border-border/60 pt-2 sm:pt-2.5">
               <div className="flex flex-wrap items-center gap-1.5">
@@ -553,6 +705,13 @@ export function IdeaHomeClient({
                   </select>
                 </label>
 
+                <ProjectAttachmentTrigger
+                  count={stagedAttachments.length}
+                  uploading={uploadingAttachments}
+                  disabled={submitting}
+                  onSelectFiles={handleStageFiles}
+                />
+
                 <Button
                   variant="secondary"
                   size="sm"
@@ -596,9 +755,17 @@ export function IdeaHomeClient({
           )}
 
           {error && (
-            <p role="alert" className="mt-2 text-xs sm:text-sm text-danger">
-              {error}
-            </p>
+            <div role="alert" className="mt-2 space-y-1.5 text-xs sm:text-sm text-danger">
+              <p>{error}</p>
+              {pendingProjectId && (
+                <Link
+                  href={`/app/p/${pendingProjectId}/questions`}
+                  className="inline-flex items-center font-medium text-accent underline underline-offset-2 hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
+                >
+                  Lanjutkan ke halaman pertanyaan tanpa lampiran gagal
+                </Link>
+              )}
+            </div>
           )}
         </form>
       </div>

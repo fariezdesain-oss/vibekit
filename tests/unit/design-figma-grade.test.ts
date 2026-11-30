@@ -46,6 +46,11 @@ vi.mock("@/db/repositories/design-references-repo", () => ({
   listDesignReferencesForProject: listDesignReferencesForProjectMock,
 }));
 
+vi.mock("@/db/repositories/project-attachments-repo", () => ({
+  listProjectAttachmentsForProject: vi.fn().mockResolvedValue([]),
+  listProjectAttachmentMetaForProject: vi.fn().mockResolvedValue([]),
+}));
+
 vi.mock("@/db/repositories/features-repo", () => ({
   getProjectStructure: getProjectStructureMock,
 }));

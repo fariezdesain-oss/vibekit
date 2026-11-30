@@ -1,4 +1,6 @@
+import { buildMcpProjectAttachmentPayload } from "@/core/project-attachments";
 import { assertAllowedStageForTool } from "@/core/state-machine";
+import { listProjectAttachmentsForProject } from "@/db/repositories/project-attachments-repo";
 import { listQuestionsWithAnswers } from "@/db/repositories/questions-repo";
 import { resolveTemplateDetail } from "@/db/repositories/templates-repo";
 import { projectIdInputSchema } from "@/lib/schemas/project";
@@ -41,9 +43,13 @@ export const getAnswersTool: McpToolDefinition<typeof projectIdInputSchema> = {
     const isAnswered = result.project.answersSubmittedAt !== null;
     const status = isAnswered ? "answered" : "pending";
     const answerUrl = `${ctx.appBaseUrl}/app/p/${result.project.id}/questions`;
-    const templateDetail = await resolveTemplateDetail(
-      result.project.templateSlug,
-    );
+    const [templateDetail, attachments] = await Promise.all([
+      resolveTemplateDetail(result.project.templateSlug),
+      listProjectAttachmentsForProject(ctx.auth.userId, result.project.id),
+    ]);
+    const attachmentPayload = buildMcpProjectAttachmentPayload(attachments, {
+      source: "idea",
+    });
 
     return formatMcpSuccess({
       summary: isAnswered
@@ -56,6 +62,9 @@ export const getAnswersTool: McpToolDefinition<typeof projectIdInputSchema> = {
         storage_mode: result.project.storageMode ?? null,
         template: result.project.templateSlug ?? null,
         template_detail: templateDetail,
+        ...(attachmentPayload.items.length > 0
+          ? { idea_attachments: attachmentPayload.items }
+          : {}),
         answers: result.items.map((item) => ({
           key: item.key,
           text: item.text,
@@ -68,8 +77,12 @@ export const getAnswersTool: McpToolDefinition<typeof projectIdInputSchema> = {
         language: result.project.language,
         status,
         answerUrl,
+        hasAttachments: attachmentPayload.items.length > 0,
       }),
+      extraContent:
+        attachmentPayload.imageBlocks.length > 0
+          ? attachmentPayload.imageBlocks
+          : undefined,
     });
   },
 };
-

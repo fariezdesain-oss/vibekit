@@ -13,6 +13,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { resolveDesignPagePlatform } from "@/core/design-state";
+import type { DesignPageViewItem } from "@/design/types";
 import {
   AppFetchError,
   DEFAULT_MUTATION_TIMEOUT_MS,
@@ -21,35 +22,10 @@ import {
   readApiErrorMessage,
 } from "@/lib/http-client";
 import type {
-  DesignPagePlatform,
-  DesignPageState,
   DesignPlatform,
 } from "@/lib/schemas/design";
 
-export interface DesignPageViewItem {
-  id: string;
-  key: string;
-  title: string;
-  purpose: string;
-  route: string;
-  platform?: DesignPagePlatform | null;
-  featureKeys: string[];
-  sections: string[];
-  states: DesignPageState[];
-  notes: string | null;
-  position: number;
-  status: "planned" | "drafted" | "revising" | "approved";
-  html?: string | null;
-  version: number;
-  lint: {
-    errors: Array<{ rule: string; message: string; count: number; hint: string }>;
-    warnings: Array<{ rule: string; message: string; count: number; hint: string }>;
-    info?: Array<{ rule: string; message: string; count: number; hint: string }>;
-  } | null;
-  openComments: number;
-  claimedAt?: string | null;
-  updatedAt?: string | null;
-}
+export type { DesignPageViewItem };
 
 interface PlanEditorProps {
   projectId: string;

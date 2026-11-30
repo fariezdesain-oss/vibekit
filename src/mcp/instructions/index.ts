@@ -17,8 +17,11 @@ export function getPack(language: string | undefined): InstructionPack {
 export function getStartProjectSteps(params: {
   language?: string;
   projectId: string;
+  hasAttachments?: boolean;
 }): string[] {
-  return getPack(params.language).startProjectSteps(params.projectId);
+  return getPack(params.language).startProjectSteps(params.projectId, {
+    hasAttachments: params.hasAttachments,
+  });
 }
 
 export function getSaveQuestionsNextSteps(params: {
@@ -32,10 +35,11 @@ export function getAnswersNextSteps(params: {
   language?: string;
   status: "pending" | "answered";
   answerUrl: string;
+  hasAttachments?: boolean;
 }): string[] {
   const pack = getPack(params.language);
   return params.status === "answered"
-    ? pack.answeredAnswersSteps()
+    ? pack.answeredAnswersSteps({ hasAttachments: params.hasAttachments })
     : pack.pendingAnswersSteps(params.answerUrl);
 }
 
@@ -52,7 +56,7 @@ export function getPrdSectionNextSteps(
   missing: string[],
   prdUrl?: string,
   designUrl?: string,
-  options?: { prdApproved?: boolean },
+  options?: { prdApproved?: boolean; hasAttachments?: boolean },
 ): string[] {
   return getPack(language).prdNextSectionSteps(
     missing,
@@ -132,6 +136,7 @@ export function getStatusNextSteps(params: {
   tasksWaitingDesign?: number;
   tasksDesignChanged?: number;
   unlinkedDesignPages?: string[];
+  hasAttachments?: boolean;
   answerUrl?: string;
   mapUrl?: string;
   prdUrl?: string;
@@ -189,23 +194,29 @@ export function getStatusNextSteps(params: {
 
   switch (params.stage) {
     case "idea":
-      return pack.startProjectSteps(params.projectId);
+      return pack.startProjectSteps(params.projectId, {
+        hasAttachments: params.hasAttachments,
+      });
     case "questions":
       if (!params.hasQuestions) {
-        return pack.startProjectSteps(params.projectId);
+        return pack.startProjectSteps(params.projectId, {
+          hasAttachments: params.hasAttachments,
+        });
       }
       if (!params.answersSubmitted) {
         return pack.pendingAnswersSteps(answerUrl);
       }
       return [
         pack.fetchAnswersStep(params.projectId),
-        ...pack.answeredAnswersSteps(),
+        ...pack.answeredAnswersSteps({ hasAttachments: params.hasAttachments }),
       ];
     case "structure":
       if (!params.structureApproved) {
         return pack.saveStructureNextSteps(mapUrl);
       }
-      return pack.prdNextSectionSteps(params.prdMissing, prdUrl, designUrl);
+      return pack.prdNextSectionSteps(params.prdMissing, prdUrl, designUrl, {
+        hasAttachments: params.hasAttachments,
+      });
     case "prd":
       if (params.prdMissing.length === 0) {
         if (params.prdApproved === false) {
@@ -215,10 +226,13 @@ export function getStatusNextSteps(params: {
           if (params.design && params.design.status !== "done") {
             return pack.designInProgressBeforeTasksSteps(params.design, designUrl);
           }
-          return pack.prdNextSectionSteps([], prdUrl, designUrl);
+          return pack.prdNextSectionSteps([], prdUrl, designUrl, {
+            hasAttachments: params.hasAttachments,
+          });
         }
         const taskSteps = pack.prdReadyForTasksSteps(
           Boolean(params.design),
+          { hasAttachments: params.hasAttachments },
         );
         if (params.design && params.design.status !== "done") {
           return [
@@ -228,7 +242,9 @@ export function getStatusNextSteps(params: {
         }
         return taskSteps;
       }
-      return pack.prdNextSectionSteps(params.prdMissing, prdUrl, designUrl);
+      return pack.prdNextSectionSteps(params.prdMissing, prdUrl, designUrl, {
+        hasAttachments: params.hasAttachments,
+      });
     case "tasks":
       if (params.executionApproved === false) {
         return [

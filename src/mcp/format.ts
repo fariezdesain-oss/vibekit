@@ -8,7 +8,8 @@ export type McpErrorCode =
   | "CONFLICT"
   | "RATE_LIMITED"
   | "UNAUTHORIZED"
-  | "DESIGN_NOT_READY";
+  | "DESIGN_NOT_READY"
+  | "INTERNAL_ERROR";
 
 export interface McpSuccessInput<T = unknown> {
   summary: string;

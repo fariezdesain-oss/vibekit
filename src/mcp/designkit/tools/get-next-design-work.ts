@@ -1,5 +1,6 @@
 import { buildMcpCommentAttachmentPayload } from "@/core/design-comment-attachments";
 import { buildMcpReferencePayload } from "@/core/design-references";
+import { buildMcpProjectAttachmentPayload } from "@/core/project-attachments";
 import {
   assertAllowedDesignStage,
   resolveDesignPagePlatform,
@@ -9,6 +10,7 @@ import { claimNextDesignWorkTx } from "@/db/repositories/design-pages-repo";
 import { getDesignProjectSummaryForUser } from "@/db/repositories/design-projects-repo";
 import { listDesignReferencesForProject } from "@/db/repositories/design-references-repo";
 import { getProjectStructure } from "@/db/repositories/features-repo";
+import { listProjectAttachmentsForProject } from "@/db/repositories/project-attachments-repo";
 import { buildResolvedDesignArtifacts } from "@/design/resolved-artifacts";
 import { extractCssClassNames } from "@/design/sanitize";
 import {
@@ -66,13 +68,15 @@ export const getNextDesignWorkTool: McpToolDefinition<
       });
     }
 
-    const [foundation, structureData, references] = await Promise.all([
-      summary.design?.foundationSlug
-        ? resolveDesignFoundationBySlug(summary.design.foundationSlug)
-        : Promise.resolve(null),
-      getProjectStructure(ctx.auth.userId, summary.project.id),
-      listDesignReferencesForProject(ctx.auth.userId, summary.project.id),
-    ]);
+    const [foundation, structureData, references, ideaAttachments] =
+      await Promise.all([
+        summary.design?.foundationSlug
+          ? resolveDesignFoundationBySlug(summary.design.foundationSlug)
+          : Promise.resolve(null),
+        getProjectStructure(ctx.auth.userId, summary.project.id),
+        listDesignReferencesForProject(ctx.auth.userId, summary.project.id),
+        listProjectAttachmentsForProject(ctx.auth.userId, summary.project.id),
+      ]);
     if (summary.design?.foundationSlug && !foundation) {
       return formatMcpError({
         code: "NOT_FOUND",
@@ -86,6 +90,21 @@ export const getNextDesignWorkTool: McpToolDefinition<
       summary.project.id,
     );
     const referencePayload = buildMcpReferencePayload(references);
+    const ideaAttachmentPayload = buildMcpProjectAttachmentPayload(
+      ideaAttachments,
+      { source: "idea" },
+    );
+    const mergedReferences = [
+      ...referencePayload.items.map((item) => ({
+        ...item,
+        source: "designkit" as const,
+      })),
+      ...ideaAttachmentPayload.items,
+    ];
+    const mergedRefImageBlocks = [
+      ...referencePayload.imageBlocks,
+      ...ideaAttachmentPayload.imageBlocks,
+    ].slice(0, 6);
     const artifacts = buildResolvedDesignArtifacts({
       projectTitle: summary.project.title,
       platform: summary.design?.platform ?? "web",
@@ -95,7 +114,7 @@ export const getNextDesignWorkTool: McpToolDefinition<
       featureNames: (structureData?.features ?? []).map((f) => f.title),
       pages: summary.pages,
       userBrief: summary.design?.userBrief,
-      references,
+      references: [...references, ...ideaAttachments],
       designNotes: summary.design?.designNotes,
     });
     const {
@@ -145,7 +164,7 @@ export const getNextDesignWorkTool: McpToolDefinition<
       background_pattern_tone: defaultPatternTone,
       background_pattern_combo: patternCombo,
       user_brief: summary.design?.userBrief ?? null,
-      references: referencePayload.items,
+      references: mergedReferences,
       color_palette: foundation
         ? {
             slug: foundation.slug,
@@ -289,7 +308,7 @@ export const getNextDesignWorkTool: McpToolDefinition<
       const commentExtraContent: Array<
         | { type: "text"; text: string }
         | { type: "image"; data: string; mimeType: string }
-      > = [...referencePayload.imageBlocks];
+      > = [...mergedRefImageBlocks];
       for (const entry of attachmentPayload.imageEntries) {
         commentExtraContent.push({
           type: "text",
@@ -357,9 +376,7 @@ export const getNextDesignWorkTool: McpToolDefinition<
         isCustomStyle,
       }),
       extraContent:
-        referencePayload.imageBlocks.length > 0
-          ? referencePayload.imageBlocks
-          : undefined,
+        mergedRefImageBlocks.length > 0 ? mergedRefImageBlocks : undefined,
     });
   },
 };

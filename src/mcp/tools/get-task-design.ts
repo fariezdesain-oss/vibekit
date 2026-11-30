@@ -1,3 +1,4 @@
+import { buildMcpReferencePayload } from "@/core/design-references";
 import { resolveDesignPagePlatform } from "@/core/design-state";
 import { resolveDesignFoundationBySlug } from "@/db/repositories/design-foundations-repo";
 import { getDesignProjectSummaryForUser } from "@/db/repositories/design-projects-repo";
@@ -8,6 +9,10 @@ import {
   formatDesignUiStyleDisplayName,
   resolveEffectivePagePattern,
 } from "@/design/styles/catalog";
+import {
+  buildDesignMotionContractForTask,
+  buildDesignPatternCssForPage,
+} from "@/design/task-handoff";
 import { extractPrimaryFontName } from "@/design/typography";
 import { getTaskDesignSchema } from "@/lib/schemas/design";
 import { formatMcpError, formatMcpSuccess } from "@/mcp/format";
@@ -61,7 +66,14 @@ export const getTaskDesignTool: McpToolDefinition<typeof getTaskDesignSchema> =
         references,
         designNotes: summary.design.designNotes,
       });
-      const { uiStyleSelection, tokens, cssVariables, designMd } = artifacts;
+      const {
+        isCustomStyle,
+        uiStyleSelection,
+        effectLevel,
+        tokens,
+        cssVariables,
+        designMd,
+      } = artifacts;
       const activeTypography = {
         display: extractPrimaryFontName(tokens.font.display, "Plus Jakarta Sans"),
         body: extractPrimaryFontName(tokens.font.body, "Inter"),
@@ -69,7 +81,9 @@ export const getTaskDesignTool: McpToolDefinition<typeof getTaskDesignSchema> =
       };
       const include = new Set(
         input.include ??
-          (input.page_key ? ["design_md", "tokens", "html"] : ["design_md", "tokens"]),
+          (input.page_key
+            ? ["design_md", "tokens", "html", "motion"]
+            : ["design_md", "tokens", "motion"]),
       );
 
       const targetPage = input.page_key
@@ -83,6 +97,19 @@ export const getTaskDesignTool: McpToolDefinition<typeof getTaskDesignSchema> =
           fix: "Panggil get_task_design tanpa page_key untuk melihat daftar halaman yang tersedia.",
         });
       }
+
+      const motionContract = include.has("motion")
+        ? buildDesignMotionContractForTask({
+            uiStyle: uiStyleSelection,
+            effectLevel,
+          })
+        : undefined;
+      const projectPatternCss = include.has("motion")
+        ? buildDesignPatternCssForPage({
+            uiStyle: uiStyleSelection,
+            tokensOverride: summary.design.tokensOverride,
+          })
+        : undefined;
 
       return formatMcpSuccess({
         summary: targetPage
@@ -102,6 +129,8 @@ export const getTaskDesignTool: McpToolDefinition<typeof getTaskDesignSchema> =
             summary.design.tokensOverride?.pageBackgroundPatterns ?? {},
           ui_style: uiStyleSelection,
           ui_style_name: formatDesignUiStyleDisplayName(uiStyleSelection),
+          is_custom_style: isCustomStyle,
+          effect_level: effectLevel,
           custom_palette: summary.design.tokensOverride?.customPalette ?? null,
           typography: activeTypography,
           shared_css: summary.design.tokensOverride?.sharedCss ?? null,
@@ -112,11 +141,23 @@ export const getTaskDesignTool: McpToolDefinition<typeof getTaskDesignSchema> =
               tokensOverride: summary.design!.tokensOverride,
               pageKey: p.key,
             });
+            const pagePatternCss = include.has("motion")
+              ? buildDesignPatternCssForPage({
+                  uiStyle: uiStyleSelection,
+                  tokensOverride: summary.design!.tokensOverride,
+                  pageKey: p.key,
+                })
+              : undefined;
             return {
               key: p.key,
               title: p.title,
               route: p.route,
-              platform: resolveDesignPagePlatform(p.platform, summary.design!.platform),
+              platform: resolveDesignPagePlatform(
+                p.platform,
+                summary.design!.platform,
+              ),
+              sections: p.sections,
+              states: p.states,
               status: p.status,
               version: p.version,
               background_pattern: {
@@ -125,11 +166,23 @@ export const getTaskDesignTool: McpToolDefinition<typeof getTaskDesignSchema> =
                 css_class: pPat.pattern.cssClass,
                 tone: pPat.tone,
                 source: pPat.source,
+                ...(pagePatternCss !== undefined
+                  ? { css: pagePatternCss }
+                  : {}),
               },
             };
           }),
           ...(include.has("design_md") ? { design_md: designMd } : {}),
           ...(include.has("tokens") ? { css_variables: cssVariables } : {}),
+          ...(include.has("motion")
+            ? {
+                motion_stack: motionContract,
+                pattern_css: projectPatternCss ?? null,
+              }
+            : {}),
+          ...(include.has("references")
+            ? { references: buildMcpReferencePayload(references).items }
+            : {}),
           ...(targetPage
             ? {
                 page: {
@@ -144,15 +197,18 @@ export const getTaskDesignTool: McpToolDefinition<typeof getTaskDesignSchema> =
                   states: targetPage.states,
                   status: targetPage.status,
                   version: targetPage.version,
-                  ...(include.has("html") ? { html: targetPage.html ?? "" } : {}),
+                  ...(include.has("html")
+                    ? { html: targetPage.html ?? "" }
+                    : {}),
                 },
               }
             : {}),
         },
         nextSteps: [
-          "Gunakan DESIGN.md, token --vk-*, dan struktur HTML di atas sebagai acuan implementasi UI atau pembuatan task dengan design_page_key. Untuk proyek Web React (kecuali PRD/template menetapkan stack lain), terjemahkan pratinjau HTML ke React Functional Components + TypeScript, Tailwind CSS, lucide-react, framer-motion, dan komponen bergaya shadcn/ui.",
+          isCustomStyle
+            ? "Gunakan DESIGN.md, token --vk-*, shared_css, dan struktur HTML di atas sebagai acuan implementasi UI atau pembuatan task dengan design_page_key. Untuk proyek Web React Mode Bebas (kecuali PRD/template menetapkan stack lain), bangun komponen bergaya shadcn/ui setara kualitas Figma memakai React Functional Components + TypeScript, Tailwind CSS, lucide-react, dan animasi framer-motion."
+            : `Gunakan DESIGN.md, token --vk-*, shared_css, pattern_css, motion_stack (${motionContract?.packages.join(" + ") ?? "gsap + motion + lenis"} + motion_css), serta sections/states/HTML di atas sebagai acuan task & implementasi. Pertahankan Style DNA ${formatDesignUiStyleDisplayName(uiStyleSelection)} setara kualitas Figma; jangan menimpa gaya kit dengan framer-motion atau styling default shadcn/ui.`,
         ],
       });
     },
   };
-

@@ -1,3 +1,4 @@
+import { buildMcpProjectAttachmentPayload } from "@/core/project-attachments";
 import { findUnlinkedDesignPages } from "@/core/design-state";
 import { stageAtLeast } from "@/core/state-machine";
 import {
@@ -9,6 +10,10 @@ import { getDesignProjectSummaryForUser } from "@/db/repositories/design-project
 import { getLatestSyncEventIds } from "@/db/repositories/events-repo";
 import { listParentFeatureKeys } from "@/db/repositories/features-repo";
 import { getPrdCompletenessForProject } from "@/db/repositories/prd-repo";
+import {
+  listProjectAttachmentMetaForProject,
+  listProjectAttachmentsForProject,
+} from "@/db/repositories/project-attachments-repo";
 import { getProjectForUser } from "@/db/repositories/projects-repo";
 import { countQuestionsForProject } from "@/db/repositories/questions-repo";
 import { listTasksForProject } from "@/db/repositories/tasks-repo";
@@ -55,6 +60,7 @@ export const getProjectStatusTool: McpToolDefinition<
       syncEvents,
       designSummary,
       tasksList,
+      attachmentMeta,
     ] = await Promise.all([
       countQuestionsForProject(project.id),
       getPrdCompletenessForProject(project.id),
@@ -63,6 +69,7 @@ export const getProjectStatusTool: McpToolDefinition<
       getLatestSyncEventIds(project.id),
       getDesignProjectSummaryForUser(ctx.auth.userId, project.id),
       listTasksForProject(ctx.auth.userId, project.id),
+      listProjectAttachmentMetaForProject(ctx.auth.userId, project.id),
     ]);
 
     const designInfo = designSummary?.design
@@ -120,6 +127,17 @@ export const getProjectStatusTool: McpToolDefinition<
       events: syncEvents,
     });
 
+    const needsInlineIdeaAttachments =
+      attachmentMeta.length > 0 &&
+      (project.stage === "idea" ||
+        (project.stage === "questions" && !hasQuestions));
+    const ideaAttachmentsPayload = needsInlineIdeaAttachments
+      ? buildMcpProjectAttachmentPayload(
+          await listProjectAttachmentsForProject(ctx.auth.userId, project.id),
+          { source: "idea" },
+        )
+      : null;
+
     return formatMcpSuccess({
       summary: syncState.needsSync
         ? `Status project "${project.title}": tahap ${project.stage} (ada pembaruan perlu disinkronkan ke PRD/Task).`
@@ -133,6 +151,16 @@ export const getProjectStatusTool: McpToolDefinition<
         storage_mode: project.storageMode ?? null,
         template: project.templateSlug,
         template_detail: templateDetail,
+        project_attachments: attachmentMeta.map((a) => ({
+          id: a.id,
+          filename: a.filename,
+          kind: a.kind,
+          mime_type: a.mimeType,
+          size_bytes: a.sizeBytes,
+        })),
+        ...(ideaAttachmentsPayload
+          ? { idea_attachments: ideaAttachmentsPayload.items }
+          : {}),
         counts,
         answers_submitted: answersSubmitted,
         structure_approved: structureApproved,
@@ -171,12 +199,17 @@ export const getProjectStatusTool: McpToolDefinition<
         tasksWaitingDesign,
         tasksDesignChanged,
         unlinkedDesignPages,
+        hasAttachments: attachmentMeta.length > 0,
         answerUrl: `${ctx.appBaseUrl}/app/p/${project.id}/questions`,
         mapUrl: `${ctx.appBaseUrl}/app/p/${project.id}/map`,
         prdUrl: `${ctx.appBaseUrl}/app/p/${project.id}/prd`,
         tasksUrl: `${ctx.appBaseUrl}/app/p/${project.id}/tasks`,
         designUrl: `${ctx.appBaseUrl}/designkit/p/${project.id}`,
       }),
+      extraContent:
+        ideaAttachmentsPayload && ideaAttachmentsPayload.imageBlocks.length > 0
+          ? ideaAttachmentsPayload.imageBlocks
+          : undefined,
     });
   },
 };

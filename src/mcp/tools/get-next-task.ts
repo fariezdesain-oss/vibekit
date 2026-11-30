@@ -1,6 +1,10 @@
 import { assertAllowedStageForTool, stageAtLeast } from "@/core/state-machine";
 import { getProjectForUser } from "@/db/repositories/projects-repo";
 import { claimNextTaskTx } from "@/db/repositories/tasks-repo";
+import {
+  buildFoundationDesignRules,
+  buildTaskUiImplementationRules,
+} from "@/design/task-handoff";
 import { projectIdInputSchema } from "@/lib/schemas/project";
 import { formatMcpError, formatMcpSuccess } from "@/mcp/format";
 import {
@@ -89,30 +93,45 @@ export const getNextTaskTool: McpToolDefinition<typeof projectIdInputSchema> = {
 
     const rules = [...getImplementationRules(project.language)];
     if (claimed.context.design) {
+      const d = claimed.context.design;
       rules.push(
-        "Implementasikan UI mengikuti desain: struktur, teks, urutan bagian, dan token dari DESIGN.md. Terjemahkan variabel --vk-* ke sistem styling proyek. Jangan menambah elemen yang tidak ada di desain tanpa alasan. Pratinjau desain adalah HTML; untuk Mobile (Expo) ikuti token dan struktur, bukan menyalin HTML mentah.",
+        ...buildTaskUiImplementationRules({
+          language: project.language,
+          platforms: project.platforms ?? [],
+          designPlatform: d.platform,
+          isCustomStyle: d.is_custom_style,
+          styleName: d.ui_style_name,
+          effectLevel: d.effect_level,
+          motionPackages: d.motion_stack.packages,
+          pageKey: d.page.key,
+          htmlOmitted: d.page.html_omitted,
+        }),
       );
-      if (
-        shouldApplyReactWebUiGuidance(
-          project.platforms ?? [],
-          claimed.context.design.platform,
-        )
-      ) {
-        rules.push(
-          project.language === "en"
-            ? "Web UI Implementation Standard (unless PRD/template specifies a non-React stack like Astro/Flutter): build with React Functional Components + TypeScript, Tailwind CSS exclusively, 'lucide-react' icons, 'framer-motion' for subtle transitions and micro-interactions (respecting prefers-reduced-motion), and clean shadcn/ui-style components faithfully translating the DesignKit layout, visual style, and --vk-* tokens."
-            : "Standar Implementasi UI Web (kecuali PRD/template menetapkan stack non-React seperti Astro/Flutter): gunakan React Functional Components + TypeScript, styling eksklusif Tailwind CSS, ikon dari 'lucide-react', animasi halus & micro-interactions dari 'framer-motion' (hormati prefers-reduced-motion), serta komponen bersih bergaya shadcn/ui (border 1px, sudut membulat, kontras tinggi, dukungan dark/light) sambil menerjemahkan tata letak, gaya visual, dan token --vk-* dari DESIGN.md secara setia.",
-        );
-      }
-      if (claimed.context.design.page.html_omitted) {
-        rules.push(
-          `HTML halaman "${claimed.context.design.page.key}" > 40 KB sehingga tidak disisipkan langsung. Panggil get_task_design dengan page_key="${claimed.context.design.page.key}" untuk membaca HTML lengkapnya.`,
-        );
-      }
+    } else if (claimed.context.designFoundation) {
+      const df = claimed.context.designFoundation;
+      rules.push(
+        ...buildFoundationDesignRules({
+          language: project.language,
+          isCustomStyle: df.is_custom_style,
+          styleName: df.ui_style_name,
+          motionPackages: df.motion_stack.packages,
+          hasSharedCss: Boolean(df.shared_css),
+          hasPatternCss: Boolean(df.pattern_css),
+        }),
+      );
     }
+
     if (claimed.context.deletedDesignPageWarning) {
       rules.push(
         "Peringatan: halaman desain tertaut pada task ini sudah dihapus di DesignKit, sehingga task dikerjakan tanpa gerbang desain.",
+      );
+    }
+    const projectAttachmentMetas = claimed.context.projectAttachments ?? [];
+    if (projectAttachmentMetas.length > 0) {
+      rules.push(
+        project.language === "en"
+          ? "Idea attachments exist on this project (listed in context.project_attachments); call get_project_attachments if you need their raw extracted specs, data, or images."
+          : "Project ini memiliki lampiran Ide (lihat daftar di context.project_attachments); panggil get_project_attachments jika memerlukan spesifikasi, data mentah, atau gambar aslinya.",
       );
     }
     if (claimed.isFirstTask) {
@@ -160,6 +179,20 @@ export const getNextTaskTool: McpToolDefinition<typeof projectIdInputSchema> = {
             ? { repo_url: claimed.context.templateRepoUrl }
             : {},
           ...(claimed.context.design ? { design: claimed.context.design } : {}),
+          ...(claimed.context.designFoundation
+            ? { design_foundation: claimed.context.designFoundation }
+            : {}),
+          ...(projectAttachmentMetas.length > 0
+            ? {
+                project_attachments: projectAttachmentMetas.map((a) => ({
+                  id: a.id,
+                  filename: a.filename,
+                  kind: a.kind,
+                  mime_type: a.mimeType,
+                  size_bytes: a.sizeBytes,
+                })),
+              }
+            : {}),
           rules,
         },
       },
@@ -167,4 +200,3 @@ export const getNextTaskTool: McpToolDefinition<typeof projectIdInputSchema> = {
     });
   },
 };
-

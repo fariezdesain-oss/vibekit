@@ -1,5 +1,6 @@
 import { assertAllowedStageForTool, stageAtLeast } from "@/core/state-machine";
 import { upsertPrdSectionTx } from "@/db/repositories/prd-repo";
+import { listProjectAttachmentMetaForProject } from "@/db/repositories/project-attachments-repo";
 import { getProjectForUser } from "@/db/repositories/projects-repo";
 import { savePrdSectionSchema } from "@/lib/schemas/prd";
 import { formatMcpError, formatMcpSuccess } from "@/mcp/format";
@@ -73,6 +74,10 @@ export const savePrdSectionTool: McpToolDefinition<
 
     const prdUrl = `${ctx.appBaseUrl}/app/p/${project.id}/prd`;
     const designUrl = `${ctx.appBaseUrl}/designkit/p/${project.id}`;
+    const attachmentMeta =
+      saved.missing.length > 0
+        ? await listProjectAttachmentMetaForProject(ctx.auth.userId, project.id)
+        : [];
     return formatMcpSuccess({
       summary: `Bagian PRD "${saved.section}" (v${saved.version}) tersimpan untuk "${project.title}".`,
       data: {
@@ -91,6 +96,7 @@ export const savePrdSectionTool: McpToolDefinition<
           prdApproved:
             Boolean(project.prdApprovedAt) ||
             stageAtLeast(project.stage, "tasks"),
+          hasAttachments: attachmentMeta.length > 0,
         },
       ),
     });

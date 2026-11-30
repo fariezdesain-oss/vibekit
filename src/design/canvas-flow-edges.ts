@@ -1,7 +1,7 @@
 import { parseFragment, type DefaultTreeAdapterTypes } from "parse5";
-import type { DesignPageViewItem } from "@/components/design/PlanEditor";
 import type { FlowEdge } from "@/design/canvas-flow";
 import { resolveDummyTargetPage } from "@/design/inspector-helpers";
+import type { DesignPageViewItem } from "@/design/types";
 
 type Node = DefaultTreeAdapterTypes.Node;
 type Element = DefaultTreeAdapterTypes.Element;

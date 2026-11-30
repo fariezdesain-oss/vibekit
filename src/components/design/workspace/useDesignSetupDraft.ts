@@ -1,0 +1,385 @@
+"use client";
+
+import { useRouter } from "next/navigation";
+import { useCallback, useEffect, useMemo, useState } from "react";
+import type { DesignFoundationSeed } from "@/design/foundations/catalog";
+import {
+  isCustomDesignUiStyle,
+  resolveDesignUiStylePattern,
+  type DesignUiStyleSelection,
+} from "@/design/styles/catalog";
+import { renderBackgroundPatternCss } from "@/design/styles/pattern-css";
+import {
+  buildCatalogGoogleFontsHref,
+  resolveDesignTokens,
+} from "@/design/tokens";
+import type { DesignPageViewItem } from "@/design/types";
+import {
+  AppFetchError,
+  DEFAULT_MUTATION_TIMEOUT_MS,
+  fetchWithTimeout,
+  notifySessionExpired,
+  readApiErrorMessage,
+} from "@/lib/http-client";
+import type {
+  DesignBackgroundPatternTone,
+  DesignColorMode,
+  DesignPagePatternEntry,
+  DesignTokensOverride,
+} from "@/lib/schemas/design";
+
+export function useDesignSetupDraft(params: {
+  projectId: string;
+  foundationSlug: string | null;
+  tokensOverride: DesignTokensOverride | null;
+  uiStyle: DesignUiStyleSelection;
+  foundations: readonly DesignFoundationSeed[];
+  localPages: readonly DesignPageViewItem[];
+  onSetBusy: (busy: boolean) => void;
+  onActionError: (msg: string | null) => void;
+}) {
+  const {
+    projectId,
+    foundationSlug,
+    tokensOverride,
+    uiStyle,
+    foundations,
+    localPages,
+    onSetBusy,
+    onActionError,
+  } = params;
+  const router = useRouter();
+
+  const [setupEditorOpen, setSetupEditorOpen] = useState(false);
+  const [patternEditorOpen, setPatternEditorOpen] = useState(false);
+  const [draftFoundationSlug, setDraftFoundationSlug] = useState<string | null>(
+    foundationSlug ?? null,
+  );
+  const [draftUiStyle, setDraftUiStyle] =
+    useState<DesignUiStyleSelection>(uiStyle);
+  const [draftBackgroundPattern, setDraftBackgroundPattern] = useState<string>(
+    tokensOverride?.backgroundPattern ?? "none",
+  );
+  const [draftBackgroundPatternTone, setDraftBackgroundPatternTone] =
+    useState<DesignBackgroundPatternTone>(
+      tokensOverride?.backgroundPatternTone ?? "neutral",
+    );
+  const [draftPatternCombo, setDraftPatternCombo] = useState<
+    DesignPagePatternEntry[]
+  >(() => [...(tokensOverride?.backgroundPatternCombo ?? [])]);
+  const [draftColorMode, setDraftColorMode] = useState<DesignColorMode>(() =>
+    resolveDesignTokens(
+      foundationSlug
+        ? (foundations.find((f) => f.slug === foundationSlug) ?? null)
+        : null,
+      tokensOverride,
+      uiStyle,
+    ).mode,
+  );
+
+  const savedFoundationSlug = foundationSlug ?? null;
+  const savedBackgroundPattern = tokensOverride?.backgroundPattern ?? "none";
+  const savedBackgroundPatternTone: DesignBackgroundPatternTone =
+    tokensOverride?.backgroundPatternTone ?? "neutral";
+  const savedPatternCombo = useMemo(
+    () => tokensOverride?.backgroundPatternCombo ?? [],
+    [tokensOverride?.backgroundPatternCombo],
+  );
+  const savedColorMode: DesignColorMode = useMemo(
+    () =>
+      resolveDesignTokens(
+        savedFoundationSlug
+          ? (foundations.find((f) => f.slug === savedFoundationSlug) ?? null)
+          : null,
+        tokensOverride,
+        uiStyle,
+      ).mode,
+    [foundations, savedFoundationSlug, tokensOverride, uiStyle],
+  );
+
+  const syncSetupDraftToSaved = useCallback(() => {
+    setDraftFoundationSlug(savedFoundationSlug);
+    setDraftUiStyle(uiStyle);
+    setDraftBackgroundPattern(savedBackgroundPattern);
+    setDraftBackgroundPatternTone(savedBackgroundPatternTone);
+    setDraftPatternCombo([...savedPatternCombo]);
+    setDraftColorMode(savedColorMode);
+  }, [
+    savedBackgroundPattern,
+    savedBackgroundPatternTone,
+    savedColorMode,
+    savedFoundationSlug,
+    savedPatternCombo,
+    uiStyle,
+  ]);
+
+  useEffect(() => {
+    if (!patternEditorOpen) return;
+    function onKeyDown(e: KeyboardEvent) {
+      if (e.key === "Escape") {
+        setPatternEditorOpen(false);
+      }
+    }
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [patternEditorOpen]);
+
+  const catalogFontsHref = useMemo(
+    () =>
+      foundations.length > 0
+        ? buildCatalogGoogleFontsHref(foundations)
+        : null,
+    [foundations],
+  );
+
+  const draftFoundation = useMemo(
+    () =>
+      draftFoundationSlug
+        ? (foundations.find((f) => f.slug === draftFoundationSlug) ?? null)
+        : null,
+    [foundations, draftFoundationSlug],
+  );
+
+  const draftPattern = useMemo(
+    () => resolveDesignUiStylePattern(draftUiStyle, draftBackgroundPattern),
+    [draftUiStyle, draftBackgroundPattern],
+  );
+
+  const draftPreviewTokens = useMemo(
+    () =>
+      resolveDesignTokens(
+        draftFoundation,
+        { ...(tokensOverride ?? {}), colorMode: draftColorMode },
+        draftUiStyle,
+      ),
+    [draftFoundation, tokensOverride, draftColorMode, draftUiStyle],
+  );
+
+  const activeProjectFoundation = useMemo(
+    () =>
+      foundationSlug
+        ? (foundations.find((f) => f.slug === foundationSlug) ?? null)
+        : null,
+    [foundations, foundationSlug],
+  );
+
+  const activeProjectPattern = useMemo(
+    () =>
+      resolveDesignUiStylePattern(
+        uiStyle,
+        tokensOverride?.backgroundPattern,
+      ),
+    [uiStyle, tokensOverride?.backgroundPattern],
+  );
+
+  const activeProjectTokens = useMemo(
+    () => resolveDesignTokens(activeProjectFoundation, tokensOverride, uiStyle),
+    [activeProjectFoundation, tokensOverride, uiStyle],
+  );
+
+  const overriddenPageCount = useMemo(
+    () =>
+      localPages.filter((p) =>
+        Boolean(tokensOverride?.pageBackgroundPatterns?.[p.key]),
+      ).length,
+    [localPages, tokensOverride?.pageBackgroundPatterns],
+  );
+
+  const isCustomStyle = isCustomDesignUiStyle(uiStyle);
+  const isDraftCustomStyle = isCustomDesignUiStyle(draftUiStyle);
+
+  const liveProjectPatternPreview = useMemo(() => {
+    if (!patternEditorOpen && !setupEditorOpen) return null;
+    const targetUiStyle = setupEditorOpen ? draftUiStyle : uiStyle;
+    if (targetUiStyle !== uiStyle || isCustomDesignUiStyle(targetUiStyle)) {
+      return null;
+    }
+    const pat = resolveDesignUiStylePattern(targetUiStyle, draftBackgroundPattern);
+    return {
+      patternId: pat.id,
+      tone: draftBackgroundPatternTone,
+      css: renderBackgroundPatternCss({
+        uiStyle: targetUiStyle,
+        patternId: pat.id,
+        tone: draftBackgroundPatternTone,
+      }),
+    };
+  }, [
+    patternEditorOpen,
+    setupEditorOpen,
+    draftUiStyle,
+    uiStyle,
+    draftBackgroundPattern,
+    draftBackgroundPatternTone,
+  ]);
+
+  const handleSelectDraftStyle = useCallback(
+    (nextStyle: DesignUiStyleSelection) => {
+      setDraftUiStyle(nextStyle);
+      if (isCustomDesignUiStyle(nextStyle)) {
+        setDraftBackgroundPattern("none");
+        setDraftPatternCombo([]);
+        return;
+      }
+      const compatible = resolveDesignUiStylePattern(
+        nextStyle,
+        draftBackgroundPattern,
+      );
+      if (compatible.id !== draftBackgroundPattern) {
+        setDraftBackgroundPattern(compatible.id);
+      }
+    },
+    [draftBackgroundPattern],
+  );
+
+  const patchDesignSetup = useCallback(
+    async (
+      payload: Record<string, unknown>,
+      fallbackError: string,
+    ): Promise<boolean> => {
+      onSetBusy(true);
+      onActionError(null);
+      try {
+        const res = await fetchWithTimeout(
+          `/api/designkit/projects/${projectId}`,
+          {
+            method: "PATCH",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify(payload),
+          },
+          DEFAULT_MUTATION_TIMEOUT_MS,
+        );
+        if (res.status === 401) {
+          notifySessionExpired();
+          onActionError("Sesi login Anda telah berakhir. Silakan masuk kembali.");
+          return false;
+        }
+        if (!res.ok) {
+          onActionError(await readApiErrorMessage(res, fallbackError));
+          return false;
+        }
+        router.refresh();
+        return true;
+      } catch (err) {
+        onActionError(
+          err instanceof AppFetchError && err.kind === "timeout"
+            ? "Permintaan ke server melebihi batas waktu. Coba lagi."
+            : "Gagal terhubung ke server.",
+        );
+        return false;
+      } finally {
+        onSetBusy(false);
+      }
+    },
+    [onActionError, onSetBusy, projectId, router],
+  );
+
+  const handleSaveSetupUpdate = useCallback(async () => {
+    const nextOverride: DesignTokensOverride = {
+      ...(tokensOverride ?? {}),
+      colorMode: draftColorMode,
+      backgroundPattern: draftPattern.id,
+      backgroundPatternTone: draftBackgroundPatternTone,
+      backgroundPatternCombo: draftPatternCombo,
+    };
+    const ok = await patchDesignSetup(
+      {
+        foundation_slug: draftFoundationSlug,
+        ui_style: draftUiStyle,
+        tokens_override: nextOverride,
+      },
+      "Gagal memperbarui Palet Warna, Gaya UI/UX, dan Pola Latar.",
+    );
+    if (ok) {
+      setSetupEditorOpen(false);
+    }
+  }, [
+    draftBackgroundPatternTone,
+    draftColorMode,
+    draftFoundationSlug,
+    draftPattern.id,
+    draftPatternCombo,
+    draftUiStyle,
+    patchDesignSetup,
+    tokensOverride,
+  ]);
+
+  const handleSavePatternOnlyUpdate = useCallback(async () => {
+    const baseOverride: DesignTokensOverride = tokensOverride
+      ? { ...tokensOverride }
+      : {};
+    delete baseOverride.pageBackgroundPatterns;
+    const nextOverride: DesignTokensOverride = {
+      ...baseOverride,
+      backgroundPattern: draftPattern.id,
+      backgroundPatternTone: draftBackgroundPatternTone,
+      backgroundPatternCombo: draftPatternCombo,
+    };
+    const ok = await patchDesignSetup(
+      { tokens_override: nextOverride },
+      "Gagal memperbarui Pola Latar proyek.",
+    );
+    if (ok) {
+      setPatternEditorOpen(false);
+    }
+  }, [
+    draftBackgroundPatternTone,
+    draftPattern.id,
+    draftPatternCombo,
+    patchDesignSetup,
+    tokensOverride,
+  ]);
+
+  const handleSavePagePatternOverride = useCallback(
+    async (
+      pageKey: string,
+      nextEntry: DesignPagePatternEntry | null,
+    ): Promise<boolean> => {
+      return patchDesignSetup(
+        {
+          page_background_pattern_patch: {
+            page_key: pageKey,
+            entry: nextEntry,
+          },
+        },
+        "Gagal memperbarui Pola Latar halaman.",
+      );
+    },
+    [patchDesignSetup],
+  );
+
+  return {
+    setupEditorOpen,
+    setSetupEditorOpen,
+    patternEditorOpen,
+    setPatternEditorOpen,
+    draftFoundationSlug,
+    setDraftFoundationSlug,
+    draftUiStyle,
+    draftBackgroundPattern,
+    setDraftBackgroundPattern,
+    draftBackgroundPatternTone,
+    setDraftBackgroundPatternTone,
+    draftPatternCombo,
+    setDraftPatternCombo,
+    draftColorMode,
+    setDraftColorMode,
+    savedColorMode,
+    syncSetupDraftToSaved,
+    catalogFontsHref,
+    draftFoundation,
+    draftPattern,
+    draftPreviewTokens,
+    activeProjectFoundation,
+    activeProjectPattern,
+    activeProjectTokens,
+    overriddenPageCount,
+    isCustomStyle,
+    isDraftCustomStyle,
+    liveProjectPatternPreview,
+    handleSelectDraftStyle,
+    handleSaveSetupUpdate,
+    handleSavePatternOnlyUpdate,
+    handleSavePagePatternOverride,
+  };
+}

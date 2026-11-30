@@ -3,10 +3,11 @@
 Dokumen ini mencatat dukungan transport Streamable HTTP, autentikasi Bearer header, hasil uji `tools/list`, serta fallback jembatan `mcp-remote` untuk tiap agent harness.
 
 ## Spesifikasi Endpoint VibeKit
-- **URL:** `https://<domain>/api/mcp` (lokal: `http://localhost:3000/api/mcp`)
-- **Transport:** MCP Streamable HTTP (`stateless`, `enableJsonResponse: true`)
+- **URL Bearer Token:** `https://<domain>/api/mcp` (`vibekit`) dan `https://<domain>/api/designkit/mcp` (`designkit`) — lokal: `http://localhost:3000/api/mcp`
+- **URL OAuth 2.1 (Konektor Cloud / Single-Connector):** `https://<domain>/api/oauth/all/mcp` (gabungan 28 tool VibeKit + DesignKit), `https://<domain>/api/oauth/mcp`, dan `https://<domain>/api/oauth/designkit/mcp`
+- **Transport:** MCP Streamable HTTP (`stateless`, `enableJsonResponse: true`, `maxDuration = 300`)
 - **Header Wajib:**
-  - `Authorization: Bearer vk_<token>`
+  - `Authorization: Bearer vk_<token>` (atau `Bearer vko_<oauth_access_token>` untuk endpoint OAuth)
   - `Content-Type: application/json`
   - `Accept: application/json, text/event-stream`
 

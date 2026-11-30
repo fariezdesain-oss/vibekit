@@ -3,6 +3,7 @@ import { AppHeader } from "@/components/layout/AppHeader";
 import { QuestionForm } from "@/components/questions/QuestionForm";
 import { getLatestEventId } from "@/db/repositories/events-repo";
 import { getProjectStructure } from "@/db/repositories/features-repo";
+import { listProjectAttachmentMetaForProject } from "@/db/repositories/project-attachments-repo";
 import { getProjectSyncStateForProject } from "@/db/repositories/project-sync-repo";
 import { listQuestionsWithAnswers } from "@/db/repositories/questions-repo";
 import { isValidUuid } from "@/lib/api-response";
@@ -26,10 +27,11 @@ export default async function ProjectQuestionsPage({
   if (!isValidUuid(id)) {
     notFound();
   }
-  const [data, structureData, latestEventId] = await Promise.all([
+  const [data, structureData, latestEventId, attachments] = await Promise.all([
     listQuestionsWithAnswers(session.user.id, id),
     getProjectStructure(session.user.id, id),
     getLatestEventId(session.user.id, id),
+    listProjectAttachmentMetaForProject(session.user.id, id),
   ]);
   if (!data) {
     notFound();
@@ -65,6 +67,7 @@ export default async function ProjectQuestionsPage({
         platforms={data.project.platforms ?? []}
         storageMode={data.project.storageMode ?? null}
         questions={data.items}
+        initialAttachments={attachments}
         initialLatestEventId={latestEventId}
       />
     </div>

@@ -5,9 +5,11 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { WaitingAgentBanner } from "@/components/layout/WaitingAgentBanner";
+import { PersistedProjectAttachmentPanel } from "@/components/projects/ProjectAttachmentPicker";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
+import type { ProjectAttachmentMeta } from "@/core/project-attachment-meta";
 import type { ProjectStage } from "@/core/state-machine";
 import {
   getPlatformLabel,
@@ -73,6 +75,7 @@ export function QuestionForm({
   platforms = [],
   storageMode = null,
   questions,
+  initialAttachments = [],
   initialLatestEventId,
 }: {
   projectId: string;
@@ -83,6 +86,7 @@ export function QuestionForm({
   platforms?: TargetPlatform[];
   storageMode?: StorageMode | null;
   questions: QuestionWithAnswerItem[];
+  initialAttachments?: ProjectAttachmentMeta[];
   initialLatestEventId?: number;
 }) {
   const router = useRouter();
@@ -245,6 +249,10 @@ export function QuestionForm({
     return (
       <div className="mx-auto w-full max-w-3xl px-3 py-5 sm:px-4 sm:py-10 space-y-4 sm:space-y-6">
         {preferenceChips}
+        <PersistedProjectAttachmentPanel
+          projectId={projectId}
+          initialAttachments={initialAttachments}
+        />
         <WaitingAgentBanner
           projectId={projectId}
           status={bannerState.status}
@@ -542,6 +550,11 @@ export function QuestionForm({
       </div>
 
       {preferenceChips}
+
+      <PersistedProjectAttachmentPanel
+        projectId={projectId}
+        initialAttachments={initialAttachments}
+      />
 
       <div className="space-y-4 sm:space-y-7">
         {questions.map((q, index) => {

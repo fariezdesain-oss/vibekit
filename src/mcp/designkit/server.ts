@@ -1,15 +1,4 @@
-import { Server } from "@modelcontextprotocol/sdk/server/index.js";
-import { toJsonSchemaCompat } from "@modelcontextprotocol/sdk/server/zod-json-schema-compat.js";
-import type { AnyObjectSchema } from "@modelcontextprotocol/sdk/server/zod-compat.js";
-import {
-  CallToolRequestSchema,
-  ErrorCode,
-  ListResourcesRequestSchema,
-  ListResourceTemplatesRequestSchema,
-  ListToolsRequestSchema,
-  McpError,
-  ReadResourceRequestSchema,
-} from "@modelcontextprotocol/sdk/types.js";
+import type { Server } from "@modelcontextprotocol/sdk/server/index.js";
 import {
   listDesignKitResourceTemplates,
   readDesignKitResource,
@@ -25,10 +14,10 @@ import { resolveDesignCommentTool } from "@/mcp/designkit/tools/resolve-design-c
 import { saveDesignNotesTool } from "@/mcp/designkit/tools/save-design-notes";
 import { saveDesignPageTool } from "@/mcp/designkit/tools/save-design-page";
 import { saveDesignPlanTool } from "@/mcp/designkit/tools/save-design-plan";
-import { formatMcpError, formatZodMcpError } from "@/mcp/format";
+import { createMcpServerFromRegistry } from "@/mcp/server-factory";
 import type { McpToolDefinition, McpToolExecutionContext } from "@/mcp/types";
 
-const DESIGNKIT_TOOLS: McpToolDefinition[] = [
+export const DESIGNKIT_TOOLS: McpToolDefinition[] = [
   getDesignStatusTool as unknown as McpToolDefinition,
   getDesignContextTool as unknown as McpToolDefinition,
   saveDesignPlanTool as unknown as McpToolDefinition,
@@ -45,125 +34,42 @@ const DESIGNKIT_TOOLS: McpToolDefinition[] = [
 export function createDesignKitMcpServer(
   ctx: McpToolExecutionContext,
 ): Server {
-  const server = new Server(
-    { name: "designkit", version: "0.1.0" },
+  return createMcpServerFromRegistry(
     {
-      capabilities: {
-        tools: {},
-        resources: {},
-      },
-    },
-  );
+      serverName: "designkit",
+      productLabel: "DesignKit",
+      connectPath: "/designkit/connect",
+      tools: DESIGNKIT_TOOLS,
+      async listResources(execCtx) {
+        const scopedId = execCtx.auth.scopedProjectId?.toLowerCase() ?? null;
+        if (execCtx.deps.listDesignProjects) {
+          const designProjectsList = await execCtx.deps.listDesignProjects(
+            execCtx.auth.userId,
+            execCtx.auth.scopedProjectId,
+          );
+          return designProjectsList.map((p) => ({
+            uri: `vibekit://project/${p.id}/design-md`,
+            name: `${p.title} - DESIGN.md`,
+            mimeType: "text/markdown",
+          }));
+        }
 
-  const toolMap = new Map<string, McpToolDefinition>(
-    DESIGNKIT_TOOLS.map((tool) => [tool.name, tool]),
-  );
-
-  server.setRequestHandler(ListToolsRequestSchema, async () => ({
-    tools: DESIGNKIT_TOOLS.map((tool) => ({
-      name: tool.name,
-      description: tool.description,
-      inputSchema: toJsonSchemaCompat(
-        tool.inputSchema as unknown as AnyObjectSchema,
-        { strictUnions: true, pipeStrategy: "input" },
-      ) as {
-        type: "object";
-        properties?: Record<string, object>;
-        required?: string[];
-      },
-    })),
-  }));
-
-  server.setRequestHandler(CallToolRequestSchema, async (request) => {
-    const tool = toolMap.get(request.params.name);
-    if (!tool) {
-      return formatMcpError({
-        code: "NOT_FOUND",
-        problem: `Tool "${request.params.name}" tidak ditemukan di DesignKit.`,
-        fix: "Panggil tools/list untuk melihat daftar tool DesignKit yang tersedia.",
-      });
-    }
-
-    const parsed = tool.inputSchema.safeParse(request.params.arguments ?? {});
-    if (!parsed.success) {
-      return formatZodMcpError(parsed.error, tool.fixHint, tool.example);
-    }
-
-    const maybeProjectId = (parsed.data as { project_id?: string }).project_id;
-    if (
-      ctx.auth.scopedProjectId &&
-      maybeProjectId &&
-      maybeProjectId.toLowerCase() !== ctx.auth.scopedProjectId.toLowerCase()
-    ) {
-      return formatMcpError({
-        code: "NOT_FOUND",
-        problem: "Token API ini tidak memiliki akses ke project tersebut.",
-        fix: `Gunakan project_id ${ctx.auth.scopedProjectId} atau buat token user-wide baru di /designkit/connect.`,
-      });
-    }
-
-    try {
-      return await tool.execute(parsed.data, ctx);
-    } catch (err) {
-      console.error("[designkit/mcp] tool execution error", {
-        tool: request.params.name,
-        err,
-      });
-      return formatMcpError({
-        code: "CONFLICT",
-        problem: `Terjadi kesalahan internal saat menjalankan tool "${request.params.name}".`,
-        fix: "Periksa input lalu ulangi pemanggilan tool; jika berulang, periksa log server.",
-      });
-    }
-  });
-
-  server.setRequestHandler(ListResourcesRequestSchema, async () => {
-    const scopedId = ctx.auth.scopedProjectId?.toLowerCase() ?? null;
-    if (ctx.deps.listDesignProjects) {
-      const designProjectsList = await ctx.deps.listDesignProjects(
-        ctx.auth.userId,
-        ctx.auth.scopedProjectId,
-      );
-      return {
-        resources: designProjectsList.map((p) => ({
+        const projects = await execCtx.deps.listProjects(
+          execCtx.auth.userId,
+          execCtx.auth.scopedProjectId,
+        );
+        const visible = scopedId
+          ? projects.filter((p) => p.id.toLowerCase() === scopedId)
+          : projects;
+        return visible.map((p) => ({
           uri: `vibekit://project/${p.id}/design-md`,
           name: `${p.title} - DESIGN.md`,
           mimeType: "text/markdown",
-        })),
-      };
-    }
-
-    const projects = await ctx.deps.listProjects(
-      ctx.auth.userId,
-      ctx.auth.scopedProjectId,
-    );
-    const visible = scopedId
-      ? projects.filter((p) => p.id.toLowerCase() === scopedId)
-      : projects;
-    return {
-      resources: visible.map((p) => ({
-        uri: `vibekit://project/${p.id}/design-md`,
-        name: `${p.title} - DESIGN.md`,
-        mimeType: "text/markdown",
-      })),
-    };
-  });
-
-  server.setRequestHandler(ListResourceTemplatesRequestSchema, async () => ({
-    resourceTemplates: listDesignKitResourceTemplates(),
-  }));
-
-  server.setRequestHandler(ReadResourceRequestSchema, async (request) => {
-    try {
-      return await readDesignKitResource(request.params.uri, ctx.auth);
-    } catch (err) {
-      if (err instanceof McpError) throw err;
-      throw new McpError(
-        ErrorCode.InvalidParams,
-        err instanceof Error ? err.message : "Resource tidak dapat dibaca.",
-      );
-    }
-  });
-
-  return server;
+        }));
+      },
+      listResourceTemplates: listDesignKitResourceTemplates,
+      readResource: readDesignKitResource,
+    },
+    ctx,
+  );
 }

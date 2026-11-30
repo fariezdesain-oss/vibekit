@@ -22,11 +22,14 @@ export interface DesignStatusSummaryInput {
 }
 
 export interface InstructionPack {
-  startProjectSteps: (projectId: string) => string[];
+  startProjectSteps: (
+    projectId: string,
+    options?: { hasAttachments?: boolean },
+  ) => string[];
   saveQuestionsNextSteps: (answerUrl: string) => string[];
   pendingAnswersSteps: (answerUrl: string) => string[];
   fetchAnswersStep: (projectId: string) => string;
-  answeredAnswersSteps: () => string[];
+  answeredAnswersSteps: (options?: { hasAttachments?: boolean }) => string[];
   saveStructureNextSteps: (
     mapUrl?: string,
     options?: { structureApproved?: boolean },
@@ -35,9 +38,12 @@ export interface InstructionPack {
     missing: string[],
     prdUrl?: string,
     designUrl?: string,
-    options?: { prdApproved?: boolean },
+    options?: { prdApproved?: boolean; hasAttachments?: boolean },
   ) => string[];
-  prdReadyForTasksSteps: (hasDesign?: boolean) => string[];
+  prdReadyForTasksSteps: (
+    hasDesign?: boolean,
+    options?: { hasAttachments?: boolean },
+  ) => string[];
   prdCompleteWithDoneDesignSteps: (prdUrl: string, designUrl: string) => string[];
   designInProgressBeforeTasksSteps: (
     design: DesignStatusSummaryInput,
