@@ -7,13 +7,13 @@ import {
 } from "@/core/design-references";
 import {
   addDesignReferencesTx,
-  listDesignReferencesForProject,
-  toDesignReferenceMeta,
+  listDesignReferenceMetaForProject,
 } from "@/db/repositories/design-references-repo";
 import { getProjectForUser } from "@/db/repositories/projects-repo";
 import { apiError, isValidUuid } from "@/lib/api-response";
 import { requireSession } from "@/lib/auth";
 import { verifySameOriginMutation } from "@/lib/csrf";
+import { buildRateLimitHeaders, checkRateLimit } from "@/lib/ratelimit";
 
 export const runtime = "nodejs";
 
@@ -36,10 +36,14 @@ export async function GET(
     return apiError("NOT_FOUND", "Project tidak ditemukan.", 404);
   }
 
-  const rows = await listDesignReferencesForProject(session.user.id, id);
-  return NextResponse.json({
-    references: rows.map(toDesignReferenceMeta),
-  });
+  const references = await listDesignReferenceMetaForProject(
+    session.user.id,
+    id,
+  );
+  return NextResponse.json(
+    { references },
+    { headers: { "Cache-Control": "private, no-store" } },
+  );
 }
 
 export async function POST(
@@ -54,9 +58,26 @@ export async function POST(
     );
   }
 
-  const session = await requireSession();
+  const session = await requireSession({ disableCookieCache: true });
   if (!session) {
     return apiError("UNAUTHORIZED", "Silakan masuk terlebih dahulu.", 401);
+  }
+
+  const rate = await checkRateLimit(`design-reference:${session.user.id}`, {
+    limit: 30,
+    window: "1 m",
+    prefix: "vibekit:design:references",
+  });
+  if (!rate.allowed) {
+    return NextResponse.json(
+      {
+        error: {
+          code: "RATE_LIMITED",
+          message: "Terlalu banyak unggahan referensi desain. Tunggu sebentar lalu coba lagi.",
+        },
+      },
+      { status: 429, headers: buildRateLimitHeaders(rate.resetAt) },
+    );
   }
 
   const { id } = await context.params;

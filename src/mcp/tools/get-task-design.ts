@@ -123,7 +123,9 @@ export const getTaskDesignTool: McpToolDefinition<typeof getTaskDesignSchema> =
             uiStyle: uiStyleSelection,
             platform: summary.design.platform,
             tokens,
-            hasCustomPalette: Boolean(foundation),
+            hasCustomPalette: Boolean(
+              foundation || summary.design.tokensOverride?.customPalette,
+            ),
             hasPrimaryOverride: Boolean(summary.design.tokensOverride?.primary),
             radiusPreset: summary.design.tokensOverride?.radiusPreset,
           })
@@ -188,13 +190,14 @@ export const getTaskDesignTool: McpToolDefinition<typeof getTaskDesignSchema> =
               },
               language: summary.project.language,
             });
-            const pagePatternCss = include.has("motion")
-              ? buildDesignPatternCssForPage({
-                  uiStyle: uiStyleSelection,
-                  tokensOverride: summary.design!.tokensOverride,
-                  pageKey: p.key,
-                })
-              : undefined;
+            const pagePatternCss =
+              include.has("motion") && pPat.source === "page"
+                ? buildDesignPatternCssForPage({
+                    uiStyle: uiStyleSelection,
+                    tokensOverride: summary.design!.tokensOverride,
+                    pageKey: p.key,
+                  })
+                : undefined;
             return {
               key: p.key,
               title: p.title,

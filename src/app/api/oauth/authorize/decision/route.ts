@@ -18,31 +18,6 @@ import { oauthAuthorizeDecisionSchema } from "@/lib/schemas/oauth";
 export const runtime = "nodejs";
 
 export async function POST(request: Request) {
-  const session = await requireSession({ disableCookieCache: true });
-  if (!session) {
-    return apiError(
-      "UNAUTHORIZED",
-      "Silakan masuk terlebih dahulu sebelum menyetujui akses.",
-      401,
-    );
-  }
-
-  const rate = await checkRateLimit(
-    `oauth-decision:${session.user.id}`,
-    { limit: 30, window: "1 m", prefix: "vibekit:oauth:decision" },
-  );
-  if (!rate.allowed) {
-    return NextResponse.json(
-      {
-        error: {
-          code: "RATE_LIMITED",
-          message: "Terlalu banyak permintaan otorisasi. Tunggu sebentar lalu coba lagi.",
-        },
-      },
-      { status: 429, headers: buildRateLimitHeaders(rate.resetAt) },
-    );
-  }
-
   const contentType = request.headers.get("content-type")?.toLowerCase() ?? "";
   if (!contentType.includes("application/json")) {
     return apiError(
@@ -82,6 +57,37 @@ export async function POST(request: Request) {
     } catch {
       return apiError("FORBIDDEN", "Origin request tidak valid.", 403);
     }
+  }
+
+  const session = await requireSession({ disableCookieCache: true });
+  if (!session) {
+    return apiError(
+      "UNAUTHORIZED",
+      "Silakan masuk terlebih dahulu sebelum menyetujui akses.",
+      401,
+    );
+  }
+
+  const rate = await checkRateLimit(
+    `oauth-decision:${session.user.id}`,
+    { limit: 30, window: "1 m", prefix: "vibekit:oauth:decision" },
+    { failClosedWhenConfigured: true },
+  );
+  if (!rate.allowed) {
+    return NextResponse.json(
+      {
+        error: {
+          code: rate.unavailable ? "INTERNAL_ERROR" : "RATE_LIMITED",
+          message: rate.unavailable
+            ? "Layanan pembatasan laju sedang tidak tersedia. Coba lagi sebentar."
+            : "Terlalu banyak permintaan otorisasi. Tunggu sebentar lalu coba lagi.",
+        },
+      },
+      {
+        status: rate.unavailable ? 503 : 429,
+        headers: buildRateLimitHeaders(rate.resetAt),
+      },
+    );
   }
 
   const body = await parseJsonBody(request);

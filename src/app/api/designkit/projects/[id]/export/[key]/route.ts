@@ -77,7 +77,9 @@ export async function GET(
     radiusPreset: summary.design.tokensOverride?.radiusPreset,
     backgroundPattern: effectivePagePattern.pattern.id,
     backgroundPatternTone: effectivePagePattern.tone,
-    hasCustomPalette: Boolean(foundation),
+    hasCustomPalette: Boolean(
+      foundation || summary.design.tokensOverride?.customPalette,
+    ),
     hasPrimaryOverride: Boolean(summary.design.tokensOverride?.primary),
     sharedCss: summary.design.tokensOverride?.sharedCss ?? null,
     language: summary.project.language,

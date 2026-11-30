@@ -8,6 +8,8 @@ export type DbTransaction = Parameters<Parameters<AppDatabase["transaction"]>[0]
 const POOL_MAX_CONNECTIONS = 5;
 const POOL_CONNECTION_TIMEOUT_MS = 15_000;
 const POOL_IDLE_TIMEOUT_MS = 30_000;
+const POOL_STATEMENT_TIMEOUT_MS = 30_000;
+const POOL_LOCK_TIMEOUT_MS = 10_000;
 
 export function getPoolConfig(databaseUrl?: string): PoolConfig {
   const connectionString = (databaseUrl ?? process.env.DATABASE_URL ?? "").trim();
@@ -21,6 +23,8 @@ export function getPoolConfig(databaseUrl?: string): PoolConfig {
     max: POOL_MAX_CONNECTIONS,
     connectionTimeoutMillis: POOL_CONNECTION_TIMEOUT_MS,
     idleTimeoutMillis: POOL_IDLE_TIMEOUT_MS,
+    statement_timeout: POOL_STATEMENT_TIMEOUT_MS,
+    lock_timeout: POOL_LOCK_TIMEOUT_MS,
   };
 }
 

@@ -18,7 +18,11 @@ import {
   type ResourceTemplate,
 } from "@modelcontextprotocol/sdk/types.js";
 import type { AuthenticatedTokenContext } from "@/db/repositories/tokens-repo";
-import { formatMcpError, formatZodMcpError } from "@/mcp/format";
+import {
+  formatMcpError,
+  formatZodMcpError,
+  McpResourceUserError,
+} from "@/mcp/format";
 import type { McpToolDefinition, McpToolExecutionContext } from "@/mcp/types";
 
 export interface McpServerRegistryConfig {
@@ -134,9 +138,17 @@ export function createMcpServerFromRegistry(
       return await config.readResource(request.params.uri, ctx.auth);
     } catch (err) {
       if (err instanceof McpError) throw err;
+      if (err instanceof McpResourceUserError) {
+        throw new McpError(ErrorCode.InvalidParams, err.message);
+      }
+      console.error(`[${config.serverName}/mcp] resource read error`, {
+        uri: request.params.uri,
+        userId: ctx.auth.userId,
+        message: err instanceof Error ? err.message : String(err),
+      });
       throw new McpError(
-        ErrorCode.InvalidParams,
-        err instanceof Error ? err.message : "Resource tidak dapat dibaca.",
+        ErrorCode.InternalError,
+        "Terjadi kesalahan internal saat membaca resource MCP.",
       );
     }
   });

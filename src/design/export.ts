@@ -156,7 +156,7 @@ export function buildDesignExportZip(params: {
     effectLevel,
     designMd,
   } = artifacts;
-  const hasCustomPalette = Boolean(params.foundation);
+  const hasCustomPalette = Boolean(params.foundation || params.customPalette);
 
   const usedSafeKeys = new Set<string>();
   const resolvedPages = params.pages.map((p) => {

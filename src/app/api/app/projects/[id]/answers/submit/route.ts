@@ -29,6 +29,9 @@ export async function POST(
     return apiError("NOT_FOUND", "Project tidak ditemukan.", 404);
   }
 
-  return NextResponse.json({ project: result.project });
+  return NextResponse.json(
+    { project: result.project },
+    { headers: { "Cache-Control": "private, no-store" } },
+  );
 }
 

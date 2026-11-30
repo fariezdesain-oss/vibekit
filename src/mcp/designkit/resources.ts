@@ -17,6 +17,10 @@ import { renderStyleShowcaseDocument } from "@/design/styles/kit/showcase";
 import { buildDesignKitCssForTask } from "@/design/task-handoff";
 import { resolveDesignTokens } from "@/design/tokens";
 import { isValidUuid } from "@/lib/api-response";
+import {
+  MAX_MCP_INLINE_PAYLOAD_BYTES,
+  McpResourceUserError,
+} from "@/mcp/format";
 
 const DESIGN_MD_RE =
   /^vibekit:\/\/project\/([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})\/design-md$/i;
@@ -84,7 +88,7 @@ export async function readDesignKitResource(
     const topic = craftGuideMatch[1]!.toLowerCase();
     const md = getCraftGuideMarkdown(topic);
     if (!md) {
-      throw new Error(
+      throw new McpResourceUserError(
         `Topik Craft Guide "${topic}" tidak dikenal. Pilih salah satu dari: ${CRAFT_GUIDE_TOPICS.join(", ")}.`,
       );
     }
@@ -97,17 +101,19 @@ export async function readDesignKitResource(
   if (mdMatch) {
     const projectId = mdMatch[1]!.toLowerCase();
     if (!isValidUuid(projectId)) {
-      throw new Error(`Resource DesignKit tidak valid: ${uri}`);
+      throw new McpResourceUserError(`Resource DesignKit tidak valid: ${uri}`);
     }
     if (
       auth.scopedProjectId &&
       auth.scopedProjectId.toLowerCase() !== projectId
     ) {
-      throw new Error("Token tidak memiliki akses ke project tersebut.");
+      throw new McpResourceUserError("Token tidak memiliki akses ke project tersebut.");
     }
-    const summary = await getDesignProjectSummaryForUser(auth.userId, projectId);
+    const summary = await getDesignProjectSummaryForUser(auth.userId, projectId, {
+      includeHtml: false,
+    });
     if (!summary || !summary.design) {
-      throw new Error("Desain untuk project ini belum tersedia.");
+      throw new McpResourceUserError("Desain untuk project ini belum tersedia.");
     }
     const [foundation, structureData, references] = await Promise.all([
       summary.design.foundationSlug
@@ -117,7 +123,7 @@ export async function readDesignKitResource(
       listDesignReferencesForProject(auth.userId, projectId),
     ]);
     if (summary.design.foundationSlug && !foundation) {
-      throw new Error("Palet warna desain tidak ditemukan.");
+      throw new McpResourceUserError("Palet warna desain tidak ditemukan.");
     }
     const { designMd: text } = buildResolvedDesignArtifacts({
       projectTitle: summary.project.title,
@@ -141,13 +147,13 @@ export async function readDesignKitResource(
     const projectId = pageMatch[1]!.toLowerCase();
     const pageKey = pageMatch[2]!.toLowerCase();
     if (!isValidUuid(projectId)) {
-      throw new Error(`Resource DesignKit tidak valid: ${uri}`);
+      throw new McpResourceUserError(`Resource DesignKit tidak valid: ${uri}`);
     }
     if (
       auth.scopedProjectId &&
       auth.scopedProjectId.toLowerCase() !== projectId
     ) {
-      throw new Error("Token tidak memiliki akses ke project tersebut.");
+      throw new McpResourceUserError("Token tidak memiliki akses ke project tersebut.");
     }
     const pageData = await getDesignPageWithVersions(
       auth.userId,
@@ -155,7 +161,7 @@ export async function readDesignKitResource(
       pageKey,
     );
     if (!pageData) {
-      throw new Error(`Halaman desain "${pageKey}" tidak ditemukan.`);
+      throw new McpResourceUserError(`Halaman desain "${pageKey}" tidak ditemukan.`);
     }
     return {
       contents: [{ uri, mimeType: "text/html", text: pageData.html }],
@@ -166,23 +172,25 @@ export async function readDesignKitResource(
   if (kitCssMatch) {
     const projectId = kitCssMatch[1]!.toLowerCase();
     if (!isValidUuid(projectId)) {
-      throw new Error(`Resource DesignKit tidak valid: ${uri}`);
+      throw new McpResourceUserError(`Resource DesignKit tidak valid: ${uri}`);
     }
     if (
       auth.scopedProjectId &&
       auth.scopedProjectId.toLowerCase() !== projectId
     ) {
-      throw new Error("Token tidak memiliki akses ke project tersebut.");
+      throw new McpResourceUserError("Token tidak memiliki akses ke project tersebut.");
     }
-    const summary = await getDesignProjectSummaryForUser(auth.userId, projectId);
+    const summary = await getDesignProjectSummaryForUser(auth.userId, projectId, {
+      includeHtml: false,
+    });
     if (!summary || !summary.design) {
-      throw new Error("Desain untuk project ini belum tersedia.");
+      throw new McpResourceUserError("Desain untuk project ini belum tersedia.");
     }
     const foundation = summary.design.foundationSlug
       ? await resolveDesignFoundationBySlug(summary.design.foundationSlug)
       : null;
     if (summary.design.foundationSlug && !foundation) {
-      throw new Error("Palet warna desain tidak ditemukan.");
+      throw new McpResourceUserError("Palet warna desain tidak ditemukan.");
     }
     const tokens = resolveDesignTokens(
       foundation,
@@ -193,7 +201,9 @@ export async function readDesignKitResource(
       uiStyle: summary.design.uiStyle,
       platform: summary.design.platform,
       tokens,
-      hasCustomPalette: Boolean(foundation),
+      hasCustomPalette: Boolean(
+        foundation || summary.design.tokensOverride?.customPalette,
+      ),
       hasPrimaryOverride: Boolean(summary.design.tokensOverride?.primary),
       radiusPreset: summary.design.tokensOverride?.radiusPreset,
     });
@@ -214,17 +224,19 @@ export async function readDesignKitResource(
   if (refMatch) {
     const projectId = refMatch[1]!.toLowerCase();
     if (!isValidUuid(projectId)) {
-      throw new Error(`Resource DesignKit tidak valid: ${uri}`);
+      throw new McpResourceUserError(`Resource DesignKit tidak valid: ${uri}`);
     }
     if (
       auth.scopedProjectId &&
       auth.scopedProjectId.toLowerCase() !== projectId
     ) {
-      throw new Error("Token tidak memiliki akses ke project tersebut.");
+      throw new McpResourceUserError("Token tidak memiliki akses ke project tersebut.");
     }
-    const summary = await getDesignProjectSummaryForUser(auth.userId, projectId);
+    const summary = await getDesignProjectSummaryForUser(auth.userId, projectId, {
+      includeHtml: false,
+    });
     if (!summary || !summary.design) {
-      throw new Error("Desain untuk project ini belum tersedia.");
+      throw new McpResourceUserError("Desain untuk project ini belum tersedia.");
     }
     const [foundation, structureData] = await Promise.all([
       summary.design.foundationSlug
@@ -233,7 +245,7 @@ export async function readDesignKitResource(
       getProjectStructure(auth.userId, projectId),
     ]);
     if (summary.design.foundationSlug && !foundation) {
-      throw new Error("Palet warna desain tidak ditemukan.");
+      throw new McpResourceUserError("Palet warna desain tidak ditemukan.");
     }
     const featureNames = (structureData?.features ?? []).map((f) => f.title);
     const effectLevel = resolveEffectiveEffectLevel({
@@ -264,7 +276,9 @@ export async function readDesignKitResource(
           backgroundPattern: summary.design.tokensOverride?.backgroundPattern,
           backgroundPatternTone:
             summary.design.tokensOverride?.backgroundPatternTone,
-          hasCustomPalette: Boolean(foundation),
+          hasCustomPalette: Boolean(
+            foundation || summary.design.tokensOverride?.customPalette,
+          ),
           hasPrimaryOverride: Boolean(summary.design.tokensOverride?.primary),
         }).html;
     return {
@@ -277,13 +291,13 @@ export async function readDesignKitResource(
     const projectId = attMatch[1]!.toLowerCase();
     const attachmentId = attMatch[2]!.toLowerCase();
     if (!isValidUuid(projectId) || !isValidUuid(attachmentId)) {
-      throw new Error(`Resource lampiran DesignKit tidak valid: ${uri}`);
+      throw new McpResourceUserError(`Resource lampiran DesignKit tidak valid: ${uri}`);
     }
     if (
       auth.scopedProjectId &&
       auth.scopedProjectId.toLowerCase() !== projectId
     ) {
-      throw new Error("Token tidak memiliki akses ke project tersebut.");
+      throw new McpResourceUserError("Token tidak memiliki akses ke project tersebut.");
     }
     const att = await getDesignCommentAttachmentById({
       userId: auth.userId,
@@ -291,7 +305,7 @@ export async function readDesignKitResource(
       attachmentId,
     });
     if (!att) {
-      throw new Error(`Lampiran komentar "${attachmentId}" tidak ditemukan.`);
+      throw new McpResourceUserError(`Lampiran komentar "${attachmentId}" tidak ditemukan.`);
     }
     if (att.textContent !== null && att.kind === "text") {
       return {
@@ -301,13 +315,35 @@ export async function readDesignKitResource(
       };
     }
     if (att.dataBase64 !== null) {
+      if (att.dataBase64.length > MAX_MCP_INLINE_PAYLOAD_BYTES) {
+        return {
+          contents: [
+            {
+              uri,
+              mimeType: "text/plain",
+              text:
+                att.textContent && att.textContent.trim().length > 0
+                  ? `${att.textContent}\n\n[Lampiran biner "${att.filename}" (${Math.round(att.sizeBytes / 1024)} KB) melebihi batas blob inline MCP; unduh melalui /api/designkit/projects/${projectId}/comments/attachments/${att.id}]`
+                  : `Lampiran "${att.filename}" (${att.mimeType}, ${Math.round(att.sizeBytes / 1024)} KB) terlalu besar untuk blob inline MCP (> 3.2 MB base64). Unduh melalui endpoint terautentikasi: /api/designkit/projects/${projectId}/comments/attachments/${att.id}`,
+            },
+          ],
+        };
+      }
+      if (att.textContent && att.kind === "document") {
+        // Also keeps MCP SDK ReadResourceResult union schema clean when both text & blob exist (P2-8)
+        return {
+          contents: [
+            { uri, mimeType: "text/plain", text: att.textContent },
+            { uri, mimeType: att.mimeType, blob: att.dataBase64 },
+          ],
+        };
+      }
       return {
         contents: [
           {
             uri,
             mimeType: att.mimeType,
             blob: att.dataBase64,
-            ...(att.textContent ? { text: att.textContent } : {}),
           },
         ],
       };
@@ -319,6 +355,6 @@ export async function readDesignKitResource(
     };
   }
 
-  throw new Error(`Resource DesignKit tidak dikenali: ${uri}`);
+  throw new McpResourceUserError(`Resource DesignKit tidak dikenali: ${uri}`);
 }
 

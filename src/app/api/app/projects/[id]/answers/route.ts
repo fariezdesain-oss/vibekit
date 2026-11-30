@@ -44,6 +44,9 @@ export async function PUT(
     );
   }
 
-  return NextResponse.json({ answer: saved.answer });
+  return NextResponse.json(
+    { answer: saved.answer },
+    { headers: { "Cache-Control": "private, no-store" } },
+  );
 }
 

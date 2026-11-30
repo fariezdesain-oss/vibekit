@@ -37,20 +37,29 @@ export async function POST(request: Request) {
     return apiError("UNAUTHORIZED", "Silakan masuk terlebih dahulu.", 401);
   }
 
-  const rate = await checkRateLimit(`app-tokens-create:${session.user.id}`, {
-    limit: 30,
-    window: "1 m",
-    prefix: "vibekit:tokens:create",
-  });
+  const rate = await checkRateLimit(
+    `app-tokens-create:${session.user.id}`,
+    {
+      limit: 30,
+      window: "1 m",
+      prefix: "vibekit:tokens:create",
+    },
+    { failClosedWhenConfigured: true },
+  );
   if (!rate.allowed) {
     return NextResponse.json(
       {
         error: {
           code: "RATE_LIMITED",
-          message: "Terlalu banyak pembuatan token. Tunggu sebentar lalu coba lagi.",
+          message: rate.unavailable
+            ? "Layanan pembatasan laju sedang tidak tersedia. Coba lagi sebentar."
+            : "Terlalu banyak pembuatan token. Tunggu sebentar lalu coba lagi.",
         },
       },
-      { status: 429, headers: buildRateLimitHeaders(rate.resetAt) },
+      {
+        status: rate.unavailable ? 503 : 429,
+        headers: buildRateLimitHeaders(rate.resetAt),
+      },
     );
   }
 

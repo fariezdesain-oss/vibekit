@@ -139,22 +139,38 @@ export function collectLintContext(params: LintPageParams): LintAnalysisContext 
   let decorativeLeftStripeCount = 0;
   let eyebrowPillAboveH1Count = 0;
   let decorativePulseDotCount = 0;
-  let rawUnsizedImgCount = 0;
-  let fillerDataHits = BANNED_FILLER_DATA_RE.test(params.visibleText) ? 1 : 0;
+  interface UnsizedImgNode {
+    classes: Set<string>;
+    id: string | null;
+    ancestorClasses: Set<string>;
+    ancestorIds: Set<string>;
+  }
+  const unsizedImgs: UnsizedImgNode[] = [];
+  const globalFillerRe = new RegExp(
+    BANNED_FILLER_DATA_RE.source,
+    BANNED_FILLER_DATA_RE.flags.includes("g")
+      ? BANNED_FILLER_DATA_RE.flags
+      : `${BANNED_FILLER_DATA_RE.flags}g`,
+  );
+  let fillerDataHits = (params.visibleText.match(globalFillerRe) ?? []).length;
   const allowedHexSet = new Set(
     (params.allowedCustomHexes ?? []).map((h) => h.trim().toLowerCase()),
   );
   const CRAFT_CARD_CLASS_RE =
     /(?:^|\s)(?:(?:vk|nb|cl|gl|mx|nm)-)?(?:card|stat|tile|bento-card)(?=$|\s)/i;
   const STATUS_STRIPE_EXEMPT_RE =
-    /\b(?:alert|toast|callout|warning|danger|error|vk-state|notice|vk-alert)\b/i;
+    /\b(?:alert|toast|callout|warning|danger|error|vk-state|notice|vk-alert|nav|tab|menu|sidebar|active|current|selected)\b/i;
+  let defaultAiGradientCount = 0;
+  let excessiveUniformPillCount = 0;
+  const DEFAULT_AI_GRADIENT_HEX_RE =
+    /#(?:6366f1|7c3aed|8b5cf6|a855f7|ec4899|06b6d4)\b/gi;
 
   const hasAnyClassPrefix = (cls: string, re: RegExp) => re.test(cls);
   const kitPrefixPattern = activeStyleKit
     ? activeStyleKit.prefix
     : "(?:nb|cl|gl|mx|nm)";
   const KIT_BTN_CLASS_RE = new RegExp(
-    `\\b(?:vk-(?:btn|chip|dropdown-option)|${kitPrefixPattern}-(?:btn|chip))\\b`,
+    `\\b(?:vk-(?:btn|chip|dropdown-option|tab|icon-btn)|${kitPrefixPattern}-(?:btn|chip|tab|icon-btn))\\b`,
   );
   const KIT_FIELD_CTRL_CLASS_RE = new RegExp(
     `\\b(?:vk-(?:input|select|textarea|check|radio|switch|range|tab-input)|${kitPrefixPattern}-(?:input|select|textarea|check|radio|switch|range))\\b`,
@@ -174,7 +190,13 @@ export function collectLintContext(params: LintPageParams): LintAnalysisContext 
   };
   collectLabels(fragment);
 
-  const walk = (node: LintNode, insideLabel = false, cardDepth = 0) => {
+  const walk = (
+    node: LintNode,
+    insideLabel = false,
+    cardDepth = 0,
+    ancestorClasses: ReadonlySet<string> = new Set(),
+    ancestorIds: ReadonlySet<string> = new Set(),
+  ) => {
     if ("childNodes" in node && Array.isArray(node.childNodes)) {
       const elementChildren = node.childNodes.filter(isElement);
       for (let i = 0; i < elementChildren.length - 1; i += 1) {
@@ -204,9 +226,13 @@ export function collectLintContext(params: LintPageParams): LintAnalysisContext 
     if (isElement(node)) {
       const tag = node.tagName.toLowerCase();
       const rawClassAttr = getAttr(node, "class");
+      const nodeClasses = new Set(
+        (rawClassAttr ?? "").split(/\s+/).filter(Boolean),
+      );
+      const nodeId = getAttr(node, "id")?.trim() || null;
       if (rawClassAttr) {
-        for (const clsToken of rawClassAttr.split(/\s+/)) {
-          if (clsToken) usedHtmlClasses.add(clsToken);
+        for (const clsToken of nodeClasses) {
+          usedHtmlClasses.add(clsToken);
         }
       }
       if (/^h[1-6]$/.test(tag)) {
@@ -225,8 +251,15 @@ export function collectLintContext(params: LintPageParams): LintAnalysisContext 
         );
         const imgStyle = getAttr(node, "style") ?? "";
         const hasAspectRatio = /\baspect-ratio\s*:/i.test(imgStyle);
-        if (!hasWidthHeight && !hasAspectRatio) {
-          rawUnsizedImgCount += 1;
+        const hasInlineWidthHeight =
+          /\bwidth\s*:/i.test(imgStyle) && /\bheight\s*:/i.test(imgStyle);
+        if (!hasWidthHeight && !hasAspectRatio && !hasInlineWidthHeight) {
+          unsizedImgs.push({
+            classes: nodeClasses,
+            id: nodeId,
+            ancestorClasses: new Set(ancestorClasses),
+            ancestorIds: new Set(ancestorIds),
+          });
         }
       }
       if (tag === "button") {
@@ -369,12 +402,6 @@ export function collectLintContext(params: LintPageParams): LintAnalysisContext 
           }
         }
       }
-      if (tag === "input") {
-        const inputType = getAttr(node, "type")?.toLowerCase();
-        if (inputType === "submit" || inputType === "button") {
-          semanticInteractiveCount += 1;
-        }
-      }
       if (
         tag === "a" &&
         (getAttr(node, "data-vk-target") || getAttr(node, "data-link"))
@@ -465,14 +492,25 @@ export function collectLintContext(params: LintPageParams): LintAnalysisContext 
         ) {
           inlineBackdropFilterCount += 1;
         }
+        const hasUniformInlineBorder =
+          /(?:^|;)\s*border(?:-width)?\s*:/i.test(inlineStyle);
+        const isStripeExemptElement =
+          STATUS_STRIPE_EXEMPT_RE.test(getAttr(node, "class") ?? "") ||
+          tag === "blockquote" ||
+          tag === "nav" ||
+          tag === "a" ||
+          tag === "li" ||
+          getAttr(node, "role") === "alert" ||
+          getAttr(node, "role") === "tab" ||
+          getAttr(node, "role") === "menuitem" ||
+          Boolean(getAttr(node, "aria-current")) ||
+          Boolean(dataState) ||
+          hasUniformInlineBorder;
         if (
           /(?:^|;)\s*border-(?:left|inline-start)\s*:\s*(?:[3-9]|\d{2,})px\b/i.test(
             inlineStyle,
           ) &&
-          !STATUS_STRIPE_EXEMPT_RE.test(getAttr(node, "class") ?? "") &&
-          tag !== "blockquote" &&
-          getAttr(node, "role") !== "alert" &&
-          !dataState
+          !isStripeExemptElement
         ) {
           decorativeLeftStripeCount += 1;
         }
@@ -494,6 +532,29 @@ export function collectLintContext(params: LintPageParams): LintAnalysisContext 
             }
           }
         }
+        if (isCustomStyle) {
+          const inlineCls = getAttr(node, "class") ?? "";
+          const isInlineContainerPill =
+            /\b(?:card|input|textarea|select|panel|modal)\b/i.test(inlineCls) &&
+            !/\b(?:btn|button|badge|pill|chip)\b/i.test(inlineCls);
+          if (
+            isInlineContainerPill &&
+            /(?:^|;)\s*border-radius\s*:\s*999\d*px\b/i.test(inlineStyle)
+          ) {
+            excessiveUniformPillCount += 1;
+          }
+          const inlineBgMatch =
+            /(?:^|;)\s*background(?:-image)?\s*:\s*([^;]+)/i.exec(inlineStyle);
+          if (inlineBgMatch && /gradient\s*\(/i.test(inlineBgMatch[1]!)) {
+            const matches = [...inlineBgMatch[1]!.matchAll(DEFAULT_AI_GRADIENT_HEX_RE)];
+            const unapproved = matches.filter(
+              (m) => !allowedHexSet.has(m[0]!.toLowerCase()),
+            );
+            if (unapproved.length >= 2) {
+              defaultAiGradientCount += 1;
+            }
+          }
+        }
       }
 
       const elClasses = getAttr(node, "class") ?? "";
@@ -507,12 +568,29 @@ export function collectLintContext(params: LintPageParams): LintAnalysisContext 
       const nextCardDepth = isCardContainer ? cardDepth + 1 : cardDepth;
 
       const nextInsideLabel = insideLabel || tag === "label";
-      node.childNodes.forEach((c) => walk(c, nextInsideLabel, nextCardDepth));
+      const nextAncestorClasses =
+        nodeClasses.size > 0
+          ? new Set([...ancestorClasses, ...nodeClasses])
+          : ancestorClasses;
+      const nextAncestorIds = nodeId
+        ? new Set([...ancestorIds, nodeId])
+        : ancestorIds;
+      node.childNodes.forEach((c) =>
+        walk(
+          c,
+          nextInsideLabel,
+          nextCardDepth,
+          nextAncestorClasses,
+          nextAncestorIds,
+        ),
+      );
       return;
     }
 
     if ("childNodes" in node && Array.isArray(node.childNodes)) {
-      node.childNodes.forEach((c) => walk(c, insideLabel, cardDepth));
+      node.childNodes.forEach((c) =>
+        walk(c, insideLabel, cardDepth, ancestorClasses, ancestorIds),
+      );
     }
   };
   walk(fragment);
@@ -581,11 +659,12 @@ export function collectLintContext(params: LintPageParams): LintAnalysisContext 
   let cssAccentGlowCount = 0;
   let readabilityViolations = 0;
   let effectBudgetViolations = 0;
-  let cssImgAspectSized = false;
-  let defaultAiGradientCount = 0;
-  let excessiveUniformPillCount = 0;
-  const DEFAULT_AI_GRADIENT_HEX_RE =
-    /#(?:6366f1|7c3aed|8b5cf6|a855f7|ec4899|06b6d4)\b/gi;
+  let globalImgSized = false;
+  const sizedImgSelectors: Array<{
+    targetsImgTag: boolean;
+    requiredClasses: string[];
+    requiredIds: string[];
+  }> = [];
 
   try {
     const ast = csstree.parse(params.cssText);
@@ -630,15 +709,15 @@ export function collectLintContext(params: LintPageParams): LintAnalysisContext 
         let ruleHasOpaqueShellBg = false;
         let ruleHasUniformBorder = false;
         let ruleHasThickLeftStripe = false;
-        const isImgSelector = /(?:^|[\s,+>~])img(?=$|[:.\[#\s,+>~])/i.test(
-          joinedSelectors,
-        );
+        let ruleHasAspectRatio = false;
+        let ruleHasWidth = false;
+        let ruleHasHeight = false;
         const isContainerPillTarget =
           /\b(?:card|input|textarea|select|panel|modal)\b/i.test(
             joinedSelectors,
           ) && !/\b(?:btn|button|badge|pill|chip)\b/i.test(joinedSelectors);
         const isStripeExemptSelector =
-          /(?:alert|toast|callout|warning|danger|error|blockquote|status|notice|vk-state)/i.test(
+          /(?:alert|toast|callout|warning|danger|error|blockquote|status|notice|vk-state|nav|tab|menu|sidebar|active|current|selected|aria-current)/i.test(
             joinedSelectors,
           );
         for (const declNode of rule.block.children) {
@@ -673,8 +752,14 @@ export function collectLintContext(params: LintPageParams): LintAnalysisContext 
           ) {
             ruleHasThickLeftStripe = true;
           }
-          if (isImgSelector && p === "aspect-ratio") {
-            cssImgAspectSized = true;
+          if (p === "aspect-ratio" && v.toLowerCase() !== "auto") {
+            ruleHasAspectRatio = true;
+          }
+          if (p === "width" && v.toLowerCase() !== "auto") {
+            ruleHasWidth = true;
+          }
+          if (p === "height" && v.toLowerCase() !== "auto") {
+            ruleHasHeight = true;
           }
           if (
             isCustomStyle &&
@@ -703,6 +788,39 @@ export function collectLintContext(params: LintPageParams): LintAnalysisContext 
         }
         if (ruleHasViewportMinHeight && ruleHasOpaqueShellBg) {
           opaqueShellBackgroundCount += 1;
+        }
+        if (ruleHasAspectRatio || (ruleHasWidth && ruleHasHeight)) {
+          for (const sel of selectors) {
+            const trimmedSel = sel.trim();
+            const isGlobalImg =
+              /^(?:(?:html|body|main)\s*[>\s]+)*img(?:\s*:(?:not|is|where)\([^)]*\))?$/i.test(
+                trimmedSel,
+              );
+            if (isGlobalImg) {
+              globalImgSized = true;
+            } else {
+              const targetsImgTag = /(?:^|[\s,+>~])img(?=$|[:.\[#\s,+>~])/i.test(
+                trimmedSel,
+              );
+              const requiredClasses = [
+                ...trimmedSel.matchAll(/\.([A-Za-z_-][A-Za-z0-9_-]*)/g),
+              ].map((m) => m[1]!);
+              const requiredIds = [
+                ...trimmedSel.matchAll(/#([A-Za-z_-][A-Za-z0-9_-]*)/g),
+              ].map((m) => m[1]!);
+              if (
+                targetsImgTag ||
+                requiredClasses.length > 0 ||
+                requiredIds.length > 0
+              ) {
+                sizedImgSelectors.push({
+                  targetsImgTag,
+                  requiredClasses,
+                  requiredIds,
+                });
+              }
+            }
+          }
         }
 
         csstree.walk(rule.block, {
@@ -948,7 +1066,32 @@ export function collectLintContext(params: LintPageParams): LintAnalysisContext 
     decorativeLeftStripeCount,
     eyebrowPillAboveH1Count,
     decorativePulseDotCount,
-    unsizedMediaCount: cssImgAspectSized ? 0 : rawUnsizedImgCount,
+    unsizedMediaCount: globalImgSized
+      ? 0
+      : unsizedImgs.filter((img) => {
+          return !sizedImgSelectors.some((desc) => {
+            if (desc.targetsImgTag) {
+              return (
+                desc.requiredClasses.every(
+                  (c) => img.classes.has(c) || img.ancestorClasses.has(c),
+                ) &&
+                desc.requiredIds.every(
+                  (idVal) => img.id === idVal || img.ancestorIds.has(idVal),
+                )
+              );
+            }
+            if (
+              desc.requiredClasses.length === 0 &&
+              desc.requiredIds.length === 0
+            ) {
+              return false;
+            }
+            return (
+              desc.requiredClasses.every((c) => img.classes.has(c)) &&
+              desc.requiredIds.every((idVal) => img.id === idVal)
+            );
+          });
+        }).length,
     fillerDataHits,
     defaultAiGradientCount,
     excessiveUniformPillCount,

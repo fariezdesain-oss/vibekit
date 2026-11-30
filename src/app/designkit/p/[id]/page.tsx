@@ -161,7 +161,9 @@ export default async function DesignKitProjectPage({
         radiusPreset: design.tokensOverride?.radiusPreset,
         backgroundPattern: effectivePagePattern.pattern.id,
         backgroundPatternTone: effectivePagePattern.tone,
-        hasCustomPalette: Boolean(activeFoundation),
+        hasCustomPalette: Boolean(
+          activeFoundation || design.tokensOverride?.customPalette,
+        ),
         hasPrimaryOverride: Boolean(design.tokensOverride?.primary),
         sharedCss: design.tokensOverride?.sharedCss ?? null,
         language: summary.project.language,

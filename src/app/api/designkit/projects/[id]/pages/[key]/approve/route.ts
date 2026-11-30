@@ -3,6 +3,7 @@ import { setDesignPageApprovalTx } from "@/db/repositories/design-pages-repo";
 import { apiError, isValidUuid } from "@/lib/api-response";
 import { requireSession } from "@/lib/auth";
 import { verifySameOriginMutation } from "@/lib/csrf";
+import { kebabKeySchema } from "@/lib/schemas/design";
 
 export async function POST(
   request: Request,
@@ -12,16 +13,20 @@ export async function POST(
     return apiError("FORBIDDEN", "Permintaan dari origin lain ditolak.", 403);
   }
 
-  const session = await requireSession();
+  const session = await requireSession({ disableCookieCache: true });
   if (!session) return apiError("UNAUTHORIZED", "Silakan masuk terlebih dahulu.", 401);
 
   const { id, key } = await context.params;
   if (!isValidUuid(id)) return apiError("VALIDATION_FAILED", "ID project tidak valid.", 400);
+  const parsedKey = kebabKeySchema.safeParse(key);
+  if (!parsedKey.success) {
+    return apiError("VALIDATION_FAILED", "Key halaman tidak valid.", 400);
+  }
 
   const result = await setDesignPageApprovalTx({
     userId: session.user.id,
     projectId: id,
-    pageKey: key,
+    pageKey: parsedKey.data,
     action: "approve",
   });
   if (!result.ok) {
@@ -32,6 +37,9 @@ export async function POST(
     );
   }
 
-  return NextResponse.json({ page: result.page });
+  return NextResponse.json(
+    { page: result.page },
+    { headers: { "Cache-Control": "private, no-store" } },
+  );
 }
 

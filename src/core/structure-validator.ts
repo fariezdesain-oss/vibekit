@@ -40,7 +40,8 @@ export function generateUniqueKey(
   fallbackPrefix: string,
 ): string {
   const rawSlug = slugifyFeatureKey(baseText) || slugifyFeatureKey(fallbackPrefix) || "item";
-  const base = rawSlug.slice(0, 54).replace(/-+$/g, "") || "item";
+  const trimmedBase = rawSlug.slice(0, 54).replace(/-+$/g, "") || "item";
+  const base = trimmedBase.length < 2 ? `${trimmedBase}-fitur` : trimmedBase;
   let candidate = base;
   let counter = 2;
   while (usedKeys.has(candidate)) {

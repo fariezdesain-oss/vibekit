@@ -32,7 +32,7 @@ export default async function ProjectTasksPage({
   const [tasksData, structureData, designProjectSummary, latestEventId] = await Promise.all([
     listTasksForProject(session.user.id, id),
     getProjectStructure(session.user.id, id),
-    getDesignProjectSummaryForUser(session.user.id, id),
+    getDesignProjectSummaryForUser(session.user.id, id, { includeHtml: false }),
     getLatestEventId(session.user.id, id),
   ]);
 

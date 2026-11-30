@@ -1,4 +1,4 @@
-import { and, asc, count, desc, eq, inArray } from "drizzle-orm";
+import { and, asc, count, desc, eq, inArray, sql } from "drizzle-orm";
 import { getMaxDesignPagesForPlatform } from "@/core/design-plan-validator";
 import { canModifyDesignSetup } from "@/core/design-state";
 import { getDb, withTransaction } from "@/db/client";
@@ -63,6 +63,7 @@ function assembleDesignProjectSummary(params: {
 export async function getDesignProjectSummaryForUser(
   userId: string,
   projectId: string,
+  options?: { includeHtml?: boolean },
 ) {
   const [project] = await getDb()
     .select()
@@ -72,6 +73,8 @@ export async function getDesignProjectSummaryForUser(
 
   if (!project) return null;
 
+  const includeHtml = options?.includeHtml ?? true;
+
   const [[design], pages, openCommentRows, prdCompleteness] = await Promise.all([
     getDb()
       .select()
@@ -79,7 +82,29 @@ export async function getDesignProjectSummaryForUser(
       .where(eq(designProjects.projectId, projectId))
       .limit(1),
     getDb()
-      .select()
+      .select({
+        id: designPages.id,
+        projectId: designPages.projectId,
+        key: designPages.key,
+        title: designPages.title,
+        purpose: designPages.purpose,
+        route: designPages.route,
+        platform: designPages.platform,
+        featureKeys: designPages.featureKeys,
+        sections: designPages.sections,
+        states: designPages.states,
+        notes: designPages.notes,
+        position: designPages.position,
+        status: designPages.status,
+        version: designPages.version,
+        html: includeHtml
+          ? designPages.html
+          : sql<string | null>`NULL`.as("html"),
+        lint: designPages.lint,
+        claimedAt: designPages.claimedAt,
+        createdAt: designPages.createdAt,
+        updatedAt: designPages.updatedAt,
+      })
       .from(designPages)
       .where(eq(designPages.projectId, projectId))
       .orderBy(asc(designPages.position)),
@@ -131,7 +156,27 @@ export async function listUserDesignProjects(userId: string) {
       .from(designProjects)
       .where(inArray(designProjects.projectId, projectIds)),
     getDb()
-      .select()
+      .select({
+        id: designPages.id,
+        projectId: designPages.projectId,
+        key: designPages.key,
+        title: designPages.title,
+        purpose: designPages.purpose,
+        route: designPages.route,
+        platform: designPages.platform,
+        featureKeys: designPages.featureKeys,
+        sections: designPages.sections,
+        states: designPages.states,
+        notes: designPages.notes,
+        position: designPages.position,
+        status: designPages.status,
+        version: designPages.version,
+        html: sql<string | null>`NULL`.as("html"),
+        lint: designPages.lint,
+        claimedAt: designPages.claimedAt,
+        createdAt: designPages.createdAt,
+        updatedAt: designPages.updatedAt,
+      })
       .from(designPages)
       .where(inArray(designPages.projectId, projectIds))
       .orderBy(asc(designPages.position)),
@@ -254,6 +299,17 @@ function isSameTypography(
     a.body === b.body &&
     (a.mono ?? null) === (b.mono ?? null)
   );
+}
+
+function isSamePageSurfaceModes(
+  a: DesignTokensOverride["pageSurfaceModes"] | null | undefined,
+  b: DesignTokensOverride["pageSurfaceModes"] | null | undefined,
+): boolean {
+  const entriesA = Object.entries(a ?? {});
+  const entriesB = Object.entries(b ?? {});
+  if (entriesA.length !== entriesB.length) return false;
+  const mapB = new Map(entriesB);
+  return entriesA.every(([k, v]) => mapB.get(k) === v);
 }
 
 function sanitizeSharedCssInOverride(
@@ -581,6 +637,22 @@ export async function updateDesignSetupTx(params: {
         : normalizedIncomingSharedCss !== undefined &&
           normalizedIncomingSharedCss !==
             (design.tokensOverride?.sharedCss ?? ""));
+    const hasPageSurfaceModesChange =
+      params.tokensOverride !== undefined &&
+      (params.tokensOverride === null
+        ? Object.keys(design.tokensOverride?.pageSurfaceModes ?? {}).length > 0
+        : params.tokensOverride.pageSurfaceModes !== undefined &&
+          !isSamePageSurfaceModes(
+            params.tokensOverride.pageSurfaceModes,
+            design.tokensOverride?.pageSurfaceModes,
+          ));
+    const hasDesignReadChange =
+      params.tokensOverride !== undefined &&
+      (params.tokensOverride === null
+        ? Boolean(design.tokensOverride?.designRead)
+        : params.tokensOverride.designRead !== undefined &&
+          (params.tokensOverride.designRead?.trim() ?? "") !==
+            (design.tokensOverride?.designRead?.trim() ?? ""));
 
     const isStructuralUpdate =
       params.platform !== undefined ||
@@ -593,7 +665,9 @@ export async function updateDesignSetupTx(params: {
       hasColorModeChange ||
       hasCustomPaletteChange ||
       hasTypographyChange ||
-      hasSharedCssChange;
+      hasSharedCssChange ||
+      hasPageSurfaceModesChange ||
+      hasDesignReadChange;
 
     const draftedCount = pages.filter((p) => p.status !== "planned").length;
     if (isStructuralUpdate && !canModifyDesignSetup(draftedCount)) {
@@ -674,6 +748,30 @@ export async function updateDesignSetupTx(params: {
       nextTokensOverride = {
         ...nextTokensOverride,
         sharedCss: design.tokensOverride.sharedCss,
+      };
+    }
+
+    if (
+      params.tokensOverride !== undefined &&
+      params.tokensOverride !== null &&
+      params.tokensOverride.pageSurfaceModes === undefined &&
+      design.tokensOverride?.pageSurfaceModes
+    ) {
+      nextTokensOverride = {
+        ...nextTokensOverride,
+        pageSurfaceModes: design.tokensOverride.pageSurfaceModes,
+      };
+    }
+
+    if (
+      params.tokensOverride !== undefined &&
+      params.tokensOverride !== null &&
+      params.tokensOverride.designRead === undefined &&
+      design.tokensOverride?.designRead
+    ) {
+      nextTokensOverride = {
+        ...nextTokensOverride,
+        designRead: design.tokensOverride.designRead,
       };
     }
 

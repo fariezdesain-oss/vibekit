@@ -201,8 +201,6 @@ export async function getLatestSyncEventIds(
   const byType = new Map(rows.map((r) => [r.type, Number(r.latestId ?? 0)]));
   const latestTasksMutationId = Math.max(
     byType.get("tasks.created") ?? 0,
-    byType.get("tasks.bulk_updated") ?? 0,
-    byType.get("task.updated") ?? 0,
     byType.get("task.deleted") ?? 0,
     byType.get("tasks.bulk_deleted") ?? 0,
   );

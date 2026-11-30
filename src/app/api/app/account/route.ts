@@ -6,6 +6,7 @@ import { users } from "@/db/schema";
 import { apiError } from "@/lib/api-response";
 import { getAuth, requireSession } from "@/lib/auth";
 import { verifySameOriginMutation } from "@/lib/csrf";
+import { buildRateLimitHeaders, checkRateLimit } from "@/lib/ratelimit";
 
 export async function DELETE() {
   const reqHeaders = await headers();
@@ -25,6 +26,28 @@ export async function DELETE() {
     );
   }
 
+  const rate = await checkRateLimit(
+    `account-delete:${session.user.id}`,
+    { limit: 5, window: "1 h", prefix: "vibekit:account:delete" },
+    { failClosedWhenConfigured: true },
+  );
+  if (!rate.allowed) {
+    return NextResponse.json(
+      {
+        error: {
+          code: rate.unavailable ? "INTERNAL_ERROR" : "RATE_LIMITED",
+          message: rate.unavailable
+            ? "Layanan pembatasan laju sedang tidak tersedia. Coba lagi sebentar."
+            : "Terlalu banyak permintaan penghapusan akun. Tunggu sebentar lalu coba lagi.",
+        },
+      },
+      {
+        status: rate.unavailable ? 503 : 429,
+        headers: buildRateLimitHeaders(rate.resetAt),
+      },
+    );
+  }
+
   try {
     await getAuth().api.signOut({ headers: reqHeaders });
   } catch {
@@ -33,6 +56,9 @@ export async function DELETE() {
 
   await getDb().delete(users).where(eq(users.id, session.user.id));
 
-  return NextResponse.json({ deleted: true });
+  return NextResponse.json(
+    { deleted: true },
+    { headers: { "Cache-Control": "private, no-store" } },
+  );
 }
 

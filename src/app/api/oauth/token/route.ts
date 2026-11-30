@@ -62,14 +62,20 @@ export async function POST(request: Request) {
   const rate = await checkRateLimit(
     `oauth-token:${extractClientIp(request)}`,
     { limit: 30, window: "1 m", prefix: "vibekit:oauth:token" },
+    { failClosedWhenConfigured: true },
   );
   if (!rate.allowed) {
     return oauthJsonResponse(
       {
         error: "temporarily_unavailable",
-        error_description: "Terlalu banyak permintaan token. Coba lagi sebentar.",
+        error_description: rate.unavailable
+          ? "Layanan pembatasan laju sedang tidak tersedia. Coba lagi sebentar."
+          : "Terlalu banyak permintaan token. Coba lagi sebentar.",
       },
-      { status: 429, headers: buildRateLimitHeaders(rate.resetAt) },
+      {
+        status: rate.unavailable ? 503 : 429,
+        headers: buildRateLimitHeaders(rate.resetAt),
+      },
     );
   }
 

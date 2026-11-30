@@ -1,6 +1,6 @@
 import { resolveDesignFoundationBySlug } from "@/db/repositories/design-foundations-repo";
 import { getDesignProjectSummaryForUser } from "@/db/repositories/design-projects-repo";
-import { listDesignReferencesForProject } from "@/db/repositories/design-references-repo";
+import { listDesignReferenceMetaForProject } from "@/db/repositories/design-references-repo";
 import { getProjectStructure } from "@/db/repositories/features-repo";
 import { buildResolvedDesignArtifacts } from "@/design/resolved-artifacts";
 import { apiError, isValidUuid } from "@/lib/api-response";
@@ -16,7 +16,9 @@ export async function GET(
   const { id } = await context.params;
   if (!isValidUuid(id)) return apiError("VALIDATION_FAILED", "ID project tidak valid.", 400);
 
-  const summary = await getDesignProjectSummaryForUser(session.user.id, id);
+  const summary = await getDesignProjectSummaryForUser(session.user.id, id, {
+    includeHtml: false,
+  });
   if (!summary || !summary.design) {
     return apiError("NOT_FOUND", "Desain tidak ditemukan.", 404);
   }
@@ -25,7 +27,7 @@ export async function GET(
     summary.design.foundationSlug
       ? resolveDesignFoundationBySlug(summary.design.foundationSlug)
       : Promise.resolve(null),
-    listDesignReferencesForProject(session.user.id, id),
+    listDesignReferenceMetaForProject(session.user.id, id),
     getProjectStructure(session.user.id, id),
   ]);
   if (summary.design.foundationSlug && !foundation) {

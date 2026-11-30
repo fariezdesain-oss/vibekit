@@ -92,7 +92,10 @@ export const BANNED_BUZZWORDS = [
 ] as const;
 
 export const BANNED_TRUST_CLAIMS_RE =
-  /(?:\b\d[\d.,]*\s*\+?\s*(?:pengguna|pelanggan|tim|perusahaan|klien|unduhan|bintang|rating|users|customers|teams)\b|\b99[.,]9%\s*(?:uptime|tersedia)?|\bdipercaya oleh\b|\btrusted by\b|\bSOC\s*2\b|\bISO\s*27001\b|\b#1\b|\b4[.,]\d\s*\/\s*5\b)/i;
+  /(?:\b(?:\d[\d.,]*[KkMm]\+|\d{1,3}(?:[.,]\d{3})+\+)\s*(?:pengguna|pelanggan|tim|perusahaan|klien|unduhan|users|customers|teams)\b|\b99[.,]9%\s*(?:uptime|tersedia)?|\bdipercaya oleh\b|\btrusted by\b|\bSOC\s*2\b|\bISO\s*27001\b|\bHIPAA\b|\bGDPR\s+compliant\b|(?:^|[\s(])#1(?=$|[\s.,!?):-]))/i;
+
+export const BANNED_MARKETING_METRIC_CLAIMS_RE =
+  /(?:\b\d[\d.,]*\s*\+?\s*(?:pengguna|pelanggan|tim|perusahaan|klien|unduhan|bintang|rating|users|customers|teams)\b|\b4[.,]\d\s*\/\s*5\b)/i;
 
 export const BANNED_FILLER_DATA_RE =
   /(?:\b(?:john\s+doe|jane\s+doe|sarah\s+chen|acme\s+corp)\b|johndoe@example\.com|jane@example\.com|foo@bar\.com|let['\u2019]s\s+build\s+something)/i;

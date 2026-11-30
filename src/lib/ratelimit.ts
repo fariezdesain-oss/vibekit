@@ -1,5 +1,4 @@
-import { Ratelimit, type Duration } from "@upstash/ratelimit";
-import { Redis } from "@upstash/redis";
+import type { Duration, Ratelimit } from "@upstash/ratelimit";
 
 export interface RateLimitResult {
   allowed: boolean;
@@ -11,6 +10,7 @@ export interface RateLimitOptions {
   url?: string;
   token?: string;
   failClosed?: boolean;
+  failClosedWhenConfigured?: boolean;
   limiterOverride?: (
     key: string,
   ) => Promise<{ success: boolean; reset?: number }>;
@@ -30,14 +30,18 @@ const MCP_POLICY: RateLimitPolicy = {
 
 const cachedLimiters = new Map<string, Ratelimit>();
 
-function getUpstashLimiter(
+async function getUpstashLimiter(
   url: string,
   token: string,
   policy: RateLimitPolicy,
-): Ratelimit {
+): Promise<Ratelimit> {
   const cacheKey = `${url}:${token}:${policy.prefix}:${policy.limit}:${policy.window}`;
   let limiter = cachedLimiters.get(cacheKey);
   if (!limiter) {
+    const [{ Ratelimit }, { Redis }] = await Promise.all([
+      import("@upstash/ratelimit"),
+      import("@upstash/redis"),
+    ]);
     const redis = new Redis({ url, token });
     limiter = new Ratelimit({
       redis,
@@ -127,7 +131,7 @@ export async function checkRateLimit(
       return { allowed: res.success, resetAt: res.reset };
     } catch (err) {
       console.error(`[ratelimit] Limiter override error (${policy.prefix}):`, err);
-      return options.failClosed
+      return options.failClosed || options.failClosedWhenConfigured
         ? { allowed: false, unavailable: true }
         : { allowed: true };
     }
@@ -148,12 +152,12 @@ export async function checkRateLimit(
   }
 
   try {
-    const limiter = getUpstashLimiter(url, token, policy);
+    const limiter = await getUpstashLimiter(url, token, policy);
     const res = await limiter.limit(key);
     return { allowed: res.success, resetAt: res.reset };
   } catch (err) {
     console.error(`[ratelimit] Upstash Redis error (${policy.prefix}):`, err);
-    return options?.failClosed
+    return options?.failClosed || options?.failClosedWhenConfigured
       ? { allowed: false, unavailable: true }
       : { allowed: true };
   }

@@ -70,6 +70,11 @@ export function createCombinedMcpServer(ctx: McpToolExecutionContext): Server {
               name: `${p.title} - Daftar Task`,
               mimeType: "application/json",
             },
+            {
+              uri: `vibekit://project/${p.id}/attachments`,
+              name: `${p.title} - Lampiran Ide`,
+              mimeType: "application/json",
+            },
           ];
           if (!designProjectIds || designProjectIds.has(p.id.toLowerCase())) {
             entries.push({

@@ -127,13 +127,14 @@ export function useProjectEvents(
         initialized: initialLatestId > 0,
         lastStage: options?.initialStage,
       };
+      consecutiveFailuresRef.current = 0;
       return;
     }
     pollStateRef.current = {
       projectId,
       lastId: Math.max(prev.lastId, initialLatestId),
       initialized: prev.initialized || initialLatestId > 0,
-      lastStage: options?.initialStage ?? prev.lastStage,
+      lastStage: prev.lastStage ?? options?.initialStage,
     };
   }, [projectId, initialLatestId, options?.initialStage]);
 
@@ -141,6 +142,8 @@ export function useProjectEvents(
     queryKey: ["project-events", projectId],
     enabled: options?.enabled ?? true,
     retry: false,
+    refetchOnWindowFocus: false,
+    refetchOnReconnect: false,
     refetchInterval: (q) =>
       computeNextPollIntervalMs({
         error: q.state.error,

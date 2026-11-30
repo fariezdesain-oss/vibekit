@@ -241,4 +241,38 @@ describe("DesignKit Craft Contract — Surface Modes, L33–L38, Hard Gate, & Cr
     expect(scoreD.grade).toBe("D");
     expect(scoreD.counts).toEqual({ p0: 2, p1: 1, p2: 0 });
   });
+
+  it("allows operational metrics (240 pelanggan, 12 tim, 4.8/5), CSS content em dash, and official .nb-tab/.nb-icon-btn controls", () => {
+    const operateDashboard = sanitizeDesignHtml(`
+      <style>
+        .sep::before { content: "\\2014"; }
+        .nb-btn:hover { opacity: 0.9; }
+        @media (min-width: 768px) { main { max-width: 1120px; } }
+      </style>
+      <main>
+        <h1>Ringkasan Pelanggan &amp; Tim</h1>
+        <p>Terdapat 240 pelanggan aktif di 12 tim cabang dengan skor layanan 4.8/5 bulan ini.</p>
+        <div role="tablist">
+          <button type="button" class="nb-tab">Aktif</button>
+          <button type="button" class="nb-icon-btn" aria-label="Segarkan data">R</button>
+          <input type="submit" class="nb-btn" value="Simpan Filter" />
+        </div>
+        <div data-state="empty">Belum ada pelanggan baru di periode ini.</div>
+      </main>
+    `);
+    const opRes = lintDesignPage({
+      html: operateDashboard.html,
+      cssText: operateDashboard.cssText,
+      visibleText: operateDashboard.visibleText,
+      plannedStates: ["empty"],
+      platform: "web",
+      uiStyle: "neo-brutalism",
+      surfaceMode: "operate",
+      sanitized: operateDashboard.sanitized,
+    });
+    expect(opRes.errors).toEqual([]);
+    expect(opRes.warnings.some((w) => w.rule === "L22")).toBe(false);
+    expect(opRes.warnings.some((w) => w.rule === "L18")).toBe(false);
+    expect(opRes.warnings.some((w) => w.rule === "L25")).toBe(false);
+  });
 });

@@ -530,6 +530,7 @@ export const designComments = pgTable(
   },
   (table) => [
     index("design_comments_page_status_idx").on(table.pageId, table.status),
+    index("design_comments_batch_id_idx").on(table.batchId),
   ],
 );
 

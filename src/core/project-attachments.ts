@@ -179,11 +179,15 @@ function decodeXmlEntities(raw: string): string {
   return raw
     .replace(/&#x([0-9a-fA-F]+);/g, (_m, hex: string) => {
       const cp = Number.parseInt(hex, 16);
-      return Number.isFinite(cp) ? String.fromCodePoint(cp) : "";
+      return Number.isFinite(cp) && cp > 0 && cp <= 0x10ffff
+        ? String.fromCodePoint(cp)
+        : "";
     })
     .replace(/&#(\d+);/g, (_m, dec: string) => {
       const cp = Number.parseInt(dec, 10);
-      return Number.isFinite(cp) ? String.fromCodePoint(cp) : "";
+      return Number.isFinite(cp) && cp > 0 && cp <= 0x10ffff
+        ? String.fromCodePoint(cp)
+        : "";
     })
     .replaceAll("&lt;", "<")
     .replaceAll("&gt;", ">")
@@ -196,13 +200,38 @@ function stripXmlTags(xml: string): string {
   return decodeXmlEntities(xml.replace(/<[^>]+>/g, ""));
 }
 
+const MAX_OFFICE_UNZIP_ENTRIES = 500;
+
 function unzipOfficeDocument(
   bytes: Uint8Array,
 ): { ok: true; files: Record<string, Uint8Array> } | { ok: false; message: string } {
   let files: Record<string, Uint8Array>;
+  let entryCount = 0;
+  let declaredTotal = 0;
   try {
-    files = unzipSync(bytes);
-  } catch {
+    files = unzipSync(bytes, {
+      filter(file) {
+        entryCount += 1;
+        if (entryCount > MAX_OFFICE_UNZIP_ENTRIES) {
+          throw new Error("OOXML entry limit exceeded");
+        }
+        declaredTotal += file.originalSize;
+        if (declaredTotal > MAX_OFFICE_UNZIPPED_BYTES) {
+          throw new Error("OOXML decompressed size limit exceeded");
+        }
+        return true;
+      },
+    });
+  } catch (err) {
+    if (
+      err instanceof Error &&
+      err.message.includes("decompressed size limit exceeded")
+    ) {
+      return {
+        ok: false,
+        message: "Ukuran isi dokumen Office setelah diekstrak melebihi batas aman 10 MB.",
+      };
+    }
     return {
       ok: false,
       message: "Arsip dokumen Office rusak atau tidak dapat dibuka.",
@@ -232,11 +261,17 @@ function extractDocxText(files: Record<string, Uint8Array>): string {
   const lines: string[] = [];
 
   for (const para of paragraphs) {
-    const withBreaks = para
-      .replace(/<w:tab\s*\/>/g, "\t")
-      .replace(/<w:br\s*\/>/g, "\n");
-    const runs = withBreaks.match(/<w:t(?:\s[^>]*)?>[\s\S]*?<\/w:t>/g) ?? [];
-    const text = runs.map((r) => stripXmlTags(r)).join("").trim();
+    const tokens =
+      para.match(/<w:t(?:\s[^>]*)?>[\s\S]*?<\/w:t>|<w:tab\s*\/>|<w:br\s*\/>/g) ??
+      [];
+    const text = tokens
+      .map((tok) => {
+        if (/^<w:tab\b/.test(tok)) return "\t";
+        if (/^<w:br\b/.test(tok)) return "\n";
+        return stripXmlTags(tok);
+      })
+      .join("")
+      .trim();
     if (text) {
       lines.push(text);
     }
@@ -279,9 +314,16 @@ function extractXlsxText(files: Record<string, Uint8Array>): string {
     const rowLines: string[] = [];
 
     for (const rowXml of rows) {
-      const cells = rowXml.match(/<c\b[\s\S]*?<\/c>/g) ?? [];
+      const cells =
+        rowXml.match(
+          /<c\b(?:[^>"'/]|"[^"]*"|'[^']*'|\/(?!>))*(?:\/>|>[\s\S]*?<\/c>)/g,
+        ) ?? [];
       const values: string[] = [];
       for (const cellXml of cells) {
+        if (/\/>$/.test(cellXml)) {
+          values.push("");
+          continue;
+        }
         const typeMatch = /\bt="([^"]+)"/.exec(cellXml);
         const cellType = typeMatch?.[1] ?? "";
         if (cellType === "inlineStr") {

@@ -7,6 +7,7 @@ import { buttonVariants } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import {
   createOAuthConsentToken,
+  isValidCimdClientId,
   isValidOAuthRedirectUri,
   isValidVibeKitResourceForOrigin,
   matchesRegisteredOAuthRedirectUri,
@@ -95,6 +96,46 @@ export default async function OAuthAuthorizePage({
     );
   }
 
+  const session = await getOptionalSession({ disableCookieCache: true });
+
+  // Prevent anonymous visitors from triggering outbound HTTPS CIMD fetches & oauth_clients DB writes.
+  if (!session?.user?.id && isValidCimdClientId(clientId)) {
+    let fallbackHost = "Klien MCP Eksternal";
+    let redirectOrigin = redirectUri;
+    try {
+      fallbackHost = new URL(clientId).hostname;
+    } catch {
+      // keep default host label
+    }
+    try {
+      redirectOrigin = new URL(redirectUri).origin;
+    } catch {
+      // keep raw redirectUri
+    }
+    const normalizedResource = normalizeOAuthResourceUri(resource);
+    const scopes = resolveRequestedOAuthScopes({
+      rawScope: scope,
+      resource: normalizedResource,
+      grantTypes: ["authorization_code"],
+    });
+    return (
+      <main className="min-h-screen flex items-center justify-center bg-background px-4 py-10">
+        <OAuthConsentClient
+          isAuthenticated={false}
+          userEmail={null}
+          clientId={clientId}
+          clientName={fallbackHost}
+          redirectUri={redirectUri}
+          redirectOrigin={redirectOrigin}
+          codeChallenge={codeChallenge}
+          state={state}
+          resource={normalizedResource ?? undefined}
+          scopes={scopes}
+        />
+      </main>
+    );
+  }
+
   const client = await resolveOAuthClient(clientId);
   if (!client) {
     return (
@@ -169,7 +210,6 @@ export default async function OAuthAuthorizePage({
     grantTypes: client.grantTypes,
   });
 
-  const session = await getOptionalSession({ disableCookieCache: true });
   const consentToken = session?.user?.id
     ? createOAuthConsentToken({
         userId: session.user.id,

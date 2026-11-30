@@ -47,6 +47,7 @@ vi.mock("@/db/repositories/design-comments-repo", () => ({
 
 vi.mock("@/db/repositories/design-references-repo", () => ({
   listDesignReferencesForProject: listDesignReferencesForProjectMock,
+  listDesignReferenceMetaForProject: listDesignReferencesForProjectMock,
   addDesignReferenceTx: vi.fn(),
   addDesignReferencesTx: vi.fn(),
   getDesignReferenceById: vi.fn(),

@@ -17,7 +17,7 @@ export async function GET(
   _request: Request,
   context: { params: Promise<{ id: string }> },
 ) {
-  const session = await requireSession();
+  const session = await requireSession({ disableCookieCache: true });
   if (!session) {
     return apiError("UNAUTHORIZED", "Silakan masuk terlebih dahulu.", 401);
   }
@@ -32,7 +32,9 @@ export async function GET(
     return apiError("NOT_FOUND", "Project tidak ditemukan.", 404);
   }
 
-  return NextResponse.json(summary);
+  return NextResponse.json(summary, {
+    headers: { "Cache-Control": "private, no-store" },
+  });
 }
 
 export async function POST(
@@ -43,7 +45,7 @@ export async function POST(
     return apiError("FORBIDDEN", "Permintaan dari origin lain ditolak.", 403);
   }
 
-  const session = await requireSession();
+  const session = await requireSession({ disableCookieCache: true });
   if (!session) {
     return apiError("UNAUTHORIZED", "Silakan masuk terlebih dahulu.", 401);
   }
@@ -96,7 +98,7 @@ export async function PATCH(
     return apiError("FORBIDDEN", "Permintaan dari origin lain ditolak.", 403);
   }
 
-  const session = await requireSession();
+  const session = await requireSession({ disableCookieCache: true });
   if (!session) {
     return apiError("UNAUTHORIZED", "Silakan masuk terlebih dahulu.", 401);
   }
@@ -149,7 +151,7 @@ export async function DELETE(
     return apiError("FORBIDDEN", "Permintaan dari origin lain ditolak.", 403);
   }
 
-  const session = await requireSession();
+  const session = await requireSession({ disableCookieCache: true });
   if (!session) {
     return apiError("UNAUTHORIZED", "Silakan masuk terlebih dahulu.", 401);
   }

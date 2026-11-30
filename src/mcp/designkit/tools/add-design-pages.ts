@@ -1,4 +1,7 @@
-import { assertAllowedDesignStage } from "@/core/design-state";
+import {
+  assertAllowedDesignStage,
+  resolveDesignPagePlatform,
+} from "@/core/design-state";
 import { addDesignPagesTx } from "@/db/repositories/design-pages-repo";
 import { getDesignProjectSummaryForUser } from "@/db/repositories/design-projects-repo";
 import { addDesignPagesSchema } from "@/lib/schemas/design";
@@ -33,6 +36,7 @@ export const addDesignPagesTool: McpToolDefinition<
     const summary = await getDesignProjectSummaryForUser(
       ctx.auth.userId,
       input.project_id,
+      { includeHtml: false },
     );
     if (!summary) {
       return formatMcpError({
@@ -80,7 +84,10 @@ export const addDesignPagesTool: McpToolDefinition<
           key: p.key,
           title: p.title,
           route: p.route,
-          platform: p.platform ?? "web",
+          platform: resolveDesignPagePlatform(
+            p.platform,
+            summary.design?.platform ?? "web",
+          ),
           status: p.status,
           position: p.position,
         })),

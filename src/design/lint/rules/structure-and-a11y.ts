@@ -92,7 +92,7 @@ export function applyStructureAndA11yRules(
     });
   }
 
-  // L21: info for sanitized items
+  // L21: info for sanitized items (+ warning when malformed CSS was dropped)
   if (params.sanitized.length > 0) {
     const totalRemoved = params.sanitized.reduce((acc, s) => acc + s.count, 0);
     info.push({
@@ -101,6 +101,19 @@ export function applyStructureAndA11yRules(
       count: totalRemoved,
       hint: "Hindari skrip, atribut on*, dan URL eksternal sesuai kontrak HTML.",
     });
+    const invalidCssCount = params.sanitized
+      .filter(
+        (s) => s.removed === "invalid-css" || s.removed === "style-invalid-css",
+      )
+      .reduce((acc, s) => acc + s.count, 0);
+    if (invalidCssCount > 0) {
+      warnings.push({
+        rule: "L21",
+        message: `${invalidCssCount} blok/atribut CSS gagal di-parse dan dibuang oleh sanitizer (kemungkinan syntax error atau CSS Nesting tak didukung).`,
+        count: invalidCssCount,
+        hint: "Tulis aturan CSS standar datar tanpa syntax error agar seluruh styling tidak dibuang sanitizer.",
+      });
+    }
   }
 
   // L27: Modal / CRUD accessibility & confirm cancel

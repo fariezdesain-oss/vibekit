@@ -75,6 +75,7 @@ export function useDesignIncrementalSync(params: {
   const [prevFramesProp, setPrevFramesProp] = useState(renderedFrames);
   const [localRenderedFrames, setLocalRenderedFrames] =
     useState<Record<string, string>>(renderedFrames);
+  const syncAbortRef = useRef<AbortController | null>(null);
 
   if (pages !== prevPagesProp) {
     setPrevPagesProp(pages);
@@ -88,6 +89,13 @@ export function useDesignIncrementalSync(params: {
   useEffect(() => {
     localPagesRef.current = localPages;
   }, [localPages]);
+
+  useEffect(() => {
+    return () => {
+      syncAbortRef.current?.abort();
+      syncAbortRef.current = null;
+    };
+  }, [projectId]);
 
   const [lastActivityMs, setLastActivityMs] = useState<number>(() =>
     computeInitialLatestActivityMs(pages, initialNowMs),
@@ -182,17 +190,24 @@ export function useDesignIncrementalSync(params: {
         return true;
       }
 
+      syncAbortRef.current?.abort();
+      const controller = new AbortController();
+      syncAbortRef.current = controller;
+
       try {
         const results = await Promise.all(
           savedKeys.map(async (pageKey) => {
             const res = await fetchWithTimeout(
               `/api/designkit/projects/${projectId}/pages/${encodeURIComponent(pageKey)}?canvasMode=1`,
-              { cache: "no-store" },
+              { cache: "no-store", signal: controller.signal },
               DEFAULT_POLL_TIMEOUT_MS,
             );
             if (res.status === 401) {
               notifySessionExpired();
               return { ok: false as const, unauthorized: true };
+            }
+            if (res.status === 404) {
+              return { ok: true as const, deleted: true as const, pageKey };
             }
             if (!res.ok) {
               return { ok: false as const, unauthorized: false };
@@ -222,16 +237,31 @@ export function useDesignIncrementalSync(params: {
             if (!json?.page) {
               return { ok: false as const, unauthorized: false };
             }
-            return { ok: true as const, pageKey, json };
+            return { ok: true as const, deleted: false as const, pageKey, json };
           }),
         );
+
+        if (controller.signal.aborted) {
+          return false;
+        }
 
         if (results.some((r) => !r.ok)) {
           return false;
         }
 
+        const anyDeleted = results.some((r) => r.ok && r.deleted);
+        if (anyDeleted) {
+          router.refresh();
+          return true;
+        }
+
         const okResults = results.filter(
-          (r): r is Extract<(typeof results)[number], { ok: true }> => r.ok,
+          (
+            r,
+          ): r is Extract<
+            (typeof results)[number],
+            { ok: true; deleted: false }
+          > => r.ok && !r.deleted,
         );
 
         const existingKeySet = new Set(localPagesRef.current.map((p) => p.key));
@@ -243,13 +273,16 @@ export function useDesignIncrementalSync(params: {
           return true;
         }
 
+        const currentByKey = new Map(
+          localPagesRef.current.map((p) => [p.key, p] as const),
+        );
         const byKey = new Map(
           okResults.map((r) => [r.pageKey, r.json] as const),
         );
         setLocalPages((prev) =>
           prev.map((p) => {
             const fetched = byKey.get(p.key);
-            if (!fetched?.page) return p;
+            if (!fetched?.page || fetched.page.version < p.version) return p;
             return {
               ...p,
               title: fetched.page.title,
@@ -276,6 +309,14 @@ export function useDesignIncrementalSync(params: {
         setLocalRenderedFrames((prev) => {
           const next = { ...prev };
           for (const [k, fetched] of byKey) {
+            const existing = currentByKey.get(k);
+            if (
+              existing &&
+              fetched.page &&
+              fetched.page.version < existing.version
+            ) {
+              continue;
+            }
             if (typeof fetched.renderedHtml === "string") {
               next[k] = fetched.renderedHtml;
             }
@@ -285,6 +326,10 @@ export function useDesignIncrementalSync(params: {
         return true;
       } catch {
         return false;
+      } finally {
+        if (syncAbortRef.current === controller) {
+          syncAbortRef.current = null;
+        }
       }
     },
   });

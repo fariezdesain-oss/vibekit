@@ -28,10 +28,13 @@ export async function GET(
     return apiError("NOT_FOUND", "Project tidak ditemukan.", 404);
   }
 
-  return NextResponse.json({
-    summary: structure.summary,
-    features: structure.features,
-  });
+  return NextResponse.json(
+    {
+      summary: structure.summary,
+      features: structure.features,
+    },
+    { headers: { "Cache-Control": "private, no-store" } },
+  );
 }
 
 export async function PUT(

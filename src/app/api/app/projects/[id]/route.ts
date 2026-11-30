@@ -30,10 +30,13 @@ export async function GET(
   }
 
   const questionsData = await listQuestionsWithAnswers(session.user.id, id);
-  return NextResponse.json({
-    project,
-    questions: questionsData?.items ?? [],
-  });
+  return NextResponse.json(
+    {
+      project,
+      questions: questionsData?.items ?? [],
+    },
+    { headers: { "Cache-Control": "private, no-store" } },
+  );
 }
 
 export async function PATCH(

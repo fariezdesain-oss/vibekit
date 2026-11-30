@@ -699,7 +699,9 @@ export function sanitizeDesignHtml(rawHtml: string): SanitizeHtmlResult {
             trimmedAttr &&
             !trimmedAttr.startsWith("#") &&
             !trimmedAttr.startsWith("/")
-              ? `#${trimmedAttr}`
+              ? (/^[A-Za-z_][A-Za-z0-9_.:-]*$/.test(trimmedAttr)
+                  ? `#${trimmedAttr}`
+                  : "")
               : trimmedAttr;
           const safeLinkTarget = extractSafeDesignTarget(candidateVal);
           if (safeLinkTarget) {

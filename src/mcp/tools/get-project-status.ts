@@ -67,7 +67,9 @@ export const getProjectStatusTool: McpToolDefinition<
       resolveTemplateDetail(project.templateSlug),
       listParentFeatureKeys(project.id),
       getLatestSyncEventIds(project.id),
-      getDesignProjectSummaryForUser(ctx.auth.userId, project.id),
+      getDesignProjectSummaryForUser(ctx.auth.userId, project.id, {
+        includeHtml: false,
+      }),
       listTasksForProject(ctx.auth.userId, project.id),
       listProjectAttachmentMetaForProject(ctx.auth.userId, project.id),
     ]);

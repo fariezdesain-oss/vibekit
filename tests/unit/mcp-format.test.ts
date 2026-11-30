@@ -90,5 +90,25 @@ describe("MCP response and error formatter", () => {
     expect(text).toContain("features[0].phase:");
     expect(text).toContain("features[0].sub_features:");
   });
+
+  it("caps inline image blocks within the safe Vercel payload budget while appending an explanatory note", () => {
+    const bigImg = "A".repeat(2_000_000);
+    const result = formatMcpSuccess({
+      summary: "Multi-image payload",
+      data: { ok: true },
+      nextSteps: ["Lanjut"],
+      extraContent: [
+        { type: "image", data: bigImg, mimeType: "image/png" },
+        { type: "image", data: bigImg, mimeType: "image/png" },
+      ],
+    });
+    const images = result.content.filter((c) => c.type === "image");
+    expect(images).toHaveLength(1);
+    const note = result.content[result.content.length - 1];
+    expect(note?.type).toBe("text");
+    if (note?.type === "text") {
+      expect(note.text).toContain("1 blok gambar inline dilewati");
+    }
+  });
 });
 

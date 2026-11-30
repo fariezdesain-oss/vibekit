@@ -93,7 +93,7 @@ export async function exchangeAuthorizationCodeTx(params: {
     WHERE code_hash = ${codeHash}
     LIMIT 1
   `);
-  if (!preCodeLookup.rows[0]) {
+  if (!preCodeLookup.rows[0] || preCodeLookup.rows[0].client_id !== params.clientId) {
     return {
       ok: false,
       error: "invalid_grant",
@@ -154,6 +154,9 @@ export async function exchangeAuthorizationCodeTx(params: {
     if (row.consumed_at !== null) {
       // Only revoke the token family minted by this specific code when replayed by its owning client.
       if (row.client_id === params.clientId && row.family_id) {
+        await tx.execute(
+          sql`SELECT pg_advisory_xact_lock(hashtext(${`oauth_family:${row.family_id}`}))`,
+        );
         await tx
           .update(oauthTokens)
           .set({ revokedAt: now })

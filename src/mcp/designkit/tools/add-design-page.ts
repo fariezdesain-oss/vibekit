@@ -28,6 +28,7 @@ export const addDesignPageTool: McpToolDefinition<typeof addDesignPageSchema> = 
     const summary = await getDesignProjectSummaryForUser(
       ctx.auth.userId,
       input.project_id,
+      { includeHtml: false },
     );
     if (!summary) {
       return formatMcpError({

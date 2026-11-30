@@ -12,7 +12,7 @@ export async function POST(
     return apiError("FORBIDDEN", "Permintaan dari origin lain ditolak.", 403);
   }
 
-  const session = await requireSession();
+  const session = await requireSession({ disableCookieCache: true });
   if (!session) return apiError("UNAUTHORIZED", "Silakan masuk terlebih dahulu.", 401);
 
   const { id } = await context.params;
@@ -27,6 +27,9 @@ export async function POST(
     return apiError(res.code, res.message, res.code === "CONFLICT" ? 409 : 404);
   }
 
-  return NextResponse.json({ design: res.design });
+  return NextResponse.json(
+    { design: res.design },
+    { headers: { "Cache-Control": "private, no-store" } },
+  );
 }
 

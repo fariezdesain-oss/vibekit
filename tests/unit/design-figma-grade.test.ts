@@ -517,6 +517,9 @@ describe("DesignKit Fase 1 — Figma-grade visual quality & client handoff", () 
       html: string;
     }>;
     expect(embeddedPages[0]?.html).toContain('id="vk-proto-bridge"');
+    expect(embeddedPages[0]?.html).toContain("#vk-close");
+    expect(embeddedPages[0]?.html).toContain('.vk-confirm[data-open="true"]');
+    expect(viewerHtml).toContain('id="vk-shared-motion-runtime"');
     expect(viewerHtml).not.toContain("\u2014");
   });
 });

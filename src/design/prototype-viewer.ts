@@ -28,51 +28,98 @@ function safeJsonForHtmlScript(value: unknown): string {
     .replaceAll("\u2029", "\\u2029");
 }
 
+const SHARED_MOTION_PLACEHOLDER = "/*VK_SHARED_MOTION_RUNTIME*/";
+const SHARED_KIT_CSS_PLACEHOLDER = "/*VK_SHARED_KIT_CSS*/";
+const SHARED_KIT_BRIDGE_CSS_PLACEHOLDER = "/*VK_SHARED_KIT_BRIDGE_CSS*/";
+const SHARED_CUSTOM_CSS_PLACEHOLDER = "/*VK_SHARED_CUSTOM_CSS*/";
+
+function extractIdenticalStyleBlock(
+  pagesHtml: readonly string[],
+  styleId: string,
+): string | null {
+  const re = new RegExp(`<style id="${styleId}">([\\s\\S]*?)<\\/style>`);
+  let matchedCss: string | null = null;
+  for (const html of pagesHtml) {
+    const match = re.exec(html);
+    if (!match) continue;
+    const css = match[1] ?? "";
+    if (!css.trim()) continue;
+    if (matchedCss === null) {
+      matchedCss = css;
+    } else if (matchedCss !== css) {
+      return null;
+    }
+  }
+  return matchedCss;
+}
+
 const FRAME_INTERACTION_BRIDGE_JS = `(function(){
   if (window.__vkProtoBridge) return;
   window.__vkProtoBridge = true;
+  function showModal(el) {
+    if (!el) return;
+    document.querySelectorAll('.vk-modal.vk-open, .vk-modal[data-open="true"], .vk-confirm[data-open="true"], [role="dialog"][data-open="true"]').forEach(function(m) {
+      if (m !== el) {
+        m.classList.remove('vk-open');
+        m.removeAttribute('data-open');
+        m.setAttribute('aria-hidden', 'true');
+      }
+    });
+    el.classList.add('vk-open');
+    el.setAttribute('data-open', 'true');
+    el.setAttribute('aria-hidden', 'false');
+  }
   function openModalByHash(hash) {
     if (!hash || hash.charAt(0) !== '#') return false;
     var target = document.getElementById(hash.slice(1));
     if (!target) return false;
-    document.querySelectorAll('.vk-modal.vk-open').forEach(function(m) {
-      if (m !== target) m.classList.remove('vk-open');
-    });
-    target.classList.add('vk-open');
-    target.setAttribute('aria-hidden', 'false');
+    showModal(target);
     return true;
   }
   function closeAllModals() {
-    document.querySelectorAll('.vk-modal.vk-open').forEach(function(m) {
+    document.querySelectorAll('.vk-modal.vk-open, .vk-modal[data-open="true"], .vk-confirm[data-open="true"], [role="dialog"][data-open="true"]').forEach(function(m) {
       m.classList.remove('vk-open');
+      m.removeAttribute('data-open');
       m.setAttribute('aria-hidden', 'true');
     });
   }
   var styleEl = document.createElement('style');
-  styleEl.textContent = '.vk-modal.vk-open { display: flex !important; position: fixed !important; inset: 0 !important; z-index: 9999 !important; align-items: center; justify-content: center; background: rgba(15,23,42,0.64); padding: 16px; }';
+  styleEl.textContent = '.vk-modal.vk-open, .vk-modal[data-open="true"], .vk-confirm[data-open="true"], [role="dialog"][data-open="true"] { display: flex !important; position: fixed !important; inset: 0 !important; z-index: 9999 !important; align-items: center; justify-content: center; background: rgba(15,23,42,0.64); padding: 16px; }';
   document.head.appendChild(styleEl);
   document.addEventListener('click', function(ev) {
-    var el = ev.target && ev.target.closest ? ev.target.closest('[data-link],[data-vk-target],a[href],button,[data-vk-close]') : null;
+    var raw = ev.target;
+    var ddOpt = raw && raw.closest ? raw.closest('.vk-dropdown-option') : null;
+    if (ddOpt) {
+      var dd = ddOpt.closest('.vk-dropdown');
+      if (dd) dd.removeAttribute('open');
+    }
+    var el = raw && raw.closest ? raw.closest('[data-link],[data-vk-target],[data-vk-modal],a[href],button,[data-vk-close]') : null;
     if (!el) return;
-    if (el.hasAttribute('data-vk-close') || (el.classList && (el.classList.contains('vk-modal-close') || el.classList.contains('vk-close')))) {
+    var modalAttr = el.getAttribute('data-vk-modal');
+    if (modalAttr) {
+      ev.preventDefault();
+      openModalByHash(modalAttr.charAt(0) === '#' ? modalAttr : '#' + modalAttr);
+      return;
+    }
+    var target = el.getAttribute('data-link') || el.getAttribute('data-vk-target') || el.getAttribute('href') || '';
+    if (el.hasAttribute('data-vk-close') || target === '#vk-close' || (el.classList && (el.classList.contains('vk-modal-close') || el.classList.contains('vk-close')))) {
       ev.preventDefault();
       closeAllModals();
       return;
     }
-    var target = el.getAttribute('data-link') || el.getAttribute('data-vk-target') || el.getAttribute('href') || '';
     if (!target || target === '#') {
-      if (el.closest && el.closest('.vk-modal') && (el.textContent || '').trim().toLowerCase() === 'batal') {
+      if (el.closest && el.closest('.vk-modal, .vk-confirm, [role="dialog"]') && (el.textContent || '').trim().toLowerCase() === 'batal') {
         ev.preventDefault();
         closeAllModals();
       }
       return;
     }
-    if (target.indexOf('#modal-') === 0) {
-      ev.preventDefault();
-      openModalByHash(target);
+    if (target.charAt(0) === '#') {
+      if (openModalByHash(target)) {
+        ev.preventDefault();
+      }
       return;
     }
-    if (target.charAt(0) === '#') return;
     ev.preventDefault();
     try {
       window.parent.postMessage({ type: 'vk-proto-navigate', target: target }, '*');
@@ -95,22 +142,41 @@ const FRAME_INTERACTION_BRIDGE_JS = `(function(){
 
 function enhanceStandaloneHtmlForPrototypeViewer(
   standaloneHtml: string,
-  motionRuntimeCode: string | null | undefined,
+  hasSharedMotionRuntime: boolean,
+  sharedStylePlaceholders: {
+    kitCss: string | null;
+    bridgeCss: string | null;
+    sharedCss: string | null;
+  },
 ): string {
   const nonce = generateFrameNonce();
-  const safeMotion =
-    typeof motionRuntimeCode === "string" && motionRuntimeCode.trim().length > 0
-      ? motionRuntimeCode.replace(/<\/script/gi, "<\\/script")
-      : null;
 
   let html = standaloneHtml.replace(
     "script-src 'none'",
     `script-src 'nonce-${nonce}'`,
   );
+  if (sharedStylePlaceholders.kitCss) {
+    html = html.replace(
+      `<style id="vk-kit">${sharedStylePlaceholders.kitCss}</style>`,
+      `<style id="vk-kit">${SHARED_KIT_CSS_PLACEHOLDER}</style>`,
+    );
+  }
+  if (sharedStylePlaceholders.bridgeCss) {
+    html = html.replace(
+      `<style id="vk-kit-bridge">${sharedStylePlaceholders.bridgeCss}</style>`,
+      `<style id="vk-kit-bridge">${SHARED_KIT_BRIDGE_CSS_PLACEHOLDER}</style>`,
+    );
+  }
+  if (sharedStylePlaceholders.sharedCss) {
+    html = html.replace(
+      `<style id="vk-shared">${sharedStylePlaceholders.sharedCss}</style>`,
+      `<style id="vk-shared">${SHARED_CUSTOM_CSS_PLACEHOLDER}</style>`,
+    );
+  }
   const injectedTags = [
     `<script nonce="${nonce}" id="vk-proto-bridge">${FRAME_INTERACTION_BRIDGE_JS}</script>`,
-    safeMotion
-      ? `<script nonce="${nonce}" id="vk-motion-runtime">${safeMotion}</script>`
+    hasSharedMotionRuntime
+      ? `<script nonce="${nonce}" id="vk-motion-runtime">${SHARED_MOTION_PLACEHOLDER}</script>`
       : "",
   ]
     .filter(Boolean)
@@ -137,6 +203,16 @@ export function buildClientPrototypeViewerHtml(params: {
   language?: string;
 }): string {
   const isEn = params.language === "en";
+  const safeMotion =
+    typeof params.motionRuntimeCode === "string" &&
+    params.motionRuntimeCode.trim().length > 0
+      ? params.motionRuntimeCode.replace(/<\/script/gi, "<\\/script")
+      : "";
+  const hasSharedMotionRuntime = safeMotion.length > 0;
+  const rawHtmls = params.pages.map((p) => p.standaloneHtml);
+  const sharedKitCss = extractIdenticalStyleBlock(rawHtmls, "vk-kit");
+  const sharedBridgeCss = extractIdenticalStyleBlock(rawHtmls, "vk-kit-bridge");
+  const sharedCustomCss = extractIdenticalStyleBlock(rawHtmls, "vk-shared");
   const serializedPages = params.pages.map((p) => ({
     key: p.key,
     title: p.title,
@@ -145,7 +221,12 @@ export function buildClientPrototypeViewerHtml(params: {
     file: p.file,
     html: enhanceStandaloneHtmlForPrototypeViewer(
       p.standaloneHtml,
-      params.motionRuntimeCode,
+      hasSharedMotionRuntime,
+      {
+        kitCss: sharedKitCss,
+        bridgeCss: sharedBridgeCss,
+        sharedCss: sharedCustomCss,
+      },
     ),
   }));
 
@@ -310,10 +391,20 @@ export function buildClientPrototypeViewerHtml(params: {
     </main>
   </div>
   <script type="application/json" id="vk-prototype-pages">${safeJsonForHtmlScript(serializedPages)}</script>
+  <script type="application/json" id="vk-shared-motion-runtime">${safeJsonForHtmlScript(safeMotion)}</script>
+  <script type="application/json" id="vk-shared-styles">${safeJsonForHtmlScript({
+    kitCss: sharedKitCss ?? "",
+    bridgeCss: sharedBridgeCss ?? "",
+    sharedCss: sharedCustomCss ?? "",
+  })}</script>
   <script>
     (function () {
       var pagesEl = document.getElementById("vk-prototype-pages");
+      var motionEl = document.getElementById("vk-shared-motion-runtime");
+      var stylesEl = document.getElementById("vk-shared-styles");
       var pages = JSON.parse(pagesEl ? pagesEl.textContent || "[]" : "[]");
+      var sharedMotion = JSON.parse(motionEl ? motionEl.textContent || '""' : '""');
+      var sharedStyles = JSON.parse(stylesEl ? stylesEl.textContent || "{}" : "{}");
       var selectEl = document.getElementById("vk-page-select");
       var stageEl = document.getElementById("vk-stage");
       var wrapEl = document.getElementById("vk-frame-wrap");
@@ -343,7 +434,20 @@ export function buildClientPrototypeViewerHtml(params: {
         var active = pages[currentIdx];
         selectEl.value = String(currentIdx);
         routeEl.textContent = active.route + " (" + active.key + ")";
-        stageEl.srcdoc = active.html;
+        var htmlDoc = active.html;
+        if (sharedStyles.kitCss && htmlDoc.indexOf("${SHARED_KIT_CSS_PLACEHOLDER}") !== -1) {
+          htmlDoc = htmlDoc.replace("${SHARED_KIT_CSS_PLACEHOLDER}", function () { return sharedStyles.kitCss; });
+        }
+        if (sharedStyles.bridgeCss && htmlDoc.indexOf("${SHARED_KIT_BRIDGE_CSS_PLACEHOLDER}") !== -1) {
+          htmlDoc = htmlDoc.replace("${SHARED_KIT_BRIDGE_CSS_PLACEHOLDER}", function () { return sharedStyles.bridgeCss; });
+        }
+        if (sharedStyles.sharedCss && htmlDoc.indexOf("${SHARED_CUSTOM_CSS_PLACEHOLDER}") !== -1) {
+          htmlDoc = htmlDoc.replace("${SHARED_CUSTOM_CSS_PLACEHOLDER}", function () { return sharedStyles.sharedCss; });
+        }
+        if (sharedMotion && htmlDoc.indexOf("${SHARED_MOTION_PLACEHOLDER}") !== -1) {
+          htmlDoc = htmlDoc.replace("${SHARED_MOTION_PLACEHOLDER}", function () { return sharedMotion; });
+        }
+        stageEl.srcdoc = htmlDoc;
         prevBtn.disabled = currentIdx === 0;
         nextBtn.disabled = currentIdx === pages.length - 1;
         if (active.platform === "mobile") {
@@ -371,14 +475,30 @@ export function buildClientPrototypeViewerHtml(params: {
         });
       });
 
+      function normalizeTargetPath(val) {
+        return String(val || "")
+          .trim()
+          .split("#")[0]
+          .split("?")[0]
+          .replace(/^\\.\\//, "")
+          .replace(/^\\/+|\\/+$/g, "")
+          .replace(/\\.html$/i, "")
+          .toLowerCase();
+      }
+
       window.addEventListener("message", function (ev) {
         if (ev.source !== stageEl.contentWindow) return;
         if (!ev.data || ev.data.type !== "vk-proto-navigate") return;
         var rawTarget = String(ev.data.target || "").trim();
         if (!rawTarget) return;
-        var clean = rawTarget.replace(/^\\/+/, "").replace(/\\.html$/i, "");
+        var normTarget = normalizeTargetPath(rawTarget);
         var foundIdx = pages.findIndex(function (p) {
-          return p.key === rawTarget || p.key === clean || p.route === rawTarget;
+          var normKey = String(p.key || "").trim().toLowerCase();
+          var normRoute = normalizeTargetPath(p.route);
+          return normKey === rawTarget.toLowerCase() ||
+            normKey === normTarget ||
+            normRoute === normTarget ||
+            p.route === rawTarget;
         });
         if (foundIdx !== -1) renderPage(foundIdx);
       });

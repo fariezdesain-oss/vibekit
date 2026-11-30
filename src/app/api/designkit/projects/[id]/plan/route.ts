@@ -13,7 +13,7 @@ export async function PUT(
     return apiError("FORBIDDEN", "Permintaan dari origin lain ditolak.", 403);
   }
 
-  const session = await requireSession();
+  const session = await requireSession({ disableCookieCache: true });
   if (!session) return apiError("UNAUTHORIZED", "Silakan masuk terlebih dahulu.", 401);
 
   const { id } = await context.params;
@@ -42,6 +42,9 @@ export async function PUT(
     return apiError(saved.code, saved.errors.join(" "), status);
   }
 
-  return NextResponse.json({ pages: saved.pages, status: saved.status });
+  return NextResponse.json(
+    { pages: saved.pages, status: saved.status },
+    { headers: { "Cache-Control": "private, no-store" } },
+  );
 }
 

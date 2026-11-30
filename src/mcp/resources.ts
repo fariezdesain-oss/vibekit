@@ -9,6 +9,7 @@ import { getProjectForUser } from "@/db/repositories/projects-repo";
 import { listTasksForProject } from "@/db/repositories/tasks-repo";
 import { CRAFT_GUIDE_TOPICS } from "@/design/craft-guides";
 import { readDesignKitResource } from "@/mcp/designkit/resources";
+import { McpResourceUserError } from "@/mcp/format";
 import type { AuthenticatedTokenContext } from "@/db/repositories/tokens-repo";
 import { isValidUuid } from "@/lib/api-response";
 
@@ -75,7 +76,7 @@ export async function readVibeKitResource(
 
   const match = RESOURCE_URI_REGEX.exec(trimmed);
   if (!match) {
-    throw new Error(`Resource URI tidak dikenali: ${uri}`);
+    throw new McpResourceUserError(`Resource URI tidak dikenali: ${uri}`);
   }
 
   const projectId = match[1]!.toLowerCase();
@@ -86,20 +87,20 @@ export async function readVibeKitResource(
     | "attachments";
 
   if (!isValidUuid(projectId)) {
-    throw new Error(`Resource URI tidak valid: ${uri}`);
+    throw new McpResourceUserError(`Resource URI tidak valid: ${uri}`);
   }
 
   if (
     auth.scopedProjectId &&
     auth.scopedProjectId.toLowerCase() !== projectId
   ) {
-    throw new Error("Token tidak memiliki akses ke project tersebut.");
+    throw new McpResourceUserError("Token tidak memiliki akses ke project tersebut.");
   }
 
   if (kind === "prd") {
     const data = await listPrdForProject(auth.userId, projectId);
     if (!data) {
-      throw new Error("Project tidak ditemukan.");
+      throw new McpResourceUserError("Project tidak ditemukan.");
     }
     return {
       contents: [
@@ -115,7 +116,7 @@ export async function readVibeKitResource(
   if (kind === "structure") {
     const data = await getProjectStructure(auth.userId, projectId);
     if (!data) {
-      throw new Error("Project tidak ditemukan.");
+      throw new McpResourceUserError("Project tidak ditemukan.");
     }
     return {
       contents: [
@@ -135,7 +136,7 @@ export async function readVibeKitResource(
   if (kind === "attachments") {
     const project = await getProjectForUser(auth.userId, projectId);
     if (!project) {
-      throw new Error("Project tidak ditemukan.");
+      throw new McpResourceUserError("Project tidak ditemukan.");
     }
     const rows = await listProjectAttachmentsForProject(auth.userId, projectId);
     const payload = buildMcpProjectAttachmentPayload(rows, { source: "idea" });
@@ -156,7 +157,7 @@ export async function readVibeKitResource(
 
   const tasksData = await listTasksForProject(auth.userId, projectId);
   if (!tasksData) {
-    throw new Error("Project tidak ditemukan.");
+    throw new McpResourceUserError("Project tidak ditemukan.");
   }
   return {
     contents: [

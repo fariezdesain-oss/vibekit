@@ -33,10 +33,13 @@ export async function GET(
     return apiError("NOT_FOUND", "Project tidak ditemukan.", 404);
   }
 
-  return NextResponse.json({
-    tasks: data.tasks,
-    counts: data.counts,
-  });
+  return NextResponse.json(
+    {
+      tasks: data.tasks,
+      counts: data.counts,
+    },
+    { headers: { "Cache-Control": "private, no-store" } },
+  );
 }
 
 export async function POST(

@@ -249,6 +249,18 @@ export async function upsertAnswerTx(
   input: SaveAnswerItemInput,
 ) {
   return withTransaction(async (tx) => {
+    // Lock projects before questions to match saveQuestionsTx / deleteProjectForUser and prevent AB-BA deadlocks.
+    const [lockedProject] = await awaitForUpdate(
+      tx
+        .select({ id: projects.id })
+        .from(projects)
+        .where(and(eq(projects.id, projectId), eq(projects.userId, userId)))
+        .limit(1),
+    );
+    if (!lockedProject) {
+      return { ok: false as const, code: "NOT_FOUND" as const };
+    }
+
     const [row] = await awaitForUpdate(
       tx
         .select({
@@ -259,11 +271,9 @@ export async function upsertAnswerTx(
           maxSelect: questions.maxSelect,
         })
         .from(questions)
-        .innerJoin(projects, eq(questions.projectId, projects.id))
         .where(
           and(
-            eq(projects.id, projectId),
-            eq(projects.userId, userId),
+            eq(questions.projectId, projectId),
             eq(questions.key, input.key),
           ),
         )

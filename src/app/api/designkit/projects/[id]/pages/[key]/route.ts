@@ -86,7 +86,9 @@ export async function GET(
         radiusPreset: summary.design.tokensOverride?.radiusPreset,
         backgroundPattern: effectivePagePattern.pattern.id,
         backgroundPatternTone: effectivePagePattern.tone,
-        hasCustomPalette: Boolean(foundation),
+        hasCustomPalette: Boolean(
+          foundation || summary.design.tokensOverride?.customPalette,
+        ),
         hasPrimaryOverride: Boolean(summary.design.tokensOverride?.primary),
         sharedCss: summary.design.tokensOverride?.sharedCss ?? null,
         language: summary.project.language,
@@ -122,7 +124,7 @@ export async function DELETE(
     return apiError("FORBIDDEN", "Permintaan dari origin lain ditolak.", 403);
   }
 
-  const session = await requireSession();
+  const session = await requireSession({ disableCookieCache: true });
   if (!session) {
     return apiError("UNAUTHORIZED", "Silakan masuk terlebih dahulu.", 401);
   }

@@ -187,7 +187,23 @@ describe("P1-9 / P1-10: Sync state, structure diff, event cleanup, events ?after
     ).toBe(false);
 
     mockSelect.mockImplementation(() => ({
-      from: () => ({
+      from: (table: unknown) => ({
+        where: () => ({
+          limit: () => ({
+            for: async () =>
+              table === projects
+                ? [{ id: "proj-1" }]
+                : [
+                    {
+                      questionId: "q-1",
+                      type: "multi_select",
+                      options: ["Web", "Mobile", "Desktop"],
+                      allowOther: false,
+                      maxSelect: 1,
+                    },
+                  ],
+          }),
+        }),
         innerJoin: () => ({
           where: () => ({
             limit: async () => [

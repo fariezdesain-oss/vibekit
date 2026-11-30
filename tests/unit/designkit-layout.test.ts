@@ -17,6 +17,7 @@ vi.mock("@/lib/auth", () => ({
 }));
 
 import DesignKitLayout from "@/app/designkit/layout";
+import { SessionExpiredModal } from "@/components/layout/SessionExpiredModal";
 import { QueryProvider } from "@/components/providers/QueryProvider";
 
 describe("DesignKitLayout provider and session guard", () => {
@@ -44,6 +45,18 @@ describe("DesignKitLayout provider and session guard", () => {
     })) as ReactElement<{ children?: unknown }>;
 
     expect(element.type).toBe(QueryProvider);
-    expect(element.props.children).toBe(marker);
+    const childrenArr = Array.isArray(element.props.children)
+      ? (element.props.children as Array<unknown>)
+      : [element.props.children];
+    expect(
+      childrenArr.some(
+        (c) =>
+          typeof c === "object" &&
+          c !== null &&
+          "type" in c &&
+          (c as { type: unknown }).type === SessionExpiredModal,
+      ),
+    ).toBe(true);
+    expect(childrenArr).toContain(marker);
   });
 });

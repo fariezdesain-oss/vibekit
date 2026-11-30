@@ -1,5 +1,6 @@
 import { headers } from "next/headers";
 import { redirect } from "next/navigation";
+import { SessionExpiredModal } from "@/components/layout/SessionExpiredModal";
 import { QueryProvider } from "@/components/providers/QueryProvider";
 import { requireSession } from "@/lib/auth";
 import { buildSessionExpiredLoginPath } from "@/lib/auth-guard";
@@ -24,5 +25,10 @@ export default async function DesignKitLayout({
     redirect(buildSessionExpiredLoginPath(currentPath));
   }
 
-  return <QueryProvider>{children}</QueryProvider>;
+  return (
+    <QueryProvider>
+      <SessionExpiredModal />
+      {children}
+    </QueryProvider>
+  );
 }

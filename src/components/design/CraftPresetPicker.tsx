@@ -30,9 +30,16 @@ export function CraftPresetPicker({
   onSelectPreset: (preset: CraftRevisionPreset) => void;
 }) {
   const [expanded, setExpanded] = useState(false);
+  const [prevDisabled, setPrevDisabled] = useState(disabled);
+  if (disabled !== prevDisabled) {
+    setPrevDisabled(disabled);
+    if (disabled) {
+      setExpanded(false);
+    }
+  }
 
   useEffect(() => {
-    if (!expanded) return;
+    if (!expanded || disabled) return;
     function onKeyDown(e: KeyboardEvent) {
       if (e.key === "Escape") {
         e.stopPropagation();
@@ -41,7 +48,7 @@ export function CraftPresetPicker({
     }
     window.addEventListener("keydown", onKeyDown, true);
     return () => window.removeEventListener("keydown", onKeyDown, true);
-  }, [expanded]);
+  }, [expanded, disabled]);
 
   return (
     <div className="space-y-1.5">

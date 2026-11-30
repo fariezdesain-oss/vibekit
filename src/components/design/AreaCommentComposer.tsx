@@ -1,7 +1,7 @@
 "use client";
 
 import { Send, X } from "lucide-react";
-import { useState, type ClipboardEvent, type DragEvent } from "react";
+import { useEffect, useRef, useState, type ClipboardEvent, type DragEvent } from "react";
 import {
   CommentAttachmentPicker,
   validateIncomingAttachmentSelection,
@@ -69,6 +69,19 @@ export function AreaCommentComposer({
   const [error, setError] = useState<string | null>(null);
   const [attachments, setAttachments] = useState<File[]>([]);
   const [isDraggingFiles, setIsDraggingFiles] = useState(false);
+  const [prevPageKey, setPrevPageKey] = useState(pendingTargets.pageKey);
+  const latestPageKeyRef = useRef(pendingTargets.pageKey);
+  const submitSeqRef = useRef(0);
+
+  if (pendingTargets.pageKey !== prevPageKey) {
+    setPrevPageKey(pendingTargets.pageKey);
+    setAttachments([]);
+    setError(null);
+  }
+
+  useEffect(() => {
+    latestPageKeyRef.current = pendingTargets.pageKey;
+  }, [pendingTargets.pageKey]);
 
   const elements = pendingTargets.elements;
   const safeIndex = Math.max(
@@ -80,16 +93,23 @@ export function AreaCommentComposer({
 
   async function submitComment() {
     if (saving || draft.trim().length < 2) return;
+    const submitPageKey = pendingTargets.pageKey;
+    const submitSeq = (submitSeqRef.current += 1);
     setSaving(true);
     setError(null);
     const res = await submitAreaComment({
       projectId,
-      pageKey: pendingTargets.pageKey,
+      pageKey: submitPageKey,
       elements,
       text: draft,
       files: attachments,
     });
-    setSaving(false);
+    if (submitSeq === submitSeqRef.current) {
+      setSaving(false);
+    }
+    if (latestPageKeyRef.current !== submitPageKey) {
+      return;
+    }
     if (!res.ok) {
       setError(res.message);
       return;

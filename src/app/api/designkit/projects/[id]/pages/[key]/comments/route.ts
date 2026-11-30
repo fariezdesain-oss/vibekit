@@ -15,7 +15,11 @@ import {
 import { apiError, isValidUuid, parseJsonBody } from "@/lib/api-response";
 import { requireSession } from "@/lib/auth";
 import { verifySameOriginMutation } from "@/lib/csrf";
-import { parseCreateDesignCommentPayload } from "@/lib/schemas/design";
+import { buildRateLimitHeaders, checkRateLimit } from "@/lib/ratelimit";
+import {
+  kebabKeySchema,
+  parseCreateDesignCommentPayload,
+} from "@/lib/schemas/design";
 
 export const runtime = "nodejs";
 
@@ -28,15 +32,22 @@ export async function GET(
 
   const { id, key } = await context.params;
   if (!isValidUuid(id)) return apiError("VALIDATION_FAILED", "ID project tidak valid.", 400);
+  const parsedKey = kebabKeySchema.safeParse(key);
+  if (!parsedKey.success) {
+    return apiError("VALIDATION_FAILED", "Key halaman tidak valid.", 400);
+  }
 
   const comments = await listDesignCommentsForProject({
     userId: session.user.id,
     projectId: id,
-    pageKey: key,
+    pageKey: parsedKey.data,
   });
   if (!comments) return apiError("NOT_FOUND", "Project tidak ditemukan.", 404);
 
-  return NextResponse.json({ comments });
+  return NextResponse.json(
+    { comments },
+    { headers: { "Cache-Control": "private, no-store" } },
+  );
 }
 
 export async function POST(
@@ -47,11 +58,32 @@ export async function POST(
     return apiError("FORBIDDEN", "Permintaan dari origin lain ditolak.", 403);
   }
 
-  const session = await requireSession();
+  const session = await requireSession({ disableCookieCache: true });
   if (!session) return apiError("UNAUTHORIZED", "Silakan masuk terlebih dahulu.", 401);
+
+  const rate = await checkRateLimit(`design-comment:${session.user.id}`, {
+    limit: 60,
+    window: "1 m",
+    prefix: "vibekit:design:comments",
+  });
+  if (!rate.allowed) {
+    return NextResponse.json(
+      {
+        error: {
+          code: "RATE_LIMITED",
+          message: "Terlalu banyak pengiriman komentar. Tunggu sebentar lalu coba lagi.",
+        },
+      },
+      { status: 429, headers: buildRateLimitHeaders(rate.resetAt) },
+    );
+  }
 
   const { id, key } = await context.params;
   if (!isValidUuid(id)) return apiError("VALIDATION_FAILED", "ID project tidak valid.", 400);
+  const parsedKey = kebabKeySchema.safeParse(key);
+  if (!parsedKey.success) {
+    return apiError("VALIDATION_FAILED", "Key halaman tidak valid.", 400);
+  }
 
   const contentType = request.headers.get("content-type")?.toLowerCase() ?? "";
   let rawPayload: unknown;
@@ -191,7 +223,7 @@ export async function POST(
     const created = await createDesignCommentTx({
       userId: session.user.id,
       projectId: id,
-      pageKey: key,
+      pageKey: parsedKey.data,
       vkId: single.vk_id,
       tag: single.tag,
       textSnippet: single.text_snippet,
@@ -212,14 +244,14 @@ export async function POST(
 
     return NextResponse.json(
       { comment: created.comment, comments: [created.comment] },
-      { status: 201 },
+      { status: 201, headers: { "Cache-Control": "private, no-store" } },
     );
   }
 
   const created = await createDesignCommentsBatchTx({
     userId: session.user.id,
     projectId: id,
-    pageKey: key,
+    pageKey: parsedKey.data,
     targets: parsed.data.targets.map((t) => ({
       vkId: t.vk_id,
       tag: t.tag,
@@ -245,6 +277,6 @@ export async function POST(
       comment: created.comments[0],
       comments: created.comments,
     },
-    { status: 201 },
+    { status: 201, headers: { "Cache-Control": "private, no-store" } },
   );
 }

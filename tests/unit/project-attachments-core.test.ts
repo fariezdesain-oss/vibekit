@@ -195,6 +195,41 @@ describe("Project Idea Attachments — Core Validation & Extractors", () => {
     if (!bombRes.ok) {
       expect(bombRes.message).toContain("10 MB");
     }
+
+    // Malformed numeric XML entities > 0x10FFFF must not throw RangeError
+    const malformedDocx = zipSync({
+      "word/document.xml": strToU8(
+        `<w:document><w:body><w:p><w:r><w:t>Baris satu</w:t><w:br/><w:t>Baris dua &#x110000; &#9999999;</w:t></w:r></w:p></w:body></w:document>`,
+      ),
+    });
+    const malformedRes = await validateAndExtractProjectAttachment({
+      filename: "breaks.docx",
+      mimeType:
+        "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+      bytes: malformedDocx,
+    });
+    expect(malformedRes.ok).toBe(true);
+    if (malformedRes.ok) {
+      expect(malformedRes.textContent).toContain("Baris satu\nBaris dua");
+    }
+
+    // Self-closing empty XLSX cell must not swallow the adjacent shared-string cell type
+    const selfClosingXlsx = zipSync({
+      "xl/sharedStrings.xml": strToU8(`<sst><si><t>Nasi Goreng</t></si></sst>`),
+      "xl/worksheets/sheet1.xml": strToU8(
+        `<worksheet><sheetData><row r="1"><c r="A1" t="n"/><c r="B1" t="s"><v>0</v></c></row></sheetData></worksheet>`,
+      ),
+    });
+    const selfClosingRes = await validateAndExtractProjectAttachment({
+      filename: "selfclosing.xlsx",
+      mimeType:
+        "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+      bytes: selfClosingXlsx,
+    });
+    expect(selfClosingRes.ok).toBe(true);
+    if (selfClosingRes.ok) {
+      expect(selfClosingRes.textContent).toContain("Nasi Goreng");
+    }
   });
 
   it("extracts text from real PDF via unpdf and fails closed on empty/scanned PDF", async () => {

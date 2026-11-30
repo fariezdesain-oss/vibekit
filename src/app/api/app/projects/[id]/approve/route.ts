@@ -44,5 +44,8 @@ export async function POST(
     return apiError(updated.code, updated.message, 409);
   }
 
-  return NextResponse.json({ project: updated });
+  return NextResponse.json(
+    { project: updated },
+    { headers: { "Cache-Control": "private, no-store" } },
+  );
 }

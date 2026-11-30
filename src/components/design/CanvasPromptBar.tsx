@@ -87,12 +87,17 @@ export function CanvasPromptBar({
   }, []);
 
   const activePageKey = pendingTargets?.pageKey ?? selectedPage?.key ?? null;
+  const latestPageKeyRef = useRef<string | null>(activePageKey);
+  const submitSeqRef = useRef(0);
   const [prevActivePageKey, setPrevActivePageKey] = useState(activePageKey);
   if (activePageKey !== prevActivePageKey) {
     setPrevActivePageKey(activePageKey);
     setError(null);
     setAttachments([]);
   }
+  useEffect(() => {
+    latestPageKeyRef.current = activePageKey;
+  }, [activePageKey]);
   const activePageTitle =
     selectedPage && selectedPage.key === activePageKey
       ? selectedPage.title
@@ -125,6 +130,8 @@ export function CanvasPromptBar({
     if (saving || isCommentBlocked || !activePageKey || draft.trim().length < 2) {
       return;
     }
+    const submitPageKey = activePageKey;
+    const submitSeq = (submitSeqRef.current += 1);
     setSaving(true);
     setError(null);
     const elementsToSend =
@@ -141,12 +148,17 @@ export function CanvasPromptBar({
 
     const res = await submitAreaComment({
       projectId,
-      pageKey: activePageKey,
+      pageKey: submitPageKey,
       elements: elementsToSend,
       text: draft,
       files: attachments,
     });
-    setSaving(false);
+    if (submitSeq === submitSeqRef.current) {
+      setSaving(false);
+    }
+    if (latestPageKeyRef.current !== submitPageKey) {
+      return;
+    }
     if (!res.ok) {
       setError(res.message);
       return;

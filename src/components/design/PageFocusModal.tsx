@@ -30,6 +30,7 @@ import {
   getDesignPageStatusLabel,
   summarizeLintIssues,
   summarizeStyleConformance,
+  trapDialogTabKey,
 } from "@/design/focus-helpers";
 import {
   buildDummyActionPreviewEntries,
@@ -206,20 +207,8 @@ export function PageFocusModal({
         onCloseRef.current();
         return;
       }
-      if (ev.key === "Tab" && dialogRef.current) {
-        const focusables = dialogRef.current.querySelectorAll<HTMLElement>(
-          'a[href], button:not([disabled]), textarea, input, select, [tabindex]:not([tabindex="-1"])',
-        );
-        if (focusables.length === 0) return;
-        const first = focusables[0]!;
-        const last = focusables[focusables.length - 1]!;
-        if (ev.shiftKey && document.activeElement === first) {
-          ev.preventDefault();
-          last.focus();
-        } else if (!ev.shiftKey && document.activeElement === last) {
-          ev.preventDefault();
-          first.focus();
-        }
+      if (ev.key === "Tab") {
+        trapDialogTabKey(dialogRef.current, ev);
       }
     }
     window.addEventListener("keydown", handleKeyDown);
@@ -255,7 +244,7 @@ export function PageFocusModal({
     useMotionRuntimeState();
   const activeRenderedHtml =
     requestedVersion === null && !patternMutatedLocally
-      ? (initialRenderedHtml ?? versionQuery.data?.renderedHtml ?? null)
+      ? (versionQuery.data?.renderedHtml ?? initialRenderedHtml ?? null)
       : (versionQuery.data?.renderedHtml ?? null);
   const enhancedRenderedHtml = useMemo(
     () =>
@@ -391,14 +380,16 @@ export function PageFocusModal({
               <Badge variant="neutral" className="text-foreground">
                 v{activeVersion}
               </Badge>
-              <Badge
-                variant={styleConformance.ok ? "success" : "warning"}
-                className="text-foreground"
-              >
-                {styleConformance.ok
-                  ? "Sesuai Style Kit"
-                  : `Style Kit: ${styleConformance.issues.length} catatan`}
-              </Badge>
+              {!isCustomDesignUiStyle(uiStyle) && page.status !== "planned" && (
+                <Badge
+                  variant={styleConformance.ok ? "success" : "warning"}
+                  className="text-foreground"
+                >
+                  {styleConformance.ok
+                    ? "Sesuai Style Kit"
+                    : `Style Kit: ${styleConformance.issues.length} catatan`}
+                </Badge>
+              )}
             </div>
             <p className="mt-0.5 text-[11px] sm:text-xs text-muted line-clamp-1 sm:line-clamp-none">{page.purpose}</p>
           </div>
@@ -622,7 +613,7 @@ export function PageFocusModal({
                   />
                 </section>
               )}
-            {!isCustomDesignUiStyle(uiStyle) && (
+            {!isCustomDesignUiStyle(uiStyle) && page.status !== "planned" && (
               <section className="space-y-2">
                 <div className="flex items-center justify-between gap-2">
                   <h3 className="text-xs font-semibold uppercase tracking-wider text-muted">

@@ -67,12 +67,15 @@ export async function PUT(
     return apiError("NOT_FOUND", "Project tidak ditemukan.", 404);
   }
 
-  return NextResponse.json({
-    section: saved.section,
-    version: saved.version,
-    done: saved.done,
-    missing: saved.missing,
-  });
+  return NextResponse.json(
+    {
+      section: saved.section,
+      version: saved.version,
+      done: saved.done,
+      missing: saved.missing,
+    },
+    { headers: { "Cache-Control": "private, no-store" } },
+  );
 }
 
 export async function DELETE(
@@ -120,6 +123,9 @@ export async function DELETE(
     return apiError("NOT_FOUND", "Project tidak ditemukan.", 404);
   }
 
-  return NextResponse.json({ deletedCount: res.deletedCount });
+  return NextResponse.json(
+    { deletedCount: res.deletedCount },
+    { headers: { "Cache-Control": "private, no-store" } },
+  );
 }
 

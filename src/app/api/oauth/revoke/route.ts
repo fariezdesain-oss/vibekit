@@ -29,14 +29,20 @@ export async function POST(request: Request) {
   const rate = await checkRateLimit(
     `oauth-revoke:${extractClientIp(request)}`,
     { limit: 30, window: "1 m", prefix: "vibekit:oauth:revoke" },
+    { failClosedWhenConfigured: true },
   );
   if (!rate.allowed) {
     return oauthJsonResponse(
       {
         error: "temporarily_unavailable",
-        error_description: "Terlalu banyak permintaan pencabutan token. Coba lagi sebentar.",
+        error_description: rate.unavailable
+          ? "Layanan pembatasan laju sedang tidak tersedia. Coba lagi sebentar."
+          : "Terlalu banyak permintaan pencabutan token. Coba lagi sebentar.",
       },
-      { status: 429, headers: buildRateLimitHeaders(rate.resetAt) },
+      {
+        status: rate.unavailable ? 503 : 429,
+        headers: buildRateLimitHeaders(rate.resetAt),
+      },
     );
   }
   const contentType = request.headers.get("content-type")?.toLowerCase() ?? "";

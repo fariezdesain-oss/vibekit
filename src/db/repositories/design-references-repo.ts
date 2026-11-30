@@ -45,6 +45,35 @@ export function toDesignReferenceMeta(
   };
 }
 
+export async function listDesignReferenceMetaForProject(
+  userId: string,
+  projectId: string,
+): Promise<DesignReferenceMeta[]> {
+  const rows = await getDb()
+    .select({
+      id: designReferences.id,
+      filename: designReferences.filename,
+      mimeType: designReferences.mimeType,
+      kind: designReferences.kind,
+      sizeBytes: designReferences.sizeBytes,
+      createdAt: designReferences.createdAt,
+    })
+    .from(designReferences)
+    .innerJoin(projects, eq(designReferences.projectId, projects.id))
+    .where(and(eq(projects.id, projectId), eq(projects.userId, userId)))
+    .orderBy(asc(designReferences.createdAt))
+    .limit(MAX_DESIGN_REFERENCES);
+
+  return rows.map((row) => ({
+    id: row.id,
+    filename: row.filename,
+    mimeType: row.mimeType,
+    kind: row.kind,
+    sizeBytes: row.sizeBytes,
+    createdAt: row.createdAt.toISOString(),
+  }));
+}
+
 export async function listDesignReferencesForProject(
   userId: string,
   projectId: string,

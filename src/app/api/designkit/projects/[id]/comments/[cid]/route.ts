@@ -16,7 +16,7 @@ export async function PATCH(
     return apiError("FORBIDDEN", "Permintaan dari origin lain ditolak.", 403);
   }
 
-  const session = await requireSession();
+  const session = await requireSession({ disableCookieCache: true });
   if (!session) return apiError("UNAUTHORIZED", "Silakan masuk terlebih dahulu.", 401);
 
   const { id, cid } = await context.params;
@@ -52,7 +52,9 @@ export async function PATCH(
     );
   }
 
-  return NextResponse.json(updated);
+  return NextResponse.json(updated, {
+    headers: { "Cache-Control": "private, no-store" },
+  });
 }
 
 export async function DELETE(
@@ -63,7 +65,7 @@ export async function DELETE(
     return apiError("FORBIDDEN", "Permintaan dari origin lain ditolak.", 403);
   }
 
-  const session = await requireSession();
+  const session = await requireSession({ disableCookieCache: true });
   if (!session) return apiError("UNAUTHORIZED", "Silakan masuk terlebih dahulu.", 401);
 
   const { id, cid } = await context.params;
@@ -85,6 +87,8 @@ export async function DELETE(
     );
   }
 
-  return NextResponse.json(deleted);
+  return NextResponse.json(deleted, {
+    headers: { "Cache-Control": "private, no-store" },
+  });
 }
 

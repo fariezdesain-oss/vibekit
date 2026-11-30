@@ -4,6 +4,7 @@ import {
   BANNED_CTAS,
   BANNED_EM_DASH,
   BANNED_EMOJI_RE,
+  BANNED_MARKETING_METRIC_CLAIMS_RE,
   BANNED_TRUST_CLAIMS_RE,
 } from "@/design/styles/kit/conformance";
 
@@ -68,19 +69,19 @@ export function applyKitAndMotionRules(
   // L25: Anti-slop copy & fabricated trust claims (em dash & fake trust claims -> errors; generic CTA/buzzwords -> warnings)
   let hardAntiSlopHits = 0;
   let softAntiSlopHits = 0;
-  if (
-    params.html.includes(BANNED_EM_DASH) ||
-    params.visibleText.includes(BANNED_EM_DASH)
-  ) {
+  if (params.visibleText.includes(BANNED_EM_DASH)) {
     hardAntiSlopHits += 1;
   }
   if (BANNED_TRUST_CLAIMS_RE.test(params.visibleText)) {
     hardAntiSlopHits += 1;
   }
   if (
-    BANNED_EMOJI_RE.test(params.html) ||
-    BANNED_EMOJI_RE.test(params.visibleText)
+    params.surfaceMode !== "operate" &&
+    BANNED_MARKETING_METRIC_CLAIMS_RE.test(params.visibleText)
   ) {
+    softAntiSlopHits += 1;
+  }
+  if (BANNED_EMOJI_RE.test(params.visibleText)) {
     softAntiSlopHits += 1;
   }
   for (const cta of BANNED_CTAS) {

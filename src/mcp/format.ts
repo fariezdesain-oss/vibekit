@@ -25,6 +25,55 @@ export interface McpErrorInput {
   example?: unknown;
 }
 
+export const MAX_MCP_INLINE_PAYLOAD_BYTES = 3_200_000;
+
+export class McpResourceUserError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = "McpResourceUserError";
+  }
+}
+
+function fitExtraContentToBudget(
+  extraContent: CallToolResult["content"] | undefined,
+  textBytes: number,
+): NonNullable<CallToolResult["content"]> {
+  if (!extraContent || extraContent.length === 0) return [];
+  // `data` appears twice across content[0].text and structuredContent.data over JSON-RPC.
+  const remainingBudget = Math.max(
+    0,
+    MAX_MCP_INLINE_PAYLOAD_BYTES - textBytes * 2,
+  );
+  const kept: NonNullable<CallToolResult["content"]> = [];
+  let usedBytes = 0;
+  let omittedImages = 0;
+
+  for (const item of extraContent) {
+    if (item.type === "image" && typeof item.data === "string") {
+      const len = Buffer.byteLength(item.data, "utf8");
+      if (usedBytes + len <= remainingBudget) {
+        kept.push(item);
+        usedBytes += len;
+      } else {
+        omittedImages += 1;
+      }
+      continue;
+    }
+    if (item.type === "text" && typeof item.text === "string") {
+      usedBytes += Buffer.byteLength(item.text, "utf8");
+    }
+    kept.push(item);
+  }
+
+  if (omittedImages > 0) {
+    kept.push({
+      type: "text",
+      text: `[Catatan server: ${omittedImages} blok gambar inline dilewati agar respons tetap di bawah batas payload server; gunakan get_project_attachments per attachment_id atau URL preview jika membutuhkan gambar penuh.]`,
+    });
+  }
+  return kept;
+}
+
 export function formatMcpSuccess<T = unknown>({
   summary,
   data,
@@ -44,6 +93,11 @@ export function formatMcpSuccess<T = unknown>({
     numberedSteps,
   ].join("\n");
 
+  const boundedExtra = fitExtraContentToBudget(
+    extraContent,
+    Buffer.byteLength(text, "utf8"),
+  );
+
   const structuredContent: Record<string, unknown> = {
     status: "ok",
     summary,
@@ -54,7 +108,7 @@ export function formatMcpSuccess<T = unknown>({
   return {
     content: [
       { type: "text", text },
-      ...(extraContent ?? []),
+      ...boundedExtra,
     ],
     structuredContent,
   };

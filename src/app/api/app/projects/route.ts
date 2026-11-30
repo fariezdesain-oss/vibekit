@@ -7,6 +7,7 @@ import { getTemplateBySlug } from "@/db/repositories/templates-repo";
 import { apiError } from "@/lib/api-response";
 import { requireSession } from "@/lib/auth";
 import { guardSameOriginSession } from "@/lib/mutation-guard";
+import { buildRateLimitHeaders, checkRateLimit } from "@/lib/ratelimit";
 import {
   CREATE_PROJECT_MAX_BODY_BYTES,
   createWebProjectSchema,
@@ -20,13 +21,33 @@ export async function GET() {
   }
 
   const projects = await listProjectsForUser(session.user.id, 50);
-  return NextResponse.json({ projects });
+  return NextResponse.json(
+    { projects },
+    { headers: { "Cache-Control": "private, no-store" } },
+  );
 }
 
 export async function POST(request: Request) {
   const guard = await guardSameOriginSession(request);
   if (!guard.ok) {
     return guard.response;
+  }
+
+  const rate = await checkRateLimit(`project-create:${guard.userId}`, {
+    limit: 30,
+    window: "1 m",
+    prefix: "vibekit:projects:create",
+  });
+  if (!rate.allowed) {
+    return NextResponse.json(
+      {
+        error: {
+          code: "RATE_LIMITED",
+          message: "Terlalu banyak pembuatan project. Tunggu sebentar lalu coba lagi.",
+        },
+      },
+      { status: 429, headers: buildRateLimitHeaders(rate.resetAt) },
+    );
   }
 
   const contentLengthHeader = request.headers.get("content-length");
@@ -104,6 +125,9 @@ export async function POST(request: Request) {
     );
   }
 
-  return NextResponse.json({ project: created.project }, { status: 201 });
+  return NextResponse.json(
+    { project: created.project },
+    { status: 201, headers: { "Cache-Control": "private, no-store" } },
+  );
 }
 

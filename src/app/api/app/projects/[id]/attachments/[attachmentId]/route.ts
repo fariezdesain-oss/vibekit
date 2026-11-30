@@ -14,7 +14,7 @@ export async function GET(
   _request: Request,
   context: { params: Promise<{ id: string; attachmentId: string }> },
 ) {
-  const session = await requireSession();
+  const session = await requireSession({ disableCookieCache: true });
   if (!session) {
     return apiError("UNAUTHORIZED", "Silakan masuk terlebih dahulu.", 401);
   }
@@ -69,7 +69,7 @@ export async function DELETE(
     );
   }
 
-  const session = await requireSession();
+  const session = await requireSession({ disableCookieCache: true });
   if (!session) {
     return apiError("UNAUTHORIZED", "Silakan masuk terlebih dahulu.", 401);
   }

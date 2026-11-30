@@ -29,12 +29,15 @@ export async function GET(
   const url = new URL(request.url);
   if (url.searchParams.get("tail") === "1") {
     const latestEventId = await getLatestEventId(session.user.id, id);
-    return NextResponse.json({
-      stage: project.stage,
-      answersSubmittedAt: project.answersSubmittedAt,
-      latestEventId,
-      events: [],
-    });
+    return NextResponse.json(
+      {
+        stage: project.stage,
+        answersSubmittedAt: project.answersSubmittedAt,
+        latestEventId,
+        events: [],
+      },
+      { headers: { "Cache-Control": "private, no-store" } },
+    );
   }
 
   const afterRaw = url.searchParams.get("after");
@@ -60,11 +63,14 @@ export async function GET(
 
   const events = await getProjectEventsAfter(session.user.id, id, afterId);
   const latestEventId = events[events.length - 1]?.id ?? afterId;
-  return NextResponse.json({
-    stage: project.stage,
-    answersSubmittedAt: project.answersSubmittedAt,
-    latestEventId,
-    events,
-  });
+  return NextResponse.json(
+    {
+      stage: project.stage,
+      answersSubmittedAt: project.answersSubmittedAt,
+      latestEventId,
+      events,
+    },
+    { headers: { "Cache-Control": "private, no-store" } },
+  );
 }
 
