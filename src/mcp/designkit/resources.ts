@@ -14,6 +14,7 @@ import { renderCustomStyleReferenceHtml } from "@/design/render";
 import { isCustomDesignUiStyle } from "@/design/styles/catalog";
 import { resolveEffectiveEffectLevel } from "@/design/styles/kit/contract";
 import { renderStyleShowcaseDocument } from "@/design/styles/kit/showcase";
+import { buildDesignKitCssForTask } from "@/design/task-handoff";
 import { resolveDesignTokens } from "@/design/tokens";
 import { isValidUuid } from "@/lib/api-response";
 
@@ -23,6 +24,8 @@ const DESIGN_PAGE_RE =
   /^vibekit:\/\/project\/([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})\/design\/pages\/([a-z0-9]+(?:-[a-z0-9]+)*)$/i;
 const DESIGN_STYLE_REFERENCE_RE =
   /^vibekit:\/\/project\/([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})\/design\/style-reference$/i;
+const DESIGN_KIT_CSS_RE =
+  /^vibekit:\/\/project\/([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})\/design\/kit-css$/i;
 const DESIGN_COMMENT_ATTACHMENT_RE =
   /^vibekit:\/\/project\/([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})\/design\/comment-attachments\/([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$/i;
 const CRAFT_GUIDE_RE = /^vibekit:\/\/designkit\/craft-guides\/([a-z0-9-]+)$/i;
@@ -46,6 +49,13 @@ export function listDesignKitResourceTemplates() {
       name: "Style Reference Showcase",
       description: "Lembar spesimen referensi komponen dan token Style Kit untuk gaya proyek aktif.",
       mimeType: "text/html",
+    },
+    {
+      uriTemplate: "vibekit://project/{project_id}/design/kit-css",
+      name: "Style Kit CSS Bundle",
+      description:
+        "Stylesheet CSS lengkap (.nb-*/.cl-*/.gl-*/.mx-*/.nm-*/.vk-*) beserta bridge palet & radius untuk 6 Gaya Resmi DesignKit.",
+      mimeType: "text/css",
     },
     {
       uriTemplate:
@@ -149,6 +159,54 @@ export async function readDesignKitResource(
     }
     return {
       contents: [{ uri, mimeType: "text/html", text: pageData.html }],
+    };
+  }
+
+  const kitCssMatch = DESIGN_KIT_CSS_RE.exec(trimmed);
+  if (kitCssMatch) {
+    const projectId = kitCssMatch[1]!.toLowerCase();
+    if (!isValidUuid(projectId)) {
+      throw new Error(`Resource DesignKit tidak valid: ${uri}`);
+    }
+    if (
+      auth.scopedProjectId &&
+      auth.scopedProjectId.toLowerCase() !== projectId
+    ) {
+      throw new Error("Token tidak memiliki akses ke project tersebut.");
+    }
+    const summary = await getDesignProjectSummaryForUser(auth.userId, projectId);
+    if (!summary || !summary.design) {
+      throw new Error("Desain untuk project ini belum tersedia.");
+    }
+    const foundation = summary.design.foundationSlug
+      ? await resolveDesignFoundationBySlug(summary.design.foundationSlug)
+      : null;
+    if (summary.design.foundationSlug && !foundation) {
+      throw new Error("Palet warna desain tidak ditemukan.");
+    }
+    const tokens = resolveDesignTokens(
+      foundation,
+      summary.design.tokensOverride,
+      summary.design.uiStyle,
+    );
+    const kitCss = buildDesignKitCssForTask({
+      uiStyle: summary.design.uiStyle,
+      platform: summary.design.platform,
+      tokens,
+      hasCustomPalette: Boolean(foundation),
+      hasPrimaryOverride: Boolean(summary.design.tokensOverride?.primary),
+      radiusPreset: summary.design.tokensOverride?.radiusPreset,
+    });
+    return {
+      contents: [
+        {
+          uri,
+          mimeType: "text/css",
+          text:
+            kitCss ??
+            "/* Mode Bebas (custom): tidak menggunakan CSS Style Kit bawaan; gunakan --vk-* tokens + shared_css + Tailwind CSS dari DESIGN.md. */",
+        },
+      ],
     };
   }
 

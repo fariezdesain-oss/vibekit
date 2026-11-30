@@ -4,14 +4,18 @@ import { resolveDesignFoundationBySlug } from "@/db/repositories/design-foundati
 import { getDesignProjectSummaryForUser } from "@/db/repositories/design-projects-repo";
 import { listDesignReferencesForProject } from "@/db/repositories/design-references-repo";
 import { getProjectStructure } from "@/db/repositories/features-repo";
+import { listCraftGuideResourceUris } from "@/design/craft-guides";
 import { buildResolvedDesignArtifacts } from "@/design/resolved-artifacts";
 import {
   formatDesignUiStyleDisplayName,
   resolveEffectivePagePattern,
 } from "@/design/styles/catalog";
 import {
+  buildDesignKitCssForTask,
   buildDesignMotionContractForTask,
   buildDesignPatternCssForPage,
+  buildKitCssResourceUri,
+  buildTaskCraftHandoff,
 } from "@/design/task-handoff";
 import { extractPrimaryFontName } from "@/design/typography";
 import { getTaskDesignSchema } from "@/lib/schemas/design";
@@ -110,6 +114,34 @@ export const getTaskDesignTool: McpToolDefinition<typeof getTaskDesignSchema> =
             tokensOverride: summary.design.tokensOverride,
           })
         : undefined;
+      const kitCssResourceUri = isCustomStyle
+        ? null
+        : buildKitCssResourceUri(summary.project.id);
+      const guideResourceUris = listCraftGuideResourceUris();
+      const kitCssBundle = include.has("kit_css")
+        ? buildDesignKitCssForTask({
+            uiStyle: uiStyleSelection,
+            platform: summary.design.platform,
+            tokens,
+            hasCustomPalette: Boolean(foundation),
+            hasPrimaryOverride: Boolean(summary.design.tokensOverride?.primary),
+            radiusPreset: summary.design.tokensOverride?.radiusPreset,
+          })
+        : undefined;
+      const targetPageHandoff = targetPage
+        ? buildTaskCraftHandoff({
+            uiStyle: uiStyleSelection,
+            tokensOverride: summary.design.tokensOverride,
+            page: {
+              key: targetPage.key,
+              title: targetPage.title,
+              route: targetPage.route,
+              purpose: targetPage.purpose,
+              lint: targetPage.lint ?? null,
+            },
+            language: summary.project.language,
+          })
+        : undefined;
 
       return formatMcpSuccess({
         summary: targetPage
@@ -131,7 +163,10 @@ export const getTaskDesignTool: McpToolDefinition<typeof getTaskDesignSchema> =
           ui_style_name: formatDesignUiStyleDisplayName(uiStyleSelection),
           is_custom_style: isCustomStyle,
           effect_level: effectLevel,
+          design_read: summary.design.tokensOverride?.designRead ?? null,
           custom_palette: summary.design.tokensOverride?.customPalette ?? null,
+          kit_css_resource_uri: kitCssResourceUri,
+          guide_resource_uris: guideResourceUris,
           typography: activeTypography,
           shared_css: summary.design.tokensOverride?.sharedCss ?? null,
           status: summary.design.status,
@@ -140,6 +175,18 @@ export const getTaskDesignTool: McpToolDefinition<typeof getTaskDesignSchema> =
               uiStyle: uiStyleSelection,
               tokensOverride: summary.design!.tokensOverride,
               pageKey: p.key,
+            });
+            const pageHandoff = buildTaskCraftHandoff({
+              uiStyle: uiStyleSelection,
+              tokensOverride: summary.design!.tokensOverride,
+              page: {
+                key: p.key,
+                title: p.title,
+                route: p.route,
+                purpose: p.purpose,
+                lint: p.lint ?? null,
+              },
+              language: summary.project.language,
             });
             const pagePatternCss = include.has("motion")
               ? buildDesignPatternCssForPage({
@@ -156,6 +203,8 @@ export const getTaskDesignTool: McpToolDefinition<typeof getTaskDesignSchema> =
                 p.platform,
                 summary.design!.platform,
               ),
+              surface_mode: pageHandoff.surface_mode,
+              craft_score: pageHandoff.craft_score,
               sections: p.sections,
               states: p.states,
               status: p.status,
@@ -180,11 +229,13 @@ export const getTaskDesignTool: McpToolDefinition<typeof getTaskDesignSchema> =
                 pattern_css: projectPatternCss ?? null,
               }
             : {}),
+          ...(include.has("kit_css") ? { kit_css: kitCssBundle ?? null } : {}),
           ...(include.has("references")
             ? { references: buildMcpReferencePayload(references).items }
             : {}),
-          ...(targetPage
+          ...(targetPage && targetPageHandoff
             ? {
+                craft_checklist: targetPageHandoff.craft_checklist,
                 page: {
                   key: targetPage.key,
                   title: targetPage.title,
@@ -193,6 +244,8 @@ export const getTaskDesignTool: McpToolDefinition<typeof getTaskDesignSchema> =
                     targetPage.platform,
                     summary.design.platform,
                   ),
+                  surface_mode: targetPageHandoff.surface_mode,
+                  craft_score: targetPageHandoff.craft_score,
                   sections: targetPage.sections,
                   states: targetPage.states,
                   status: targetPage.status,

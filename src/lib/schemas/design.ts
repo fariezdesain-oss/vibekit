@@ -401,7 +401,9 @@ export const getTaskDesignSchema = z.object({
   project_id: z.string().uuid("project_id harus berupa UUID yang valid."),
   page_key: kebabKeySchema.optional(),
   include: z
-    .array(z.enum(["design_md", "html", "tokens", "motion", "references"]))
+    .array(
+      z.enum(["design_md", "html", "tokens", "motion", "references", "kit_css"]),
+    )
     .optional(),
 });
 

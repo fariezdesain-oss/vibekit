@@ -1,11 +1,16 @@
 import { describe, expect, it } from "vitest";
+import { DEFAULT_DESIGN_FOUNDATIONS } from "@/design/foundations/catalog";
 import {
+  buildDesignKitCssForTask,
   buildDesignMotionContractForTask,
   buildDesignPatternCssForPage,
   buildFoundationDesignRules,
+  buildKitCssResourceUri,
+  buildTaskCraftHandoff,
   buildTaskUiImplementationRules,
   isThemeOrFoundationTask,
 } from "@/design/task-handoff";
+import { resolveDesignTokens } from "@/design/tokens";
 import { getTaskDesignSchema } from "@/lib/schemas/design";
 import { EN_INSTRUCTIONS } from "@/mcp/instructions/en";
 import { ID_INSTRUCTIONS } from "@/mcp/instructions/id";
@@ -174,8 +179,95 @@ describe("DesignKit -> Task handoff domain contract", () => {
 
     const parsed = getTaskDesignSchema.safeParse({
       project_id: "11111111-1111-4111-8111-111111111111",
-      include: ["design_md", "tokens", "motion", "references", "html"],
+      include: ["design_md", "tokens", "motion", "references", "html", "kit_css"],
     });
     expect(parsed.success).toBe(true);
+  });
+
+  it("builds on-demand kit_css for official styles (null for Mode Bebas) and resolves task craft handoff metadata", () => {
+    const tokens = resolveDesignTokens(DEFAULT_DESIGN_FOUNDATIONS[0], null, "neo-brutalism");
+    const neoCss = buildDesignKitCssForTask({
+      uiStyle: "neo-brutalism",
+      platform: "web",
+      tokens,
+    });
+    expect(neoCss).toBeTruthy();
+    expect(neoCss).toContain(".nb-card");
+    expect(neoCss).toContain(".nb-btn");
+
+    const customCss = buildDesignKitCssForTask({
+      uiStyle: "custom",
+      platform: "web",
+      tokens,
+    });
+    expect(customCss).toBeNull();
+
+    const handoff = buildTaskCraftHandoff({
+      uiStyle: "custom",
+      tokensOverride: {
+        designRead: "Kasir cepat berfokus efisiensi pemindaian.",
+        pageSurfaceModes: { "layar-kasir": "operate" },
+      },
+      page: {
+        key: "layar-kasir",
+        title: "Layar Kasir",
+        route: "/kasir",
+        purpose: "Mencatat penjualan harian",
+        lint: {
+          errors: [],
+          warnings: [],
+          info: [],
+          craftScore: {
+            score: 96,
+            grade: "A",
+            surfaceMode: "operate",
+            counts: { p0: 0, p1: 0, p2: 1 },
+          },
+        },
+      },
+      language: "id",
+    });
+    expect(handoff.surface_mode).toBe("operate");
+    expect(handoff.design_read).toBe("Kasir cepat berfokus efisiensi pemindaian.");
+    expect(handoff.craft_score?.grade).toBe("A");
+    expect(handoff.craft_checklist.length).toBeGreaterThan(0);
+    expect(handoff.guide_resource_uris.typography).toBe(
+      "vibekit://designkit/craft-guides/typography",
+    );
+
+    const kitUri = buildKitCssResourceUri("11111111-1111-4111-8111-111111111111");
+    expect(kitUri).toBe(
+      "vibekit://project/11111111-1111-4111-8111-111111111111/design/kit-css",
+    );
+
+    const uiRules = buildTaskUiImplementationRules({
+      language: "id",
+      platforms: ["web"],
+      designPlatform: "web",
+      isCustomStyle: false,
+      styleName: "1. Neo Brutalism",
+      effectLevel: "balanced",
+      motionPackages: ["gsap", "motion", "lenis"],
+      surfaceMode: "operate",
+      referenceCount: 2,
+      kitCssResourceUri: kitUri,
+    }).join("\n");
+    expect(uiRules).toContain('surface_mode="operate"');
+    expect(uiRules).toContain(kitUri);
+    expect(uiRules).toContain('include=["references"]');
+
+    const foundationRules = buildFoundationDesignRules({
+      language: "id",
+      isCustomStyle: false,
+      styleName: "1. Neo Brutalism",
+      motionPackages: ["gsap", "motion", "lenis"],
+      hasSharedCss: true,
+      hasPatternCss: true,
+      kitCssResourceUri: kitUri,
+      referenceCount: 1,
+    }).join("\n");
+    expect(foundationRules).toContain(kitUri);
+    expect(foundationRules).toContain('include=["kit_css"]');
+    expect(foundationRules).toContain('include=["references"]');
   });
 });

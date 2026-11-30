@@ -9,10 +9,10 @@ import type { McpToolDefinition } from "@/mcp/types";
 export const completeTaskTool: McpToolDefinition<typeof completeTaskSchema> = {
   name: "complete_task",
   description:
-    "Menandai task selesai (done) beserta ringkasan hasil dan daftar file yang diubah.",
+    "Menandai task selesai (done) beserta ringkasan hasil dan daftar file yang diubah. Untuk task UI DesignKit, sertakan verifikasi kesetiaan tampilan, state (empty/loading/error), dan motion di summary.",
   inputSchema: completeTaskSchema,
   fixHint:
-    "Berikan project_id UUID, task_key (T-001..), summary (10..1500 karakter), dan files_changed opsional.",
+    "Berikan project_id UUID, task_key (T-001..), summary (10..1500 karakter, cantumkan verifikasi build/test serta kesetiaan UI/state/motion untuk task desain), dan files_changed opsional.",
   example: {
     project_id: "<uuid>",
     task_key: "T-001",

@@ -3,6 +3,7 @@ import {
   findUnlinkedDesignPages,
   resolveDesignPagePlatform,
 } from "@/core/design-state";
+import type { DesignReferenceKind } from "@/core/design-references";
 import { stageAtLeast } from "@/core/state-machine";
 import {
   MAX_RETRYABLE_ATTEMPTS,
@@ -34,17 +35,23 @@ import {
   templates,
 } from "@/db/schema";
 import { awaitForUpdate, isPgUniqueViolation } from "@/db/tx-helpers";
+import { listCraftGuideResourceUris } from "@/design/craft-guides";
 import { buildResolvedDesignArtifacts } from "@/design/resolved-artifacts";
 import { formatDesignUiStyleDisplayName } from "@/design/styles/catalog";
 import {
   buildDesignMotionContractForTask,
   buildDesignPatternCssForPage,
+  buildKitCssResourceUri,
+  buildTaskCraftHandoff,
   isThemeOrFoundationTask,
   type DesignTaskMotionContract,
 } from "@/design/task-handoff";
+import type { DesignCraftScoreSummary } from "@/design/types";
 import { extractPrimaryFontName } from "@/design/typography";
 import type {
+  DesignCustomPalette,
   DesignEffectLevel,
+  DesignSurfaceMode,
   DesignTokensOverride,
 } from "@/lib/schemas/design";
 import type { FeaturePriority } from "@/lib/schemas/structure";
@@ -121,13 +128,23 @@ async function loadDesignArtifactsForClaimTx(params: {
     effectLevel: artifacts.effectLevel,
   });
 
+  const tokensOverride =
+    (designProj.tokensOverride as DesignTokensOverride | null | undefined) ??
+    null;
+
   return {
     missingFoundation: false as const,
     designProj,
+    tokensOverride,
     allDesignPages,
+    refRows,
     artifacts,
     typography,
     motionStack,
+    kitCssResourceUri: artifacts.isCustomStyle
+      ? null
+      : buildKitCssResourceUri(params.projectId),
+    guideResourceUris: listCraftGuideResourceUris(),
   };
 }
 
@@ -446,6 +463,17 @@ export async function claimNextTaskTx(userId: string, projectId: string) {
           ui_style_name: string;
           is_custom_style: boolean;
           effect_level: DesignEffectLevel;
+          design_read: string | null;
+          custom_palette: DesignCustomPalette | null;
+          reference_count: number;
+          references_meta: Array<{
+            filename: string;
+            kind: DesignReferenceKind;
+            mime_type: string;
+          }>;
+          kit_css_resource_uri: string | null;
+          craft_checklist: string[];
+          guide_resource_uris: ReturnType<typeof listCraftGuideResourceUris>;
           typography: { display: string; body: string; mono: string };
           shared_css: string | null;
           design_md: string;
@@ -456,6 +484,8 @@ export async function claimNextTaskTx(userId: string, projectId: string) {
             key: string;
             title: string;
             route: string;
+            surface_mode: DesignSurfaceMode;
+            craft_score: DesignCraftScoreSummary | null;
             sections: string[];
             states: string[];
             version: number;
@@ -495,6 +525,18 @@ export async function claimNextTaskTx(userId: string, projectId: string) {
         const rawHtml = matchedPage.html ?? "";
         const htmlBytes = Buffer.byteLength(rawHtml, "utf8");
         const omitHtml = htmlBytes > 40_960;
+        const craftHandoff = buildTaskCraftHandoff({
+          uiStyle: loaded.designProj.uiStyle,
+          tokensOverride: loaded.tokensOverride,
+          page: {
+            key: matchedPage.key,
+            title: matchedPage.title,
+            route: matchedPage.route,
+            purpose: matchedPage.purpose,
+            lint: matchedPage.lint ?? null,
+          },
+          language: project.language,
+        });
         designContext = {
           platform: effectivePagePlatform,
           ui_style: loaded.designProj.uiStyle,
@@ -503,10 +545,19 @@ export async function claimNextTaskTx(userId: string, projectId: string) {
           ),
           is_custom_style: loaded.artifacts.isCustomStyle,
           effect_level: loaded.artifacts.effectLevel,
+          design_read: craftHandoff.design_read,
+          custom_palette: loaded.tokensOverride?.customPalette ?? null,
+          reference_count: loaded.refRows.length,
+          references_meta: loaded.refRows.map((r) => ({
+            filename: r.filename,
+            kind: r.kind,
+            mime_type: r.mimeType,
+          })),
+          kit_css_resource_uri: loaded.kitCssResourceUri,
+          craft_checklist: craftHandoff.craft_checklist,
+          guide_resource_uris: craftHandoff.guide_resource_uris,
           typography: loaded.typography,
-          shared_css:
-            (loaded.designProj.tokensOverride as DesignTokensOverride | null)
-              ?.sharedCss ?? null,
+          shared_css: loaded.tokensOverride?.sharedCss ?? null,
           design_md: loaded.artifacts.designMd,
           css_variables: loaded.artifacts.cssVariables,
           motion_stack: loaded.motionStack,
@@ -519,6 +570,8 @@ export async function claimNextTaskTx(userId: string, projectId: string) {
             key: matchedPage.key,
             title: matchedPage.title,
             route: matchedPage.route,
+            surface_mode: craftHandoff.surface_mode,
+            craft_score: craftHandoff.craft_score,
             sections: matchedPage.sections,
             states: matchedPage.states,
             version: matchedPage.version,
@@ -593,6 +646,16 @@ export async function claimNextTaskTx(userId: string, projectId: string) {
           ui_style_name: string;
           is_custom_style: boolean;
           effect_level: DesignEffectLevel;
+          design_read: string | null;
+          custom_palette: DesignCustomPalette | null;
+          reference_count: number;
+          references_meta: Array<{
+            filename: string;
+            kind: DesignReferenceKind;
+            mime_type: string;
+          }>;
+          kit_css_resource_uri: string | null;
+          guide_resource_uris: ReturnType<typeof listCraftGuideResourceUris>;
           typography: { display: string; body: string; mono: string };
           css_variables: string;
           shared_css: string | null;
@@ -625,11 +688,19 @@ export async function claimNextTaskTx(userId: string, projectId: string) {
           ),
           is_custom_style: loaded.artifacts.isCustomStyle,
           effect_level: loaded.artifacts.effectLevel,
+          design_read: loaded.tokensOverride?.designRead ?? null,
+          custom_palette: loaded.tokensOverride?.customPalette ?? null,
+          reference_count: loaded.refRows.length,
+          references_meta: loaded.refRows.map((r) => ({
+            filename: r.filename,
+            kind: r.kind,
+            mime_type: r.mimeType,
+          })),
+          kit_css_resource_uri: loaded.kitCssResourceUri,
+          guide_resource_uris: loaded.guideResourceUris,
           typography: loaded.typography,
           css_variables: loaded.artifacts.cssVariables,
-          shared_css:
-            (loaded.designProj.tokensOverride as DesignTokensOverride | null)
-              ?.sharedCss ?? null,
+          shared_css: loaded.tokensOverride?.sharedCss ?? null,
           design_md: loaded.artifacts.designMd,
           motion_stack: loaded.motionStack,
           pattern_css: buildDesignPatternCssForPage({

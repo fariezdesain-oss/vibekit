@@ -482,4 +482,209 @@ describe("DesignKit -> Task MCP end-to-end handoff", () => {
     expect(text).toContain("gsap + motion + lenis");
     expect(text).toContain("jangan menimpa gaya kit dengan framer-motion");
   });
+
+  it("propagates surface_mode, craft_checklist, craft_score, custom_palette, kit_css_resource_uri, and on-demand kit_css across get_next_task and get_task_design", async () => {
+    setupClaimMocks({
+      designProject: {
+        id: "dp-1",
+        projectId: PROJECT_ID,
+        platform: "web",
+        foundationSlug: null,
+        uiStyle: "custom",
+        tokensOverride: {
+          designRead: "Dashboard analitik bernuansa tenang dan presisi.",
+          pageSurfaceModes: { kasir: "operate" },
+          customPalette: {
+            name: "Palet Kustom Kasir",
+            mode: "light",
+            bg: "#F8FAFC",
+            surface: "#FFFFFF",
+            text: "#0F172A",
+            primary: "#0284C7",
+          },
+        },
+        userBrief: "Fokus kecepatan kasir",
+        designNotes: null,
+      },
+      designPagesRows: [
+        {
+          id: "p-1",
+          key: "kasir",
+          title: "Layar Kasir",
+          route: "/kasir",
+          purpose: "Transaksi kasir cepat",
+          platform: "web",
+          sections: ["Header", "Keranjang"],
+          states: ["empty", "loading", "error"],
+          status: "approved",
+          version: 2,
+          html: "<main><h1>Kasir</h1><button type='button'>Bayar</button></main>",
+          lint: {
+            errors: [],
+            warnings: [],
+            info: [],
+            craftScore: {
+              score: 92,
+              grade: "A",
+              surfaceMode: "operate",
+              counts: { p0: 0, p1: 0, p2: 2 },
+            },
+          },
+          position: 0,
+        },
+      ],
+      claimedTaskRow: {
+        id: "t-2",
+        key: "T-002",
+        title: "Bangun UI Layar Kasir",
+        description: "Implementasi halaman kasir.",
+        feature_key: "kasir",
+        sub_feature_key: null,
+        phase: 1,
+        priority: "high",
+        acceptance_criteria: ["Sesuai desain"],
+        depends_on: ["T-001"],
+        status: "todo",
+        attempts: 0,
+        position: 1,
+        design_page_key: "kasir",
+      },
+    });
+
+    const nextRes = await getNextTaskTool.execute(
+      { project_id: PROJECT_ID },
+      CTX,
+    );
+    const nextData = (
+      nextRes.structuredContent as {
+        data?: {
+          context?: {
+            design?: {
+              design_read?: string | null;
+              custom_palette?: { name?: string };
+              kit_css_resource_uri?: string | null;
+              craft_checklist?: string[];
+              guide_resource_uris?: Record<string, string>;
+              page?: {
+                surface_mode?: string;
+                craft_score?: { score?: number; grade?: string } | null;
+              };
+            };
+          };
+        };
+        next_steps?: string[];
+      }
+    );
+    const designPayload = nextData?.data?.context?.design;
+    expect(designPayload?.design_read).toBe(
+      "Dashboard analitik bernuansa tenang dan presisi.",
+    );
+    expect(designPayload?.custom_palette?.name).toBe("Palet Kustom Kasir");
+    expect(designPayload?.kit_css_resource_uri).toBeNull();
+    expect(designPayload?.page?.surface_mode).toBe("operate");
+    expect(designPayload?.page?.craft_score?.grade).toBe("A");
+    expect(designPayload?.craft_checklist?.length ?? 0).toBeGreaterThan(0);
+    expect(designPayload?.guide_resource_uris?.color).toBe(
+      "vibekit://designkit/craft-guides/color",
+    );
+    expect(nextData.next_steps?.[0]).toContain("complete_task");
+
+    mockGetDesignProjectSummaryForUser.mockResolvedValueOnce({
+      project: { id: PROJECT_ID, title: "Kasir Toko", language: "id" },
+      design: {
+        platform: "web",
+        foundationSlug: null,
+        uiStyle: "neo-brutalism",
+        tokensOverride: null,
+        userBrief: null,
+        designNotes: null,
+        status: "done",
+      },
+      pages: [
+        {
+          key: "kasir",
+          title: "Layar Kasir",
+          route: "/kasir",
+          purpose: "Transaksi kasir",
+          platform: "web",
+          sections: ["Topbar"],
+          states: ["empty"],
+          status: "approved",
+          version: 1,
+          html: "<main>Kasir</main>",
+          lint: null,
+        },
+      ],
+    });
+    const kitDesignRes = await getTaskDesignTool.execute(
+      {
+        project_id: PROJECT_ID,
+        page_key: "kasir",
+        include: ["kit_css", "motion"],
+      },
+      CTX,
+    );
+    const kitData = (
+      kitDesignRes.structuredContent as {
+        data?: {
+          kit_css?: string | null;
+          kit_css_resource_uri?: string | null;
+          craft_checklist?: string[];
+          page?: { surface_mode?: string };
+        };
+      }
+    )?.data;
+    expect(kitData?.kit_css_resource_uri).toBe(
+      `vibekit://project/${PROJECT_ID}/design/kit-css`,
+    );
+    expect(kitData?.kit_css).toContain(".nb-card");
+    expect(kitData?.craft_checklist?.length ?? 0).toBeGreaterThan(0);
+    expect(kitData?.page?.surface_mode).toBe("operate");
+
+    mockGetDesignProjectSummaryForUser.mockResolvedValueOnce({
+      project: { id: PROJECT_ID, title: "Kasir Toko", language: "id" },
+      design: {
+        platform: "web",
+        foundationSlug: null,
+        uiStyle: "custom",
+        tokensOverride: null,
+        userBrief: "Minimal modern",
+        designNotes: null,
+        status: "done",
+      },
+      pages: [
+        {
+          key: "kasir",
+          title: "Layar Kasir",
+          route: "/kasir",
+          purpose: "Transaksi kasir",
+          platform: "web",
+          sections: ["Topbar"],
+          states: ["empty"],
+          status: "approved",
+          version: 1,
+          html: "<main>Kasir</main>",
+          lint: null,
+        },
+      ],
+    });
+    const customKitRes = await getTaskDesignTool.execute(
+      {
+        project_id: PROJECT_ID,
+        page_key: "kasir",
+        include: ["kit_css"],
+      },
+      CTX,
+    );
+    const customKitData = (
+      customKitRes.structuredContent as {
+        data?: {
+          kit_css?: string | null;
+          kit_css_resource_uri?: string | null;
+        };
+      }
+    )?.data;
+    expect(customKitData?.kit_css).toBeNull();
+    expect(customKitData?.kit_css_resource_uri).toBeNull();
+  });
 });

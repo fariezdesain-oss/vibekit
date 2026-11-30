@@ -19,7 +19,7 @@ export const COMBINED_TOOLS: McpToolDefinition[] = [
 ];
 
 const DESIGN_RESOURCE_RE =
-  /^vibekit:\/\/project\/([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})\/(design-md|design\/style-reference|design\/pages\/[a-z0-9-]+|design\/comment-attachments\/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$/i;
+  /^vibekit:\/\/project\/([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})\/(design-md|design\/style-reference|design\/kit-css|design\/pages\/[a-z0-9-]+|design\/comment-attachments\/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$/i;
 const CRAFT_GUIDE_RESOURCE_RE = /^vibekit:\/\/designkit\/craft-guides\/[a-z0-9-]+$/i;
 
 /**
@@ -81,10 +81,17 @@ export function createCombinedMcpServer(ctx: McpToolExecutionContext): Server {
           return entries;
         });
       },
-      listResourceTemplates: () => [
-        ...listVibeKitResourceTemplates(),
-        ...listDesignKitResourceTemplates(),
-      ],
+      listResourceTemplates: () => {
+        const merged = [
+          ...listVibeKitResourceTemplates(),
+          ...listDesignKitResourceTemplates(),
+        ];
+        const byUri = new Map<string, (typeof merged)[number]>();
+        for (const tpl of merged) {
+          byUri.set(tpl.uriTemplate, tpl);
+        }
+        return Array.from(byUri.values());
+      },
       async readResource(uri, auth) {
         const trimmed = uri.trim();
         if (

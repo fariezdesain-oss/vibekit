@@ -105,6 +105,9 @@ export const getNextTaskTool: McpToolDefinition<typeof projectIdInputSchema> = {
           motionPackages: d.motion_stack.packages,
           pageKey: d.page.key,
           htmlOmitted: d.page.html_omitted,
+          surfaceMode: d.page.surface_mode,
+          referenceCount: d.reference_count,
+          kitCssResourceUri: d.kit_css_resource_uri,
         }),
       );
     } else if (claimed.context.designFoundation) {
@@ -117,6 +120,8 @@ export const getNextTaskTool: McpToolDefinition<typeof projectIdInputSchema> = {
           motionPackages: df.motion_stack.packages,
           hasSharedCss: Boolean(df.shared_css),
           hasPatternCss: Boolean(df.pattern_css),
+          kitCssResourceUri: df.kit_css_resource_uri,
+          referenceCount: df.reference_count,
         }),
       );
     }
@@ -148,6 +153,19 @@ export const getNextTaskTool: McpToolDefinition<typeof projectIdInputSchema> = {
         );
       }
     }
+
+    const baseSteps = getImplementationLoopSteps(project.language);
+    const hasDesignHandoff = Boolean(
+      claimed.context.design || claimed.context.designFoundation,
+    );
+    const nextSteps = hasDesignHandoff
+      ? [
+          project.language === "en"
+            ? "Before calling complete_task, verify --vk-* tokens, motion_stack/framer-motion transitions, real empty/loading/error states, visible :focus-visible rings, and zero em dashes or fake filler data against DESIGN.md."
+            : "Sebelum memanggil complete_task, verifikasi kecocokan token --vk-*, transisi motion_stack/framer-motion, state empty/loading/error nyata, fokus :focus-visible, serta bebas em dash dan data filler terhadap DESIGN.md.",
+          ...baseSteps,
+        ]
+      : baseSteps;
 
     return formatMcpSuccess({
       summary: `Task ${claimed.task.key} ("${claimed.task.title}") diklaim untuk dikerjakan.`,
@@ -196,7 +214,7 @@ export const getNextTaskTool: McpToolDefinition<typeof projectIdInputSchema> = {
           rules,
         },
       },
-      nextSteps: getImplementationLoopSteps(project.language),
+      nextSteps,
     });
   },
 };
