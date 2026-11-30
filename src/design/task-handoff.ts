@@ -152,6 +152,12 @@ export function buildTaskUiImplementationRules(params: {
     );
   }
 
+  rules.push(
+    isEn
+      ? "Craft & Anti-Slop Discipline: keep semantic buttons/links with cursor:pointer and visible :focus-visible rings, avoid nested cards, em dashes, and fake filler names (John Doe/Acme), and verify every empty/loading/error state plus interactive control before calling complete_task."
+      : "Disiplin Craft & Anti-Slop: gunakan tombol/tautan semantik dengan cursor:pointer dan fokus ring :focus-visible jelas, hindari kartu bersarang, em dash, maupun data fiktif (John Doe/Acme), serta pastikan seluruh state empty/loading/error dan setiap kontrol benar-benar berfungsi sebelum memanggil complete_task.",
+  );
+
   if (params.htmlOmitted && params.pageKey) {
     rules.push(
       isEn

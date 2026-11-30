@@ -5,6 +5,10 @@ import { getDesignProjectSummaryForUser } from "@/db/repositories/design-project
 import { listDesignReferencesForProject } from "@/db/repositories/design-references-repo";
 import { getProjectStructure } from "@/db/repositories/features-repo";
 import type { AuthenticatedTokenContext } from "@/db/repositories/tokens-repo";
+import {
+  CRAFT_GUIDE_TOPICS,
+  getCraftGuideMarkdown,
+} from "@/design/craft-guides";
 import { buildResolvedDesignArtifacts } from "@/design/resolved-artifacts";
 import { renderCustomStyleReferenceHtml } from "@/design/render";
 import { isCustomDesignUiStyle } from "@/design/styles/catalog";
@@ -21,6 +25,7 @@ const DESIGN_STYLE_REFERENCE_RE =
   /^vibekit:\/\/project\/([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})\/design\/style-reference$/i;
 const DESIGN_COMMENT_ATTACHMENT_RE =
   /^vibekit:\/\/project\/([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})\/design\/comment-attachments\/([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$/i;
+const CRAFT_GUIDE_RE = /^vibekit:\/\/designkit\/craft-guides\/([a-z0-9-]+)$/i;
 
 export function listDesignKitResourceTemplates() {
   return [
@@ -50,6 +55,12 @@ export function listDesignKitResourceTemplates() {
         "Lampiran file referensi (gambar, teks/kode, dokumen, atau biner) pada komentar revisi DesignKit.",
       mimeType: "application/octet-stream",
     },
+    {
+      uriTemplate: "vibekit://designkit/craft-guides/{topic}",
+      name: "DesignKit Craft & Anti-Slop Guide",
+      description: `Panduan spesialis on-demand Anti-Slop + Impeccable. Topik valid: ${CRAFT_GUIDE_TOPICS.join(", ")}.`,
+      mimeType: "text/markdown",
+    },
   ];
 }
 
@@ -58,6 +69,20 @@ export async function readDesignKitResource(
   auth: AuthenticatedTokenContext,
 ) {
   const trimmed = uri.trim();
+  const craftGuideMatch = CRAFT_GUIDE_RE.exec(trimmed);
+  if (craftGuideMatch) {
+    const topic = craftGuideMatch[1]!.toLowerCase();
+    const md = getCraftGuideMarkdown(topic);
+    if (!md) {
+      throw new Error(
+        `Topik Craft Guide "${topic}" tidak dikenal. Pilih salah satu dari: ${CRAFT_GUIDE_TOPICS.join(", ")}.`,
+      );
+    }
+    return {
+      contents: [{ uri, mimeType: "text/markdown", text: md }],
+    };
+  }
+
   const mdMatch = DESIGN_MD_RE.exec(trimmed);
   if (mdMatch) {
     const projectId = mdMatch[1]!.toLowerCase();

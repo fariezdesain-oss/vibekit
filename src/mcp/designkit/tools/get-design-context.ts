@@ -8,6 +8,11 @@ import { listDesignReferencesForProject } from "@/db/repositories/design-referen
 import { getProjectStructure } from "@/db/repositories/features-repo";
 import { listPrdForProject } from "@/db/repositories/prd-repo";
 import { listProjectAttachmentsForProject } from "@/db/repositories/project-attachments-repo";
+import {
+  buildCraftRulesDigest,
+  HARD_GATE_SUMMARY_RULES,
+} from "@/design/craft-contract";
+import { listCraftGuideResourceUris } from "@/design/craft-guides";
 import { buildResolvedDesignArtifacts } from "@/design/resolved-artifacts";
 import { extractCssClassNames } from "@/design/sanitize";
 import { resolveDesignUiStylePattern } from "@/design/styles/catalog";
@@ -280,6 +285,28 @@ export const getDesignContextTool: McpToolDefinition<
         html_contract: getHtmlContract(design.platform, summary.project.language, {
           isCustomStyle,
         }),
+        craft_contract: {
+          design_read: design.tokensOverride?.designRead ?? null,
+          surface_modes_guide: {
+            persuade:
+              "Landing, beranda pemasaran, harga — utamakan focal point tunggal, ritme bervariasi, CTA spesifik, 0 angka fiktif.",
+            operate:
+              "Dashboard, kasir/POS, admin, CRUD, pengaturan — utamakan kepadatan terbaca, kontrol nyata, kolom keputusan di awal, dan 3 state informatif.",
+            read:
+              "Dokumentasi, artikel, panduan, detail — utamakan <= 68ch, line-height >= 1.5, heading berurutan.",
+            experience:
+              "Portofolio, galeri, showcase — utamakan panggung karya visual, dimensi eksplisit media, dan transisi halus.",
+          },
+          hard_gate_rules: HARD_GATE_SUMMARY_RULES,
+          rules_digest: buildCraftRulesDigest({
+            isCustomStyle,
+            styleName: uiStyleDef.name,
+            dials: isCustomStyle ? undefined : styleKit!.dials,
+            designRead: design.tokensOverride?.designRead ?? null,
+            language: summary.project.language,
+          }),
+          guide_resource_uris: listCraftGuideResourceUris(),
+        },
         design_md_base: designMdBase,
       },
       nextSteps: getDesignContextNextSteps({

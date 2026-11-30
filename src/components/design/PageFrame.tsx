@@ -472,6 +472,21 @@ export function PageFrame({
           >
             {getDesignPageStatusLabel(page.status)}
           </Badge>
+          {page.lint?.craftScore && (
+            <Badge
+              variant={
+                page.lint.craftScore.grade === "A"
+                  ? "success"
+                  : page.lint.craftScore.grade === "B"
+                    ? "neutral"
+                    : "warning"
+              }
+              className="px-1.5 py-0 text-[10px] font-semibold text-foreground"
+              title={`Craft Score ${page.lint.craftScore.score}/100 (Mode: ${page.lint.craftScore.surfaceMode})`}
+            >
+              {page.lint.craftScore.grade}
+            </Badge>
+          )}
           {warnCount > 0 && (
             <Badge
               variant="warning"

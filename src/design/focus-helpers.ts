@@ -51,6 +51,22 @@ export function computeScaledPinPosition(
   };
 }
 
+import type { DesignSurfaceMode } from "@/lib/schemas/design";
+
+export function formatSurfaceModeBadgeLabel(mode: DesignSurfaceMode): string {
+  switch (mode) {
+    case "operate":
+      return "Operate";
+    case "read":
+      return "Read";
+    case "experience":
+      return "Experience";
+    case "persuade":
+    default:
+      return "Persuade";
+  }
+}
+
 export function summarizeLintIssues(
   lint: DesignLintResultJson | null | undefined,
 ) {
@@ -62,6 +78,7 @@ export function summarizeLintIssues(
     warnings,
     info,
     totalIssues: errors.length + warnings.length,
+    craftScore: lint?.craftScore ?? null,
   };
 }
 

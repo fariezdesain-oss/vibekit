@@ -1,7 +1,21 @@
 import type {
   DesignPagePlatform,
   DesignPageState,
+  DesignSurfaceMode,
 } from "@/lib/schemas/design";
+
+export type DesignLintSeverityPriority = "P0" | "P1" | "P2" | "P3";
+
+export interface DesignCraftScoreSummary {
+  score: number;
+  grade: "A" | "B" | "C" | "D";
+  surfaceMode: DesignSurfaceMode;
+  counts: {
+    p0: number;
+    p1: number;
+    p2: number;
+  };
+}
 
 export type DeviceViewportKey =
   | "desktop"
@@ -26,12 +40,14 @@ export interface DesignLintIssue {
   message: string;
   count: number;
   hint: string;
+  priority?: DesignLintSeverityPriority;
 }
 
 export interface DesignLintResultJson {
   errors: DesignLintIssue[];
   warnings: DesignLintIssue[];
   info?: DesignLintIssue[];
+  craftScore?: DesignCraftScoreSummary;
 }
 
 export interface DesignCommentRect {

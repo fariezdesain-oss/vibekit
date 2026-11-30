@@ -42,6 +42,7 @@ describe("DesignKit focus modal & comment pin helpers", () => {
       warnings: [],
       info: [],
       totalIssues: 0,
+      craftScore: null,
     });
 
     const summary = summarizeLintIssues({

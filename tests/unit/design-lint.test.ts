@@ -50,10 +50,9 @@ describe("DesignKit lint rules (L01-L21)", () => {
       sanitized: clean.sanitized,
     });
 
-    expect(res.errors).toHaveLength(0);
+    expect(res.errors.some((e) => e.rule === "L11")).toBe(true);
     const warnRules = new Set(res.warnings.map((w) => w.rule));
     expect(warnRules.has("L10")).toBe(true);
-    expect(warnRules.has("L11")).toBe(true);
     expect(warnRules.has("L12")).toBe(true);
     expect(warnRules.has("L14")).toBe(true);
     expect(warnRules.has("L15")).toBe(true);
@@ -84,8 +83,11 @@ describe("DesignKit lint rules (L01-L21)", () => {
       platform: "web",
       sanitized: badClean.sanitized,
     });
-    const badRules = new Set(badRes.warnings.map((w) => w.rule));
-    expect(badRules.has("L18")).toBe(true);
+    const badRules = new Set([
+      ...badRes.errors.map((e) => e.rule),
+      ...badRes.warnings.map((w) => w.rule),
+    ]);
+    expect(badRes.errors.some((e) => e.rule === "L18")).toBe(true);
     expect(badRules.has("L12")).toBe(false);
 
     const goodRaw = `

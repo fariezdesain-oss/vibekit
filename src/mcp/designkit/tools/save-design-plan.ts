@@ -61,6 +61,7 @@ export const saveDesignPlanTool: McpToolDefinition<
       customPalette: input.custom_palette ?? undefined,
       typography: input.typography ?? undefined,
       sharedCss: input.shared_css ?? undefined,
+      designRead: input.design_read ?? undefined,
     });
 
     if (!saved.ok) {

@@ -1,8 +1,13 @@
 import {
+  computeCraftScore,
+  withIssuePriorities,
+} from "@/design/craft-score";
+import {
   collectLintContext,
   type LintBuckets,
   type LintPageParams,
 } from "@/design/lint/context";
+import { applyCraftAndAntislopRules } from "@/design/lint/rules/craft-and-antislop";
 import { applyKitAndMotionRules } from "@/design/lint/rules/kit-and-motion";
 import { applyStructureAndA11yRules } from "@/design/lint/rules/structure-and-a11y";
 import { applyStyleAndContrastRules } from "@/design/lint/rules/style-and-contrast";
@@ -19,10 +24,24 @@ export function lintDesignPage(params: LintPageParams): DesignLintResultJson {
   applyStructureAndA11yRules(ctx, buckets);
   applyStyleAndContrastRules(ctx, buckets);
   applyKitAndMotionRules(ctx, buckets);
+  applyCraftAndAntislopRules(ctx, buckets);
+
+  const errors = withIssuePriorities(buckets.errors.slice(0, 20), "error");
+  const warnings = withIssuePriorities(
+    buckets.warnings.slice(0, 20),
+    "warning",
+  );
+  const info = withIssuePriorities(buckets.info.slice(0, 20), "info");
+  const craftScore = computeCraftScore({
+    errors,
+    warnings,
+    surfaceMode: params.surfaceMode ?? "persuade",
+  });
 
   return {
-    errors: buckets.errors.slice(0, 20),
-    warnings: buckets.warnings.slice(0, 20),
-    info: buckets.info.slice(0, 20),
+    errors,
+    warnings,
+    info,
+    craftScore,
   };
 }

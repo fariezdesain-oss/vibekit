@@ -14,6 +14,7 @@ import {
   CommentAttachmentPicker,
   validateIncomingAttachmentSelection,
 } from "@/components/design/CommentAttachmentPicker";
+import { CraftPresetPicker } from "@/components/design/CraftPresetPicker";
 import type { DesignPageViewItem } from "@/components/design/PlanEditor";
 import {
   getAreaElementDisplayLabel,
@@ -25,8 +26,7 @@ import {
   type RevisionPopoverPosition,
 } from "@/design/canvas-flow";
 import {
-  appendQuickRevisionChip,
-  QUICK_REVISION_CHIPS,
+  applyCraftRevisionPreset,
   submitAreaComment,
   WHOLE_PAGE_COMMENT_VK_ID,
 } from "@/design/comment-api";
@@ -322,21 +322,12 @@ export function CanvasPromptBar({
         </button>
       </div>
 
-      <div className="flex flex-wrap items-center gap-1">
-        {QUICK_REVISION_CHIPS.map((chip) => (
-          <button
-            key={chip}
-            type="button"
-            disabled={isCommentBlocked}
-            onClick={() =>
-              onDraftChange(appendQuickRevisionChip(draft, chip))
-            }
-            className="rounded border border-border bg-background px-1.5 sm:px-2 py-0.5 text-[10px] text-muted hover:text-foreground hover:border-accent/50 transition-colors cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed"
-          >
-            + {chip}
-          </button>
-        ))}
-      </div>
+      <CraftPresetPicker
+        disabled={isCommentBlocked}
+        onSelectPreset={(preset) =>
+          onDraftChange(applyCraftRevisionPreset(draft, preset))
+        }
+      />
 
       {isCommentBlocked && (
         <p role="status" className="text-[11px] sm:text-xs text-muted">

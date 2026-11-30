@@ -65,22 +65,23 @@ export function applyKitAndMotionRules(
     });
   }
 
-  // L25: Anti-slop copy & fabricated trust claims
-  let antiSlopHits = 0;
+  // L25: Anti-slop copy & fabricated trust claims (em dash & fake trust claims -> errors; generic CTA/buzzwords -> warnings)
+  let hardAntiSlopHits = 0;
+  let softAntiSlopHits = 0;
   if (
     params.html.includes(BANNED_EM_DASH) ||
     params.visibleText.includes(BANNED_EM_DASH)
   ) {
-    antiSlopHits += 1;
+    hardAntiSlopHits += 1;
+  }
+  if (BANNED_TRUST_CLAIMS_RE.test(params.visibleText)) {
+    hardAntiSlopHits += 1;
   }
   if (
     BANNED_EMOJI_RE.test(params.html) ||
     BANNED_EMOJI_RE.test(params.visibleText)
   ) {
-    antiSlopHits += 1;
-  }
-  if (BANNED_TRUST_CLAIMS_RE.test(params.visibleText)) {
-    antiSlopHits += 1;
+    softAntiSlopHits += 1;
   }
   for (const cta of BANNED_CTAS) {
     if (
@@ -89,7 +90,7 @@ export function applyKitAndMotionRules(
         "i",
       ).test(params.visibleText)
     ) {
-      antiSlopHits += 1;
+      softAntiSlopHits += 1;
     }
   }
   for (const word of BANNED_BUZZWORDS) {
@@ -99,15 +100,23 @@ export function applyKitAndMotionRules(
         "i",
       ).test(params.visibleText)
     ) {
-      antiSlopHits += 1;
+      softAntiSlopHits += 1;
     }
   }
-  if (antiSlopHits > 0) {
+  if (hardAntiSlopHits > 0) {
+    errors.push({
+      rule: "L25",
+      message: `${hardAntiSlopHits} pelanggaran anti-slop kritis pada copy (karakter em dash "—" atau klaim statistik/kepercayaan fiktif seperti SOC 2 / 99.9% uptime / 10K+ pengguna).`,
+      count: hardAntiSlopHits,
+      hint: "Hapus seluruh em dash (ganti dengan koma/titik/titik dua) dan hapus klaim statistik atau sertifikasi karangan tanpa data nyata PRD.",
+    });
+  }
+  if (softAntiSlopHits > 0) {
     warnings.push({
       rule: "L25",
-      message: `${antiSlopHits} pelanggaran anti-slop pada teks (em dash, emoji, CTA generik, buzzword, atau klaim statistik/kepercayaan karangan).`,
-      count: antiSlopHits,
-      hint: "Gunakan teks Bahasa Indonesia spesifik dari PRD tanpa em dash, emoji, atau klaim karangan.",
+      message: `${softAntiSlopHits} pelanggaran gaya copy anti-slop (emoji dekoratif, CTA generik, atau buzzword AI).`,
+      count: softAntiSlopHits,
+      hint: "Ganti CTA generik ('Mulai Sekarang'/'Get Started') dan buzzword AI dengan bahasa Indonesia spesifik sesuai fitur produk.",
     });
   }
 

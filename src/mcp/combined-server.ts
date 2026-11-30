@@ -20,6 +20,7 @@ export const COMBINED_TOOLS: McpToolDefinition[] = [
 
 const DESIGN_RESOURCE_RE =
   /^vibekit:\/\/project\/([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})\/(design-md|design\/style-reference|design\/pages\/[a-z0-9-]+|design\/comment-attachments\/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$/i;
+const CRAFT_GUIDE_RESOURCE_RE = /^vibekit:\/\/designkit\/craft-guides\/[a-z0-9-]+$/i;
 
 /**
  * Creates a combined VibeKit + DesignKit MCP server instance intended for single-connector
@@ -85,7 +86,11 @@ export function createCombinedMcpServer(ctx: McpToolExecutionContext): Server {
         ...listDesignKitResourceTemplates(),
       ],
       async readResource(uri, auth) {
-        if (DESIGN_RESOURCE_RE.test(uri.trim())) {
+        const trimmed = uri.trim();
+        if (
+          DESIGN_RESOURCE_RE.test(trimmed) ||
+          CRAFT_GUIDE_RESOURCE_RE.test(trimmed)
+        ) {
           return readDesignKitResource(uri, auth);
         }
         return readVibeKitResource(uri, auth);

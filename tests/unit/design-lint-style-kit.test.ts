@@ -132,6 +132,7 @@ describe("DesignKit Style Kit & Anti-Slop lint rules (L22-L26)", () => {
       uiStyle: "neo-brutalism",
       sanitized: badClean.sanitized,
     });
+    expect(badRes.errors.some((e) => e.rule === "L25")).toBe(true);
     expect(badRes.warnings.some((w) => w.rule === "L25")).toBe(true);
 
     const goodClean = sanitizeDesignHtml(`

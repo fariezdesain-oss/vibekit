@@ -139,7 +139,7 @@ describe("DesignKit tokens, renderer, and ZIP export", () => {
     const md = strFromU8(files["DESIGN.md"]!);
     expect(md).toContain("# DESIGN.md - App \\| Satu Dua");
     expect(md).toContain(
-      "| `beranda` | Beranda \\| Utama | `/beranda` | planned (v0) | Polos / Bawaan (`none`, neutral) | Ringkasan \\| cepat untuk kasir |",
+      "| `beranda` | Beranda \\| Utama | `/beranda` | `operate` | planned (v0) | Polos / Bawaan (`none`, neutral) | Ringkasan \\| cepat untuk kasir |",
     );
   });
 

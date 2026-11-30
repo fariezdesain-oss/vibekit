@@ -6,6 +6,7 @@ import {
   CommentAttachmentPicker,
   validateIncomingAttachmentSelection,
 } from "@/components/design/CommentAttachmentPicker";
+import { CraftPresetPicker } from "@/components/design/CraftPresetPicker";
 import {
   getAreaElementDisplayLabel,
   SelectedAreasStrip,
@@ -13,8 +14,7 @@ import {
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import {
-  appendQuickRevisionChip,
-  QUICK_REVISION_CHIPS,
+  applyCraftRevisionPreset,
   submitAreaComment,
 } from "@/design/comment-api";
 import type {
@@ -192,20 +192,13 @@ export function AreaCommentComposer({
         </p>
       )}
 
-      <div className="flex flex-wrap gap-1">
-        {QUICK_REVISION_CHIPS.map((chip) => (
-          <button
-            key={chip}
-            type="button"
-            onClick={() =>
-              setDraft((prev) => appendQuickRevisionChip(prev, chip))
-            }
-            className="rounded border border-border bg-surface px-2 py-0.5 text-[10px] text-muted hover:text-foreground hover:border-accent/50 transition-colors cursor-pointer"
-          >
-            + {chip}
-          </button>
-        ))}
-      </div>
+      <CraftPresetPicker
+        compact
+        disabled={saving}
+        onSelectPreset={(preset) =>
+          setDraft((prev) => applyCraftRevisionPreset(prev, preset))
+        }
+      />
 
       {error && (
         <p role="alert" className="text-xs text-danger">

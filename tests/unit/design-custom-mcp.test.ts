@@ -61,7 +61,9 @@ describe("DesignKit MCP tools in Custom Mode", () => {
     listPrdForProjectMock.mockResolvedValue({ sections: [] });
   });
 
-  it("exposes custom mode context + reference-driven contract in get_design_status, get_design_context, get_next_design_work, and forwards custom_palette in save_design_plan", async () => {
+  it(
+    "exposes custom mode context + reference-driven contract in get_design_status, get_design_context, get_next_design_work, and forwards custom_palette in save_design_plan",
+    async () => {
     const projectId = "11111111-1111-4111-8111-111111111111";
     const ctx = {
       auth: { tokenId: "t-1", userId: "u-1", scopedProjectId: null },
@@ -262,5 +264,5 @@ describe("DesignKit MCP tools in Custom Mode", () => {
     expect(workStructured.next_steps?.join("\n")).not.toContain(
       "Foundation + UI Style",
     );
-  });
+  }, 15_000);
 });

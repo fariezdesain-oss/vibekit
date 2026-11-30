@@ -12,7 +12,7 @@ export const saveDesignPageTool: McpToolDefinition<
 > = {
   name: "save_design_page",
   description:
-    "Menyimpan HTML halaman desain (disanitasi allowlist, disuntik data-vk-id, di-lint L01-L29, dan disimpan sebagai versi baru).",
+    "Menyimpan HTML halaman desain (disanitasi allowlist, disuntik data-vk-id, di-lint L01-L38 termasuk Hard Gate & Craft Score, dan disimpan sebagai versi baru).",
   inputSchema: saveDesignPageSchema,
   fixHint:
     "Berikan project_id UUID, page_key yang ada di rencana, html (100..204800 karakter), dan summary (5..500 karakter).",
@@ -113,10 +113,18 @@ export const saveDesignPageTool: McpToolDefinition<
       summary.pages,
     );
     const nextSteps: string[] = [];
+    const craftScore = saved.lint.craftScore;
     if (warnCount > 0) {
-      nextSteps.push(
-        `Perbaiki ${warnCount} peringatan lint di atas lalu panggil save_design_page lagi (maks. 2 putaran, lalu lanjut meski ada warning ringan).`,
-      );
+      const p1Warnings = saved.lint.warnings.filter((w) => w.priority === "P1");
+      if (p1Warnings.length > 0) {
+        nextSteps.push(
+          `Prioritaskan memperbaiki ${p1Warnings.length} temuan P1 terlebih dahulu (${p1Warnings.map((w) => w.rule).join(", ")}), lalu temuan lainnya (${warnCount} total peringatan, Craft Score saat ini: ${craftScore ? `${craftScore.grade} ${craftScore.score}/100` : "-"}) dan panggil save_design_page lagi (maks. 2 putaran).`,
+        );
+      } else {
+        nextSteps.push(
+          `Perbaiki ${warnCount} peringatan lint di atas (Craft Score saat ini: ${craftScore ? `${craftScore.grade} ${craftScore.score}/100` : "-"}) lalu panggil save_design_page lagi (maks. 2 putaran, lalu lanjut meski ada warning ringan).`,
+        );
+      }
     }
     if (prototypeAudit.warnings.length > 0) {
       nextSteps.push(
@@ -131,10 +139,11 @@ export const saveDesignPageTool: McpToolDefinition<
     nextSteps.push("Setelah itu panggil get_next_design_work.");
 
     return formatMcpSuccess({
-      summary: `Halaman "${input.page_key}" tersimpan sebagai versi ${saved.version} (${warnCount} peringatan lint, ${prototypeAudit.warnings.length} catatan prototipe/modal).`,
+      summary: `Halaman "${input.page_key}" tersimpan sebagai versi ${saved.version} (Craft Score: ${craftScore ? `${craftScore.grade} ${craftScore.score}/100` : "-"}, ${warnCount} peringatan lint, ${prototypeAudit.warnings.length} catatan prototipe/modal).`,
       data: {
         page_key: input.page_key,
         version: saved.version,
+        craft_score: craftScore ?? null,
         lint: saved.lint,
         sanitized: saved.sanitized,
         prototype_audit: prototypeAudit,

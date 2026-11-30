@@ -11,6 +11,7 @@ import {
   tasks,
 } from "@/db/schema";
 import { awaitForUpdate } from "@/db/tx-helpers";
+import { resolvePageSurfaceMode } from "@/design/craft-contract";
 import { lintDesignPage } from "@/design/lint";
 import { sanitizeDesignHtml } from "@/design/sanitize";
 import type { DesignPageState } from "@/lib/schemas/design";
@@ -57,12 +58,15 @@ export async function saveDesignPageTx(params: {
     const lockedPage = await tx.execute<{
       id: string;
       key: string;
+      title: string;
+      route: string;
+      purpose: string;
       status: string;
       version: number;
       states: DesignPageState[];
       platform: string | null;
     }>(sql`
-      SELECT id, key, status, version, states, platform
+      SELECT id, key, title, route, purpose, status, version, states, platform
       FROM design_pages
       WHERE project_id = ${params.projectId} AND key = ${params.pageKey}
       LIMIT 1
@@ -86,6 +90,21 @@ export async function saveDesignPageTx(params: {
       design.platform,
     );
     const clean = sanitizeDesignHtml(params.rawHtml);
+    const pageSurfaceMode = resolvePageSurfaceMode({
+      pageKey: page.key,
+      explicitModes: design.tokensOverride?.pageSurfaceModes,
+      page: {
+        key: page.key,
+        title: page.title,
+        route: page.route,
+        purpose: page.purpose,
+      },
+    });
+    const customPaletteHexes = design.tokensOverride?.customPalette
+      ? Object.values(design.tokensOverride.customPalette).filter(
+          (val): val is string => typeof val === "string" && val.startsWith("#"),
+        )
+      : [];
     const lint = lintDesignPage({
       html: clean.html,
       cssText: clean.cssText,
@@ -93,6 +112,8 @@ export async function saveDesignPageTx(params: {
       visibleText: clean.visibleText,
       plannedStates: page.states,
       platform: effectivePagePlatform,
+      surfaceMode: pageSurfaceMode,
+      allowedCustomHexes: customPaletteHexes,
       uiStyle: design.uiStyle,
       radiusPreset: design.tokensOverride?.radiusPreset,
       sanitized: clean.sanitized,

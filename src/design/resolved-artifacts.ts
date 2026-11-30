@@ -99,6 +99,8 @@ export function buildResolvedDesignArtifacts(params: {
     pageBackgroundPatterns: isCustomStyle
       ? undefined
       : params.tokensOverride?.pageBackgroundPatterns,
+    pageSurfaceModes: params.tokensOverride?.pageSurfaceModes,
+    designRead: params.tokensOverride?.designRead ?? null,
     effectLevel,
     radiusPreset: params.tokensOverride?.radiusPreset,
     sharedCss: params.tokensOverride?.sharedCss ?? null,

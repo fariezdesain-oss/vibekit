@@ -13,6 +13,160 @@ export const QUICK_REVISION_CHIPS = [
   "Ubah warna",
 ] as const;
 
+export type CraftRevisionGroup = "steer" | "review";
+
+export interface CraftRevisionPreset {
+  id:
+    | "distill"
+    | "polish"
+    | "bolder"
+    | "quieter"
+    | "typeset"
+    | "colorize"
+    | "layout"
+    | "clarify"
+    | "audit"
+    | "harden";
+  tag: string;
+  label: string;
+  group: CraftRevisionGroup;
+  description: string;
+  instruction: string;
+}
+
+export const CRAFT_REVISION_PRESETS: readonly CraftRevisionPreset[] = [
+  {
+    id: "distill",
+    tag: "[Distill]",
+    label: "Sederhanakan",
+    group: "steer",
+    description:
+      "Kurangi noise visual, hapus kartu bersarang/dekorasi berlebihan, dan perkuat fokus utama.",
+    instruction:
+      "[Distill] Kurangi noise visual, hapus kartu bersarang atau dekorasi berlebihan, dan perkuat hierarki konten utama",
+  },
+  {
+    id: "polish",
+    tag: "[Polish]",
+    label: "Poles akhir",
+    group: "steer",
+    description:
+      "Rapikan spasi, kesejajaran elemen, kontras, dan detail hover/focus siap klien.",
+    instruction:
+      "[Polish] Rapikan spasi, kesejajaran elemen, kontras, serta detail state hover/focus agar siap presentasi klien",
+  },
+  {
+    id: "bolder",
+    tag: "[Bolder]",
+    label: "Lebih berani",
+    group: "steer",
+    description:
+      "Tingkatkan kontras hierarki, skala heading utama, dan daya tarik focal point.",
+    instruction:
+      "[Bolder] Tingkatkan kontras hierarki, ukuran judul utama, dan daya tarik focal point agar tampilan tidak datar",
+  },
+  {
+    id: "quieter",
+    tag: "[Quieter]",
+    label: "Lebih tenang",
+    group: "steer",
+    description:
+      "Turunkan intensitas warna/efek/bayangan agar konten dan data lebih nyaman dipindai.",
+    instruction:
+      "[Quieter] Turunkan intensitas warna, efek, dan bayangan agar konten serta data lebih nyaman dipindai",
+  },
+  {
+    id: "typeset",
+    tag: "[Typeset]",
+    label: "Rapikan tipografi",
+    group: "steer",
+    description:
+      "Perbaiki skala heading, pasangan font, lebar kolom <= 68ch, dan line-height.",
+    instruction:
+      "[Typeset] Perbaiki skala heading, pasangan font, lebar kolom baca (<= 68ch), dan line-height teks",
+  },
+  {
+    id: "colorize",
+    tag: "[Colorize]",
+    label: "Selaraskan warna",
+    group: "steer",
+    description:
+      "Perkuat token --vk-*, netral bernuansa, dan 1 aksen terarah dengan kontras >= 4.5:1.",
+    instruction:
+      "[Colorize] Perkuat sistem warna memakai token --vk-*, netral bernuansa, dan satu aksen terarah dengan kontras >= 4.5:1",
+  },
+  {
+    id: "layout",
+    tag: "[Layout]",
+    label: "Rapikan tata letak",
+    group: "steer",
+    description:
+      "Perbaiki ritme spasi, grid responsif, dan whitespace antar-bagian.",
+    instruction:
+      "[Layout] Perbaiki ritme spasi, struktur grid responsif, dan keseimbangan whitespace antar-bagian",
+  },
+  {
+    id: "clarify",
+    tag: "[Clarify]",
+    label: "Perjelas teks & state",
+    group: "review",
+    description:
+      "Ganti copy generik/data klise dan lengkapi pesan empty/loading/error yang jelas.",
+    instruction:
+      "[Clarify] Ganti copy generik atau data klise menjadi Bahasa Indonesia spesifik dan lengkapi pesan empty/loading/error yang informatif",
+  },
+  {
+    id: "audit",
+    tag: "[Audit]",
+    label: "Audit A11y & mobile",
+    group: "review",
+    description:
+      "Cek navigasi keyboard, kontras >= 4.5:1, label form, target sentuh >= 44px, dan bebas overflow.",
+    instruction:
+      "[Audit] Periksa aksesibilitas keyboard, kontras >= 4.5:1, label form, ukuran sentuh >= 44px, dan bebas overflow di ponsel",
+  },
+  {
+    id: "harden",
+    tag: "[Harden]",
+    label: "Uji edge case",
+    group: "review",
+    description:
+      "Tangani teks panjang, angka besar, daftar kosong, dan dialog konfirmasi.",
+    instruction:
+      "[Harden] Tangani teks sangat panjang, angka besar, daftar kosong, serta dialog konfirmasi agar layout tidak pecah",
+  },
+] as const;
+
+export const FEATURED_CRAFT_PRESET_IDS: readonly CraftRevisionPreset["id"][] = [
+  "distill",
+  "polish",
+  "layout",
+  "audit",
+];
+
+export function applyCraftRevisionPreset(
+  draft: string,
+  preset: CraftRevisionPreset,
+  maxLen = MAX_COMMENT_DRAFT_LENGTH,
+): string {
+  const trimmed = draft.trim();
+  if (!trimmed) {
+    return `${preset.instruction}. `.slice(0, Math.max(0, maxLen));
+  }
+  if (trimmed.includes(preset.tag)) {
+    return draft.slice(0, Math.max(0, maxLen));
+  }
+  const combined = `${trimmed}. ${preset.instruction}`;
+  if (combined.length <= maxLen) {
+    return combined;
+  }
+  const suffix = `. ${preset.tag} ${preset.label}`;
+  return `${trimmed.slice(0, Math.max(0, maxLen - suffix.length))}${suffix}`.slice(
+    0,
+    maxLen,
+  );
+}
+
 export const WHOLE_PAGE_COMMENT_VK_ID = "frame" as const;
 export const MAX_COMMENT_DRAFT_LENGTH = 500;
 

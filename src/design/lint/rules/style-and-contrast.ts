@@ -6,7 +6,7 @@ export function applyStyleAndContrastRules(
   buckets: LintBuckets,
 ): void {
   const { params } = ctx;
-  const { warnings } = buckets;
+  const { errors, warnings } = buckets;
 
   if (!ctx.isCustomStyle && ctx.literalColors > 3) {
     warnings.push({
@@ -34,22 +34,31 @@ export function applyStyleAndContrastRules(
   }
 
   // L18: interactive button contract
-  if (ctx.semanticInteractiveCount === 0) {
-    warnings.push({
+  if (ctx.semanticInteractiveCount === 0 && ctx.nonSemanticFakeButtons > 0) {
+    errors.push({
       rule: "L18",
-      message:
-        "Halaman belum memiliki tombol aksi interaktif semantik (<button> atau <a data-link=...>).",
-      count: 1,
-      hint: 'Tambahkan minimal satu tombol aksi <button type="button|submit"> atau <a href="#" data-link="page_key"> dengan CSS :hover dan :active.',
-    });
-  }
-  if (ctx.nonSemanticFakeButtons > 0) {
-    warnings.push({
-      rule: "L18",
-      message: `${ctx.nonSemanticFakeButtons} elemen <div>/<span> memakai kelas tombol tanpa elemen interaktif semantik.`,
+      message: `Seluruh tombol halaman (${ctx.nonSemanticFakeButtons} elemen) memakai <div>/<span> palsu tanpa satu pun elemen interaktif semantik (<button> atau <a data-link=...>).`,
       count: ctx.nonSemanticFakeButtons,
-      hint: 'Ganti elemen tombol palsu tersebut menjadi <button type="button"> atau <a href="#" data-link="page_key"> agar dapat di-klik, difokus keyboard, dan disimulasikan.',
+      hint: 'Ubah semua elemen tombol palsu menjadi <button type="button|submit"> atau <a href="#" data-link="page_key"> dengan state :hover, :active, dan :focus-visible.',
     });
+  } else {
+    if (ctx.semanticInteractiveCount === 0) {
+      warnings.push({
+        rule: "L18",
+        message:
+          "Halaman belum memiliki tombol aksi interaktif semantik (<button> atau <a data-link=...>).",
+        count: 1,
+        hint: 'Tambahkan minimal satu tombol aksi <button type="button|submit"> atau <a href="#" data-link="page_key"> dengan CSS :hover dan :active.',
+      });
+    }
+    if (ctx.nonSemanticFakeButtons > 0) {
+      warnings.push({
+        rule: "L18",
+        message: `${ctx.nonSemanticFakeButtons} elemen <div>/<span> memakai kelas tombol tanpa elemen interaktif semantik.`,
+        count: ctx.nonSemanticFakeButtons,
+        hint: 'Ganti elemen tombol palsu tersebut menjadi <button type="button"> atau <a href="#" data-link="page_key"> agar dapat di-klik, difokus keyboard, dan disimulasikan.',
+      });
+    }
   }
   const allInteractiveUseKit =
     ctx.semanticInteractiveCount > 0 &&

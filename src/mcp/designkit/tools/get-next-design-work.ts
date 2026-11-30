@@ -11,6 +11,12 @@ import { getDesignProjectSummaryForUser } from "@/db/repositories/design-project
 import { listDesignReferencesForProject } from "@/db/repositories/design-references-repo";
 import { getProjectStructure } from "@/db/repositories/features-repo";
 import { listProjectAttachmentsForProject } from "@/db/repositories/project-attachments-repo";
+import {
+  buildRevisionPresetGuidance,
+  buildSurfaceModeGuidance,
+  resolvePageSurfaceMode,
+} from "@/design/craft-contract";
+import { listCraftGuideResourceUris } from "@/design/craft-guides";
 import { buildResolvedDesignArtifacts } from "@/design/resolved-artifacts";
 import { extractCssClassNames } from "@/design/sanitize";
 import {
@@ -279,9 +285,27 @@ export const getNextDesignWorkTool: McpToolDefinition<
 
     const { type, page, comments } = claimed.work;
     const pagePlatform = resolveDesignPagePlatform(page.platform, projectPlatform);
+    const pageSurfaceMode = resolvePageSurfaceMode({
+      pageKey: page.key,
+      explicitModes: summary.design?.tokensOverride?.pageSurfaceModes,
+      page: {
+        key: page.key,
+        title: page.title,
+        route: page.route,
+        purpose: page.purpose,
+      },
+    });
+    const craftChecklist = buildSurfaceModeGuidance(
+      pageSurfaceMode,
+      isCustomStyle,
+      summary.project.language,
+    );
+    const craftGuideUris = listCraftGuideResourceUris();
     const workDesignBrief = {
       ...designBrief,
       page_platform: pagePlatform,
+      page_surface_mode: pageSurfaceMode,
+      design_read: summary.design?.tokensOverride?.designRead ?? null,
     };
     const pagePattern = resolveEffectivePagePattern({
       uiStyle: isCustomStyle ? "custom" : uiStyleDef.slug,
@@ -296,6 +320,14 @@ export const getNextDesignWorkTool: McpToolDefinition<
       source: pagePattern.source,
     };
     if (type === "revise") {
+      const presetGuidance = buildRevisionPresetGuidance(
+        comments,
+        summary.project.language,
+      );
+      const reviseCraftChecklist = [
+        ...craftChecklist,
+        ...presetGuidance.checklistItems,
+      ];
       const claimedAttachments =
         "commentAttachments" in claimed.work &&
         Array.isArray(claimed.work.commentAttachments)
@@ -323,12 +355,16 @@ export const getNextDesignWorkTool: McpToolDefinition<
           work: {
             type: "revise",
             design_brief: workDesignBrief,
+            craft_checklist: reviseCraftChecklist,
+            detected_revision_presets: presetGuidance.detectedPresets,
+            guide_resource_uris: craftGuideUris,
             page: {
               key: page.key,
               title: page.title,
               purpose: page.purpose,
               route: page.route,
               platform: pagePlatform,
+              surface_mode: pageSurfaceMode,
               feature_keys: page.featureKeys,
               sections: page.sections,
               states: page.states,
@@ -358,12 +394,15 @@ export const getNextDesignWorkTool: McpToolDefinition<
         work: {
           type: "draft",
           design_brief: workDesignBrief,
+          craft_checklist: craftChecklist,
+          guide_resource_uris: craftGuideUris,
           page: {
             key: page.key,
             title: page.title,
             purpose: page.purpose,
             route: page.route,
             platform: pagePlatform,
+            surface_mode: pageSurfaceMode,
             feature_keys: page.featureKeys,
             sections: page.sections,
             states: page.states,

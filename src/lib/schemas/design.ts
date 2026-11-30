@@ -40,6 +40,12 @@ export const designEffectLevelSchema = z.enum(["calm", "balanced", "expressive"]
 export const designBackgroundPatternToneSchema = z.enum(["neutral", "colored"]);
 export const designColorModeSchema = z.enum(["light", "dark"]);
 export const designCommentStatusSchema = z.enum(["open", "resolved"]);
+export const designSurfaceModeSchema = z.enum([
+  "persuade",
+  "operate",
+  "read",
+  "experience",
+]);
 
 export const kebabKeySchema = z
   .string()
@@ -150,6 +156,14 @@ export const designTokensOverrideSchema = z
         `Maksimal ${MAX_DESIGN_PAGE_PATTERNS} halaman pada pageBackgroundPatterns.`,
       )
       .optional(),
+    pageSurfaceModes: z
+      .record(kebabKeySchema, designSurfaceModeSchema)
+      .refine(
+        (v) => Object.keys(v).length <= MAX_DESIGN_PAGE_PATTERNS,
+        `Maksimal ${MAX_DESIGN_PAGE_PATTERNS} halaman pada pageSurfaceModes.`,
+      )
+      .optional(),
+    designRead: z.string().trim().min(10).max(300).optional(),
   })
   .strict();
 
@@ -222,6 +236,7 @@ export const designPlanPageInputSchema = z.object({
     .max(80)
     .regex(/^\//, 'Route halaman harus diawali "/".'),
   platform: designPagePlatformSchema.optional(),
+  surface_mode: designSurfaceModeSchema.optional(),
   feature_keys: z.array(kebabKeySchema).min(1).max(6),
   sections: z.array(z.string().trim().min(2).max(80)).min(2).max(10),
   states: z.array(designPageStateSchema).max(4).optional().default([]),
@@ -237,6 +252,7 @@ export const saveDesignPlanSchema = z.object({
   custom_palette: designCustomPaletteSchema.nullable().optional(),
   typography: designCustomTypographySchema.nullable().optional(),
   shared_css: designSharedCssSchema.nullable().optional(),
+  design_read: z.string().trim().min(10).max(300).nullable().optional(),
 });
 
 export const dashboardSaveDesignPlanSchema = z.object({
@@ -416,4 +432,5 @@ export type DesignPagePatternEntry = z.infer<typeof designPagePatternEntrySchema
 export type DesignTokensOverride = z.infer<typeof designTokensOverrideSchema>;
 export type DesignPlanPageInput = z.infer<typeof designPlanPageInputSchema>;
 export type DesignCommentStatus = z.infer<typeof designCommentStatusSchema>;
+export type DesignSurfaceMode = z.infer<typeof designSurfaceModeSchema>;
 

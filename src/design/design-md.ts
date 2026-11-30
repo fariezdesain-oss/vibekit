@@ -1,5 +1,10 @@
 import { resolveDesignPagePlatform } from "@/core/design-state";
 import type { DesignReferenceKind } from "@/core/design-references";
+import {
+  buildCraftRulesDigest,
+  resolvePageSurfaceMode,
+} from "@/design/craft-contract";
+import { listCraftGuideResourceUris } from "@/design/craft-guides";
 import type {
   DesignFoundationSeed,
   DesignTokens,
@@ -12,6 +17,7 @@ import {
   type DesignUiStyleSelection,
 } from "@/design/styles/catalog";
 import { buildStyleKitMarkdownSection } from "@/design/styles/kit/contract";
+import { resolveStyleKit } from "@/design/styles/kit/registry";
 import { renderCssVariables } from "@/design/tokens";
 import { extractPrimaryFontName } from "@/design/typography";
 import type {
@@ -22,6 +28,7 @@ import type {
   DesignPagePlatform,
   DesignPlatform,
   DesignRadiusPreset,
+  DesignSurfaceMode,
 } from "@/lib/schemas/design";
 import { getPlatformRules } from "@/mcp/designkit/instructions";
 
@@ -42,6 +49,8 @@ export function generateDesignMd(params: {
   backgroundPatternTone?: DesignBackgroundPatternTone | null;
   backgroundPatternCombo?: readonly DesignPagePatternEntry[] | null;
   pageBackgroundPatterns?: Readonly<Record<string, DesignPagePatternEntry>> | null;
+  pageSurfaceModes?: Readonly<Record<string, DesignSurfaceMode>> | null;
+  designRead?: string | null;
   effectLevel?: DesignEffectLevel | null;
   radiusPreset?: DesignRadiusPreset | null;
   sharedCss?: string | null;
@@ -103,11 +112,16 @@ export function generateDesignMd(params: {
       ? params.pages
           .map((p) => {
             const pagePlat = resolveDesignPagePlatform(p.platform, params.platform);
+            const surfaceMode = resolvePageSurfaceMode({
+              pageKey: p.key,
+              explicitModes: params.pageSurfaceModes,
+              page: { key: p.key, title: p.title, route: p.route, purpose: p.purpose },
+            });
             const platCol = isMultiPlatform
               ? ` ${pagePlat === "mobile" ? "Mobile" : "Web"} |`
               : "";
             if (isCustomStyle) {
-              return `| \`${escapeMdCell(p.key)}\` | ${escapeMdCell(p.title)} | \`${escapeMdCell(p.route)}\` |${platCol} ${escapeMdCell(p.status)} (v${p.version}) | Bebas (Sesuai Referensi) | ${escapeMdCell(p.purpose)} |`;
+              return `| \`${escapeMdCell(p.key)}\` | ${escapeMdCell(p.title)} | \`${escapeMdCell(p.route)}\` |${platCol} \`${surfaceMode}\` | ${escapeMdCell(p.status)} (v${p.version}) | Bebas (Sesuai Referensi) | ${escapeMdCell(p.purpose)} |`;
             }
             const pagePat = resolveEffectivePagePattern({
               uiStyle: styleDef.slug,
@@ -115,12 +129,12 @@ export function generateDesignMd(params: {
               pageKey: p.key,
             });
             const patCell = `${escapeMdCell(pagePat.pattern.label)} (\`${escapeMdCell(pagePat.pattern.id)}\`, ${pagePat.tone}${pagePat.source === "page" ? ", kustom" : ""})`;
-            return `| \`${escapeMdCell(p.key)}\` | ${escapeMdCell(p.title)} | \`${escapeMdCell(p.route)}\` |${platCol} ${escapeMdCell(p.status)} (v${p.version}) | ${patCell} | ${escapeMdCell(p.purpose)} |`;
+            return `| \`${escapeMdCell(p.key)}\` | ${escapeMdCell(p.title)} | \`${escapeMdCell(p.route)}\` |${platCol} \`${surfaceMode}\` | ${escapeMdCell(p.status)} (v${p.version}) | ${patCell} | ${escapeMdCell(p.purpose)} |`;
           })
           .join("\n")
       : isMultiPlatform
-        ? "| _Belum ada halaman_ | - | - | - | - | - | - |"
-        : "| _Belum ada halaman_ | - | - | - | - | - |";
+        ? "| _Belum ada halaman_ | - | - | - | - | - | - | - |"
+        : "| _Belum ada halaman_ | - | - | - | - | - | - |";
 
   const briefLines: string[] = [];
   if (params.userBrief?.trim() || (params.references && params.references.length > 0)) {
@@ -220,6 +234,17 @@ export function generateDesignMd(params: {
         "",
       ];
 
+  const craftDigestLines = buildCraftRulesDigest({
+    isCustomStyle,
+    styleName: styleDef.name,
+    dials: isCustomStyle ? undefined : resolveStyleKit(styleDef.slug).dials,
+    designRead: params.designRead,
+    language: "id",
+  });
+  const guideUris = Object.entries(listCraftGuideResourceUris())
+    .map(([topic, uri]) => `\`${topic}\`: \`${uri}\``)
+    .join(" · ");
+
   const sections = [
     `# DESIGN.md - ${escapeMdCell(params.projectTitle)}`,
     "",
@@ -248,6 +273,10 @@ export function generateDesignMd(params: {
     "## 2. Paduan Gaya UI/UX & Palet Warna",
     "",
     ...styleSectionLines,
+    "### Standar Kualitas Anti-Slop & Impeccable",
+    ...craftDigestLines,
+    `- **Panduan Spesialis (MCP Resource):** ${guideUris}`,
+    "",
     ...(params.sharedCss?.trim()
       ? [
           "### Master Components CSS (Shared Project Styles)",
@@ -266,11 +295,11 @@ export function generateDesignMd(params: {
     "## 4. Daftar Halaman & Rute",
     "",
     isMultiPlatform
-      ? "| Key | Judul | Rute | Platform | Status | Pola Latar | Tujuan |"
-      : "| Key | Judul | Rute | Status | Pola Latar | Tujuan |",
+      ? "| Key | Judul | Rute | Platform | Mode Permukaan | Status | Pola Latar | Tujuan |"
+      : "| Key | Judul | Rute | Mode Permukaan | Status | Pola Latar | Tujuan |",
     isMultiPlatform
-      ? "|---|---|---|---|---|---|---|"
-      : "|---|---|---|---|---|---|",
+      ? "|---|---|---|---|---|---|---|---|"
+      : "|---|---|---|---|---|---|---|",
     pageRows,
     ...briefLines,
     "",

@@ -26,6 +26,7 @@ import { Button } from "@/components/ui/button";
 import {
   STYLE_CONFORMANCE_RULE_RANGE_LABEL,
   buildDeleteVersionConfirmMessage,
+  formatSurfaceModeBadgeLabel,
   getDesignPageStatusLabel,
   summarizeLintIssues,
   summarizeStyleConformance,
@@ -659,10 +660,41 @@ export function PageFocusModal({
             )}
 
             <section className="space-y-2">
-              <h3 className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-muted">
-                <AlertTriangle className="h-3.5 w-3.5 text-warning" aria-hidden="true" />
-                Pemeriksaan Lint ({lintSummary.totalIssues})
-              </h3>
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <h3 className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-muted">
+                  <AlertTriangle className="h-3.5 w-3.5 text-warning" aria-hidden="true" />
+                  Pemeriksaan Lint ({lintSummary.totalIssues})
+                </h3>
+                {lintSummary.craftScore && (
+                  <Badge
+                    variant={
+                      lintSummary.craftScore.grade === "A"
+                        ? "success"
+                        : lintSummary.craftScore.grade === "B"
+                          ? "neutral"
+                          : "warning"
+                    }
+                    className="px-2 py-0.5 text-[10.5px] font-semibold text-foreground"
+                  >
+                    Grade {lintSummary.craftScore.grade} ({lintSummary.craftScore.score}/100)
+                  </Badge>
+                )}
+              </div>
+              {lintSummary.craftScore && (
+                <div className="rounded-[8px] border border-border bg-surface-elevated px-2.5 py-2 text-[11px] text-foreground flex flex-wrap items-center justify-between gap-2">
+                  <span>
+                    Mode:{" "}
+                    <strong>
+                      {formatSurfaceModeBadgeLabel(lintSummary.craftScore.surfaceMode)}
+                    </strong>
+                  </span>
+                  <span className="text-muted tabular-nums">
+                    {lintSummary.craftScore.counts.p0} P0 ·{" "}
+                    {lintSummary.craftScore.counts.p1} P1 ·{" "}
+                    {lintSummary.craftScore.counts.p2} P2
+                  </span>
+                </div>
+              )}
               {lintSummary.errors.length === 0 &&
               lintSummary.warnings.length === 0 &&
               lintSummary.info.length === 0 ? (
@@ -677,7 +709,7 @@ export function PageFocusModal({
                       className="rounded-[10px] border border-danger/45 bg-danger/10 p-2.5 text-xs space-y-1"
                     >
                       <p className="font-semibold text-foreground">
-                        {err.rule}: {err.message}
+                        [{err.priority ?? "P0"}] {err.rule}: {err.message}
                       </p>
                       <p className="text-muted">{err.hint}</p>
                     </div>
@@ -688,7 +720,7 @@ export function PageFocusModal({
                       className="rounded-[10px] border border-warning/45 bg-warning/10 p-2.5 text-xs space-y-1"
                     >
                       <p className="font-semibold text-foreground">
-                        {w.rule}: {w.message}
+                        [{w.priority ?? "P2"}] {w.rule}: {w.message}
                       </p>
                       <p className="text-muted">{w.hint}</p>
                     </div>
@@ -700,7 +732,7 @@ export function PageFocusModal({
                     >
                       <p className="flex items-center gap-1 font-medium text-foreground">
                         <Info className="h-3 w-3 text-accent shrink-0" aria-hidden="true" />
-                        {item.rule}: {item.message}
+                        [{item.priority ?? "P3"}] {item.rule}: {item.message}
                       </p>
                       <p className="text-muted">{item.hint}</p>
                     </div>

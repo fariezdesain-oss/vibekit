@@ -18,12 +18,14 @@ import {
   type DesignUiStyleSelection,
 } from "@/design/styles/catalog";
 import { resolveStyleKit } from "@/design/styles/kit/registry";
+import { BANNED_FILLER_DATA_RE } from "@/design/styles/kit/conformance";
 import type { StyleKitSpec } from "@/design/styles/kit/types";
 import type { DesignLintResultJson } from "@/design/types";
 import type {
   DesignPageState,
   DesignPlatform,
   DesignRadiusPreset,
+  DesignSurfaceMode,
 } from "@/lib/schemas/design";
 
 export interface LintPageParams {
@@ -33,6 +35,8 @@ export interface LintPageParams {
   visibleText: string;
   plannedStates: readonly DesignPageState[];
   platform: DesignPlatform;
+  surfaceMode?: DesignSurfaceMode;
+  allowedCustomHexes?: readonly string[];
   uiStyle?: DesignUiStyleSelection | string | null;
   radiusPreset?: DesignRadiusPreset | null;
   sanitized: readonly SanitizedItemReport[];
@@ -84,6 +88,14 @@ export interface LintAnalysisContext {
   modalCrudViolations: number;
   readabilityViolations: number;
   effectBudgetViolations: number;
+  nestedCardCount: number;
+  decorativeLeftStripeCount: number;
+  eyebrowPillAboveH1Count: number;
+  decorativePulseDotCount: number;
+  unsizedMediaCount: number;
+  fillerDataHits: number;
+  defaultAiGradientCount: number;
+  excessiveUniformPillCount: number;
 }
 
 export function collectLintContext(params: LintPageParams): LintAnalysisContext {
@@ -123,6 +135,19 @@ export function collectLintContext(params: LintPageParams): LintAnalysisContext 
   let inlineBackdropFilterCount = 0;
   let inlineAccentGlowCount = 0;
   let opaqueShellBackgroundCount = 0;
+  let nestedCardCount = 0;
+  let decorativeLeftStripeCount = 0;
+  let eyebrowPillAboveH1Count = 0;
+  let decorativePulseDotCount = 0;
+  let rawUnsizedImgCount = 0;
+  let fillerDataHits = BANNED_FILLER_DATA_RE.test(params.visibleText) ? 1 : 0;
+  const allowedHexSet = new Set(
+    (params.allowedCustomHexes ?? []).map((h) => h.trim().toLowerCase()),
+  );
+  const CRAFT_CARD_CLASS_RE =
+    /(?:^|\s)(?:(?:vk|nb|cl|gl|mx|nm)-)?(?:card|stat|tile|bento-card)(?=$|\s)/i;
+  const STATUS_STRIPE_EXEMPT_RE =
+    /\b(?:alert|toast|callout|warning|danger|error|vk-state|notice|vk-alert)\b/i;
 
   const hasAnyClassPrefix = (cls: string, re: RegExp) => re.test(cls);
   const kitPrefixPattern = activeStyleKit
@@ -149,7 +174,33 @@ export function collectLintContext(params: LintPageParams): LintAnalysisContext 
   };
   collectLabels(fragment);
 
-  const walk = (node: LintNode, insideLabel = false) => {
+  const walk = (node: LintNode, insideLabel = false, cardDepth = 0) => {
+    if ("childNodes" in node && Array.isArray(node.childNodes)) {
+      const elementChildren = node.childNodes.filter(isElement);
+      for (let i = 0; i < elementChildren.length - 1; i += 1) {
+        const curr = elementChildren[i]!;
+        const next = elementChildren[i + 1]!;
+        if (next.tagName.toLowerCase() === "h1") {
+          const currTag = curr.tagName.toLowerCase();
+          const currCls = getAttr(curr, "class") ?? "";
+          const currStyle = getAttr(curr, "style") ?? "";
+          const currText = getTextContent(curr).trim();
+          const looksLikePill =
+            /\b(?:badge|pill|eyebrow)\b/i.test(currCls) ||
+            /border-radius\s*:\s*999\d*px/i.test(currStyle);
+          if (
+            ["span", "div", "p", "a", "small"].includes(currTag) &&
+            looksLikePill &&
+            currText.length > 0 &&
+            currText.length <= 48 &&
+            !getAttr(curr, "data-state")
+          ) {
+            eyebrowPillAboveH1Count += 1;
+          }
+        }
+      }
+    }
+
     if (isElement(node)) {
       const tag = node.tagName.toLowerCase();
       const rawClassAttr = getAttr(node, "class");
@@ -165,8 +216,18 @@ export function collectLintContext(params: LintPageParams): LintAnalysisContext 
       if (dataState) {
         foundStates.add(dataState.trim().toLowerCase());
       }
-      if (tag === "img" && !getAttr(node, "alt")?.trim()) {
-        imgWithoutAlt += 1;
+      if (tag === "img") {
+        if (!getAttr(node, "alt")?.trim()) {
+          imgWithoutAlt += 1;
+        }
+        const hasWidthHeight = Boolean(
+          getAttr(node, "width")?.trim() && getAttr(node, "height")?.trim(),
+        );
+        const imgStyle = getAttr(node, "style") ?? "";
+        const hasAspectRatio = /\baspect-ratio\s*:/i.test(imgStyle);
+        if (!hasWidthHeight && !hasAspectRatio) {
+          rawUnsizedImgCount += 1;
+        }
       }
       if (tag === "button") {
         semanticInteractiveCount += 1;
@@ -183,6 +244,10 @@ export function collectLintContext(params: LintPageParams): LintAnalysisContext 
         }
       }
       if (tag === "input" || tag === "textarea" || tag === "select") {
+        const valAttr = getAttr(node, "value");
+        if (valAttr && BANNED_FILLER_DATA_RE.test(valAttr)) {
+          fillerDataHits += 1;
+        }
         const id = getAttr(node, "id");
         const aria = getAttr(node, "aria-label")?.trim();
         const ariaLabelledBy = getAttr(node, "aria-labelledby")?.trim();
@@ -319,11 +384,25 @@ export function collectLintContext(params: LintPageParams): LintAnalysisContext 
           kitStyledInteractiveCount += 1;
         }
       }
-      if (tag === "div" || tag === "span") {
+      if (tag === "div" || tag === "span" || tag === "i") {
         const cls = getAttr(node, "class") ?? "";
         const role = getAttr(node, "role")?.toLowerCase();
-        if (/\b(?:btn|button)\b/i.test(cls) && role !== "button") {
+        const styleAttr = getAttr(node, "style") ?? "";
+        if (tag !== "i" && /\b(?:btn|button)\b/i.test(cls) && role !== "button") {
           nonSemanticFakeButtons += 1;
+        }
+        const isTinyDotNode = getTextContent(node).trim().length <= 1;
+        const hasPulseSignal =
+          /\banimate-(?:pulse|ping|bounce)\b/i.test(cls) ||
+          (/animation\s*:[^;]*(?:pulse|ping|bounce)/i.test(styleAttr) &&
+            /\b(?:dot|indicator|pulse)\b/i.test(cls));
+        if (
+          isTinyDotNode &&
+          hasPulseSignal &&
+          !getAttr(node, "data-state") &&
+          role !== "status"
+        ) {
+          decorativePulseDotCount += 1;
         }
       }
       if (params.platform === "mobile") {
@@ -386,6 +465,18 @@ export function collectLintContext(params: LintPageParams): LintAnalysisContext 
         ) {
           inlineBackdropFilterCount += 1;
         }
+        if (
+          /(?:^|;)\s*border-(?:left|inline-start)\s*:\s*(?:[3-9]|\d{2,})px\b/i.test(
+            inlineStyle,
+          ) &&
+          !STATUS_STRIPE_EXEMPT_RE.test(getAttr(node, "class") ?? "") &&
+          tag !== "blockquote" &&
+          getAttr(node, "role") !== "alert" &&
+          !dataState
+        ) {
+          decorativeLeftStripeCount += 1;
+        }
+
         const inlineShadowMatch =
           /(?:^|;)\s*box-shadow\s*:\s*([^;]+)/i.exec(inlineStyle);
         if (inlineShadowMatch) {
@@ -405,13 +496,23 @@ export function collectLintContext(params: LintPageParams): LintAnalysisContext 
         }
       }
 
+      const elClasses = getAttr(node, "class") ?? "";
+      const isCardContainer =
+        ["div", "article", "section", "li"].includes(tag) &&
+        CRAFT_CARD_CLASS_RE.test(elClasses) &&
+        !/\b(?:vk-showcase|vk-dialog-preview)\b/i.test(elClasses);
+      if (isCardContainer && cardDepth >= 1) {
+        nestedCardCount += 1;
+      }
+      const nextCardDepth = isCardContainer ? cardDepth + 1 : cardDepth;
+
       const nextInsideLabel = insideLabel || tag === "label";
-      node.childNodes.forEach((c) => walk(c, nextInsideLabel));
+      node.childNodes.forEach((c) => walk(c, nextInsideLabel, nextCardDepth));
       return;
     }
 
     if ("childNodes" in node && Array.isArray(node.childNodes)) {
-      node.childNodes.forEach((c) => walk(c, insideLabel));
+      node.childNodes.forEach((c) => walk(c, insideLabel, cardDepth));
     }
   };
   walk(fragment);
@@ -480,6 +581,11 @@ export function collectLintContext(params: LintPageParams): LintAnalysisContext 
   let cssAccentGlowCount = 0;
   let readabilityViolations = 0;
   let effectBudgetViolations = 0;
+  let cssImgAspectSized = false;
+  let defaultAiGradientCount = 0;
+  let excessiveUniformPillCount = 0;
+  const DEFAULT_AI_GRADIENT_HEX_RE =
+    /#(?:6366f1|7c3aed|8b5cf6|a855f7|ec4899|06b6d4)\b/gi;
 
   try {
     const ast = csstree.parse(params.cssText);
@@ -522,6 +628,19 @@ export function collectLintContext(params: LintPageParams): LintAnalysisContext 
 
         let ruleHasViewportMinHeight = false;
         let ruleHasOpaqueShellBg = false;
+        let ruleHasUniformBorder = false;
+        let ruleHasThickLeftStripe = false;
+        const isImgSelector = /(?:^|[\s,+>~])img(?=$|[:.\[#\s,+>~])/i.test(
+          joinedSelectors,
+        );
+        const isContainerPillTarget =
+          /\b(?:card|input|textarea|select|panel|modal)\b/i.test(
+            joinedSelectors,
+          ) && !/\b(?:btn|button|badge|pill|chip)\b/i.test(joinedSelectors);
+        const isStripeExemptSelector =
+          /(?:alert|toast|callout|warning|danger|error|blockquote|status|notice|vk-state)/i.test(
+            joinedSelectors,
+          );
         for (const declNode of rule.block.children) {
           if (declNode.type !== "Declaration") continue;
           const p = declNode.property.toLowerCase();
@@ -541,6 +660,46 @@ export function collectLintContext(params: LintPageParams): LintAnalysisContext 
           ) {
             ruleHasOpaqueShellBg = true;
           }
+          if (p === "border" || p === "border-width") {
+            ruleHasUniformBorder = true;
+          }
+          if (
+            !isStripeExemptSelector &&
+            (p === "border-left" ||
+              p === "border-left-width" ||
+              p === "border-inline-start" ||
+              p === "border-inline-start-width") &&
+            /\b(?:[3-9]|\d{2,})px\b/i.test(v)
+          ) {
+            ruleHasThickLeftStripe = true;
+          }
+          if (isImgSelector && p === "aspect-ratio") {
+            cssImgAspectSized = true;
+          }
+          if (
+            isCustomStyle &&
+            isContainerPillTarget &&
+            p === "border-radius" &&
+            /\b999\d*px\b/i.test(v)
+          ) {
+            excessiveUniformPillCount += 1;
+          }
+          if (
+            isCustomStyle &&
+            (p === "background" || p === "background-image") &&
+            /gradient\s*\(/i.test(v)
+          ) {
+            const matches = [...v.matchAll(DEFAULT_AI_GRADIENT_HEX_RE)];
+            const unapproved = matches.filter(
+              (m) => !allowedHexSet.has(m[0]!.toLowerCase()),
+            );
+            if (unapproved.length >= 2) {
+              defaultAiGradientCount += 1;
+            }
+          }
+        }
+        if (ruleHasThickLeftStripe && !ruleHasUniformBorder) {
+          decorativeLeftStripeCount += 1;
         }
         if (ruleHasViewportMinHeight && ruleHasOpaqueShellBg) {
           opaqueShellBackgroundCount += 1;
@@ -785,5 +944,13 @@ export function collectLintContext(params: LintPageParams): LintAnalysisContext 
     modalCrudViolations,
     readabilityViolations,
     effectBudgetViolations,
+    nestedCardCount,
+    decorativeLeftStripeCount,
+    eyebrowPillAboveH1Count,
+    decorativePulseDotCount,
+    unsizedMediaCount: cssImgAspectSized ? 0 : rawUnsizedImgCount,
+    fillerDataHits,
+    defaultAiGradientCount,
+    excessiveUniformPillCount,
   };
 }

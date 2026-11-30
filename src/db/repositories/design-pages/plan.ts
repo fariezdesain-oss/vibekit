@@ -26,6 +26,7 @@ import type {
   DesignCustomPalette,
   DesignCustomTypography,
   DesignPlanPageInput,
+  DesignSurfaceMode,
 } from "@/lib/schemas/design";
 
 export async function saveDesignPlanTx(params: {
@@ -36,6 +37,7 @@ export async function saveDesignPlanTx(params: {
   customPalette?: DesignCustomPalette | null;
   typography?: DesignCustomTypography | null;
   sharedCss?: string | null;
+  designRead?: string | null;
 }) {
   return withTransaction(async (tx) => {
     const [project] = await awaitForUpdate(
@@ -265,6 +267,43 @@ export async function saveDesignPlanTx(params: {
       }
     }
 
+    const explicitPageSurfaceModes: Record<string, DesignSurfaceMode> = {};
+    for (const p of params.pages) {
+      if (p.surface_mode) {
+        explicitPageSurfaceModes[p.key] = p.surface_mode;
+      }
+    }
+    if (Object.keys(explicitPageSurfaceModes).length > 0) {
+      shouldUpdateTokensOverride = true;
+      nextTokensOverride = {
+        ...(nextTokensOverride ?? {}),
+        pageSurfaceModes: explicitPageSurfaceModes,
+      };
+    } else if (nextTokensOverride?.pageSurfaceModes !== undefined) {
+      shouldUpdateTokensOverride = true;
+      const restOverride = { ...nextTokensOverride };
+      delete restOverride.pageSurfaceModes;
+      nextTokensOverride =
+        Object.keys(restOverride).length > 0 ? restOverride : null;
+    }
+
+    if (params.designRead !== undefined) {
+      const cleanedRead = params.designRead?.trim() ?? "";
+      if (cleanedRead.length >= 10) {
+        shouldUpdateTokensOverride = true;
+        nextTokensOverride = {
+          ...(nextTokensOverride ?? {}),
+          designRead: cleanedRead,
+        };
+      } else if (nextTokensOverride?.designRead !== undefined) {
+        shouldUpdateTokensOverride = true;
+        const restOverride = { ...nextTokensOverride };
+        delete restOverride.designRead;
+        nextTokensOverride =
+          Object.keys(restOverride).length > 0 ? restOverride : null;
+      }
+    }
+
     await tx
       .update(designProjects)
       .set({
@@ -407,6 +446,28 @@ export async function addDesignPagesTx(params: {
         };
       }
       throw err;
+    }
+
+    const extraSurfaceModes: Record<string, DesignSurfaceMode> = {};
+    for (const page of params.pages) {
+      if (page.surface_mode) {
+        extraSurfaceModes[page.key] = page.surface_mode;
+      }
+    }
+    if (Object.keys(extraSurfaceModes).length > 0) {
+      await tx
+        .update(designProjects)
+        .set({
+          tokensOverride: {
+            ...(design.tokensOverride ?? {}),
+            pageSurfaceModes: {
+              ...(design.tokensOverride?.pageSurfaceModes ?? {}),
+              ...extraSurfaceModes,
+            },
+          },
+          updatedAt: new Date(),
+        })
+        .where(eq(designProjects.id, design.id));
     }
 
     if (inserted.length === 1) {

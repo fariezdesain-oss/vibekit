@@ -47,13 +47,13 @@ export function applyStructureAndA11yRules(
     });
   }
 
-  // L11: placeholder copy
+  // L11: placeholder copy (hard blocker: lorem ipsum dummy text)
   if (PLACEHOLDER_RE.test(params.visibleText)) {
-    warnings.push({
+    errors.push({
       rule: "L11",
-      message: "Terdeteksi teks placeholder generik (seperti lorem ipsum).",
+      message: "Terdeteksi teks placeholder dummy (seperti lorem ipsum).",
       count: 1,
-      hint: "Ganti semua placeholder dengan teks nyata sesuai konteks PRD.",
+      hint: "Ganti semua teks lorem ipsum/placeholder dummy dengan teks nyata sesuai konteks PRD.",
     });
   }
 
