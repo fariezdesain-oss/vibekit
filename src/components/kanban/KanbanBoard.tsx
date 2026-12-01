@@ -7,10 +7,19 @@ import {
   useSensors,
   type DragEndEvent,
 } from "@dnd-kit/core";
-import { AlertTriangle, CheckSquare, Palette, Play, Plus, Trash2 } from "lucide-react";
+import {
+  AlertTriangle,
+  Check,
+  CheckSquare,
+  Copy,
+  Palette,
+  Play,
+  Plus,
+  Trash2,
+} from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { WaitingAgentBanner } from "@/components/layout/WaitingAgentBanner";
 import { Button, buttonVariants } from "@/components/ui/button";
 import type { ProjectStage } from "@/core/state-machine";
@@ -18,6 +27,7 @@ import { EMPTY_SYNC_STATE, type ProjectSyncState } from "@/core/sync-state";
 import { useProjectEvents } from "@/hooks/useProjectEvents";
 import {
   buildProjectSyncPrompt,
+  buildUnlinkedDesignPagesPrompt,
   deriveKanbanDesignBanner,
   deriveTasksBannerState,
 } from "@/lib/agent-progress";
@@ -36,7 +46,12 @@ import type {
   DesignPageStatus,
   DesignProjectStatus,
 } from "@/lib/schemas/design";
-import type { ManualTaskPatchInput, TaskStatus } from "@/lib/schemas/task";
+import {
+  SYSTEM_FOUNDATION_FEATURE_KEY,
+  SYSTEM_FOUNDATION_FEATURE_LABEL,
+  type ManualTaskPatchInput,
+  type TaskStatus,
+} from "@/lib/schemas/task";
 import { KanbanColumn } from "./KanbanColumn";
 import type { KanbanDesignPageOption, KanbanTaskItem } from "./TaskCard";
 import { TaskCreateModal } from "./TaskCreateModal";
@@ -90,6 +105,16 @@ export function KanbanBoard({
   const [executionApprovedLocal, setExecutionApprovedLocal] = useState(false);
   const [approvingExecution, setApprovingExecution] = useState(false);
   const [actionError, setActionError] = useState<string | null>(null);
+  const [copiedUnlinkedPrompt, setCopiedUnlinkedPrompt] = useState(false);
+  const unlinkedCopyTimerRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (unlinkedCopyTimerRef.current !== null) {
+        window.clearTimeout(unlinkedCopyTimerRef.current);
+      }
+    };
+  }, []);
 
   if (initialTasks !== prevInitialTasks) {
     setPrevInitialTasks(initialTasks);
@@ -134,8 +159,8 @@ export function KanbanBoard({
     designPageStatuses,
   });
   const designBanner = useMemo(
-    () => deriveKanbanDesignBanner({ designSummary, tasks }),
-    [designSummary, tasks],
+    () => deriveKanbanDesignBanner({ designSummary, designPages, tasks }),
+    [designSummary, designPages, tasks],
   );
 
   async function handleApproveExecution() {
@@ -175,10 +200,11 @@ export function KanbanBoard({
     }
   }
 
-  const featureTitleMap = useMemo(
-    () => new Map(features.map((f) => [f.key, f.title])),
-    [features],
-  );
+  const featureTitleMap = useMemo(() => {
+    const map = new Map(features.map((f) => [f.key, f.title]));
+    map.set(SYSTEM_FOUNDATION_FEATURE_KEY, SYSTEM_FOUNDATION_FEATURE_LABEL);
+    return map;
+  }, [features]);
 
   const filteredTasks = useMemo(() => {
     if (featureFilter === "all") return tasks;
@@ -474,16 +500,33 @@ export function KanbanBoard({
     }
   }
 
+  async function handleCopyUnlinkedPrompt(unlinkedPages: readonly string[]) {
+    const promptText = buildUnlinkedDesignPagesPrompt(projectId, unlinkedPages);
+    try {
+      await navigator.clipboard.writeText(promptText);
+      setCopiedUnlinkedPrompt(true);
+      if (unlinkedCopyTimerRef.current !== null) {
+        window.clearTimeout(unlinkedCopyTimerRef.current);
+      }
+      unlinkedCopyTimerRef.current = window.setTimeout(
+        () => setCopiedUnlinkedPrompt(false),
+        1800,
+      );
+    } catch {
+      setActionError("Clipboard diblokir browser. Buka DesignKit atau salin nama halaman secara manual.");
+    }
+  }
+
   const designBannerNode = designBanner ? (
     <div
       className={`flex flex-wrap items-center justify-between gap-2 sm:gap-3 rounded-[10px] sm:rounded-[12px] border px-2.5 py-2 sm:px-4 sm:py-3 text-[11px] sm:text-xs ${
-        designBanner.kind === "stale"
+        designBanner.kind === "stale" || designBanner.kind === "unlinked"
           ? "border-warning/40 bg-warning/10"
           : "border-border bg-surface"
       }`}
     >
       <div className="flex items-start gap-2 sm:gap-2.5">
-        {designBanner.kind === "stale" ? (
+        {designBanner.kind === "stale" || designBanner.kind === "unlinked" ? (
           <AlertTriangle
             className="mt-0.5 h-3.5 w-3.5 sm:h-4 sm:w-4 shrink-0 text-warning"
             aria-hidden="true"
@@ -499,17 +542,44 @@ export function KanbanBoard({
           <p className="text-muted">{designBanner.description}</p>
         </div>
       </div>
-      <Link
-        href={`/designkit/p/${projectId}`}
-        className={buttonVariants({
-          variant: "secondary",
-          size: "compact",
-          className: "sm:h-8 sm:px-3 sm:text-xs",
-        })}
-      >
-        <Palette className="h-3 w-3 sm:h-3.5 sm:w-3.5" aria-hidden="true" />
-        Buka DesignKit
-      </Link>
+      <div className="flex flex-wrap items-center gap-1.5 sm:gap-2">
+        {designBanner.kind === "unlinked" &&
+          designBanner.unlinkedPages &&
+          designBanner.unlinkedPages.length > 0 && (
+            <Button
+              type="button"
+              variant="secondary"
+              size="compact"
+              className="sm:h-8 sm:px-3 sm:text-xs"
+              onClick={() =>
+                void handleCopyUnlinkedPrompt(designBanner.unlinkedPages ?? [])
+              }
+            >
+              {copiedUnlinkedPrompt ? (
+                <>
+                  <Check className="h-3 w-3 sm:h-3.5 sm:w-3.5 text-success" aria-hidden="true" />
+                  Tersalin
+                </>
+              ) : (
+                <>
+                  <Copy className="h-3 w-3 sm:h-3.5 sm:w-3.5" aria-hidden="true" />
+                  Salin prompt tautkan
+                </>
+              )}
+            </Button>
+          )}
+        <Link
+          href={`/designkit/p/${projectId}`}
+          className={buttonVariants({
+            variant: "secondary",
+            size: "compact",
+            className: "sm:h-8 sm:px-3 sm:text-xs",
+          })}
+        >
+          <Palette className="h-3 w-3 sm:h-3.5 sm:w-3.5" aria-hidden="true" />
+          Buka DesignKit
+        </Link>
+      </div>
     </div>
   ) : null;
 
@@ -530,15 +600,10 @@ export function KanbanBoard({
         <div className="flex justify-end">
           <Button
             variant="secondary"
-            disabled={features.length === 0}
-            title={
-              features.length === 0
-                ? "Tambahkan fitur di Struktur terlebih dahulu"
-                : undefined
-            }
+            size="sm"
             onClick={() => setShowCreateModal(true)}
           >
-            <Plus className="h-4 w-4" />
+            <Plus className="h-3 w-3 sm:h-3.5 sm:w-3.5" aria-hidden="true" />
             Tambah Task Manual
           </Button>
         </div>
@@ -650,6 +715,9 @@ export function KanbanBoard({
             className="h-8 sm:h-9 rounded-[8px] sm:rounded-[10px] border border-border bg-surface px-2.5 sm:px-3 text-[11px] sm:text-xs text-foreground"
           >
             <option value="all">Semua fitur</option>
+            <option value={SYSTEM_FOUNDATION_FEATURE_KEY}>
+              {SYSTEM_FOUNDATION_FEATURE_LABEL}
+            </option>
             {features.map((f) => (
               <option key={f.key} value={f.key}>
                 {f.title}
@@ -695,12 +763,6 @@ export function KanbanBoard({
         <Button
           variant="primary"
           size="sm"
-          disabled={features.length === 0}
-          title={
-            features.length === 0
-              ? "Tambahkan fitur di Struktur terlebih dahulu"
-              : undefined
-          }
           onClick={() => setShowCreateModal(true)}
         >
           <Plus className="h-3 w-3 sm:h-3.5 sm:w-3.5" />

@@ -5,6 +5,7 @@ import {
 import { addDesignPagesTx } from "@/db/repositories/design-pages-repo";
 import { getDesignProjectSummaryForUser } from "@/db/repositories/design-projects-repo";
 import { addDesignPagesSchema } from "@/lib/schemas/design";
+import { buildUncoveredLaterPhaseStep } from "@/mcp/designkit/instructions";
 import { formatMcpError, formatMcpSuccess } from "@/mcp/format";
 import type { McpToolDefinition } from "@/mcp/types";
 
@@ -75,6 +76,20 @@ export const addDesignPagesTool: McpToolDefinition<
     }
 
     const designUrl = `${ctx.appBaseUrl}/designkit/p/${summary.project.id}`;
+    const uncoveredLaterPhase = added.uncoveredLaterPhaseFeatures ?? [];
+    const laterPhaseStep = buildUncoveredLaterPhaseStep(
+      summary.project.language,
+      uncoveredLaterPhase,
+    );
+    const baseNextSteps =
+      added.designStatus === "building"
+        ? [
+            "Panggil get_next_design_work untuk langsung merancang HTML halaman-halaman baru tersebut.",
+          ]
+        : [
+            `Halaman baru masuk ke rencana (${added.designStatus}). Minta user menyetujui rencana di ${designUrl} ("Setujui rencana") sebelum membuat HTML.`,
+          ];
+
     return formatMcpSuccess({
       summary: `${added.pages.length} halaman baru ditambahkan ke desain (total: ${added.totalPages}, status: ${added.designStatus}).`,
       data: {
@@ -92,16 +107,14 @@ export const addDesignPagesTool: McpToolDefinition<
           position: p.position,
         })),
         design_status: added.designStatus,
+        ...(uncoveredLaterPhase.length > 0
+          ? { uncovered_later_phase_features: uncoveredLaterPhase }
+          : {}),
         design_url: designUrl,
       },
-      nextSteps:
-        added.designStatus === "building"
-          ? [
-              "Panggil get_next_design_work untuk langsung merancang HTML halaman-halaman baru tersebut.",
-            ]
-          : [
-              `Halaman baru masuk ke rencana (${added.designStatus}). Minta user menyetujui rencana di ${designUrl} ("Setujui rencana") sebelum membuat HTML.`,
-            ],
+      nextSteps: laterPhaseStep
+        ? [...baseNextSteps, laterPhaseStep]
+        : baseNextSteps,
     });
   },
 };

@@ -72,14 +72,14 @@ export const EN_INSTRUCTIONS: InstructionPack = {
     hasDesign
       ? [
           `PRD approved and DesignKit pages are ready! Call get_prd, get_structure, and get_task_design (include=["design_md","tokens","motion","references"] if text attachments exist)${options?.hasAttachments ? ", plus get_project_attachments if raw Idea attachment specs/sample data are needed" : ""} first to inspect DESIGN.md, --vk-* tokens, typography, shared_css, pattern_css, motion_stack, and pages[].sections/states.`,
-          'Ensure the PRD "architecture" section specifies API contracts. Include a Phase 1 theme/foundation task to install motion_stack.packages (gsap + motion + lenis for the 6 official styles; framer-motion + lucide-react for Mode Bebas), configure global CSS (--vk-*, shared_css, motion_css, pattern_css), Google Fonts typography, and shared layout/navigation shell; then slice features vertically (UI with sample data + design_page_key -> API -> UI-to-API integration), keys T-001..',
+          'Ensure the PRD "architecture" section specifies API contracts. Include a Phase 1 theme/foundation task (you may use feature_key "_foundation" without sub_feature_key) to install motion_stack.packages (gsap + motion + lenis for the 6 official styles; framer-motion + lucide-react for Mode Bebas), configure global CSS (--vk-*, shared_css, motion_css, pattern_css), Google Fonts typography, and shared layout/navigation shell; then slice features vertically (UI with sample data + design_page_key -> API -> UI-to-API integration), keys T-001..',
           "Every UI task must include 1-8 acceptance_criteria covering all page sections, states (empty/loading/error), accessible CRUD modals (focus trap + Esc), and motion/interaction fidelity from motion_stack (entrance, tactile hover/press, and prefers-reduced-motion).",
           "Follow depends_on and scope rules: UI depends_on theme/foundation; API depends_on DB schema; Integration depends_on both UI and API of the same feature. Non-UI tasks must omit design_page_key. For Mobile (Expo), follow design tokens, structure, and native transitions rather than raw HTML.",
           "Call create_tasks (max 100 tasks per call).",
         ]
       : [
           `PRD approved by user! Call get_prd and get_structure${options?.hasAttachments ? " (and get_project_attachments to inspect uploaded Idea files if needed)" : ""}.`,
-          "Break work into small verifiable tasks using vertical feature slices (UI with sample data -> API -> UI-to-API integration), keys T-001.., 1-8 acceptance_criteria, valid depends_on (UI depends_on theme, API depends_on DB schema, Integration depends_on UI+API; first phase 1 task = project setup; non-UI tasks omit design_page_key; Mobile Expo follows design tokens/structure).",
+          "Break work into small verifiable tasks using vertical feature slices (UI with sample data -> API -> UI-to-API integration), keys T-001.., 1-8 acceptance_criteria, valid depends_on (UI depends_on theme, API depends_on DB schema, Integration depends_on UI+API; first phase 1 task = project setup, which may use feature_key '_foundation' without sub_feature_key; non-UI tasks omit design_page_key; Mobile Expo follows design tokens/structure).",
           "Call create_tasks (max 100 tasks per call).",
         ],
   prdCompleteWithDoneDesignSteps: (prdUrl, designUrl) => [

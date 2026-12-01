@@ -10,6 +10,7 @@ import { claimNextDesignWorkTx } from "@/db/repositories/design-pages-repo";
 import { getDesignProjectSummaryForUser } from "@/db/repositories/design-projects-repo";
 import { listDesignReferencesForProject } from "@/db/repositories/design-references-repo";
 import { getProjectStructure } from "@/db/repositories/features-repo";
+import { listPrdForProject } from "@/db/repositories/prd-repo";
 import { listProjectAttachmentsForProject } from "@/db/repositories/project-attachments-repo";
 import {
   buildRevisionPresetGuidance,
@@ -19,6 +20,7 @@ import {
 import { listCraftGuideResourceUris } from "@/design/craft-guides";
 import { buildResolvedDesignArtifacts } from "@/design/resolved-artifacts";
 import { extractCssClassNames } from "@/design/sanitize";
+import { buildDesignWorkContext } from "@/design/work-context";
 import {
   resolveDesignUiStylePattern,
   resolveEffectivePagePattern,
@@ -74,12 +76,13 @@ export const getNextDesignWorkTool: McpToolDefinition<
       });
     }
 
-    const [foundation, structureData, references, ideaAttachments] =
+    const [foundation, structureData, prdData, references, ideaAttachments] =
       await Promise.all([
         summary.design?.foundationSlug
           ? resolveDesignFoundationBySlug(summary.design.foundationSlug)
           : Promise.resolve(null),
         getProjectStructure(ctx.auth.userId, summary.project.id),
+        listPrdForProject(ctx.auth.userId, summary.project.id),
         listDesignReferencesForProject(ctx.auth.userId, summary.project.id),
         listProjectAttachmentsForProject(ctx.auth.userId, summary.project.id),
       ]);
@@ -301,6 +304,11 @@ export const getNextDesignWorkTool: McpToolDefinition<
       summary.project.language,
     );
     const craftGuideUris = listCraftGuideResourceUris();
+    const workContext = buildDesignWorkContext({
+      pageFeatureKeys: page.featureKeys,
+      structureFeatures: structureData?.features ?? [],
+      prdSections: prdData?.sections ?? [],
+    });
     const workDesignBrief = {
       ...designBrief,
       page_platform: pagePlatform,
@@ -355,6 +363,8 @@ export const getNextDesignWorkTool: McpToolDefinition<
           work: {
             type: "revise",
             design_brief: workDesignBrief,
+            linked_features: workContext.linkedFeatures,
+            relevant_prd: workContext.relevantPrd,
             craft_checklist: reviseCraftChecklist,
             detected_revision_presets: presetGuidance.detectedPresets,
             guide_resource_uris: craftGuideUris,
@@ -394,6 +404,8 @@ export const getNextDesignWorkTool: McpToolDefinition<
         work: {
           type: "draft",
           design_brief: workDesignBrief,
+          linked_features: workContext.linkedFeatures,
+          relevant_prd: workContext.relevantPrd,
           craft_checklist: craftChecklist,
           guide_resource_uris: craftGuideUris,
           page: {

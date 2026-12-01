@@ -2,6 +2,7 @@ import { assertAllowedDesignStage } from "@/core/design-state";
 import { addDesignPageTx } from "@/db/repositories/design-pages-repo";
 import { getDesignProjectSummaryForUser } from "@/db/repositories/design-projects-repo";
 import { addDesignPageSchema } from "@/lib/schemas/design";
+import { buildUncoveredLaterPhaseStep } from "@/mcp/designkit/instructions";
 import { formatMcpError, formatMcpSuccess } from "@/mcp/format";
 import type { McpToolDefinition } from "@/mcp/types";
 
@@ -67,6 +68,20 @@ export const addDesignPageTool: McpToolDefinition<typeof addDesignPageSchema> = 
     }
 
     const designUrl = `${ctx.appBaseUrl}/designkit/p/${summary.project.id}`;
+    const uncoveredLaterPhase = added.uncoveredLaterPhaseFeatures ?? [];
+    const laterPhaseStep = buildUncoveredLaterPhaseStep(
+      summary.project.language,
+      uncoveredLaterPhase,
+    );
+    const baseNextSteps =
+      added.designStatus === "building"
+        ? [
+            `Panggil get_next_design_work atau langsung buat HTML halaman "${added.page.key}" lalu simpan lewat save_design_page.`,
+          ]
+        : [
+            `Halaman baru masuk ke rencana (${added.designStatus}). Minta user menyetujui rencana di ${designUrl} ("Setujui rencana") sebelum membuat HTML.`,
+          ];
+
     return formatMcpSuccess({
       summary: `Halaman "${added.page.key}" ditambahkan ke desain (status proyek: ${added.designStatus}).`,
       data: {
@@ -78,16 +93,14 @@ export const addDesignPageTool: McpToolDefinition<typeof addDesignPageSchema> = 
           position: added.page.position,
         },
         design_status: added.designStatus,
+        ...(uncoveredLaterPhase.length > 0
+          ? { uncovered_later_phase_features: uncoveredLaterPhase }
+          : {}),
         design_url: designUrl,
       },
-      nextSteps:
-        added.designStatus === "building"
-          ? [
-              `Panggil get_next_design_work atau langsung buat HTML halaman "${added.page.key}" lalu simpan lewat save_design_page.`,
-            ]
-          : [
-              `Halaman baru masuk ke rencana (${added.designStatus}). Minta user menyetujui rencana di ${designUrl} ("Setujui rencana") sebelum membuat HTML.`,
-            ],
+      nextSteps: laterPhaseStep
+        ? [...baseNextSteps, laterPhaseStep]
+        : baseNextSteps,
     });
   },
 };

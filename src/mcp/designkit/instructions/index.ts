@@ -98,7 +98,7 @@ export function getPlatformRules(platform: DesignPlatform): string[] {
 export function getPlanDesignNextSteps(language?: string): string[] {
   if (language === "en") {
     return [
-      "Read the PRD (user_flow, core_features) and feature structure. Define pages/screens for the main user flows.",
+      "Read the PRD (user_flow, core_features, requirements, database_schema, architecture) and feature structure. Define pages/screens for the main user flows and match form fields/tables/statuses to database_schema.",
       "One page = one clear purpose. Every Phase 1 feature MUST be covered by at least one page.",
       'Limits: Web 1-30 pages, Mobile 1-25 screens, Both (Web + Mobile) 1-50 total (max 30 Web + 25 Mobile; specify platform: "web" | "mobile" per page on "both"). For large plans, save core pages via save_design_plan and append additional waves via add_design_pages (1-20/call).',
       "For Figma-grade cross-page consistency (Custom Mode & Preset Styles): optionally include typography (display/body/mono from curated_fonts) and shared_css (project Master Component CSS for navbar/sidebar/cards/buttons/tables), plus custom_palette when extracting colors in Custom Mode.",
@@ -106,7 +106,7 @@ export function getPlanDesignNextSteps(language?: string): string[] {
     ];
   }
   return [
-    "Baca PRD (user_flow, core_features) dan struktur fitur. Tentukan halaman/layar yang membentuk alur utama pengguna.",
+    "Baca PRD (user_flow, core_features, requirements, database_schema, architecture) dan struktur fitur. Tentukan halaman/layar yang membentuk alur utama pengguna serta sesuaikan field form/tabel/status dengan database_schema.",
     "Satu halaman = satu tujuan jelas. Semua fitur Fase 1 WAJIB tercakup minimal satu halaman.",
     'Batas kapasitas: Web 1-30 halaman, Mobile 1-25 layar, Both (Web + Mobile) 1-50 total (maks 30 Web + 25 Mobile; cantumkan platform: "web" | "mobile" per halaman pada mode both). Untuk puluhan halaman, simpan halaman inti dulu lewat save_design_plan lalu tambahkan gelombang lanjutan via add_design_pages (1-20/panggilan).',
     "Agar konsistensi lintas layer menyamai Master Components Figma (Mode Bebas maupun 6 Gaya Preset): opsional sertakan typography (display/body/mono dari curated_fonts) dan shared_css (CSS komponen bersama proyek: navbar/sidebar/kartu/tombol/tabel), serta custom_palette jika mengekstrak palet referensi di Mode Bebas.",
@@ -170,14 +170,14 @@ export function getDraftWorkNextSteps(
   if (language === "en") {
     if (isCustomStyle) {
       return [
-        "Build HTML for this page following context.html_contract, DESIGN.md, and work.design_brief (user_brief, attached template/palette references, and semantic interactive buttons).",
+        "Build HTML for this page following context.html_contract, DESIGN.md, work.design_brief (user_brief, attached template/palette references, and semantic interactive buttons), as well as work.linked_features (sub_features) and work.relevant_prd.",
         "Render all planned sections in order using realistic copy, var(--vk-*) tokens alongside custom CSS/hex/typography matching your references, semantic interactive buttons with data-link pointing to work.design_brief.available_pages, and separate .vk-modal dialogs for Create/Update/Delete actions.",
         'Mark each planned state with data-state="empty|loading|error|success".',
         "Call save_design_page, fix any lint warnings (including L18 interactive buttons) if needed (max 2 rounds), then call get_next_design_work.",
       ];
     }
     return [
-      "Build HTML for this page following context.html_contract, DESIGN.md, and work.design_brief (Foundation + UI Style + interactive buttons).",
+      "Build HTML for this page following context.html_contract, DESIGN.md, work.design_brief (Foundation + UI Style + interactive buttons), as well as work.linked_features (sub_features) and work.relevant_prd.",
       "Render all planned sections in order using realistic copy, ONLY var(--vk-*) tokens (plus style recipe gradients/shadows), semantic interactive buttons with data-link pointing to work.design_brief.available_pages, and separate .vk-modal dialogs for Create/Update/Delete actions.",
       'Mark each planned state with data-state="empty|loading|error|success".',
       "Call save_design_page, fix any lint warnings (including L18 interactive buttons) if needed (max 2 rounds), then call get_next_design_work.",
@@ -185,14 +185,14 @@ export function getDraftWorkNextSteps(
   }
   if (isCustomStyle) {
     return [
-      "Buat HTML untuk halaman ini mengikuti KONTRAK HTML, DESIGN.md, dan work.design_brief (user_brief, lampiran referensi template/palet, serta tombol interaktif).",
+      "Buat HTML untuk halaman ini mengikuti KONTRAK HTML, DESIGN.md, work.design_brief (user_brief, lampiran referensi template/palet, serta tombol interaktif), serta work.linked_features (sub_features) dan work.relevant_prd.",
       "Wujudkan semua sections sesuai urutan rencana dengan teks realistis, variabel var(--vk-*) bersama CSS/hex/tipografi kustom sesuai referensi, tombol semantik interaktif (<button> / <a data-link=...>) yang terhubung ke work.design_brief.available_pages, serta form modal .vk-modal terpisah untuk Tambah/Ubah/Hapus.",
       'Tandai tiap state yang direncanakan dengan data-state="empty|loading|error|success".',
       "Panggil save_design_page, perbaiki peringatan lint (termasuk L18 tombol interaktif) bila perlu (maks. 2 putaran), lalu panggil get_next_design_work.",
     ];
   }
   return [
-    "Buat HTML untuk halaman ini mengikuti KONTRAK HTML, DESIGN.md, dan work.design_brief (padukan Foundation + UI Style + tombol interaktif).",
+    "Buat HTML untuk halaman ini mengikuti KONTRAK HTML, DESIGN.md, work.design_brief (padukan Foundation + UI Style + tombol interaktif), serta work.linked_features (sub_features) dan work.relevant_prd.",
     "Wujudkan semua sections sesuai urutan rencana dengan teks realistis, variabel var(--vk-*), tombol semantik interaktif (<button> / <a data-link=...>) yang terhubung ke work.design_brief.available_pages, serta form modal .vk-modal terpisah untuk Tambah/Ubah/Hapus.",
     'Tandai tiap state yang direncanakan dengan data-state="empty|loading|error|success".',
     "Panggil save_design_page, perbaiki peringatan lint (termasuk L18 tombol interaktif) bila perlu (maks. 2 putaran), lalu panggil get_next_design_work.",
@@ -202,16 +202,72 @@ export function getDraftWorkNextSteps(
 export function getReviseWorkNextSteps(language?: string): string[] {
   if (language === "en") {
     return [
-      'Read every open user comment (element vk_id + text) and inspect any comment.attachments (multimodal image blocks in tool content, extracted document text_content, or resource_uri). If element.vk_id is "frame", apply the revision to the whole screen rather than looking for data-vk-id="frame" in HTML. Preserve work.design_brief (Foundation + UI Style + interactive buttons) while changing ONLY what was requested.',
+      'Read every open user comment (element vk_id + text) and inspect any comment.attachments (multimodal image blocks in tool content, extracted document text_content, or resource_uri), along with work.linked_features and work.relevant_prd. If element.vk_id is "frame", apply the revision to the whole screen rather than looking for data-vk-id="frame" in HTML. Preserve work.design_brief (Foundation + UI Style + interactive buttons) while changing ONLY what was requested.',
       "Save the updated HTML via save_design_page.",
       "Call resolve_design_comment for each addressed comment with a concise note of what changed.",
       "Then call get_next_design_work for the next pending item.",
     ];
   }
   return [
-    'Baca seluruh komentar terbuka dari user (elemen vk_id + teks) serta periksa comment.attachments bila ada (blok gambar multimodal, text_content dokumen/kode, atau resource_uri). Jika element.vk_id bernilai "frame", terapkan revisi pada keseluruhan layar (bukan mencari atribut data-vk-id="frame" di HTML). Pertahankan paduan work.design_brief (Foundation + UI Style + tombol interaktif) dan ubah HANYA yang diminta.',
+    'Baca seluruh komentar terbuka dari user (elemen vk_id + teks) serta periksa comment.attachments bila ada (blok gambar multimodal, text_content dokumen/kode, atau resource_uri), bersama work.linked_features dan work.relevant_prd. Jika element.vk_id bernilai "frame", terapkan revisi pada keseluruhan layar (bukan mencari atribut data-vk-id="frame" di HTML). Pertahankan paduan work.design_brief (Foundation + UI Style + tombol interaktif) dan ubah HANYA yang diminta.',
     "Simpan versi baru lewat save_design_page.",
     "Panggil resolve_design_comment untuk setiap komentar yang sudah dikerjakan beserta catatan singkat perubahannya.",
     "Setelah itu panggil get_next_design_work.",
   ];
+}
+
+export function buildUncoveredLaterPhaseStep(
+  language: string | undefined,
+  uncoveredLaterPhase: ReadonlyArray<{ key: string; title: string; phase: number }>,
+  options?: { designStatus?: "planning" | "plan_ready" | "building" | "done" },
+): string | null {
+  if (uncoveredLaterPhase.length === 0) return null;
+  const labelList = uncoveredLaterPhase
+    .map((f) => `${f.key} (Fase ${f.phase})`)
+    .join(", ");
+  const isDone = options?.designStatus === "done";
+  if (language === "en") {
+    return isDone
+      ? `Note: ${uncoveredLaterPhase.length} Phase 2-4 structure feature(s) do not have DesignKit pages yet (${labelList}). Confirm with the user whether to defer them, or ask them to click "Lanjutkan revisi" first so status returns to "building" before calling add_design_pages.`
+      : `Note: ${uncoveredLaterPhase.length} Phase 2-4 structure feature(s) do not have DesignKit pages yet (${labelList}). Confirm with the user whether to defer them or add pages now via add_design_pages.`;
+  }
+  return isDone
+    ? `Catatan: ${uncoveredLaterPhase.length} fitur Fase 2-4 di Struktur belum punya halaman DesignKit (${labelList}). Konfirmasi ke user apakah ditunda, atau minta user menekan "Lanjutkan revisi" dulu agar status kembali "building" sebelum menambah halaman via add_design_pages.`
+    : `Catatan: ${uncoveredLaterPhase.length} fitur Fase 2-4 di Struktur belum punya halaman DesignKit (${labelList}). Konfirmasi ke user apakah ditunda atau perlu ditambahkan lewat add_design_pages.`;
+}
+
+export function buildDesignSyncStep(params: {
+  language?: string;
+  designUrl: string;
+  status: "planning" | "plan_ready" | "building" | "done";
+  structureChanged: boolean;
+  prdChanged: boolean;
+  uncoveredPhase1Keys: readonly string[];
+}): string {
+  const isEn = params.language === "en";
+  const parts: string[] = [];
+  if (params.structureChanged) {
+    parts.push(isEn ? "Feature Structure updated" : "Struktur Fitur diperbarui");
+  }
+  if (params.prdChanged) {
+    parts.push(isEn ? "PRD updated" : "PRD diperbarui");
+  }
+  if (params.uncoveredPhase1Keys.length > 0) {
+    parts.push(
+      isEn
+        ? `unlinked Phase 1 feature(s): ${params.uncoveredPhase1Keys.join(", ")}`
+        : `fitur Fase 1 belum tercakup: ${params.uncoveredPhase1Keys.join(", ")}`,
+    );
+  }
+  const summary = parts.join("; ");
+  if (isEn) {
+    if (params.status === "done") {
+      return `Upstream sync notice (${summary}): call get_design_context to review changes, ask the user to select affected pages via "Lanjutkan revisi" at ${params.designUrl} so status returns to "building", then revise via get_next_design_work or add missing pages via add_design_pages.`;
+    }
+    return `Upstream sync notice (${summary}): call get_design_context and align the plan/pages via save_design_plan, add_design_pages, or save_design_page.`;
+  }
+  if (params.status === "done") {
+    return `Peringatan sinkronisasi hulu (${summary}): panggil get_design_context untuk meninjau perubahan, minta user menekan "Lanjutkan revisi" di ${params.designUrl} (pilih halaman terdampak) terlebih dahulu agar status kembali "building", lalu kerjakan revisi via get_next_design_work atau tambah halaman baru via add_design_pages.`;
+  }
+  return `Peringatan sinkronisasi hulu (${summary}): panggil get_design_context lalu selaraskan rencana/halaman lewat save_design_plan, add_design_pages, atau save_design_page.`;
 }

@@ -11,10 +11,12 @@ import {
 } from "@/db/repositories/tasks/shared";
 import { designPages, projects, tasks } from "@/db/schema";
 import { awaitForUpdate, isPgUniqueViolation } from "@/db/tx-helpers";
-import type {
-  ManualTaskPatchInput,
-  TaskItemInput,
-  TaskStatus,
+import {
+  isSystemFoundationFeatureKey,
+  SYSTEM_FOUNDATION_FEATURE_KEY,
+  type ManualTaskPatchInput,
+  type TaskItemInput,
+  type TaskStatus,
 } from "@/lib/schemas/task";
 
 export async function linkTasksToDesignTx(params: {
@@ -106,24 +108,34 @@ export async function createManualTaskTx(params: {
       return { ok: false as const, code: "NOT_FOUND" as const };
     }
 
-    const validFeatures = await loadValidFeatureMapTx(tx, params.projectId);
-    const validSubFeatures = validFeatures.get(params.item.feature_key);
-    if (!validSubFeatures) {
-      return {
-        ok: false as const,
-        code: "VALIDATION_FAILED" as const,
-        message: `feature_key "${params.item.feature_key}" tidak ada di structure project.`,
-      };
-    }
-    if (
-      params.item.sub_feature_key &&
-      !validSubFeatures.has(params.item.sub_feature_key)
-    ) {
-      return {
-        ok: false as const,
-        code: "VALIDATION_FAILED" as const,
-        message: `sub_feature_key "${params.item.sub_feature_key}" tidak ada di bawah fitur "${params.item.feature_key}".`,
-      };
+    if (isSystemFoundationFeatureKey(params.item.feature_key)) {
+      if (params.item.sub_feature_key) {
+        return {
+          ok: false as const,
+          code: "VALIDATION_FAILED" as const,
+          message: `Task fondasi ("${SYSTEM_FOUNDATION_FEATURE_KEY}") tidak memiliki sub-fitur; kosongkan sub_feature_key.`,
+        };
+      }
+    } else {
+      const validFeatures = await loadValidFeatureMapTx(tx, params.projectId);
+      const validSubFeatures = validFeatures.get(params.item.feature_key);
+      if (!validSubFeatures) {
+        return {
+          ok: false as const,
+          code: "VALIDATION_FAILED" as const,
+          message: `feature_key "${params.item.feature_key}" tidak ada di structure project.`,
+        };
+      }
+      if (
+        params.item.sub_feature_key &&
+        !validSubFeatures.has(params.item.sub_feature_key)
+      ) {
+        return {
+          ok: false as const,
+          code: "VALIDATION_FAILED" as const,
+          message: `sub_feature_key "${params.item.sub_feature_key}" tidak ada di bawah fitur "${params.item.feature_key}".`,
+        };
+      }
     }
 
     let designVersion: number | null = null;

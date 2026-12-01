@@ -116,10 +116,13 @@ export function useDesignIncrementalSync(params: {
         setLastActivityMs(Date.now());
       }
 
+      const hasUpstreamSyncEvent = data.events.some(
+        (ev) => ev.type === "structure.saved" || ev.type === "prd.updated",
+      );
       const designEvents = data.events.filter((ev) =>
         ev.type.startsWith("design."),
       );
-      if (data.stageChanged) {
+      if (data.stageChanged || hasUpstreamSyncEvent) {
         router.refresh();
         return true;
       }

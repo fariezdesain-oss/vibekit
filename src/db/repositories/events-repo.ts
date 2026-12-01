@@ -14,6 +14,10 @@ const SYNC_EVENT_TYPES = [
   "task.updated",
   "task.deleted",
   "tasks.bulk_deleted",
+  "design.plan_saved",
+  "design.page_added",
+  "design.pages_added",
+  "design.page_saved",
 ] as const;
 
 async function deleteEventsWhereInTx(
@@ -204,11 +208,18 @@ export async function getLatestSyncEventIds(
     byType.get("task.deleted") ?? 0,
     byType.get("tasks.bulk_deleted") ?? 0,
   );
+  const latestDesignMutationId = Math.max(
+    byType.get("design.plan_saved") ?? 0,
+    byType.get("design.page_added") ?? 0,
+    byType.get("design.pages_added") ?? 0,
+    byType.get("design.page_saved") ?? 0,
+  );
   return {
     answersSubmittedId: byType.get("answers.submitted") ?? 0,
     structureSavedId: byType.get("structure.saved") ?? 0,
     prdUpdatedId: byType.get("prd.updated") ?? 0,
     tasksCreatedId: latestTasksMutationId,
+    designUpdatedId: latestDesignMutationId,
   };
 }
 

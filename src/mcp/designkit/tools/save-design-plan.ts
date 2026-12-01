@@ -2,6 +2,7 @@ import { assertAllowedDesignStage } from "@/core/design-state";
 import { saveDesignPlanTx } from "@/db/repositories/design-pages-repo";
 import { getDesignProjectSummaryForUser } from "@/db/repositories/design-projects-repo";
 import { saveDesignPlanSchema } from "@/lib/schemas/design";
+import { buildUncoveredLaterPhaseStep } from "@/mcp/designkit/instructions";
 import { formatMcpError, formatMcpSuccess } from "@/mcp/format";
 import type { McpToolDefinition } from "@/mcp/types";
 
@@ -74,6 +75,22 @@ export const saveDesignPlanTool: McpToolDefinition<
     }
 
     const designUrl = `${ctx.appBaseUrl}/designkit/p/${summary.project.id}`;
+    const uncoveredLaterPhase = saved.uncoveredLaterPhaseFeatures ?? [];
+    const laterPhaseStep = buildUncoveredLaterPhaseStep(
+      summary.project.language,
+      uncoveredLaterPhase,
+    );
+    const baseNextSteps =
+      summary.project.language === "en"
+        ? [
+            `Tell the user to review and approve the plan at ${designUrl} ("Setujui rencana").`,
+            "DO NOT draft any page until the user approves the plan and replies to continue.",
+          ]
+        : [
+            `Beri tahu user untuk meninjau dan menyetujui rencana halaman di ${designUrl} ("Setujui rencana").`,
+            "JANGAN membuat halaman sebelum user menyetujui rencana dan meminta lanjut.",
+          ];
+
     return formatMcpSuccess({
       summary: `Rencana desain berisi ${saved.pages.length} halaman tersimpan (status: plan_ready).`,
       data: {
@@ -82,18 +99,14 @@ export const saveDesignPlanTool: McpToolDefinition<
         custom_palette_saved: saved.customPaletteSaved,
         typography_saved: saved.typographySaved,
         shared_css_saved: saved.sharedCssSaved,
+        ...(uncoveredLaterPhase.length > 0
+          ? { uncovered_later_phase_features: uncoveredLaterPhase }
+          : {}),
         design_url: designUrl,
       },
-      nextSteps:
-        summary.project.language === "en"
-          ? [
-              `Tell the user to review and approve the plan at ${designUrl} ("Setujui rencana").`,
-              "DO NOT draft any page until the user approves the plan and replies to continue.",
-            ]
-          : [
-              `Beri tahu user untuk meninjau dan menyetujui rencana halaman di ${designUrl} ("Setujui rencana").`,
-              "JANGAN membuat halaman sebelum user menyetujui rencana dan meminta lanjut.",
-            ],
+      nextSteps: laterPhaseStep
+        ? [laterPhaseStep, ...baseNextSteps]
+        : baseNextSteps,
     });
   },
 };

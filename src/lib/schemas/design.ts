@@ -397,6 +397,24 @@ export const updateDesignCommentSchema = z.object({
   resolution_note: z.string().trim().max(300).optional(),
 });
 
+export const reopenDesignSchema = z.object({
+  page_keys: z
+    .array(kebabKeySchema)
+    .min(1, "Pilih minimal satu halaman untuk direvisi.")
+    .max(50, "Maksimal 50 halaman dalam satu permintaan revisi.")
+    .optional(),
+  note: z
+    .string()
+    .trim()
+    .max(500, "Catatan revisi maksimal 500 karakter.")
+    .optional()
+    .transform((v) => (v && v.length > 0 ? v : undefined))
+    .refine(
+      (v) => v === undefined || v.length >= 2,
+      "Catatan revisi minimal 2 karakter jika diisi.",
+    ),
+});
+
 export const getTaskDesignSchema = z.object({
   project_id: z.string().uuid("project_id harus berupa UUID yang valid."),
   page_key: kebabKeySchema.optional(),
@@ -435,4 +453,5 @@ export type DesignTokensOverride = z.infer<typeof designTokensOverrideSchema>;
 export type DesignPlanPageInput = z.infer<typeof designPlanPageInputSchema>;
 export type DesignCommentStatus = z.infer<typeof designCommentStatusSchema>;
 export type DesignSurfaceMode = z.infer<typeof designSurfaceModeSchema>;
+export type ReopenDesignInput = z.infer<typeof reopenDesignSchema>;
 

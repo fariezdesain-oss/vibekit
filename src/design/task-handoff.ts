@@ -31,6 +31,7 @@ import type {
   DesignSurfaceMode,
   DesignTokensOverride,
 } from "@/lib/schemas/design";
+import { isSystemFoundationFeatureKey } from "@/lib/schemas/task";
 
 export interface DesignTaskMotionSelectors {
   headings: string;
@@ -210,10 +211,14 @@ export function buildTaskCraftHandoff(params: {
 
 export function isThemeOrFoundationTask(task: {
   key?: string;
+  featureKey?: string | null;
   title: string;
   description: string;
   isFirstTask: boolean;
 }): boolean {
+  if (task.featureKey && isSystemFoundationFeatureKey(task.featureKey)) {
+    return true;
+  }
   if (task.isFirstTask) return true;
   return THEME_FOUNDATION_TASK_RE.test(`${task.title} ${task.description}`);
 }

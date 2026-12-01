@@ -171,11 +171,14 @@ export function buildStitchAgentPrompt(params: {
 export function buildStitchQueuePrompt(params: {
   projectId: string;
   openCommentCount: number;
+  revisingCount?: number;
   plannedCount?: number;
 }): string {
   const parts: string[] = [];
   if (params.openCommentCount > 0) {
     parts.push(`${params.openCommentCount} komentar revisi terbuka`);
+  } else if ((params.revisingCount ?? 0) > 0) {
+    parts.push(`${params.revisingCount} halaman revisi`);
   }
   if ((params.plannedCount ?? 0) > 0) {
     parts.push(`${params.plannedCount} halaman baru`);
@@ -264,6 +267,7 @@ export function getDesignWorkspaceTurnState(params: {
       promptText: buildStitchQueuePrompt({
         projectId: params.projectId,
         openCommentCount: params.openCommentCount,
+        revisingCount,
         plannedCount,
       }),
     };

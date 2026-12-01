@@ -13,6 +13,10 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { resolveDesignPagePlatform } from "@/core/design-state";
+import {
+  findUncoveredDesignFeatures,
+  type DesignFeatureSummary,
+} from "@/core/sync-state";
 import type { DesignPageViewItem } from "@/design/types";
 import {
   AppFetchError,
@@ -31,6 +35,7 @@ interface PlanEditorProps {
   projectId: string;
   projectPlatform?: DesignPlatform;
   pages: DesignPageViewItem[];
+  structureFeatures?: DesignFeatureSummary[];
   canApprove: boolean;
   canEdit: boolean;
   onApproved?: () => void;
@@ -40,6 +45,7 @@ export function PlanEditor({
   projectId,
   projectPlatform = "web",
   pages: initialPages,
+  structureFeatures = [],
   canApprove,
   canEdit,
   onApproved,
@@ -62,6 +68,22 @@ export function PlanEditor({
   const isMultiPlatform = projectPlatform === "both";
   const effectivePlatformFilter = isMultiPlatform ? platformFilter : "all";
   const isFiltered = effectivePlatformFilter !== "all";
+
+  const coverageSummary = useMemo(() => {
+    if (structureFeatures.length === 0) return null;
+    const { uncoveredPhase1, uncoveredLaterPhase } =
+      findUncoveredDesignFeatures(structureFeatures, pages);
+    const phase1Total = structureFeatures.filter((f) => f.phase === 1).length;
+    const laterTotal = structureFeatures.filter((f) => f.phase > 1).length;
+    return {
+      phase1Total,
+      phase1Covered: Math.max(0, phase1Total - uncoveredPhase1.length),
+      laterTotal,
+      laterCovered: Math.max(0, laterTotal - uncoveredLaterPhase.length),
+      uncoveredPhase1,
+      uncoveredLaterPhase,
+    };
+  }, [pages, structureFeatures]);
 
   const platformCounts = useMemo(() => {
     let web = 0;
@@ -279,6 +301,41 @@ export function PlanEditor({
           )}
         </div>
       </div>
+
+      {coverageSummary && (
+        <div className="rounded-[10px] border border-border bg-surface px-3 py-2.5 text-[11px] sm:text-xs space-y-1">
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+            <span className="font-semibold text-foreground">
+              Cakupan Struktur:
+            </span>
+            <span className="font-mono text-muted">
+              Fase 1: {coverageSummary.phase1Covered}/
+              {coverageSummary.phase1Total}
+            </span>
+            {coverageSummary.laterTotal > 0 && (
+              <span className="font-mono text-muted">
+                · Fase 2–4: {coverageSummary.laterCovered}/
+                {coverageSummary.laterTotal}
+              </span>
+            )}
+          </div>
+          {coverageSummary.uncoveredPhase1.length > 0 && (
+            <p className="text-[11px] text-warning">
+              Fitur Fase 1 wajib tercakup belum memiliki halaman:{" "}
+              {coverageSummary.uncoveredPhase1.map((f) => f.title).join(", ")}.
+            </p>
+          )}
+          {coverageSummary.uncoveredLaterPhase.length > 0 && (
+            <p className="text-[11px] text-muted">
+              Fitur Fase 2–4 belum dipetakan:{" "}
+              {coverageSummary.uncoveredLaterPhase
+                .map((f) => `${f.title} (Fase ${f.phase})`)
+                .join(", ")}
+              . Opsional untuk fase lanjutan atau tambah lewat agent.
+            </p>
+          )}
+        </div>
+      )}
 
       {isMultiPlatform && (
         <div className="flex flex-wrap items-center justify-between gap-2 rounded-[10px] border border-border bg-surface px-3 py-2">

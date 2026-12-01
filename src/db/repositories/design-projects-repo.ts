@@ -1,6 +1,11 @@
 import { and, asc, count, desc, eq, inArray, sql } from "drizzle-orm";
 import { getMaxDesignPagesForPlatform } from "@/core/design-plan-validator";
 import { canModifyDesignSetup } from "@/core/design-state";
+import {
+  computeDesignSyncState,
+  EMPTY_DESIGN_SYNC_STATE,
+  type DesignSyncState,
+} from "@/core/sync-state";
 import { getDb, withTransaction } from "@/db/client";
 import { awaitForUpdate, isPgUniqueViolation } from "@/db/tx-helpers";
 import {
@@ -9,8 +14,10 @@ import {
 } from "@/db/repositories/design-foundations-repo";
 import {
   deleteDesignEventsInTx,
+  getLatestSyncEventIds,
   recordEventInTx,
 } from "@/db/repositories/events-repo";
+import { listParentFeaturesWithMeta } from "@/db/repositories/features-repo";
 import { getPrdCompletenessForProject } from "@/db/repositories/prd-repo";
 import {
   designComments,
@@ -42,6 +49,7 @@ function assembleDesignProjectSummary(params: {
   pages: Array<typeof designPages.$inferSelect>;
   openCommentsByPageId: Map<string, number>;
   prdCompleteness: ReturnType<typeof computePrdCompleteness>;
+  designSync?: DesignSyncState;
 }) {
   const counts = { planned: 0, drafted: 0, revising: 0, approved: 0 };
   for (const p of params.pages) {
@@ -51,6 +59,7 @@ function assembleDesignProjectSummary(params: {
     project: params.project,
     prdComplete: params.prdCompleteness.missing.length === 0,
     prdCompleteness: params.prdCompleteness,
+    designSync: params.designSync ?? EMPTY_DESIGN_SYNC_STATE,
     design: params.design,
     pages: params.pages.map((p) => ({
       ...p,
@@ -75,59 +84,68 @@ export async function getDesignProjectSummaryForUser(
 
   const includeHtml = options?.includeHtml ?? true;
 
-  const [[design], pages, openCommentRows, prdCompleteness] = await Promise.all([
-    getDb()
-      .select()
-      .from(designProjects)
-      .where(eq(designProjects.projectId, projectId))
-      .limit(1),
-    getDb()
-      .select({
-        id: designPages.id,
-        projectId: designPages.projectId,
-        key: designPages.key,
-        title: designPages.title,
-        purpose: designPages.purpose,
-        route: designPages.route,
-        platform: designPages.platform,
-        featureKeys: designPages.featureKeys,
-        sections: designPages.sections,
-        states: designPages.states,
-        notes: designPages.notes,
-        position: designPages.position,
-        status: designPages.status,
-        version: designPages.version,
-        html: includeHtml
-          ? designPages.html
-          : sql<string | null>`NULL`.as("html"),
-        lint: designPages.lint,
-        claimedAt: designPages.claimedAt,
-        createdAt: designPages.createdAt,
-        updatedAt: designPages.updatedAt,
-      })
-      .from(designPages)
-      .where(eq(designPages.projectId, projectId))
-      .orderBy(asc(designPages.position)),
-    getDb()
-      .select({
-        pageId: designComments.pageId,
-        total: count(),
-      })
-      .from(designComments)
-      .innerJoin(designPages, eq(designComments.pageId, designPages.id))
-      .where(
-        and(
-          eq(designPages.projectId, projectId),
-          eq(designComments.status, "open"),
-        ),
-      )
-      .groupBy(designComments.pageId),
-    getPrdCompletenessForProject(projectId),
-  ]);
+  const [[design], pages, openCommentRows, prdCompleteness, syncEvents, parentFeatures] =
+    await Promise.all([
+      getDb()
+        .select()
+        .from(designProjects)
+        .where(eq(designProjects.projectId, projectId))
+        .limit(1),
+      getDb()
+        .select({
+          id: designPages.id,
+          projectId: designPages.projectId,
+          key: designPages.key,
+          title: designPages.title,
+          purpose: designPages.purpose,
+          route: designPages.route,
+          platform: designPages.platform,
+          featureKeys: designPages.featureKeys,
+          sections: designPages.sections,
+          states: designPages.states,
+          notes: designPages.notes,
+          position: designPages.position,
+          status: designPages.status,
+          version: designPages.version,
+          html: includeHtml
+            ? designPages.html
+            : sql<string | null>`NULL`.as("html"),
+          lint: designPages.lint,
+          claimedAt: designPages.claimedAt,
+          createdAt: designPages.createdAt,
+          updatedAt: designPages.updatedAt,
+        })
+        .from(designPages)
+        .where(eq(designPages.projectId, projectId))
+        .orderBy(asc(designPages.position)),
+      getDb()
+        .select({
+          pageId: designComments.pageId,
+          total: count(),
+        })
+        .from(designComments)
+        .innerJoin(designPages, eq(designComments.pageId, designPages.id))
+        .where(
+          and(
+            eq(designPages.projectId, projectId),
+            eq(designComments.status, "open"),
+          ),
+        )
+        .groupBy(designComments.pageId),
+      getPrdCompletenessForProject(projectId),
+      getLatestSyncEventIds(projectId),
+      listParentFeaturesWithMeta(projectId),
+    ]);
 
   const openCommentsByPageId = new Map(
     openCommentRows.map((r) => [r.pageId, Number(r.total)]),
   );
+  const designSync = computeDesignSyncState({
+    designStatus: design?.status ?? "not_started",
+    designPages: pages,
+    parentFeatures,
+    events: syncEvents,
+  });
 
   return assembleDesignProjectSummary({
     project,
@@ -135,6 +153,7 @@ export async function getDesignProjectSummaryForUser(
     pages,
     openCommentsByPageId,
     prdCompleteness,
+    designSync,
   });
 }
 

@@ -19,6 +19,7 @@ import {
   tasks,
   users,
 } from "@/db/schema";
+import { computePrdCompleteness } from "@/lib/schemas/prd";
 import type { ProjectApprovalGate } from "@/lib/schemas/project";
 
 export const MAX_PROJECTS_PER_USER = 10;
@@ -220,15 +221,18 @@ export async function approveProjectGateTx(
           message: "PRD belum siap untuk disetujui.",
         };
       }
-      const [prdCount] = await tx
-        .select({ total: count() })
+      const sectionRows = await tx
+        .select({ section: prdSections.section })
         .from(prdSections)
         .where(eq(prdSections.projectId, projectId));
-      if (Number(prdCount?.total ?? 0) === 0) {
+      const completeness = computePrdCompleteness(
+        sectionRows.map((r) => r.section),
+      );
+      if (completeness.missing.length > 0) {
         return {
           ok: false as const,
           code: "CONFLICT" as const,
-          message: "Belum ada bagian PRD yang ditulis untuk disetujui.",
+          message: `PRD belum lengkap (${completeness.done.length}/7 bagian). Bagian yang belum ditulis: ${completeness.missing.join(", ")}.`,
         };
       }
 

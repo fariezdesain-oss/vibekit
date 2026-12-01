@@ -7,6 +7,7 @@ import {
   diffRemovedDesignPageKeys,
   resolveDesignPagePlatform,
 } from "@/core/design-state";
+import { findUncoveredDesignFeatures } from "@/core/sync-state";
 import { withTransaction } from "@/db/client";
 import {
   deleteDesignEventsInTx,
@@ -90,6 +91,7 @@ export async function saveDesignPlanTx(params: {
     const featureRows = await tx
       .select({
         key: features.key,
+        title: features.title,
         phase: features.phase,
         parentId: features.parentId,
       })
@@ -101,6 +103,14 @@ export async function saveDesignPlanTx(params: {
     const phase1FeatureKeys = parentFeatures
       .filter((f) => f.phase === 1)
       .map((f) => f.key);
+    const uncoveredLaterPhaseFeatures = findUncoveredDesignFeatures(
+      parentFeatures.map((f) => ({
+        key: f.key,
+        title: f.title,
+        phase: f.phase,
+      })),
+      params.pages.map((p) => ({ featureKeys: p.feature_keys })),
+    ).uncoveredLaterPhase;
 
     const validation = validateDesignPlan(params.pages, {
       platform: design.platform,
@@ -330,6 +340,7 @@ export async function saveDesignPlanTx(params: {
       customPaletteSaved,
       typographySaved,
       sharedCssSaved,
+      uncoveredLaterPhaseFeatures,
     };
   });
 }
@@ -388,17 +399,33 @@ export async function addDesignPagesTx(params: {
         key: designPages.key,
         platform: designPages.platform,
         position: designPages.position,
+        featureKeys: designPages.featureKeys,
       })
       .from(designPages)
       .where(eq(designPages.projectId, params.projectId));
 
     const featureRows = await tx
-      .select({ key: features.key, parentId: features.parentId })
+      .select({
+        key: features.key,
+        title: features.title,
+        phase: features.phase,
+        parentId: features.parentId,
+      })
       .from(features)
       .where(eq(features.projectId, params.projectId));
-    const validFeatureKeys = new Set(
-      featureRows.filter((f) => f.parentId === null).map((f) => f.key),
-    );
+    const parentFeatures = featureRows.filter((f) => f.parentId === null);
+    const validFeatureKeys = new Set(parentFeatures.map((f) => f.key));
+    const uncoveredLaterPhaseFeatures = findUncoveredDesignFeatures(
+      parentFeatures.map((f) => ({
+        key: f.key,
+        title: f.title,
+        phase: f.phase,
+      })),
+      [
+        ...existingPages.map((p) => ({ featureKeys: p.featureKeys })),
+        ...params.pages.map((p) => ({ featureKeys: p.feature_keys })),
+      ],
+    ).uncoveredLaterPhase;
 
     const validation = validateAdditionalDesignPagesBatch(params.pages, {
       platform: design.platform,
@@ -491,6 +518,7 @@ export async function addDesignPagesTx(params: {
       pages: inserted,
       totalPages: existingPages.length + inserted.length,
       designStatus: design.status,
+      uncoveredLaterPhaseFeatures,
     };
   });
 }
@@ -512,6 +540,7 @@ export async function addDesignPageTx(params: {
     ok: true as const,
     page: res.pages[0]!,
     designStatus: res.designStatus,
+    uncoveredLaterPhaseFeatures: res.uncoveredLaterPhaseFeatures,
   };
 }
 

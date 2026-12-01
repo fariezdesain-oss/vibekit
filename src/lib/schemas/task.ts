@@ -3,6 +3,13 @@ import { kebabKeySchema } from "./design";
 import { featurePrioritySchema } from "./structure";
 
 export const TASK_KEY_REGEX = /^T-\d{3}$/;
+export const SYSTEM_FOUNDATION_FEATURE_KEY = "_foundation" as const;
+export const SYSTEM_FOUNDATION_FEATURE_LABEL = "Fondasi & Setup" as const;
+export const TASK_DESCRIPTION_MAX_LENGTH = 4_000;
+
+export function isSystemFoundationFeatureKey(key: string): boolean {
+  return key === SYSTEM_FOUNDATION_FEATURE_KEY;
+}
 
 export const taskStatusSchema = z.enum([
   "todo",
@@ -25,7 +32,10 @@ export const taskItemInputSchema = z.object({
     .string()
     .trim()
     .min(10, "Deskripsi task minimal 10 karakter.")
-    .max(2000, "Deskripsi task maksimal 2000 karakter."),
+    .max(
+      TASK_DESCRIPTION_MAX_LENGTH,
+      "Deskripsi task maksimal 4000 karakter.",
+    ),
   feature_key: z.string().trim().min(1, "feature_key wajib diisi."),
   sub_feature_key: z.string().trim().min(1).nullable().optional(),
   phase: z.number().int().min(1).max(4),
@@ -95,7 +105,7 @@ export const dashboardCreateTaskSchema = taskItemInputSchema.omit({ key: true })
 export const dashboardUpdateTaskSchema = z
   .object({
     title: z.string().trim().min(5).max(120).optional(),
-    description: z.string().trim().min(10).max(2000).optional(),
+    description: z.string().trim().min(10).max(TASK_DESCRIPTION_MAX_LENGTH).optional(),
     status: taskStatusSchema.optional(),
     phase: z.number().int().min(1).max(4).optional(),
     priority: featurePrioritySchema.optional(),

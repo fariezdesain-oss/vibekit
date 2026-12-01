@@ -1,4 +1,5 @@
 import { resolveDesignPagePlatform } from "@/core/design-state";
+import { EMPTY_DESIGN_SYNC_STATE } from "@/core/sync-state";
 import { resolveDesignFoundationBySlug } from "@/db/repositories/design-foundations-repo";
 import { getDesignProjectSummaryForUser } from "@/db/repositories/design-projects-repo";
 import {
@@ -9,6 +10,10 @@ import {
 import { resolveDesignTokens } from "@/design/tokens";
 import { extractPrimaryFontName } from "@/design/typography";
 import { projectIdInputSchema } from "@/lib/schemas/project";
+import {
+  buildDesignSyncStep,
+  buildUncoveredLaterPhaseStep,
+} from "@/mcp/designkit/instructions";
 import { formatMcpError, formatMcpSuccess } from "@/mcp/format";
 import type { McpToolDefinition } from "@/mcp/types";
 
@@ -151,6 +156,31 @@ export const getDesignStatusTool: McpToolDefinition<
           ];
     }
 
+    const designSync = summary.designSync ?? EMPTY_DESIGN_SYNC_STATE;
+    const finalNextSteps = [...nextSteps];
+    if (designSync.needsSync) {
+      finalNextSteps.unshift(
+        buildDesignSyncStep({
+          language: summary.project.language,
+          designUrl,
+          status,
+          structureChanged: designSync.structureChangedSinceDesign,
+          prdChanged: designSync.prdChangedSinceDesign,
+          uncoveredPhase1Keys: designSync.uncoveredPhase1Features.map(
+            (f) => f.key,
+          ),
+        }),
+      );
+    }
+    const laterPhaseStep = buildUncoveredLaterPhaseStep(
+      summary.project.language,
+      designSync.uncoveredLaterPhaseFeatures,
+      { designStatus: status },
+    );
+    if (laterPhaseStep) {
+      finalNextSteps.push(laterPhaseStep);
+    }
+
     return formatMcpSuccess({
       summary: isCustomStyle
         ? `Status DesignKit "${summary.project.title}": ${status} (Gaya: Bebas / Referensi · Palet: ${foundationLabel}).`
@@ -189,9 +219,24 @@ export const getDesignStatusTool: McpToolDefinition<
           open_comments: p.openComments,
         })),
         counts: summary.counts,
+        ...(designSync.needsSync
+          ? {
+              sync_required: {
+                structure_changed: designSync.structureChangedSinceDesign,
+                prd_changed: designSync.prdChangedSinceDesign,
+                uncovered_phase1_features: designSync.uncoveredPhase1Features,
+              },
+            }
+          : {}),
+        ...(designSync.uncoveredLaterPhaseFeatures.length > 0
+          ? {
+              uncovered_later_phase_features:
+                designSync.uncoveredLaterPhaseFeatures,
+            }
+          : {}),
         design_url: designUrl,
       },
-      nextSteps,
+      nextSteps: finalNextSteps,
     });
   },
 };

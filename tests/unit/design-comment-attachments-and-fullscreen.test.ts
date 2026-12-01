@@ -50,6 +50,10 @@ vi.mock("@/db/repositories/features-repo", () => ({
   getProjectStructure: mockGetStructure,
 }));
 
+vi.mock("@/db/repositories/prd-repo", () => ({
+  listPrdForProject: vi.fn().mockResolvedValue({ sections: [] }),
+}));
+
 vi.mock("@/db/repositories/design-references-repo", () => ({
   listDesignReferencesForProject: mockListReferences,
 }));

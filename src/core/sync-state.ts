@@ -5,7 +5,30 @@ export interface SyncEventWatermark {
   structureSavedId: number;
   prdUpdatedId: number;
   tasksCreatedId: number;
+  designUpdatedId?: number;
 }
+
+export interface DesignFeatureSummary {
+  key: string;
+  title: string;
+  phase: number;
+}
+
+export interface DesignSyncState {
+  needsSync: boolean;
+  structureChangedSinceDesign: boolean;
+  prdChangedSinceDesign: boolean;
+  uncoveredPhase1Features: DesignFeatureSummary[];
+  uncoveredLaterPhaseFeatures: DesignFeatureSummary[];
+}
+
+export const EMPTY_DESIGN_SYNC_STATE: DesignSyncState = {
+  needsSync: false,
+  structureChangedSinceDesign: false,
+  prdChangedSinceDesign: false,
+  uncoveredPhase1Features: [],
+  uncoveredLaterPhaseFeatures: [],
+};
 
 export interface ProjectSyncState {
   needsSync: boolean;
@@ -99,5 +122,80 @@ export function computeProjectSyncState(input: {
     prdNeedsUpdate,
     tasksNeedsUpdate,
     uncoveredFeatures: uncovered,
+  };
+}
+
+/**
+ * Partitions parent structure features not yet referenced by any DesignKit page
+ * into required Phase 1 items vs optional Phase 2–4 items.
+ */
+export function findUncoveredDesignFeatures(
+  parentFeatures: readonly DesignFeatureSummary[],
+  designPages: ReadonlyArray<{ featureKeys?: readonly string[] | null }>,
+): {
+  uncoveredPhase1: DesignFeatureSummary[];
+  uncoveredLaterPhase: DesignFeatureSummary[];
+} {
+  if (parentFeatures.length === 0) {
+    return { uncoveredPhase1: [], uncoveredLaterPhase: [] };
+  }
+  const coveredKeys = new Set<string>();
+  for (const page of designPages) {
+    for (const key of page.featureKeys ?? []) {
+      coveredKeys.add(key);
+    }
+  }
+  const uncoveredPhase1: DesignFeatureSummary[] = [];
+  const uncoveredLaterPhase: DesignFeatureSummary[] = [];
+  for (const feature of parentFeatures) {
+    if (coveredKeys.has(feature.key)) continue;
+    if (feature.phase === 1) {
+      uncoveredPhase1.push(feature);
+    } else {
+      uncoveredLaterPhase.push(feature);
+    }
+  }
+  return { uncoveredPhase1, uncoveredLaterPhase };
+}
+
+/**
+ * Derives whether upstream Structure or PRD updates happened after the latest
+ * DesignKit plan/page mutation, or whether Phase 1 features lack DesignKit pages.
+ */
+export function computeDesignSyncState(input: {
+  designStatus: "not_started" | "planning" | "plan_ready" | "building" | "done";
+  designPages: ReadonlyArray<{ featureKeys?: readonly string[] | null }>;
+  parentFeatures: readonly DesignFeatureSummary[];
+  events: SyncEventWatermark;
+}): DesignSyncState {
+  if (input.designStatus === "not_started") {
+    return EMPTY_DESIGN_SYNC_STATE;
+  }
+
+  const { uncoveredPhase1, uncoveredLaterPhase } = findUncoveredDesignFeatures(
+    input.parentFeatures,
+    input.designPages,
+  );
+
+  const designUpdatedId = input.events.designUpdatedId ?? 0;
+  const hasPages = input.designPages.length > 0;
+  const structureChangedSinceDesign =
+    designUpdatedId > 0 && input.events.structureSavedId > designUpdatedId;
+  const prdChangedSinceDesign =
+    designUpdatedId > 0 && input.events.prdUpdatedId > designUpdatedId;
+  const uncoveredPhase1Features = hasPages ? uncoveredPhase1 : [];
+  const uncoveredLaterPhaseFeatures = hasPages ? uncoveredLaterPhase : [];
+
+  const needsSync =
+    structureChangedSinceDesign ||
+    prdChangedSinceDesign ||
+    uncoveredPhase1Features.length > 0;
+
+  return {
+    needsSync,
+    structureChangedSinceDesign,
+    prdChangedSinceDesign,
+    uncoveredPhase1Features,
+    uncoveredLaterPhaseFeatures,
   };
 }

@@ -1,5 +1,6 @@
 "use client";
 
+import { AlertTriangle, Check, Copy, RotateCcw } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { DesignCommentViewItem } from "@/components/design/CommentSidebar";
@@ -7,6 +8,7 @@ import { DesignMdView } from "@/components/design/DesignMdView";
 import { PageFocusModal } from "@/components/design/PageFocusModal";
 import { PlanEditor } from "@/components/design/PlanEditor";
 import { DesignCanvasStage } from "@/components/design/workspace/DesignCanvasStage";
+import { DesignReopenRevisionModal } from "@/components/design/workspace/DesignReopenRevisionModal";
 import { DesignSetupEditorModal } from "@/components/design/workspace/DesignSetupEditorModal";
 import { DesignStyleReferenceModal } from "@/components/design/workspace/DesignStyleReferenceModal";
 import { DesignWorkspaceHeader } from "@/components/design/workspace/DesignWorkspaceHeader";
@@ -17,10 +19,16 @@ import { useDesignSetupDraft } from "@/components/design/workspace/useDesignSetu
 import { useDesignWorkspaceActions } from "@/components/design/workspace/useDesignWorkspaceActions";
 import { SessionExpiredModal } from "@/components/layout/SessionExpiredModal";
 import { WaitingAgentBanner } from "@/components/layout/WaitingAgentBanner";
+import { Button } from "@/components/ui/button";
 import {
   canCompleteDesignWorkspace,
   resolveDesignPagePlatform,
 } from "@/core/design-state";
+import type {
+  DesignFeatureSummary,
+  DesignSyncState,
+} from "@/core/sync-state";
+import { buildDesignSyncPrompt } from "@/design/work-context";
 import {
   resolveDefaultDesignWorkspaceTab,
   resolveFrameViewportForPage,
@@ -54,6 +62,8 @@ interface DesignWorkspaceProps {
   renderedFrames: Record<string, string>;
   comments: DesignCommentViewItem[];
   designMd: string;
+  structureFeatures?: DesignFeatureSummary[];
+  designSyncState?: DesignSyncState;
   initialStage?: string;
   initialLatestEventId?: number;
   initialNowMs?: number;
@@ -73,6 +83,8 @@ export function DesignWorkspace({
   renderedFrames,
   comments,
   designMd,
+  structureFeatures = [],
+  designSyncState,
   initialStage,
   initialLatestEventId,
   initialNowMs,
@@ -93,7 +105,45 @@ export function DesignWorkspace({
   const [styleRefTrigger, setStyleRefTrigger] = useState<HTMLElement | null>(
     null,
   );
+  const [reopenTrigger, setReopenTrigger] = useState<HTMLElement | null>(
+    null,
+  );
+  const [copiedSyncPrompt, setCopiedSyncPrompt] = useState(false);
+  const syncCopyTimerRef = useRef<number | null>(null);
   const styleRefOpen = styleRefTrigger !== null;
+  const reopenModalOpen = reopenTrigger !== null;
+
+  useEffect(() => {
+    return () => {
+      if (syncCopyTimerRef.current !== null) {
+        window.clearTimeout(syncCopyTimerRef.current);
+      }
+    };
+  }, []);
+
+  async function handleCopySyncPrompt() {
+    if (!designSyncState?.needsSync) return;
+    const promptText = buildDesignSyncPrompt({
+      projectId,
+      status,
+      syncState: designSyncState,
+    });
+    try {
+      await navigator.clipboard.writeText(promptText);
+      setCopiedSyncPrompt(true);
+      if (syncCopyTimerRef.current !== null) {
+        window.clearTimeout(syncCopyTimerRef.current);
+      }
+      syncCopyTimerRef.current = window.setTimeout(
+        () => setCopiedSyncPrompt(false),
+        1800,
+      );
+    } catch {
+      setActionError(
+        "Clipboard diblokir browser. Buka chat agent dan minta sinkronisasi DesignKit via get_design_context.",
+      );
+    }
+  }
 
   const bridgeRef = useRef<{
     schedulePromptAnchorUpdate: () => void;
@@ -386,7 +436,10 @@ export function DesignWorkspace({
             setup.setSetupEditorOpen(false);
             setup.setPatternEditorOpen((prev) => !prev);
           }}
-          onReopenDesign={() => void handleDesignStatusAction("reopen")}
+          onReopenDesign={(triggerEl) => {
+            setActionError(null);
+            setReopenTrigger(triggerEl);
+          }}
           onCompleteDesign={() => void handleDesignStatusAction("complete")}
           onDeleteDesign={() => void handleDeleteDesign()}
         />
@@ -395,6 +448,80 @@ export function DesignWorkspace({
           <p role="alert" className="text-xs text-danger">
             {actionError}
           </p>
+        )}
+
+        {designSyncState?.needsSync && (
+          <div className="flex flex-wrap items-center justify-between gap-2 sm:gap-3 rounded-[10px] sm:rounded-[12px] border border-warning/40 bg-warning/10 px-3 py-2 sm:px-4 sm:py-3 text-[11px] sm:text-xs">
+            <div className="flex items-start gap-2 sm:gap-2.5">
+              <AlertTriangle
+                className="mt-0.5 h-3.5 w-3.5 sm:h-4 sm:w-4 shrink-0 text-warning"
+                aria-hidden="true"
+              />
+              <div className="space-y-0.5">
+                <p className="font-semibold text-foreground">
+                  Struktur atau PRD diperbarui setelah desain dibuat
+                </p>
+                <p className="text-muted">
+                  {[
+                    designSyncState.structureChangedSinceDesign
+                      ? "Struktur Fitur diubah."
+                      : null,
+                    designSyncState.prdChangedSinceDesign
+                      ? "PRD diperbarui."
+                      : null,
+                    designSyncState.uncoveredPhase1Features.length > 0
+                      ? `${designSyncState.uncoveredPhase1Features.length} fitur Fase 1 belum punya halaman (${designSyncState.uncoveredPhase1Features.map((f) => f.title).join(", ")}).`
+                      : null,
+                  ]
+                    .filter(Boolean)
+                    .join(" ")}{" "}
+                  Salin prompt agar agent meninjau perubahan lewat{" "}
+                  <code className="font-mono">get_design_context</code>.
+                </p>
+              </div>
+            </div>
+            <div className="flex flex-wrap items-center gap-1.5 sm:gap-2">
+              <Button
+                type="button"
+                variant="secondary"
+                size="compact"
+                onClick={() => void handleCopySyncPrompt()}
+              >
+                {copiedSyncPrompt ? (
+                  <>
+                    <Check
+                      className="h-3 w-3 sm:h-3.5 sm:w-3.5 text-success"
+                      aria-hidden="true"
+                    />
+                    Tersalin
+                  </>
+                ) : (
+                  <>
+                    <Copy
+                      className="h-3 w-3 sm:h-3.5 sm:w-3.5"
+                      aria-hidden="true"
+                    />
+                    Salin prompt sinkronisasi
+                  </>
+                )}
+              </Button>
+              {status === "done" && (
+                <Button
+                  type="button"
+                  variant="secondary"
+                  size="compact"
+                  disabled={busy}
+                  onClick={(e) => {
+                    setActionError(null);
+                    setReopenTrigger(e.currentTarget);
+                  }}
+                >
+                  <RotateCcw className="h-3 w-3" aria-hidden="true" />
+                  Pilih halaman revisi
+                </Button>
+              )}
+            </div>
+          </div>
         )}
 
         {(setup.patternEditorOpen && !canEditSetup) ||
@@ -447,6 +574,7 @@ export function DesignWorkspace({
               projectId={projectId}
               projectPlatform={platform}
               pages={sync.localPages}
+              structureFeatures={structureFeatures}
               canApprove={status === "plan_ready"}
               canEdit={
                 (status === "planning" || status === "plan_ready") &&
@@ -558,6 +686,27 @@ export function DesignWorkspace({
         tokensOverride={tokensOverride}
         returnFocusTo={styleRefTrigger}
         onClose={() => setStyleRefTrigger(null)}
+      />
+
+      <DesignReopenRevisionModal
+        open={reopenModalOpen}
+        pages={sync.localPages}
+        projectPlatform={platform}
+        busy={busy}
+        error={actionError}
+        returnFocusTo={reopenTrigger}
+        onClose={() => {
+          setActionError(null);
+          setReopenTrigger(null);
+        }}
+        onConfirm={async (payload) => {
+          const ok = await handleDesignStatusAction("reopen", payload);
+          if (ok) {
+            setReopenTrigger(null);
+            setTab("canvas");
+          }
+          return ok;
+        }}
       />
 
       {focusedPage && focusedPlatform && (

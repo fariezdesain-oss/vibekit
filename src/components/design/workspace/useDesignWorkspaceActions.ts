@@ -62,13 +62,29 @@ export function useDesignWorkspaceActions(params: {
   );
 
   const handleDesignStatusAction = useCallback(
-    async (action: "complete" | "reopen") => {
+    async (
+      action: "complete" | "reopen",
+      reopenPayload?: { pageKeys: string[]; note?: string },
+    ): Promise<boolean> => {
       setBusy(true);
       setActionError(null);
       try {
+        const hasJsonPayload =
+          action === "reopen" &&
+          reopenPayload &&
+          reopenPayload.pageKeys.length > 0;
         const res = await fetchWithTimeout(
           `/api/designkit/projects/${projectId}/${action}`,
-          { method: "POST" },
+          hasJsonPayload
+            ? {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({
+                  page_keys: reopenPayload.pageKeys,
+                  ...(reopenPayload.note ? { note: reopenPayload.note } : {}),
+                }),
+              }
+            : { method: "POST" },
           DEFAULT_MUTATION_TIMEOUT_MS,
         );
         if (res.status === 401) {
@@ -76,21 +92,23 @@ export function useDesignWorkspaceActions(params: {
           setActionError(
             "Sesi login Anda telah berakhir. Silakan masuk kembali.",
           );
-          return;
+          return false;
         }
         if (!res.ok) {
           setActionError(
             await readApiErrorMessage(res, "Gagal memperbarui status desain."),
           );
-          return;
+          return false;
         }
         router.refresh();
+        return true;
       } catch (err) {
         setActionError(
           err instanceof AppFetchError && err.kind === "timeout"
             ? "Permintaan ke server melebihi batas waktu. Coba lagi."
             : "Gagal terhubung ke server.",
         );
+        return false;
       } finally {
         setBusy(false);
       }

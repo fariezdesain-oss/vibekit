@@ -12,10 +12,10 @@ import type { McpToolDefinition } from "@/mcp/types";
 export const createTasksTool: McpToolDefinition<typeof createTasksSchema> = {
   name: "create_tasks",
   description:
-    "Membuat daftar task implementasi (1..100 per panggilan) yang terikat pada fitur di struktur, bebas siklus dependensi, dan opsional menautkan design_page_key untuk task UI DesignKit.",
+    "Membuat daftar task implementasi (1..100 per panggilan) yang terikat pada fitur di struktur (atau feature_key '_foundation' untuk task setup/tema lintas fitur), bebas siklus dependensi, dan opsional menautkan design_page_key untuk task UI DesignKit.",
   inputSchema: createTasksSchema,
   fixHint:
-    "Pastikan setiap task punya key unik T-001.., feature_key dan sub_feature_key ada di struktur, design_page_key valid (jika ada DesignKit), serta depends_on tidak membentuk siklus.",
+    "Pastikan setiap task punya key unik T-001.., feature_key ada di struktur (atau '_foundation' tanpa sub_feature_key untuk setup/fondasi), design_page_key valid (jika ada DesignKit), serta depends_on tidak membentuk siklus.",
   example: {
     project_id: "<uuid>",
     mode: "append",

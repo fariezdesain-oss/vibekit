@@ -47,6 +47,8 @@ import {
   createProjectTx,
 } from "@/db/repositories/projects-repo";
 import { createManualTaskTx } from "@/db/repositories/tasks-repo";
+import { PRD_SECTION_ORDER } from "@/lib/schemas/prd";
+import { SYSTEM_FOUNDATION_FEATURE_KEY } from "@/lib/schemas/task";
 
 describe("P1-6 / P1-7 / P1-8: VibeKit row locks, gate prerequisites, PRD stage transition & createManualTaskTx", () => {
   beforeEach(() => {
@@ -138,6 +140,92 @@ describe("P1-6 / P1-7 / P1-8: VibeKit row locks, gate prerequisites, PRD stage t
 
     const resExec = await approveProjectGateTx("u-1", "proj-1", "execution");
     expect(resExec).toMatchObject({ ok: false, code: "CONFLICT" });
+  });
+
+  it("approveProjectGateTx('prd') requires all 7 PRD sections via computePrdCompleteness", async () => {
+    // 1. Partial PRD (2/7 sections) -> CONFLICT
+    mockSelect.mockImplementation(() => ({
+      from: (table: unknown) => ({
+        where: () => {
+          if (table === projects) {
+            return {
+              limit: () => ({
+                for: async () => [
+                  { id: "proj-1", userId: "u-1", stage: "prd" },
+                ],
+              }),
+            };
+          }
+          if (table === prdSections) {
+            return Promise.resolve([
+              { section: "overview" },
+              { section: "requirements" },
+            ]);
+          }
+          return Promise.resolve([]);
+        },
+      }),
+    }));
+
+    const partialRes = await approveProjectGateTx("u-1", "proj-1", "prd");
+    expect(partialRes).toMatchObject({ ok: false, code: "CONFLICT" });
+    if (partialRes && "ok" in partialRes && !partialRes.ok) {
+      expect(partialRes.message).toContain("2/7");
+    }
+
+    // 2. Complete PRD (all 7 sections) -> returns updated project row
+    mockSelect.mockImplementation(() => ({
+      from: (table: unknown) => ({
+        where: () => {
+          if (table === projects) {
+            return {
+              limit: () => ({
+                for: async () => [
+                  { id: "proj-1", userId: "u-1", stage: "prd" },
+                ],
+              }),
+            };
+          }
+          if (table === prdSections) {
+            return Promise.resolve(
+              PRD_SECTION_ORDER.map((section) => ({ section })),
+            );
+          }
+          return Promise.resolve([]);
+        },
+      }),
+    }));
+
+    const projectPatches: Array<Record<string, unknown>> = [];
+    mockUpdate.mockImplementation((table: unknown) => ({
+      set: (patch: Record<string, unknown>) => {
+        if (table === projects) projectPatches.push(patch);
+        return {
+          where: () => ({
+            returning: async () => [
+              {
+                id: "proj-1",
+                userId: "u-1",
+                stage: "prd",
+                prdApprovedAt: new Date("2026-12-01T00:00:00Z"),
+              },
+            ],
+          }),
+        };
+      },
+    }));
+    mockInsert.mockImplementation(() => ({
+      values: () => ({
+        returning: async () => [{ id: 1 }],
+      }),
+    }));
+    mockDelete.mockImplementation(() => ({
+      where: async () => [],
+    }));
+
+    const completeRes = await approveProjectGateTx("u-1", "proj-1", "prd");
+    expect(completeRes).toMatchObject({ id: "proj-1", stage: "prd" });
+    expect(projectPatches[0]?.prdApprovedAt).toBeInstanceOf(Date);
   });
 
   it("upsertPrdSectionTx advances project.stage from structure to prd", async () => {
@@ -314,6 +402,85 @@ describe("P1-6 / P1-7 / P1-8: VibeKit row locks, gate prerequisites, PRD stage t
       designVersion: 3,
     });
     expect(projectUpdates[0]).toMatchObject({ stage: "tasks" });
+  });
+
+  it("createManualTaskTx allows _foundation without features/sub_feature_key and rejects non-empty sub_feature_key", async () => {
+    const insertedTaskValues: Array<Record<string, unknown>> = [];
+
+    mockSelect.mockImplementation(() => ({
+      from: (table: unknown) => ({
+        where: () => {
+          if (table === projects) {
+            return {
+              limit: () => ({
+                for: async () => [
+                  { id: "proj-1", userId: "u-1", stage: "tasks" },
+                ],
+              }),
+            };
+          }
+          if (table === tasks) {
+            return Promise.resolve([]);
+          }
+          return Promise.resolve([]);
+        },
+      }),
+    }));
+
+    const rejectedWithSub = await createManualTaskTx({
+      userId: "u-1",
+      projectId: "proj-1",
+      item: {
+        title: "Setup struktur proyek awal",
+        description: "Inisialisasi repositori dan konfigurasi lint/env.",
+        feature_key: SYSTEM_FOUNDATION_FEATURE_KEY,
+        sub_feature_key: "sub-tidak-sah",
+        phase: 1,
+        priority: "high",
+        acceptance_criteria: ["Struktur fondasi terpasang"],
+        depends_on: [],
+      },
+    });
+    expect(rejectedWithSub).toMatchObject({
+      ok: false,
+      code: "VALIDATION_FAILED",
+    });
+
+    mockInsert.mockImplementation((table: unknown) => ({
+      values: (vals: Record<string, unknown>) => {
+        if (table === tasks) insertedTaskValues.push(vals);
+        return {
+          returning: async () => [
+            table === tasks
+              ? { id: "t-found", key: vals.key, ...vals }
+              : { id: 1 },
+          ],
+        };
+      },
+    }));
+    mockDelete.mockImplementation(() => ({
+      where: async () => [],
+    }));
+
+    const createdFoundation = await createManualTaskTx({
+      userId: "u-1",
+      projectId: "proj-1",
+      item: {
+        title: "Setup struktur proyek awal",
+        description: "Inisialisasi repositori dan konfigurasi lint/env.",
+        feature_key: SYSTEM_FOUNDATION_FEATURE_KEY,
+        phase: 1,
+        priority: "high",
+        acceptance_criteria: ["Struktur fondasi terpasang"],
+        depends_on: [],
+      },
+    });
+
+    expect(createdFoundation.ok).toBe(true);
+    expect(insertedTaskValues[0]).toMatchObject({
+      featureKey: SYSTEM_FOUNDATION_FEATURE_KEY,
+      subFeatureKey: null,
+    });
   });
 });
 

@@ -37,7 +37,7 @@ interface DesignWorkspaceHeaderProps {
   onOpenStyleRef: (triggerEl: HTMLElement | null) => void;
   onToggleSetupEditor: () => void;
   onTogglePatternEditor: () => void;
-  onReopenDesign: () => void;
+  onReopenDesign: (triggerEl: HTMLElement | null) => void;
   onCompleteDesign: () => void;
   onDeleteDesign: () => void;
 }
@@ -159,7 +159,7 @@ export function DesignWorkspaceHeader({
             size="compact"
             className="shrink-0"
             disabled={busy}
-            onClick={onReopenDesign}
+            onClick={(e) => onReopenDesign(e.currentTarget)}
           >
             <RotateCcw className="h-3 w-3" aria-hidden="true" />
             Lanjutkan revisi

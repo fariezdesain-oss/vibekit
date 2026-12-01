@@ -2,6 +2,7 @@ import { buildMcpReferencePayload } from "@/core/design-references";
 import { buildMcpProjectAttachmentPayload } from "@/core/project-attachments";
 import { getMaxDesignPagesForPlatform } from "@/core/design-plan-validator";
 import { assertAllowedDesignStage } from "@/core/design-state";
+import { EMPTY_DESIGN_SYNC_STATE } from "@/core/sync-state";
 import { resolveDesignFoundationBySlug } from "@/db/repositories/design-foundations-repo";
 import { getDesignProjectSummaryForUser } from "@/db/repositories/design-projects-repo";
 import { listDesignReferencesForProject } from "@/db/repositories/design-references-repo";
@@ -14,6 +15,10 @@ import {
 } from "@/design/craft-contract";
 import { listCraftGuideResourceUris } from "@/design/craft-guides";
 import { buildResolvedDesignArtifacts } from "@/design/resolved-artifacts";
+import {
+  MAX_CONTEXT_TECH_PRD_CHARS,
+  slicePrdExcerpt,
+} from "@/design/work-context";
 import { extractCssClassNames } from "@/design/sanitize";
 import { resolveDesignUiStylePattern } from "@/design/styles/catalog";
 import {
@@ -35,6 +40,7 @@ import {
 } from "@/design/styles/kit/registry";
 import { projectIdInputSchema } from "@/lib/schemas/project";
 import {
+  buildDesignSyncStep,
   getDesignContextNextSteps,
   getHtmlContract,
   getPlatformRules,
@@ -166,11 +172,44 @@ export const getDesignContextTool: McpToolDefinition<
           ? "Bebas (Ikuti Referensi)"
           : "Warna Asli Gaya";
 
+    const designUrl = `${ctx.appBaseUrl}/designkit/p/${summary.project.id}`;
+    const designSync = summary.designSync ?? EMPTY_DESIGN_SYNC_STATE;
+    const baseNextSteps = getDesignContextNextSteps({
+      status: design.status,
+      projectId: summary.project.id,
+      designUrl,
+      language: summary.project.language,
+      isCustomStyle,
+    });
+    const syncStep = designSync.needsSync
+      ? buildDesignSyncStep({
+          language: summary.project.language,
+          designUrl,
+          status: design.status,
+          structureChanged: designSync.structureChangedSinceDesign,
+          prdChanged: designSync.prdChangedSinceDesign,
+          uncoveredPhase1Keys: designSync.uncoveredPhase1Features.map(
+            (f) => f.key,
+          ),
+        })
+      : null;
+
     return formatMcpSuccess({
       summary: isCustomStyle
         ? `Konteks desain (${design.platform.toUpperCase()} · Mode Bebas / Referensi · Palet ${paletteDisplayName}) siap digunakan.`
         : `Konteks desain (${design.platform.toUpperCase()} · Gaya ${uiStyleDef.number}. ${uiStyleDef.name} · Palet ${paletteDisplayName} · Latar ${activePattern.label} [${defaultTone}]) siap digunakan.`,
       data: {
+        ...(designSync.needsSync
+          ? {
+              sync_required: {
+                structure_changed: designSync.structureChangedSinceDesign,
+                prd_changed: designSync.prdChangedSinceDesign,
+                uncovered_phase1_features: designSync.uncoveredPhase1Features,
+                uncovered_later_phase_features:
+                  designSync.uncoveredLaterPhaseFeatures,
+              },
+            }
+          : {}),
         platform: design.platform,
         max_pages: getMaxDesignPagesForPlatform(design.platform),
         using_style_native_palette: !foundation && !customPalette,
@@ -276,6 +315,14 @@ export const getDesignContextTool: McpToolDefinition<
           requirements: prdMap.get("requirements") ?? "",
           core_features: prdMap.get("core_features") ?? "",
           user_flow: prdMap.get("user_flow") ?? "",
+          architecture: slicePrdExcerpt(
+            prdMap.get("architecture") ?? "",
+            MAX_CONTEXT_TECH_PRD_CHARS,
+          ),
+          database_schema: slicePrdExcerpt(
+            prdMap.get("database_schema") ?? "",
+            MAX_CONTEXT_TECH_PRD_CHARS,
+          ),
           tech_stack: prdMap.get("tech_stack") ?? "",
         },
         structure: {
@@ -309,13 +356,7 @@ export const getDesignContextTool: McpToolDefinition<
         },
         design_md_base: designMdBase,
       },
-      nextSteps: getDesignContextNextSteps({
-        status: design.status,
-        projectId: summary.project.id,
-        designUrl: `${ctx.appBaseUrl}/designkit/p/${summary.project.id}`,
-        language: summary.project.language,
-        isCustomStyle,
-      }),
+      nextSteps: syncStep ? [syncStep, ...baseNextSteps] : baseNextSteps,
       extraContent:
         mergedImageBlocks.length > 0 ? mergedImageBlocks : undefined,
     });

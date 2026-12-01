@@ -1,6 +1,8 @@
 import { describe, expect, it, vi } from "vitest";
 import {
+  computeDesignSyncState,
   computeProjectSyncState,
+  findUncoveredDesignFeatures,
   findUncoveredFeatureKeys,
 } from "@/core/sync-state";
 
@@ -196,6 +198,101 @@ describe("Upstream-to-downstream project sync state", () => {
       const watermark = await getLatestSyncEventIds("proj-1");
       expect(watermark.structureSavedId).toBe(20);
       expect(watermark.tasksCreatedId).toBe(25);
+      expect(watermark.designUpdatedId).toBe(0);
+    } finally {
+      vi.doUnmock("@/db/client");
+    }
+  });
+
+  it("tracks upstream Structure/PRD drift and Phase 1 vs Phase 2-4 feature coverage for DesignKit", async () => {
+    const parentFeatures = [
+      { key: "kasir", title: "Layar Kasir", phase: 1 },
+      { key: "stok", title: "Kelola Stok", phase: 1 },
+      { key: "laporan", title: "Laporan Bulanan", phase: 2 },
+    ];
+
+    const uncovered = findUncoveredDesignFeatures(parentFeatures, [
+      { featureKeys: ["kasir"] },
+    ]);
+    expect(uncovered.uncoveredPhase1.map((f) => f.key)).toEqual(["stok"]);
+    expect(uncovered.uncoveredLaterPhase.map((f) => f.key)).toEqual([
+      "laporan",
+    ]);
+
+    // Legacy project without design.* events does not trigger false positive drift from old events,
+    // while uncovered Phase 1 feature still surfaces and Phase 2 stays informational.
+    const legacyState = computeDesignSyncState({
+      designStatus: "done",
+      designPages: [{ featureKeys: ["kasir", "stok"] }],
+      parentFeatures,
+      events: {
+        answersSubmittedId: 5,
+        structureSavedId: 10,
+        prdUpdatedId: 15,
+        tasksCreatedId: 0,
+        designUpdatedId: 0,
+      },
+    });
+    expect(legacyState.needsSync).toBe(false);
+    expect(legacyState.uncoveredLaterPhaseFeatures.map((f) => f.key)).toEqual([
+      "laporan",
+    ]);
+
+    // Upstream PRD/Structure update after latest design.* event raises needsSync.
+    const driftedState = computeDesignSyncState({
+      designStatus: "done",
+      designPages: [{ featureKeys: ["kasir", "stok"] }],
+      parentFeatures,
+      events: {
+        answersSubmittedId: 5,
+        structureSavedId: 50,
+        prdUpdatedId: 60,
+        tasksCreatedId: 0,
+        designUpdatedId: 40,
+      },
+    });
+    expect(driftedState.needsSync).toBe(true);
+    expect(driftedState.structureChangedSinceDesign).toBe(true);
+    expect(driftedState.prdChangedSinceDesign).toBe(true);
+
+    // After DesignKit saves updated page/plan (designUpdatedId >= 60), drift clears.
+    const syncedState = computeDesignSyncState({
+      designStatus: "building",
+      designPages: [{ featureKeys: ["kasir", "stok"] }],
+      parentFeatures,
+      events: {
+        answersSubmittedId: 5,
+        structureSavedId: 50,
+        prdUpdatedId: 60,
+        tasksCreatedId: 0,
+        designUpdatedId: 65,
+      },
+    });
+    expect(syncedState.needsSync).toBe(false);
+
+    vi.resetModules();
+    vi.doMock("@/db/client", () => ({
+      getDb: () => ({
+        select: () => ({
+          from: () => ({
+            where: () => ({
+              groupBy: async () => [
+                { type: "prd.updated", latestId: 30 },
+                { type: "design.page_saved", latestId: 42 },
+              ],
+            }),
+          }),
+        }),
+      }),
+    }));
+
+    try {
+      const { getLatestSyncEventIds } = await import(
+        "@/db/repositories/events-repo"
+      );
+      const watermark = await getLatestSyncEventIds("proj-1");
+      expect(watermark.prdUpdatedId).toBe(30);
+      expect(watermark.designUpdatedId).toBe(42);
     } finally {
       vi.doUnmock("@/db/client");
     }

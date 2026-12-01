@@ -1,3 +1,4 @@
+import { findUnlinkedDesignPages } from "@/core/design-state";
 import type { ProjectStage } from "@/core/state-machine";
 import { MAX_RETRYABLE_ATTEMPTS } from "@/core/task-picker";
 import type {
@@ -407,10 +408,18 @@ export function deriveTasksBannerState(params: {
 }
 
 export interface KanbanDesignBannerState {
-  kind: "stale" | "in_progress";
+  kind: "stale" | "unlinked" | "in_progress";
   title: string;
   description: string;
   staleCount: number;
+  unlinkedPages?: string[];
+}
+
+export function buildUnlinkedDesignPagesPrompt(
+  projectId: string,
+  unlinkedPages: readonly string[],
+): string {
+  return `Ada halaman DesignKit yang belum tertaut ke task UI (${unlinkedPages.join(", ")}) pada project ${projectId}. Panggil link_tasks_to_design atau create_tasks (mode: append) untuk menautkannya sebelum eksekusi.`;
 }
 
 export function deriveKanbanDesignBanner(params: {
@@ -419,6 +428,7 @@ export function deriveKanbanDesignBanner(params: {
     approvedPages: number;
     totalPages: number;
   } | null;
+  designPages?: Array<{ key: string }>;
   tasks: Array<{ designPageKey?: string | null; designStale?: boolean }>;
 }): KanbanDesignBannerState | null {
   const staleCount = params.tasks.filter((t) => Boolean(t.designStale)).length;
@@ -432,15 +442,36 @@ export function deriveKanbanDesignBanner(params: {
     };
   }
 
-  if (!params.designSummary || params.designSummary.status === "done") {
+  if (!params.designSummary) {
     return null;
   }
 
-  return {
-    kind: "in_progress",
-    staleCount: 0,
-    title: `DesignKit belum selesai (${params.designSummary.approvedPages}/${params.designSummary.totalPages} halaman disetujui)`,
-    description:
-      "Task non-UI tetap bisa dikerjakan. Task UI yang tertaut ke halaman DesignKit menunggu halaman disetujui terlebih dahulu.",
-  };
+  if (params.designSummary.status !== "done") {
+    return {
+      kind: "in_progress",
+      staleCount: 0,
+      title: `DesignKit belum selesai (${params.designSummary.approvedPages}/${params.designSummary.totalPages} halaman disetujui)`,
+      description:
+        "Task non-UI tetap bisa dikerjakan. Task UI yang tertaut ke halaman DesignKit menunggu halaman disetujui terlebih dahulu.",
+    };
+  }
+
+  const unlinkedPages =
+    params.tasks.length > 0
+      ? findUnlinkedDesignPages(
+          (params.designPages ?? []).map((p) => p.key),
+          params.tasks.map((t) => t.designPageKey),
+        )
+      : [];
+  if (unlinkedPages.length > 0) {
+    return {
+      kind: "unlinked",
+      staleCount: 0,
+      unlinkedPages,
+      title: `${unlinkedPages.length} halaman DesignKit belum tertaut ke task UI`,
+      description: `Halaman (${unlinkedPages.join(", ")}) belum memiliki task dengan design_page_key. Tautkan lewat detail task atau minta agent menambahkan task UI sebelum menekan "Kerjakan Agent".`,
+    };
+  }
+
+  return null;
 }

@@ -124,7 +124,12 @@ export default async function DesignKitProjectPage({
   const activeFoundation = design.foundationSlug
     ? (foundation ?? foundations.find((f) => f.slug === design.foundationSlug) ?? null)
     : null;
-  const featureNames = (structureData?.features ?? []).map((f) => f.title);
+  const structureFeatures = (structureData?.features ?? []).map((f) => ({
+    key: f.key,
+    title: f.title,
+    phase: f.phase,
+  }));
+  const featureNames = structureFeatures.map((f) => f.title);
   const {
     isCustomStyle,
     uiStyleSelection,
@@ -233,6 +238,8 @@ export default async function DesignKitProjectPage({
           attachments: c.attachments ?? [],
         }))}
         designMd={designMd}
+        structureFeatures={structureFeatures}
+        designSyncState={summary.designSync}
         initialStage={summary.project.stage}
         initialLatestEventId={latestEventId}
       />

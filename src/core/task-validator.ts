@@ -1,4 +1,9 @@
-import type { TaskItemInput, TaskStatus } from "@/lib/schemas/task";
+import {
+  isSystemFoundationFeatureKey,
+  SYSTEM_FOUNDATION_FEATURE_KEY,
+  type TaskItemInput,
+  type TaskStatus,
+} from "@/lib/schemas/task";
 
 export interface ExistingTaskGraphNode {
   key: string;
@@ -132,18 +137,26 @@ export function validateTasksBatch(
     }
     batchKeys.add(task.key);
 
-    const subSet = ctx.validFeatures.get(task.feature_key);
-    if (!subSet) {
-      errors.push(
-        `tasks[${idx}].feature_key: fitur "${task.feature_key}" tidak ditemukan di struktur project.`,
-      );
-    } else if (
-      task.sub_feature_key &&
-      !subSet.has(task.sub_feature_key)
-    ) {
-      errors.push(
-        `tasks[${idx}].sub_feature_key: sub-fitur "${task.sub_feature_key}" tidak ada di bawah fitur "${task.feature_key}".`,
-      );
+    if (isSystemFoundationFeatureKey(task.feature_key)) {
+      if (task.sub_feature_key) {
+        errors.push(
+          `tasks[${idx}].sub_feature_key: task fondasi ("${SYSTEM_FOUNDATION_FEATURE_KEY}") tidak memiliki sub-fitur; kosongkan sub_feature_key.`,
+        );
+      }
+    } else {
+      const subSet = ctx.validFeatures.get(task.feature_key);
+      if (!subSet) {
+        errors.push(
+          `tasks[${idx}].feature_key: fitur "${task.feature_key}" tidak ditemukan di struktur project.`,
+        );
+      } else if (
+        task.sub_feature_key &&
+        !subSet.has(task.sub_feature_key)
+      ) {
+        errors.push(
+          `tasks[${idx}].sub_feature_key: sub-fitur "${task.sub_feature_key}" tidak ada di bawah fitur "${task.feature_key}".`,
+        );
+      }
     }
   });
 

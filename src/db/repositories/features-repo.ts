@@ -8,6 +8,7 @@ import {
   syncProjectStageFromTasksTx,
 } from "@/db/repositories/tasks-repo";
 import { designPages, features, projects, tasks } from "@/db/schema";
+import type { DesignFeatureSummary } from "@/core/sync-state";
 import type { FeatureInput, FeaturePriority } from "@/lib/schemas/structure";
 
 export interface FlatFeatureRow {
@@ -81,6 +82,23 @@ export async function listParentFeatureKeys(
     .orderBy(asc(features.position));
 
   return rows.map((r) => r.key);
+}
+
+/**
+ * Lists top-level features with key, title, and phase for DesignKit coverage/sync checks.
+ */
+export async function listParentFeaturesWithMeta(
+  projectId: string,
+): Promise<DesignFeatureSummary[]> {
+  return getDb()
+    .select({
+      key: features.key,
+      title: features.title,
+      phase: features.phase,
+    })
+    .from(features)
+    .where(and(eq(features.projectId, projectId), isNull(features.parentId)))
+    .orderBy(asc(features.position));
 }
 
 export async function getProjectStructure(userId: string, projectId: string) {

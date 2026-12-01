@@ -4,7 +4,8 @@ import {
   validateSingleTaskDependencies,
   validateTasksBatch,
 } from "@/core/task-validator";
-import { createTasksSchema, dashboardUpdateTaskSchema } from "@/lib/schemas/task";
+import { createTasksSchema, dashboardUpdateTaskSchema, SYSTEM_FOUNDATION_FEATURE_KEY, TASK_DESCRIPTION_MAX_LENGTH } from "@/lib/schemas/task";
+import { isThemeOrFoundationTask } from "@/design/task-handoff";
 
 const VALID_UUID = "11111111-1111-4111-8111-111111111111";
 
@@ -113,6 +114,73 @@ describe("Task validator and cycle detection", () => {
     expect(dashboardUpdateTaskSchema.safeParse({ status: "done" }).success).toBe(
       true,
     );
+  });
+
+  it("allows _foundation system feature_key without sub_feature_key and 4000-char descriptions", () => {
+    const validFoundation = {
+      ...makeTask("T-001"),
+      feature_key: SYSTEM_FOUNDATION_FEATURE_KEY,
+      sub_feature_key: null,
+      description: "x".repeat(TASK_DESCRIPTION_MAX_LENGTH),
+    };
+
+    const parsedBatch = createTasksSchema.safeParse({
+      project_id: VALID_UUID,
+      tasks: [validFoundation],
+    });
+    expect(parsedBatch.success).toBe(true);
+    if (!parsedBatch.success) return;
+
+    const validated = validateTasksBatch(parsedBatch.data.tasks, {
+      mode: "replace",
+      existingTasks: [],
+      validFeatures: new Map(),
+    });
+    expect(validated.valid).toBe(true);
+
+    const invalidFoundationSub = validateTasksBatch(
+      [{ ...parsedBatch.data.tasks[0], sub_feature_key: "sub-tidak-sah" }],
+      {
+        mode: "replace",
+        existingTasks: [],
+        validFeatures: new Map(),
+      },
+    );
+    expect(invalidFoundationSub.valid).toBe(false);
+    if (!invalidFoundationSub.valid) {
+      expect(invalidFoundationSub.errors[0]).toContain("sub_feature_key");
+    }
+
+    const overLimitBatch = createTasksSchema.safeParse({
+      project_id: VALID_UUID,
+      tasks: [
+        {
+          ...validFoundation,
+          description: "x".repeat(TASK_DESCRIPTION_MAX_LENGTH + 1),
+        },
+      ],
+    });
+    expect(overLimitBatch.success).toBe(false);
+
+    expect(
+      dashboardUpdateTaskSchema.safeParse({
+        description: "x".repeat(TASK_DESCRIPTION_MAX_LENGTH),
+      }).success,
+    ).toBe(true);
+    expect(
+      dashboardUpdateTaskSchema.safeParse({
+        description: "x".repeat(TASK_DESCRIPTION_MAX_LENGTH + 1),
+      }).success,
+    ).toBe(false);
+
+    expect(
+      isThemeOrFoundationTask({
+        featureKey: SYSTEM_FOUNDATION_FEATURE_KEY,
+        title: "Setup Next.js dan konfigurasi linting",
+        description: "Inisialisasi struktur proyek dan env.",
+        isFirstTask: false,
+      }),
+    ).toBe(true);
   });
 });
 

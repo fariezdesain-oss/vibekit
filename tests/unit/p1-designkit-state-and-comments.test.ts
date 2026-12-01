@@ -219,6 +219,187 @@ describe("P1-11 / P1-12: DesignKit state transitions, row locking, and comment l
     expect(completeRes).toMatchObject({ ok: false, code: "CONFLICT" });
   });
 
+  it("completeOrReopenDesignTx('reopen') supports selective pageKeys + optional comment and rejects unknown or planned pages", async () => {
+    // 1. Unknown page key -> VALIDATION_FAILED without updating
+    mockSelect.mockImplementation(() => ({
+      from: (table: unknown) => ({
+        where: () => {
+          if (table === projects) return makeWhereResult([{ id: "proj-1" }]);
+          if (table === designProjects) {
+            return makeWhereResult([
+              { id: "dp-1", projectId: "proj-1", status: "done" },
+            ]);
+          }
+          if (table === designPages) {
+            return makeWhereResult([
+              {
+                id: "page-1",
+                key: "kasir",
+                title: "Layar Kasir",
+                status: "approved",
+                version: 2,
+              },
+            ]);
+          }
+          return makeWhereResult([]);
+        },
+      }),
+    }));
+
+    const missingRes = await completeOrReopenDesignTx({
+      userId: "u-1",
+      projectId: "proj-1",
+      action: "reopen",
+      pageKeys: ["halaman-hantu"],
+    });
+    expect(missingRes).toMatchObject({ ok: false, code: "VALIDATION_FAILED" });
+    expect(mockUpdate).not.toHaveBeenCalled();
+
+    // 2. Planned page key -> CONFLICT
+    mockSelect.mockImplementation(() => ({
+      from: (table: unknown) => ({
+        where: () => {
+          if (table === projects) return makeWhereResult([{ id: "proj-1" }]);
+          if (table === designProjects) {
+            return makeWhereResult([
+              { id: "dp-1", projectId: "proj-1", status: "done" },
+            ]);
+          }
+          if (table === designPages) {
+            return makeWhereResult([
+              {
+                id: "page-1",
+                key: "kasir",
+                title: "Layar Kasir",
+                status: "planned",
+                version: 1,
+              },
+            ]);
+          }
+          return makeWhereResult([]);
+        },
+      }),
+    }));
+
+    const plannedRes = await completeOrReopenDesignTx({
+      userId: "u-1",
+      projectId: "proj-1",
+      action: "reopen",
+      pageKeys: ["kasir"],
+    });
+    expect(plannedRes).toMatchObject({ ok: false, code: "CONFLICT" });
+    expect(mockUpdate).not.toHaveBeenCalled();
+
+    // 3. Valid selective reopen (2 of 3 pages) + note -> sets selected pages to revising, inserts open frame comments, reopens design
+    const updateCalls: Array<{
+      table: unknown;
+      values: Record<string, unknown>;
+    }> = [];
+    const insertedComments: Array<Record<string, unknown>> = [];
+
+    mockSelect.mockImplementation(() => ({
+      from: (table: unknown) => ({
+        where: () => {
+          if (table === projects) return makeWhereResult([{ id: "proj-1" }]);
+          if (table === designProjects) {
+            return makeWhereResult([
+              { id: "dp-1", projectId: "proj-1", status: "done" },
+            ]);
+          }
+          if (table === designPages) {
+            return makeWhereResult([
+              {
+                id: "page-1",
+                key: "kasir",
+                title: "Layar Kasir",
+                status: "approved",
+                version: 2,
+              },
+              {
+                id: "page-2",
+                key: "stok",
+                title: "Kelola Stok",
+                status: "approved",
+                version: 1,
+              },
+              {
+                id: "page-3",
+                key: "laporan",
+                title: "Laporan Harian",
+                status: "approved",
+                version: 1,
+              },
+            ]);
+          }
+          return makeWhereResult([]);
+        },
+      }),
+    }));
+    mockUpdate.mockImplementation((table: unknown) => ({
+      set: (values: Record<string, unknown>) => {
+        updateCalls.push({ table, values });
+        return {
+          where: () => ({
+            returning: async () => [{ id: "dp-1", status: "building" }],
+          }),
+        };
+      },
+    }));
+    mockInsert.mockImplementation((table: unknown) => ({
+      values: (values: Record<string, unknown>) => {
+        if (table === designComments) {
+          insertedComments.push(values);
+        }
+        return {
+          returning: async () => [{ id: "row-1" }],
+        };
+      },
+    }));
+    mockDelete.mockImplementation(() => ({
+      where: async () => [],
+    }));
+
+    const selectiveRes = await completeOrReopenDesignTx({
+      userId: "u-1",
+      projectId: "proj-1",
+      action: "reopen",
+      pageKeys: ["kasir", "laporan", "kasir"],
+      note: "Perjelas hierarchy tombol aksi utama.",
+    });
+
+    expect(selectiveRes).toMatchObject({
+      ok: true,
+      revisedPages: ["kasir", "laporan"],
+    });
+    expect(
+      updateCalls.some(
+        (u) =>
+          u.table === designPages &&
+          u.values.status === "revising" &&
+          u.values.claimedAt === null,
+      ),
+    ).toBe(true);
+    expect(
+      updateCalls.some(
+        (u) => u.table === designProjects && u.values.status === "building",
+      ),
+    ).toBe(true);
+    expect(insertedComments).toHaveLength(2);
+    expect(insertedComments[0]).toMatchObject({
+      pageId: "page-1",
+      vkId: "frame",
+      tag: "screen",
+      fromVersion: 2,
+      text: "Perjelas hierarchy tombol aksi utama.",
+      status: "open",
+    });
+    expect(insertedComments[1]).toMatchObject({
+      pageId: "page-3",
+      vkId: "frame",
+      fromVersion: 1,
+    });
+  });
+
   it("updateDesignSetupTx blocks shrinking web->mobile when pages exceed 25, and startDesignProjectTx maps 23505 to CONFLICT", async () => {
     const pages26 = Array.from({ length: 26 }, (_, i) => ({
       key: `p-${i}`,

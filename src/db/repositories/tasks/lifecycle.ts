@@ -669,6 +669,7 @@ export async function claimNextTaskTx(userId: string, projectId: string) {
       !claimedRow.design_page_key &&
       isThemeOrFoundationTask({
         key: claimedRow.key,
+        featureKey: claimedRow.feature_key,
         title: claimedRow.title,
         description: claimedRow.description,
         isFirstTask,

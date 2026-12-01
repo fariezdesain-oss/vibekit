@@ -13,6 +13,7 @@ import {
   projects,
 } from "@/db/schema";
 import { awaitForUpdate } from "@/db/tx-helpers";
+import { WHOLE_PAGE_COMMENT_VK_ID } from "@/design/comment-api";
 
 export async function claimNextDesignWorkTx(userId: string, projectId: string) {
   return withTransaction(async (tx) => {
@@ -456,6 +457,8 @@ export async function completeOrReopenDesignTx(params: {
   userId: string;
   projectId: string;
   action: "complete" | "reopen";
+  pageKeys?: readonly string[];
+  note?: string;
 }) {
   return withTransaction(async (tx) => {
     const [project] = await awaitForUpdate(
@@ -477,6 +480,13 @@ export async function completeOrReopenDesignTx(params: {
         .limit(1),
     );
     if (!design) return { ok: false as const, code: "NOT_FOUND" as const, message: "Desain tidak ditemukan." };
+
+    const now = new Date();
+    const requestedKeys =
+      params.action === "reopen" && params.pageKeys
+        ? [...new Set(params.pageKeys)]
+        : [];
+    const trimmedNote = params.note?.trim() ?? "";
 
     if (params.action === "complete") {
       if (design.status !== "building") {
@@ -523,7 +533,7 @@ export async function completeOrReopenDesignTx(params: {
       if (pages.some((p) => p.status === "drafted")) {
         await tx
           .update(designPages)
-          .set({ status: "approved", claimedAt: null, updatedAt: new Date() })
+          .set({ status: "approved", claimedAt: null, updatedAt: now })
           .where(
             and(
               eq(designPages.projectId, params.projectId),
@@ -531,25 +541,120 @@ export async function completeOrReopenDesignTx(params: {
             ),
           );
       }
-    } else if (design.status !== "done") {
-      return {
-        ok: false as const,
-        code: "CONFLICT" as const,
-        message: `Desain hanya bisa dibuka ulang untuk revisi dari status "done" (saat ini: "${design.status}").`,
-      };
+    } else {
+      if (design.status !== "done") {
+        return {
+          ok: false as const,
+          code: "CONFLICT" as const,
+          message: `Desain hanya bisa dibuka ulang untuk revisi dari status "done" (saat ini: "${design.status}").`,
+        };
+      }
+
+      if (requestedKeys.length > 0) {
+        const allPages = await tx
+          .select({
+            id: designPages.id,
+            key: designPages.key,
+            title: designPages.title,
+            status: designPages.status,
+            version: designPages.version,
+          })
+          .from(designPages)
+          .where(eq(designPages.projectId, params.projectId));
+
+        const pageByKey = new Map(allPages.map((p) => [p.key, p]));
+        const missingKeys = requestedKeys.filter((key) => !pageByKey.has(key));
+        if (missingKeys.length > 0) {
+          return {
+            ok: false as const,
+            code: "VALIDATION_FAILED" as const,
+            message: `Halaman desain tidak ditemukan: ${missingKeys.join(", ")}.`,
+          };
+        }
+
+        const targetPages = requestedKeys.map((key) => pageByKey.get(key)!);
+        const plannedKeys = targetPages
+          .filter((p) => p.status === "planned")
+          .map((p) => p.key);
+        if (plannedKeys.length > 0) {
+          return {
+            ok: false as const,
+            code: "CONFLICT" as const,
+            message: `Halaman belum dibuat oleh agent sehingga belum bisa direvisi: ${plannedKeys.join(", ")}.`,
+          };
+        }
+
+        const targetIds = targetPages.map((p) => p.id);
+        await tx
+          .update(designPages)
+          .set({
+            status: "revising",
+            claimedAt: null,
+            updatedAt: now,
+          })
+          .where(
+            and(
+              eq(designPages.projectId, params.projectId),
+              inArray(designPages.id, targetIds),
+            ),
+          );
+
+        for (const page of targetPages) {
+          await recordEventInTx(
+            tx,
+            params.projectId,
+            "design.page_status_changed",
+            {
+              pageKey: page.key,
+              status: "revising",
+              source: "reopen_selection",
+            },
+          );
+        }
+
+        if (trimmedNote.length >= 2) {
+          for (const page of targetPages) {
+            await tx.insert(designComments).values({
+              pageId: page.id,
+              vkId: WHOLE_PAGE_COMMENT_VK_ID,
+              tag: "screen",
+              textSnippet: page.title.slice(0, 80),
+              rect: { x: 24, y: 24, width: 140, height: 56 },
+              fromVersion: page.version,
+              text: trimmedNote,
+              status: "open",
+              createdAt: now,
+            });
+            await recordEventInTx(
+              tx,
+              params.projectId,
+              "design.comment_added",
+              {
+                pageKey: page.key,
+                source: "reopen_selection",
+              },
+            );
+          }
+        }
+      }
     }
 
     const nextStatus = params.action === "complete" ? "done" : "building";
     const [updated] = await tx
       .update(designProjects)
-      .set({ status: nextStatus, updatedAt: new Date() })
+      .set({ status: nextStatus, updatedAt: now })
       .where(eq(designProjects.id, design.id))
       .returning();
 
     await recordEventInTx(tx, params.projectId, "design.status_changed", {
       status: nextStatus,
+      ...(params.action === "reopen" ? { revisedPageKeys: requestedKeys } : {}),
     });
 
-    return { ok: true as const, design: updated };
+    return {
+      ok: true as const,
+      design: updated,
+      revisedPages: requestedKeys,
+    };
   });
 }

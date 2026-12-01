@@ -13,6 +13,10 @@ import {
   readApiErrorMessage,
 } from "@/lib/http-client";
 import type { FeaturePriority } from "@/lib/schemas/structure";
+import {
+  SYSTEM_FOUNDATION_FEATURE_KEY,
+  SYSTEM_FOUNDATION_FEATURE_LABEL,
+} from "@/lib/schemas/task";
 import type { KanbanDesignPageOption } from "./TaskCard";
 
 interface TaskCreateModalProps {
@@ -32,7 +36,9 @@ export function TaskCreateModal({
 }: TaskCreateModalProps) {
   const [title, setTitle] = useState("");
   const [description, setDescription] = useState("");
-  const [featureKey, setFeatureKey] = useState(features[0]?.key ?? "");
+  const [featureKey, setFeatureKey] = useState(
+    features[0]?.key ?? SYSTEM_FOUNDATION_FEATURE_KEY,
+  );
   const [phase, setPhase] = useState(1);
   const [priority, setPriority] = useState<FeaturePriority>("medium");
   const [designPageKey, setDesignPageKey] = useState("");
@@ -116,7 +122,7 @@ export function TaskCreateModal({
 
           <div>
             <label className="mb-1 block text-xs font-medium text-muted">
-              Deskripsi (10-2000 karakter)
+              Deskripsi (10-4000 karakter)
             </label>
             <Textarea
               value={description}
@@ -134,18 +140,16 @@ export function TaskCreateModal({
               <select
                 value={featureKey}
                 onChange={(e) => setFeatureKey(e.target.value)}
-                disabled={features.length === 0}
-                className="h-10 w-full rounded-[12px] border border-border bg-background px-2 text-xs text-foreground disabled:opacity-50"
+                className="h-10 w-full rounded-[12px] border border-border bg-background px-2 text-xs text-foreground"
               >
-                {features.length > 0 ? (
-                  features.map((f) => (
-                    <option key={f.key} value={f.key}>
-                      {f.title}
-                    </option>
-                  ))
-                ) : (
-                  <option value="">Belum ada fitur</option>
-                )}
+                <option value={SYSTEM_FOUNDATION_FEATURE_KEY}>
+                  {SYSTEM_FOUNDATION_FEATURE_LABEL}
+                </option>
+                {features.map((f) => (
+                  <option key={f.key} value={f.key}>
+                    {f.title}
+                  </option>
+                ))}
               </select>
             </div>
             <div>
@@ -218,8 +222,8 @@ export function TaskCreateModal({
           </div>
 
           {features.length === 0 && (
-            <p role="alert" className="text-xs text-warning">
-              Tambahkan minimal satu fitur di Struktur sebelum membuat task manual.
+            <p className="text-xs text-muted">
+              Belum ada fitur bisnis di Struktur; task dapat dibuat di kategori Fondasi &amp; Setup.
             </p>
           )}
           {error && <p className="text-xs text-danger">{error}</p>}
@@ -230,7 +234,7 @@ export function TaskCreateModal({
             </Button>
             <Button
               type="submit"
-              disabled={submitting || features.length === 0 || !featureKey}
+              disabled={submitting || !featureKey}
             >
               {submitting ? "Menyimpan..." : "Tambah Task"}
             </Button>
