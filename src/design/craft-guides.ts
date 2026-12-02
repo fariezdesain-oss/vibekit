@@ -1,3 +1,5 @@
+import { MOTION_REACT_BLUEPRINT_MD } from "@/design/motion/react-primitives-guide";
+
 export const CRAFT_GUIDE_TOPICS = [
   "typography",
   "color",
@@ -55,7 +57,8 @@ const GUIDE_DOCS: Record<CraftGuideTopic, string> = {
 
 1. **Durasi & Kurva Aman (\`L23\`, \`L29\`):** Gunakan durasi \`120ms\`–\`360ms\` dengan kurva easing bermakna (overshoot \`<= 1.15\`). Dilarang memakai \`transition: all\` atau menganimasikan properti pemacu reflow (\`width\`, \`height\`, \`letter-spacing\`, \`top\`, \`left\`).
 2. **Hanya \`transform\` & \`opacity\`:** Pastikan animasi hover/enter hanya menyentuh properti ramah GPU dan membungkus efek hover transform dalam \`@media (hover: hover) and (pointer: fine)\`.
-3. **Hormati Pengguna:** Wajib menyertakan blok \`@media (prefers-reduced-motion: reduce)\` bila mendefinisikan \`@keyframes\`, serta melarang loop tak berujung di luar spinner loading nyata.`,
+3. **Hormati Pengguna:** Wajib menyertakan blok \`@media (prefers-reduced-motion: reduce)\` bila mendefinisikan \`@keyframes\`, serta melarang loop tak berujung di luar spinner loading nyata.
+${MOTION_REACT_BLUEPRINT_MD}`,
 
   copy: `# Panduan Craft: Copywriting, Kejujuran Data, & State UI
 

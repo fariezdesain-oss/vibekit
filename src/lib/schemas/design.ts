@@ -438,6 +438,39 @@ export const linkTasksToDesignSchema = z.object({
     .max(100),
 });
 
+export const updateDesignTokensSchema = z
+  .object({
+    project_id: z.string().uuid("project_id harus berupa UUID yang valid."),
+    foundation_slug: z.string().trim().min(1).max(80).nullable().optional(),
+    custom_palette: designCustomPaletteSchema.nullable().optional(),
+    primary: hex6Schema.nullable().optional(),
+    color_mode: designColorModeSchema.optional(),
+    typography: designCustomTypographySchema.nullable().optional(),
+    radius_preset: designRadiusPresetSchema.optional(),
+    effect_level: designEffectLevelSchema.optional(),
+    shared_css: designSharedCssSchema.nullable().optional(),
+  })
+  .strict()
+  .refine(
+    (v) =>
+      v.foundation_slug !== undefined ||
+      v.custom_palette !== undefined ||
+      v.primary !== undefined ||
+      v.color_mode !== undefined ||
+      v.typography !== undefined ||
+      v.radius_preset !== undefined ||
+      v.effect_level !== undefined ||
+      v.shared_css !== undefined,
+    { message: "Minimal satu field token desain wajib diisi." },
+  )
+  .refine(
+    (v) => !(typeof v.foundation_slug === "string" && v.custom_palette != null),
+    {
+      message:
+        "Tidak dapat mengisi foundation_slug dan custom_palette secara bersamaan. Pilih salah satu atau set salah satunya null.",
+    },
+  );
+
 export type DesignPlatform = z.infer<typeof designPlatformSchema>;
 export type DesignProjectStatus = z.infer<typeof designProjectStatusSchema>;
 export type DesignPageStatus = z.infer<typeof designPageStatusSchema>;
@@ -454,4 +487,5 @@ export type DesignPlanPageInput = z.infer<typeof designPlanPageInputSchema>;
 export type DesignCommentStatus = z.infer<typeof designCommentStatusSchema>;
 export type DesignSurfaceMode = z.infer<typeof designSurfaceModeSchema>;
 export type ReopenDesignInput = z.infer<typeof reopenDesignSchema>;
+export type UpdateDesignTokensInput = z.infer<typeof updateDesignTokensSchema>;
 

@@ -65,6 +65,7 @@ vi.mock("@/db/repositories/design-references-repo", () => ({
 }));
 
 import type { McpToolExecutionContext } from "@/mcp/types";
+import { completeTaskTool } from "@/mcp/tools/complete-task";
 import { getNextTaskTool } from "@/mcp/tools/get-next-task";
 import { getTaskDesignTool } from "@/mcp/tools/get-task-design";
 
@@ -89,6 +90,7 @@ function setupClaimMocks(params: {
   designPagesRows?: Array<Record<string, unknown>>;
   claimedTaskRow: Record<string, unknown>;
   isFirstTask?: boolean;
+  platforms?: string[];
 }) {
   const projectRecord = {
     id: PROJECT_ID,
@@ -96,7 +98,7 @@ function setupClaimMocks(params: {
     title: "Kasir Toko",
     stage: "implementation",
     language: "id",
-    platforms: ["web"],
+    platforms: params.platforms ?? ["web"],
     storageMode: "non_local",
     templateSlug: null,
     executionApprovedAt: new Date(),
@@ -355,12 +357,14 @@ describe("DesignKit -> Task MCP end-to-end handoff", () => {
     const text = parseToolText(nextRes);
     expect(text).toContain("gsap + motion + lenis");
     expect(text).toContain("Style DNA asli 1. Neo Brutalism");
-    expect(text).toContain("JANGAN menggantinya menjadi framer-motion");
+    expect(text).toContain("SplitWordsHeading");
+    expect(text).toContain("RevealCard");
+    expect(text).toContain("vibekit://designkit/craft-guides/motion");
     expect(text).toContain('"motion_stack"');
     expect(text).toContain('data-vk-pattern=\\"grid\\"');
   });
 
-  it("directs Mode Bebas UI tasks to framer-motion + shadcn/ui Figma-grade contract", async () => {
+  it("directs Mode Bebas UI tasks to unified gsap + motion + lenis + shadcn/ui + StrictMode primitives contract", async () => {
     setupClaimMocks({
       designProject: {
         id: "dp-1",
@@ -413,9 +417,13 @@ describe("DesignKit -> Task MCP end-to-end handoff", () => {
     const text = parseToolText(nextRes);
     expect(text).toContain('"mode":"custom_figma_grade"');
     expect(text).toContain("Mode Bebas / Setara Figma");
-    expect(text).toContain("'framer-motion'");
+    expect(text).toContain("gsap + motion + lenis");
+    expect(text).toContain("SplitWordsHeading");
+    expect(text).toContain("RevealCard");
+    expect(text).toContain("MotionProvider");
+    expect(text).toContain("vibekit://designkit/craft-guides/motion");
     expect(text).toContain("shadcn/ui");
-    expect(text).not.toContain("JANGAN menggantinya menjadi framer-motion");
+    expect(text).not.toContain('"framer-motion"');
   });
 
   it("includes sections, states, motion_stack, pattern_css, and references in get_task_design", async () => {
@@ -480,7 +488,9 @@ describe("DesignKit -> Task MCP end-to-end handoff", () => {
     expect(text).toContain("brand-notes.md");
     expect(text).toContain("Pakai tombol tebal kuning.");
     expect(text).toContain("gsap + motion + lenis");
-    expect(text).toContain("jangan menimpa gaya kit dengan framer-motion");
+    expect(text).toContain("SplitWordsHeading");
+    expect(text).toContain("RevealCard");
+    expect(text).toContain("vibekit://designkit/craft-guides/motion");
   });
 
   it("propagates surface_mode, craft_checklist, craft_score, custom_palette, kit_css_resource_uri, and on-demand kit_css across get_next_task and get_task_design", async () => {
@@ -588,6 +598,13 @@ describe("DesignKit -> Task MCP end-to-end handoff", () => {
       "vibekit://designkit/craft-guides/color",
     );
     expect(nextData.next_steps?.[0]).toContain("complete_task");
+    expect(nextData.next_steps?.[0]).toContain("vibekit://designkit/craft-guides/motion");
+    expect(nextData.next_steps?.[0]).toContain("SplitWordsHeading");
+    expect(nextData.next_steps?.[0]).toContain("RevealCard");
+    expect(nextData.next_steps?.[0]).toContain("prefers-reduced-motion");
+    expect(completeTaskTool.description).toContain("SplitWordsHeading");
+    expect(completeTaskTool.description).toContain("RevealCard");
+    expect(completeTaskTool.fixHint).toContain("prefers-reduced-motion");
 
     mockGetDesignProjectSummaryForUser.mockResolvedValueOnce({
       project: { id: PROJECT_ID, title: "Kasir Toko", language: "id" },
@@ -672,7 +689,7 @@ describe("DesignKit -> Task MCP end-to-end handoff", () => {
       {
         project_id: PROJECT_ID,
         page_key: "kasir",
-        include: ["kit_css"],
+        include: ["kit_css", "motion"],
       },
       CTX,
     );
@@ -681,10 +698,100 @@ describe("DesignKit -> Task MCP end-to-end handoff", () => {
         data?: {
           kit_css?: string | null;
           kit_css_resource_uri?: string | null;
+          motion_stack?: {
+            mode?: string;
+            packages?: string[];
+            profile?: { tier?: string } | null;
+            required_primitives?: string[];
+            blueprint_resource_uri?: string;
+          } | null;
         };
       }
     )?.data;
     expect(customKitData?.kit_css).toBeNull();
     expect(customKitData?.kit_css_resource_uri).toBeNull();
+    expect(customKitData?.motion_stack?.mode).toBe("custom_figma_grade");
+    expect(customKitData?.motion_stack?.packages).toEqual([
+      "gsap",
+      "motion",
+      "lenis",
+      "lucide-react",
+    ]);
+    expect(customKitData?.motion_stack?.profile?.tier).toBe("custom-modern");
+    expect(customKitData?.motion_stack?.required_primitives).toEqual([
+      "MotionProvider",
+      "SplitWordsHeading",
+      "RevealCard",
+      "RevealSection",
+    ]);
+    expect(customKitData?.motion_stack?.blueprint_resource_uri).toBe(
+      "vibekit://designkit/craft-guides/motion",
+    );
+  });
+
+  it("keeps mobile DesignKit foundation and UI next_steps isolated to React Native / Expo without web motion primitives", async () => {
+    setupClaimMocks({
+      platforms: ["mobile"],
+      designProject: {
+        id: "dp-mob",
+        projectId: PROJECT_ID,
+        platform: "mobile",
+        foundationSlug: null,
+        uiStyle: "custom",
+        tokensOverride: null,
+        userBrief: "Clean native mobile app",
+        designNotes: null,
+      },
+      designPagesRows: [
+        {
+          id: "p-mob",
+          key: "beranda",
+          title: "Beranda Mobile",
+          route: "/beranda",
+          purpose: "Ringkasan mobile",
+          platform: "mobile",
+          sections: ["Header", "Kartu"],
+          states: ["empty"],
+          status: "approved",
+          version: 1,
+          html: "<main><h1>Beranda</h1></main>",
+          position: 0,
+        },
+      ],
+      claimedTaskRow: {
+        id: "t-mob",
+        key: "T-001",
+        title: "Setup tema global mobile",
+        description: "Inisialisasi token dan shell native.",
+        feature_key: "_foundation",
+        sub_feature_key: null,
+        phase: 1,
+        priority: "high",
+        acceptance_criteria: ["Tema terpasang"],
+        depends_on: [],
+        status: "todo",
+        attempts: 0,
+        position: 0,
+        design_page_key: null,
+      },
+      isFirstTask: true,
+    });
+
+    const nextRes = await getNextTaskTool.execute(
+      { project_id: PROJECT_ID },
+      CTX,
+    );
+    const structured = nextRes.structuredContent as {
+      data?: { context?: { rules?: string[] } };
+      next_steps?: string[];
+    };
+    const rulesJoined = (structured.data?.context?.rules ?? []).join("\n");
+    const nextStepsJoined = (structured.next_steps ?? []).join("\n");
+    expect(rulesJoined).toContain("React Native / Expo");
+    expect(rulesJoined).not.toContain("SplitWordsHeading");
+    expect(rulesJoined).not.toContain("lenis");
+    expect(nextStepsJoined).toContain("React Native / Expo");
+    expect(nextStepsJoined).not.toContain("SplitWordsHeading");
+    expect(nextStepsJoined).not.toContain("RevealCard");
   });
 });

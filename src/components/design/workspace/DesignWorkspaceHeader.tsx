@@ -127,7 +127,7 @@ export function DesignWorkspaceHeader({
             <Palette className="h-3 w-3" aria-hidden="true" />
             Palet &amp; Gaya
           </Button>
-        ) : !isCustomStyle ? (
+        ) : (
           <Button
             variant={patternEditorOpen ? "primary" : "secondary"}
             size="compact"
@@ -136,9 +136,9 @@ export function DesignWorkspaceHeader({
             onClick={onTogglePatternEditor}
           >
             <Palette className="h-3 w-3" aria-hidden="true" />
-            Pola Latar
+            {isCustomStyle ? "Palet & Tema" : "Palet & Pola"}
           </Button>
-        ) : null}
+        )}
 
         <a
           href={`/api/designkit/projects/${projectId}/export.zip`}

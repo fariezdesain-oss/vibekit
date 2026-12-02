@@ -16,6 +16,7 @@ import {
   isCustomDesignUiStyle,
   type DesignUiStyleSelection,
 } from "@/design/styles/catalog";
+import { extractPrimaryFontName } from "@/design/typography";
 import type {
   DesignPlatform,
   DesignTokensOverride,
@@ -171,6 +172,45 @@ export function DesignStyleReferenceModal({
                         {hex}
                       </p>
                     </div>
+                  </div>
+                ))}
+              </div>
+              <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-3">
+                {(
+                  [
+                    [
+                      "Display",
+                      extractPrimaryFontName(
+                        activeProjectTokens.font.display,
+                        "Plus Jakarta Sans",
+                      ),
+                    ],
+                    [
+                      "Body",
+                      extractPrimaryFontName(
+                        activeProjectTokens.font.body,
+                        "Inter",
+                      ),
+                    ],
+                    [
+                      "Mono",
+                      extractPrimaryFontName(
+                        activeProjectTokens.font.mono,
+                        "JetBrains Mono",
+                      ),
+                    ],
+                  ] as const
+                ).map(([role, fontName]) => (
+                  <div
+                    key={role}
+                    className="rounded-[10px] border border-border bg-surface px-3 py-2"
+                  >
+                    <p className="text-[10px] font-medium uppercase tracking-wide text-muted">
+                      Font {role}
+                    </p>
+                    <p className="truncate text-xs font-semibold text-foreground">
+                      {fontName}
+                    </p>
                   </div>
                 ))}
               </div>

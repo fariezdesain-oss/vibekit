@@ -45,13 +45,13 @@ function getCallToolHandler(server: ReturnType<typeof createMcpServerFromRegistr
 }
 
 describe("MCP server factory & tool registries", () => {
-  it("exposes unique tool names across VibeKit (18), DesignKit (11), and Combined (29)", () => {
+  it("exposes unique tool names across VibeKit (18), DesignKit (12), and Combined (30)", () => {
     expect(VIBEKIT_TOOLS).toHaveLength(18);
-    expect(DESIGNKIT_TOOLS).toHaveLength(11);
-    expect(COMBINED_TOOLS).toHaveLength(29);
+    expect(DESIGNKIT_TOOLS).toHaveLength(12);
+    expect(COMBINED_TOOLS).toHaveLength(30);
 
     const uniqueNames = new Set(COMBINED_TOOLS.map((t) => t.name));
-    expect(uniqueNames.size).toBe(29);
+    expect(uniqueNames.size).toBe(30);
 
     const ctx = makeCtx();
     expect(createVibeKitMcpServer(ctx)).toBeDefined();

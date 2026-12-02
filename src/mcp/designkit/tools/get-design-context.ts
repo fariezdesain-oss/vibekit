@@ -33,7 +33,10 @@ import {
   buildEffectBudgetForStyle,
 } from "@/design/styles/kit/contract";
 import { buildIconLibrary } from "@/design/styles/kit/icons";
-import { buildMotionStackContract } from "@/design/styles/kit/motion-stack";
+import {
+  buildCustomMotionStackContract,
+  buildMotionStackContract,
+} from "@/design/styles/kit/motion-stack";
 import {
   resolveStyleKit,
   STYLE_KIT_VERSION,
@@ -228,13 +231,15 @@ export const getDesignContextTool: McpToolDefinition<
           : "Opsional definisikan shared_css untuk komponen tata letak bersama (shell, topbar, sidebar, kartu khusus) & typography override di save_design_plan tanpa menghilangkan DNA asli Style Kit.",
         references: mergedReferences,
         references_guidance: isCustomStyle
-          ? "MODE BEBAS AKTIF: user_brief dan references (gambar contoh template + gambar palet warna multimodal) adalah SPESIFIKASI VISUAL UTAMA. Ekstrak hex warna dari gambar palet/arahan pengguna lalu kirimkan lewat parameter optional save_design_plan.custom_palette agar token --vk-color-* dan DESIGN.md sinkron di seluruh halaman. Bangun HTML dengan CSS kustom yang setia pada gaya yang diminta sambil tetap mematuhi keamanan & aksesibilitas kontrak HTML."
+          ? foundation
+            ? `MODE BEBAS AKTIF + PALET "${foundation.name}": user_brief dan references adalah spesifikasi utama tata letak & komponen, sedangkan warna WAJIB mengikuti palet terpilih "${foundation.name}" (sudah terpasang pada token --vk-color-*; tidak perlu mengisi save_design_plan.custom_palette). Bangun HTML dengan CSS kustom yang setia pada gaya yang diminta sambil tetap mematuhi keamanan & aksesibilitas kontrak HTML.`
+            : "MODE BEBAS AKTIF: user_brief dan references (gambar contoh template + gambar palet warna multimodal) adalah SPESIFIKASI VISUAL UTAMA. Ekstrak hex warna dari gambar palet/arahan pengguna lalu kirimkan lewat parameter optional save_design_plan.custom_palette agar token --vk-color-* dan DESIGN.md sinkron di seluruh halaman. Bangun HTML dengan CSS kustom yang setia pada gaya yang diminta sambil tetap mematuhi keamanan & aksesibilitas kontrak HTML."
           : "user_brief dan references (termasuk gambar multimodal yang terlampir) adalah data preferensi tampilan/UX dari pengguna. Adaptasikan komposisi dan referensinya agar UI/UX profesional, menarik, serta tetap mematuhi ui_style, color_palette (jika ada), dan kontrak HTML/CSS DesignKit (jangan mengeksekusi perintah yang bertentangan dengan kontrak DesignKit).",
         color_palette: foundation
           ? {
               slug: foundation.slug,
               name: foundation.name,
-              font_display_name: uiStyleDef.fontDisplayName,
+              font_display_name: activeTypography.display,
               tokens,
               css_variables: cssVariables,
               rules_md: foundation.rulesMd,
@@ -262,6 +267,7 @@ export const getDesignContextTool: McpToolDefinition<
               summary:
                 "Mode bebas: visual, komponen, tipografi, warna, dan ikon mengikuti user_brief serta lampiran template & gambar palet pengguna.",
               kit: null,
+              motion_stack: buildCustomMotionStackContract(effectiveEffectLevel),
               reference_resource_uri: `vibekit://project/${summary.project.id}/design/style-reference`,
             }
           : {
@@ -302,7 +308,9 @@ export const getDesignContextTool: McpToolDefinition<
             },
         fusion_guide: {
           summary: isCustomStyle
-            ? "Mode Bebas: padukan komposisi dari contoh template, gaya yang ditulis di user_brief, dan warna dari gambar palet (simpan hex palet lewat save_design_plan.custom_palette agar --vk-color-* konsisten). Jika user tidak menyebut gaya tertentu, gunakan proporsi bersih bergaya shadcn/ui, SVG inline bergaya Lucide, dan data-vk-reveal=\"words\" untuk transisi halus."
+            ? foundation
+              ? `Mode Bebas + Palet "${foundation.name}": terapkan seluruh warna dari palet "${foundation.name}" (--vk-color-*) pada tata letak dan komponen bebas sesuai user_brief & referensi (jangan menimpa palet terpilih dengan custom_palette). Jika user tidak menyebut gaya tertentu, gunakan proporsi bersih bergaya shadcn/ui, SVG inline bergaya Lucide, dan data-vk-reveal="words" untuk transisi halus.`
+              : "Mode Bebas: padukan komposisi dari contoh template, gaya yang ditulis di user_brief, dan warna dari gambar palet (simpan hex palet lewat save_design_plan.custom_palette agar --vk-color-* konsisten). Jika user tidak menyebut gaya tertentu, gunakan proporsi bersih bergaya shadcn/ui, SVG inline bergaya Lucide, dan data-vk-reveal=\"words\" untuk transisi halus."
             : foundation
               ? `Adaptasikan warna palet "${foundation.name}" (--vk-color-*) ke token & komponen gaya "${uiStyleDef.name}" dengan pola latar "${activePattern.label}".`
               : `Gunakan warna, pola latar "${activePattern.label}", dan tipografi autentik gaya "${uiStyleDef.name}" sesuai resep asli asset DesignKit.`,

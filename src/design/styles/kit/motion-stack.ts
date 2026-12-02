@@ -1,4 +1,7 @@
-import type { DesignUiStyleSlug } from "@/design/styles/catalog";
+import type {
+  DesignUiStyleSelection,
+  DesignUiStyleSlug,
+} from "@/design/styles/catalog";
 import { resolveStyleKit } from "@/design/styles/kit/registry";
 import type { DesignEffectLevel } from "@/lib/schemas/design";
 
@@ -8,7 +11,8 @@ export type MotionStackTier =
   | "tactile-organic"
   | "expressive-graphic"
   | "futuristic-pixel"
-  | "cinematic-narrative";
+  | "cinematic-narrative"
+  | "custom-modern";
 
 export interface LenisStackConfig {
   enabled: boolean;
@@ -39,13 +43,23 @@ export interface MotionCardStackConfig {
 }
 
 export interface MotionStackProfile {
-  slug: DesignUiStyleSlug;
+  slug: DesignUiStyleSelection;
   tier: MotionStackTier;
   effectLevel: DesignEffectLevel;
   packages: readonly ["gsap", "motion", "lenis"];
   lenis: LenisStackConfig;
   gsapWords: GsapWordsStackConfig;
   motionCard: MotionCardStackConfig;
+}
+
+export interface MotionStackContract {
+  packages: readonly ["gsap", "motion", "lenis"];
+  tier: MotionStackTier;
+  lenis: LenisStackConfig;
+  gsap_scroll_words: GsapWordsStackConfig;
+  motion_cards: MotionCardStackConfig;
+  reduced_motion_rule: string;
+  preview_attribute_hint: string;
 }
 
 const TACTILE_ORGANIC_SLUGS = new Set<DesignUiStyleSlug>([
@@ -91,7 +105,7 @@ export function resolveMotionStackProfile(
       };
       gsapWords = {
         enabled: true,
-        y: isCalm ? 8 : 20,
+        y: isCalm ? 10 : 20,
         x: 0,
         duration: isCalm ? 0.3 : 0.54,
         stagger: 0.045,
@@ -100,12 +114,12 @@ export function resolveMotionStackProfile(
       };
       motionCard = {
         enabled: true,
-        enterY: isCalm ? 8 : 18,
+        enterY: isCalm ? 10 : 18,
         enterScale: isCalm ? 0.99 : 0.96,
         duration: isCalm ? 0.28 : 0.45,
-        hoverY: isCalm ? 0 : -4,
+        hoverY: isCalm ? -2 : -4,
         hoverX: 0,
-        hoverScale: isCalm ? 1 : 1.015,
+        hoverScale: isCalm ? 1.005 : 1.015,
       };
       break;
 
@@ -120,20 +134,20 @@ export function resolveMotionStackProfile(
       };
       gsapWords = {
         enabled: true,
-        y: isCalm ? 8 : 18,
+        y: isCalm ? 10 : 18,
         x: 0,
-        duration: isCalm ? 0.24 : 0.42,
+        duration: isCalm ? 0.26 : 0.42,
         stagger: 0.04,
         ease: "power3.out",
         start: "top 92%",
       };
       motionCard = {
         enabled: true,
-        enterY: isCalm ? 8 : 16,
+        enterY: isCalm ? 10 : 16,
         enterScale: 0.97,
-        duration: isCalm ? 0.24 : 0.38,
-        hoverY: isCalm ? 0 : -3,
-        hoverX: isCalm ? 0 : -3,
+        duration: isCalm ? 0.26 : 0.38,
+        hoverY: isCalm ? -1.5 : -3,
+        hoverX: isCalm ? -1.5 : -3,
         hoverScale: 1,
       };
       break;
@@ -150,7 +164,7 @@ export function resolveMotionStackProfile(
       };
       gsapWords = {
         enabled: true,
-        y: isCalm ? 8 : 22,
+        y: isCalm ? 10 : 22,
         x: 0,
         duration: isCalm ? 0.3 : 0.56,
         stagger: 0.05,
@@ -159,12 +173,12 @@ export function resolveMotionStackProfile(
       };
       motionCard = {
         enabled: true,
-        enterY: isCalm ? 8 : 20,
+        enterY: isCalm ? 10 : 20,
         enterScale: isCalm ? 0.99 : 0.96,
         duration: isCalm ? 0.28 : 0.48,
-        hoverY: isCalm ? 0 : -4,
+        hoverY: isCalm ? -2 : -4,
         hoverX: 0,
-        hoverScale: isCalm ? 1 : 1.015,
+        hoverScale: isCalm ? 1.005 : 1.015,
       };
       break;
   }
@@ -180,19 +194,53 @@ export function resolveMotionStackProfile(
   };
 }
 
-export function buildMotionStackContract(
-  slug: string,
+/**
+ * Resolves the unified motion profile for Mode Gaya Bebas (`custom`),
+ * shared identically by Canvas preview (`render.ts`), `DESIGN.md`, and Task handoff.
+ */
+export function resolveCustomMotionStackProfile(
   effectLevel: DesignEffectLevel = "balanced",
-): {
-  packages: readonly ["gsap", "motion", "lenis"];
-  tier: MotionStackTier;
-  lenis: LenisStackConfig;
-  gsap_scroll_words: GsapWordsStackConfig;
-  motion_cards: MotionCardStackConfig;
-  reduced_motion_rule: string;
-  preview_attribute_hint: string;
-} {
-  const profile = resolveMotionStackProfile(slug, effectLevel);
+): MotionStackProfile {
+  const isCalm = effectLevel === "calm";
+  const isExpressive = effectLevel === "expressive";
+  return {
+    slug: "custom",
+    tier: "custom-modern",
+    effectLevel,
+    packages: ["gsap", "motion", "lenis"] as const,
+    lenis: {
+      enabled: !isCalm,
+      lerp: isExpressive ? 0.08 : 0.1,
+      duration: isExpressive ? 1.2 : 1.0,
+      smoothWheel: true,
+      reason: isCalm
+        ? "Mode calm menonaktifkan Lenis agar tabel/form padat tetap responsif sambil menjaga entrance & micro-hover."
+        : "Smooth scroll modern menjaga ritme navigasi Mode Gaya Bebas tanpa terasa lambat.",
+    },
+    gsapWords: {
+      enabled: true,
+      y: isCalm ? 10 : isExpressive ? 18 : 14,
+      x: 0,
+      duration: isCalm ? 0.3 : isExpressive ? 0.52 : 0.45,
+      stagger: isExpressive ? 0.045 : 0.04,
+      ease: "power3.out",
+      start: "top 90%",
+    },
+    motionCard: {
+      enabled: true,
+      enterY: isCalm ? 10 : isExpressive ? 18 : 14,
+      enterScale: isExpressive ? 0.97 : 0.99,
+      duration: isCalm ? 0.28 : isExpressive ? 0.44 : 0.36,
+      hoverY: isCalm ? -2 : isExpressive ? -4 : -3,
+      hoverX: 0,
+      hoverScale: isCalm ? 1.005 : isExpressive ? 1.015 : 1.01,
+    },
+  };
+}
+
+function formatMotionStackContract(
+  profile: MotionStackProfile,
+): MotionStackContract {
   return {
     packages: profile.packages,
     tier: profile.tier,
@@ -206,11 +254,9 @@ export function buildMotionStackContract(
   };
 }
 
-export function buildMotionStackMarkdownSection(
-  slug: string,
-  effectLevel: DesignEffectLevel = "balanced",
+function formatMotionStackMarkdownSection(
+  profile: MotionStackProfile,
 ): string {
-  const profile = resolveMotionStackProfile(slug, effectLevel);
   const lenisDesc = profile.lenis.enabled
     ? `Aktif (\`lerp: ${profile.lenis.lerp}\`, \`duration: ${profile.lenis.duration}s\`, sinkron ke \`gsap.ticker\` & \`ScrollTrigger.update\`). ${profile.lenis.reason}`
     : `Nonaktif (scroll native). ${profile.lenis.reason}`;
@@ -225,4 +271,34 @@ export function buildMotionStackMarkdownSection(
     `- **Motion (Masuk & Hover Kartu):** \`inView\` (\`y: [${profile.motionCard.enterY}, 0]\`, \`scale: [${profile.motionCard.enterScale}, 1]\`, \`duration: ${profile.motionCard.duration}s\`) + \`hover\` (\`y: ${profile.motionCard.hoverY}px\`, \`x: ${profile.motionCard.hoverX}px\`, \`scale: ${profile.motionCard.hoverScale}\`).`,
     "- **Aturan Aksesibilitas:** Wajib hormati `prefers-reduced-motion: reduce` (matikan Lenis & animasi) dan gunakan `effectLevel: \"calm\"` untuk halaman CRUD/tabel padat.",
   ].join("\n");
+}
+
+export function buildMotionStackContract(
+  slug: string,
+  effectLevel: DesignEffectLevel = "balanced",
+): MotionStackContract {
+  return formatMotionStackContract(resolveMotionStackProfile(slug, effectLevel));
+}
+
+export function buildCustomMotionStackContract(
+  effectLevel: DesignEffectLevel = "balanced",
+): MotionStackContract {
+  return formatMotionStackContract(resolveCustomMotionStackProfile(effectLevel));
+}
+
+export function buildMotionStackMarkdownSection(
+  slug: string,
+  effectLevel: DesignEffectLevel = "balanced",
+): string {
+  return formatMotionStackMarkdownSection(
+    resolveMotionStackProfile(slug, effectLevel),
+  );
+}
+
+export function buildCustomMotionStackMarkdownSection(
+  effectLevel: DesignEffectLevel = "balanced",
+): string {
+  return formatMotionStackMarkdownSection(
+    resolveCustomMotionStackProfile(effectLevel),
+  );
 }

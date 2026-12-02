@@ -304,30 +304,45 @@ export function useDesignSetupDraft(params: {
     tokensOverride,
   ]);
 
-  const handleSavePatternOnlyUpdate = useCallback(async () => {
+  const handleSaveThemeUpdate = useCallback(async () => {
     const baseOverride: DesignTokensOverride = tokensOverride
       ? { ...tokensOverride }
       : {};
     delete baseOverride.pageBackgroundPatterns;
+    if (draftFoundationSlug !== savedFoundationSlug) {
+      delete baseOverride.primary;
+    }
     const nextOverride: DesignTokensOverride = {
       ...baseOverride,
-      backgroundPattern: draftPattern.id,
-      backgroundPatternTone: draftBackgroundPatternTone,
-      backgroundPatternCombo: draftPatternCombo,
+      colorMode: draftColorMode,
+      ...(!isCustomDesignUiStyle(uiStyle)
+        ? {
+            backgroundPattern: draftPattern.id,
+            backgroundPatternTone: draftBackgroundPatternTone,
+            backgroundPatternCombo: draftPatternCombo,
+          }
+        : {}),
     };
     const ok = await patchDesignSetup(
-      { tokens_override: nextOverride },
-      "Gagal memperbarui Pola Latar proyek.",
+      {
+        foundation_slug: draftFoundationSlug,
+        tokens_override: nextOverride,
+      },
+      "Gagal memperbarui Palet Warna dan Tema proyek.",
     );
     if (ok) {
       setPatternEditorOpen(false);
     }
   }, [
     draftBackgroundPatternTone,
+    draftColorMode,
+    draftFoundationSlug,
     draftPattern.id,
     draftPatternCombo,
     patchDesignSetup,
+    savedFoundationSlug,
     tokensOverride,
+    uiStyle,
   ]);
 
   const handleSavePagePatternOverride = useCallback(
@@ -379,7 +394,7 @@ export function useDesignSetupDraft(params: {
     liveProjectPatternPreview,
     handleSelectDraftStyle,
     handleSaveSetupUpdate,
-    handleSavePatternOnlyUpdate,
+    handleSaveThemeUpdate,
     handleSavePagePatternOverride,
   };
 }

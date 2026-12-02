@@ -1,4 +1,4 @@
-import { and, asc, count, desc, eq, inArray, sql } from "drizzle-orm";
+import { and, asc, count, desc, eq, inArray, isNotNull, or, sql } from "drizzle-orm";
 import { getMaxDesignPagesForPlatform } from "@/core/design-plan-validator";
 import { canModifyDesignSetup } from "@/core/design-state";
 import {
@@ -38,10 +38,12 @@ import {
 import {
   MAX_DESIGN_PAGE_PATTERNS,
   type DesignPlatform,
+  type DesignProjectStatus,
   type DesignTokensOverride,
   type PageBackgroundPatternPatch,
 } from "@/lib/schemas/design";
 import { computePrdCompleteness } from "@/lib/schemas/prd";
+import { SYSTEM_FOUNDATION_FEATURE_KEY } from "@/lib/schemas/task";
 
 function assembleDesignProjectSummary(params: {
   project: typeof projects.$inferSelect;
@@ -521,6 +523,28 @@ export async function getDesignRenderContextForUser(
   return { project, design: design ?? null };
 }
 
+export interface DesignTokenClearFlags {
+  primary?: boolean;
+  customPalette?: boolean;
+  typography?: boolean;
+  sharedCss?: boolean;
+}
+
+function mergeDefinedTokensOverride(
+  base: DesignTokensOverride | null | undefined,
+  incoming: DesignTokensOverride,
+): DesignTokensOverride {
+  const merged: DesignTokensOverride = { ...(base ?? {}) };
+  for (const [key, val] of Object.entries(incoming) as Array<
+    [keyof DesignTokensOverride, unknown]
+  >) {
+    if (val !== undefined) {
+      (merged as Record<string, unknown>)[key] = val;
+    }
+  }
+  return merged;
+}
+
 export async function updateDesignSetupTx(params: {
   userId: string;
   projectId: string;
@@ -530,6 +554,8 @@ export async function updateDesignSetupTx(params: {
   tokensOverride?: DesignTokensOverride | null;
   pageBackgroundPatternPatch?: PageBackgroundPatternPatch;
   userBrief?: string | null;
+  allowedStatuses?: readonly DesignProjectStatus[];
+  clearTokens?: DesignTokenClearFlags;
 }) {
   const hasFoundationUpdate = params.foundationSlug !== undefined;
   const nextFoundationSlug =
@@ -606,56 +632,93 @@ export async function updateDesignSetupTx(params: {
       };
     }
 
+    if (
+      params.allowedStatuses &&
+      !params.allowedStatuses.includes(design.status)
+    ) {
+      return {
+        ok: false as const,
+        code: "FORBIDDEN_STAGE" as const,
+        message: `Token desain hanya dapat diperbarui saat status "${params.allowedStatuses.join('" atau "')}" (saat ini: "${design.status}").`,
+      };
+    }
+
     const pages = await tx
       .select({ key: designPages.key, status: designPages.status })
       .from(designPages)
       .where(eq(designPages.projectId, params.projectId));
 
+    const hasFoundationChange =
+      hasFoundationUpdate &&
+      nextFoundationSlug !== (design.foundationSlug ?? null);
     const hasPrimaryChange =
-      params.tokensOverride !== undefined &&
-      (params.tokensOverride?.primary ?? undefined) !==
-        (design.tokensOverride?.primary ?? undefined);
+      Boolean(params.clearTokens?.primary && design.tokensOverride?.primary) ||
+      (params.tokensOverride !== undefined &&
+        (params.tokensOverride === null
+          ? Boolean(design.tokensOverride?.primary)
+          : params.tokensOverride.primary !== undefined &&
+            params.tokensOverride.primary !==
+              (design.tokensOverride?.primary ?? undefined)));
     const hasRadiusChange =
       params.tokensOverride !== undefined &&
-      (params.tokensOverride?.radiusPreset ?? undefined) !==
-        (design.tokensOverride?.radiusPreset ?? undefined);
+      (params.tokensOverride === null
+        ? Boolean(design.tokensOverride?.radiusPreset)
+        : params.tokensOverride.radiusPreset !== undefined &&
+          params.tokensOverride.radiusPreset !==
+            (design.tokensOverride?.radiusPreset ?? undefined));
     const hasEffectChange =
       params.tokensOverride !== undefined &&
-      (params.tokensOverride?.effectLevel ?? undefined) !==
-        (design.tokensOverride?.effectLevel ?? undefined);
+      (params.tokensOverride === null
+        ? Boolean(design.tokensOverride?.effectLevel)
+        : params.tokensOverride.effectLevel !== undefined &&
+          params.tokensOverride.effectLevel !==
+            (design.tokensOverride?.effectLevel ?? undefined));
     const hasColorModeChange =
       params.tokensOverride !== undefined &&
-      (params.tokensOverride?.colorMode ?? undefined) !==
-        (design.tokensOverride?.colorMode ?? undefined);
+      (params.tokensOverride === null
+        ? Boolean(design.tokensOverride?.colorMode)
+        : params.tokensOverride.colorMode !== undefined &&
+          params.tokensOverride.colorMode !==
+            (design.tokensOverride?.colorMode ?? undefined));
     const hasCustomPaletteChange =
-      params.tokensOverride !== undefined &&
-      (params.tokensOverride === null
-        ? Boolean(design.tokensOverride?.customPalette)
-        : params.tokensOverride.customPalette !== undefined &&
-          !isSameCustomPalette(
-            params.tokensOverride.customPalette,
-            design.tokensOverride?.customPalette,
-          ));
+      Boolean(
+        params.clearTokens?.customPalette &&
+          design.tokensOverride?.customPalette,
+      ) ||
+      (params.tokensOverride !== undefined &&
+        (params.tokensOverride === null
+          ? Boolean(design.tokensOverride?.customPalette)
+          : params.tokensOverride.customPalette !== undefined &&
+            !isSameCustomPalette(
+              params.tokensOverride.customPalette,
+              design.tokensOverride?.customPalette,
+            )));
     const hasTypographyChange =
-      params.tokensOverride !== undefined &&
-      (params.tokensOverride === null
-        ? Boolean(design.tokensOverride?.typography)
-        : params.tokensOverride.typography !== undefined &&
-          !isSameTypography(
-            params.tokensOverride.typography,
-            design.tokensOverride?.typography,
-          ));
+      Boolean(
+        params.clearTokens?.typography && design.tokensOverride?.typography,
+      ) ||
+      (params.tokensOverride !== undefined &&
+        (params.tokensOverride === null
+          ? Boolean(design.tokensOverride?.typography)
+          : params.tokensOverride.typography !== undefined &&
+            !isSameTypography(
+              params.tokensOverride.typography,
+              design.tokensOverride?.typography,
+            )));
     const normalizedIncomingSharedCss =
       params.tokensOverride?.sharedCss !== undefined
         ? sanitizeDesignCss(params.tokensOverride.sharedCss).css
         : undefined;
     const hasSharedCssChange =
-      params.tokensOverride !== undefined &&
-      (params.tokensOverride === null
-        ? Boolean(design.tokensOverride?.sharedCss)
-        : normalizedIncomingSharedCss !== undefined &&
-          normalizedIncomingSharedCss !==
-            (design.tokensOverride?.sharedCss ?? ""));
+      Boolean(
+        params.clearTokens?.sharedCss && design.tokensOverride?.sharedCss,
+      ) ||
+      (params.tokensOverride !== undefined &&
+        (params.tokensOverride === null
+          ? Boolean(design.tokensOverride?.sharedCss)
+          : normalizedIncomingSharedCss !== undefined &&
+            normalizedIncomingSharedCss !==
+              (design.tokensOverride?.sharedCss ?? "")));
     const hasPageSurfaceModesChange =
       params.tokensOverride !== undefined &&
       (params.tokensOverride === null
@@ -673,28 +736,30 @@ export async function updateDesignSetupTx(params: {
           (params.tokensOverride.designRead?.trim() ?? "") !==
             (design.tokensOverride?.designRead?.trim() ?? ""));
 
-    const isStructuralUpdate =
+    const isLockedStructuralUpdate =
       params.platform !== undefined ||
-      params.foundationSlug !== undefined ||
       params.uiStyle !== undefined ||
       params.userBrief !== undefined ||
+      hasPageSurfaceModesChange ||
+      hasDesignReadChange;
+
+    const hasVisualTokenChange =
+      hasFoundationChange ||
       hasPrimaryChange ||
       hasRadiusChange ||
       hasEffectChange ||
       hasColorModeChange ||
       hasCustomPaletteChange ||
       hasTypographyChange ||
-      hasSharedCssChange ||
-      hasPageSurfaceModesChange ||
-      hasDesignReadChange;
+      hasSharedCssChange;
 
     const draftedCount = pages.filter((p) => p.status !== "planned").length;
-    if (isStructuralUpdate && !canModifyDesignSetup(draftedCount)) {
+    if (isLockedStructuralUpdate && !canModifyDesignSetup(draftedCount)) {
       return {
         ok: false as const,
         code: "CONFLICT" as const,
         message:
-          "Platform, palet warna, dan gaya terkunci karena sudah ada halaman yang dibuat. Hapus desain jika ingin mulai ulang.",
+          "Platform, gaya UI/UX, dan arahan desain terkunci karena sudah ada halaman yang dibuat. Hapus desain jika ingin mulai ulang.",
       };
     }
 
@@ -708,90 +773,64 @@ export async function updateDesignSetupTx(params: {
       };
     }
 
+    const switchingToCustomPalette =
+      !hasFoundationUpdate &&
+      !params.clearTokens?.customPalette &&
+      Boolean(params.tokensOverride?.customPalette);
+
     if (hasFoundationUpdate && nextFoundationSlug) {
       await ensureFoundationRowInDb(nextFoundationSlug, tx);
     }
 
-    const effectiveFoundationSlug = hasFoundationUpdate
-      ? nextFoundationSlug
-      : design.foundationSlug;
+    const effectiveFoundationSlug = switchingToCustomPalette
+      ? null
+      : hasFoundationUpdate
+        ? nextFoundationSlug
+        : design.foundationSlug;
 
     let nextTokensOverride: DesignTokensOverride | null | undefined =
-      params.tokensOverride !== undefined
-        ? params.tokensOverride
-        : design.tokensOverride;
+      params.tokensOverride === null
+        ? null
+        : params.tokensOverride !== undefined
+          ? mergeDefinedTokensOverride(design.tokensOverride, params.tokensOverride)
+          : design.tokensOverride
+            ? { ...design.tokensOverride }
+            : undefined;
 
+    const switchedPaletteSource =
+      hasFoundationChange || switchingToCustomPalette;
     if (
-      params.tokensOverride !== undefined &&
-      params.tokensOverride !== null &&
-      params.tokensOverride.pageBackgroundPatterns === undefined &&
-      design.tokensOverride?.pageBackgroundPatterns
+      switchedPaletteSource &&
+      nextTokensOverride &&
+      params.tokensOverride?.primary === undefined &&
+      !params.clearTokens?.primary
     ) {
-      nextTokensOverride = {
-        ...nextTokensOverride,
-        pageBackgroundPatterns: design.tokensOverride.pageBackgroundPatterns,
-      };
+      const restOverride = { ...nextTokensOverride };
+      delete restOverride.primary;
+      nextTokensOverride =
+        Object.keys(restOverride).length > 0 ? restOverride : null;
     }
 
     if (
-      params.tokensOverride !== undefined &&
-      params.tokensOverride !== null &&
-      params.tokensOverride.customPalette === undefined &&
-      design.tokensOverride?.customPalette &&
-      effectiveFoundationSlug === null
+      params.tokensOverride?.customPalette &&
+      nextTokensOverride &&
+      params.tokensOverride.primary === undefined &&
+      !params.clearTokens?.primary
     ) {
-      nextTokensOverride = {
-        ...nextTokensOverride,
-        customPalette: design.tokensOverride.customPalette,
-      };
+      const restOverride = { ...nextTokensOverride };
+      delete restOverride.primary;
+      nextTokensOverride =
+        Object.keys(restOverride).length > 0 ? restOverride : null;
     }
 
-    if (
-      params.tokensOverride !== undefined &&
-      params.tokensOverride !== null &&
-      params.tokensOverride.typography === undefined &&
-      design.tokensOverride?.typography
-    ) {
-      nextTokensOverride = {
-        ...nextTokensOverride,
-        typography: design.tokensOverride.typography,
-      };
-    }
-
-    if (
-      params.tokensOverride !== undefined &&
-      params.tokensOverride !== null &&
-      params.tokensOverride.sharedCss === undefined &&
-      design.tokensOverride?.sharedCss
-    ) {
-      nextTokensOverride = {
-        ...nextTokensOverride,
-        sharedCss: design.tokensOverride.sharedCss,
-      };
-    }
-
-    if (
-      params.tokensOverride !== undefined &&
-      params.tokensOverride !== null &&
-      params.tokensOverride.pageSurfaceModes === undefined &&
-      design.tokensOverride?.pageSurfaceModes
-    ) {
-      nextTokensOverride = {
-        ...nextTokensOverride,
-        pageSurfaceModes: design.tokensOverride.pageSurfaceModes,
-      };
-    }
-
-    if (
-      params.tokensOverride !== undefined &&
-      params.tokensOverride !== null &&
-      params.tokensOverride.designRead === undefined &&
-      design.tokensOverride?.designRead
-    ) {
-      nextTokensOverride = {
-        ...nextTokensOverride,
-        designRead: design.tokensOverride.designRead,
-      };
+    if (nextTokensOverride && params.clearTokens) {
+      const restOverride = { ...nextTokensOverride };
+      if (params.clearTokens.primary) delete restOverride.primary;
+      if (params.clearTokens.customPalette) delete restOverride.customPalette;
+      if (params.clearTokens.typography) delete restOverride.typography;
+      if (params.clearTokens.sharedCss) delete restOverride.sharedCss;
+      nextTokensOverride =
+        Object.keys(restOverride).length > 0 ? restOverride : null;
     }
 
     if (nextTokensOverride && nextTokensOverride.sharedCss !== undefined) {
@@ -838,9 +877,7 @@ export async function updateDesignSetupTx(params: {
       .update(designProjects)
       .set({
         platform: targetPlatform,
-        foundationSlug: hasFoundationUpdate
-          ? nextFoundationSlug
-          : design.foundationSlug,
+        foundationSlug: effectiveFoundationSlug,
         uiStyle: params.uiStyle ?? design.uiStyle,
         tokensOverride:
           nextTokensOverride !== undefined
@@ -866,13 +903,42 @@ export async function updateDesignSetupTx(params: {
         .where(eq(designPages.projectId, params.projectId));
     }
 
+    let staleTaskKeys: string[] = [];
+    if (hasVisualTokenChange && draftedCount > 0) {
+      const staleRows = await tx
+        .update(tasks)
+        .set({ designStale: true })
+        .where(
+          and(
+            eq(tasks.projectId, params.projectId),
+            inArray(tasks.status, ["in_progress", "done"]),
+            or(
+              isNotNull(tasks.designPageKey),
+              eq(tasks.featureKey, SYSTEM_FOUNDATION_FEATURE_KEY),
+            ),
+          ),
+        )
+        .returning({ key: tasks.key });
+
+      staleTaskKeys = staleRows
+        .map((row) => row.key)
+        .filter((key): key is string => typeof key === "string" && key.length > 0);
+
+      if (staleTaskKeys.length > 0) {
+        await recordEventInTx(tx, params.projectId, "task.design_changed", {
+          reason: "tokens_updated",
+          taskKeys: staleTaskKeys,
+        });
+      }
+    }
+
     await recordEventInTx(tx, params.projectId, "design.setup_updated", {
       platform: updated.platform,
       foundationSlug: updated.foundationSlug,
       uiStyle: updated.uiStyle,
     });
 
-    return { ok: true as const, design: updated };
+    return { ok: true as const, design: updated, staleTaskKeys };
   });
 }
 

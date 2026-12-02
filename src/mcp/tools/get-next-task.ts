@@ -115,6 +115,8 @@ export const getNextTaskTool: McpToolDefinition<typeof projectIdInputSchema> = {
       rules.push(
         ...buildFoundationDesignRules({
           language: project.language,
+          platforms: project.platforms ?? [],
+          designPlatform: df.platform,
           isCustomStyle: df.is_custom_style,
           styleName: df.ui_style_name,
           motionPackages: df.motion_stack.packages,
@@ -158,11 +160,23 @@ export const getNextTaskTool: McpToolDefinition<typeof projectIdInputSchema> = {
     const hasDesignHandoff = Boolean(
       claimed.context.design || claimed.context.designFoundation,
     );
+    const handoffPlatform =
+      claimed.context.design?.platform ??
+      claimed.context.designFoundation?.platform;
+    const isMobileOnlyDesign =
+      handoffPlatform === "mobile" ||
+      ((project.platforms?.length ?? 0) > 0 &&
+        !project.platforms!.includes("web") &&
+        project.platforms!.includes("mobile"));
     const nextSteps = hasDesignHandoff
       ? [
-          project.language === "en"
-            ? "Before calling complete_task, verify --vk-* tokens, motion_stack/framer-motion transitions, real empty/loading/error states, visible :focus-visible rings, and zero em dashes or fake filler data against DESIGN.md."
-            : "Sebelum memanggil complete_task, verifikasi kecocokan token --vk-*, transisi motion_stack/framer-motion, state empty/loading/error nyata, fokus :focus-visible, serta bebas em dash dan data filler terhadap DESIGN.md.",
+          isMobileOnlyDesign
+            ? project.language === "en"
+              ? "Before calling complete_task, verify --vk-* theme translation in React Native / Expo components, smooth native Reanimated/Animated transitions with reduced-motion guard, real empty/loading/error states, accessibility labels, and zero em dashes or fake filler data against DESIGN.md."
+              : "Sebelum memanggil complete_task, verifikasi penerjemahan token --vk-* ke tema React Native / Expo, transisi native yang halus dengan guard reduced-motion, state empty/loading/error nyata, label aksesibilitas, serta bebas em dash dan data filler terhadap DESIGN.md."
+            : project.language === "en"
+              ? "Before calling complete_task, read vibekit://designkit/craft-guides/motion and verify --vk-* tokens, MotionProvider + SplitWordsHeading (GSAP ScrollTrigger word reveal) + RevealCard (motion/react whileInView + whileHover) + RevealSection, prefers-reduced-motion guard, real empty/loading/error states, visible :focus-visible rings, and zero em dashes or fake filler data against DESIGN.md."
+              : "Sebelum memanggil complete_task, baca vibekit://designkit/craft-guides/motion lalu verifikasi kecocokan token --vk-*, pemasangan MotionProvider + SplitWordsHeading (GSAP ScrollTrigger per kata) + RevealCard (motion/react whileInView + whileHover) + RevealSection, guard prefers-reduced-motion, state empty/loading/error nyata, fokus :focus-visible, serta bebas em dash dan data filler terhadap DESIGN.md.",
           ...baseSteps,
         ]
       : baseSteps;

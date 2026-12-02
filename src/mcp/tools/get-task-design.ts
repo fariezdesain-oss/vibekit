@@ -262,8 +262,8 @@ export const getTaskDesignTool: McpToolDefinition<typeof getTaskDesignSchema> =
         },
         nextSteps: [
           isCustomStyle
-            ? "Gunakan DESIGN.md, token --vk-*, shared_css, dan struktur HTML di atas sebagai acuan implementasi UI atau pembuatan task dengan design_page_key. Untuk proyek Web React Mode Bebas (kecuali PRD/template menetapkan stack lain), bangun komponen bergaya shadcn/ui setara kualitas Figma memakai React Functional Components + TypeScript, Tailwind CSS, lucide-react, dan animasi framer-motion."
-            : `Gunakan DESIGN.md, token --vk-*, shared_css, pattern_css, motion_stack (${motionContract?.packages.join(" + ") ?? "gsap + motion + lenis"} + motion_css), serta sections/states/HTML di atas sebagai acuan task & implementasi. Pertahankan Style DNA ${formatDesignUiStyleDisplayName(uiStyleSelection)} setara kualitas Figma; jangan menimpa gaya kit dengan framer-motion atau styling default shadcn/ui.`,
+            ? "Gunakan DESIGN.md, token --vk-*, shared_css, motion_stack (gsap + motion + lenis + lucide-react), dan struktur HTML di atas sebagai acuan implementasi UI atau pembuatan task dengan design_page_key. Untuk Web React Mode Bebas (kecuali PRD/template menetapkan stack lain), bangun komponen bergaya shadcn/ui setara kualitas Figma dan baca vibekit://designkit/craft-guides/motion untuk memasang primitif MotionProvider, SplitWordsHeading, RevealCard, serta RevealSection."
+            : `Gunakan DESIGN.md, token --vk-*, shared_css, pattern_css, motion_stack (${motionContract?.packages.join(" + ") ?? "gsap + motion + lenis"} + motion_css), serta sections/states/HTML di atas sebagai acuan task & implementasi. Pertahankan Style DNA ${formatDesignUiStyleDisplayName(uiStyleSelection)} setara kualitas Figma dan baca vibekit://designkit/craft-guides/motion untuk memasang primitif MotionProvider, SplitWordsHeading, RevealCard, serta RevealSection.`,
         ],
       });
     },

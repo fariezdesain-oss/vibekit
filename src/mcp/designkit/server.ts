@@ -14,6 +14,7 @@ import { resolveDesignCommentTool } from "@/mcp/designkit/tools/resolve-design-c
 import { saveDesignNotesTool } from "@/mcp/designkit/tools/save-design-notes";
 import { saveDesignPageTool } from "@/mcp/designkit/tools/save-design-page";
 import { saveDesignPlanTool } from "@/mcp/designkit/tools/save-design-plan";
+import { updateDesignTokensTool } from "@/mcp/designkit/tools/update-design-tokens";
 import { createMcpServerFromRegistry } from "@/mcp/server-factory";
 import type { McpToolDefinition, McpToolExecutionContext } from "@/mcp/types";
 
@@ -23,6 +24,7 @@ export const DESIGNKIT_TOOLS: McpToolDefinition[] = [
   saveDesignPlanTool as unknown as McpToolDefinition,
   addDesignPageTool as unknown as McpToolDefinition,
   addDesignPagesTool as unknown as McpToolDefinition,
+  updateDesignTokensTool as unknown as McpToolDefinition,
   getNextDesignWorkTool as unknown as McpToolDefinition,
   saveDesignPageTool as unknown as McpToolDefinition,
   getDesignPageTool as unknown as McpToolDefinition,

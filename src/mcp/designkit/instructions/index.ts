@@ -139,12 +139,14 @@ export function getDesignContextNextSteps(params: {
       return isEn
         ? [
             `Call get_next_design_work with project_id "${params.projectId}" to claim the next pending revision or planned page.`,
+            "For global color palette, color_mode, typography, radius, effect_level, or shared_css revisions across all screens, call update_design_tokens so Canvas, Acuan Gaya Desain, DESIGN.md, and Task handoff stay synchronized.",
             params.isCustomStyle
               ? "Ensure every page follows user_brief/references, reuses shared_css Master Component classes, applies crisp typography & Lucide-style SVGs, and includes semantic interactive states."
               : "Ensure every page blends the Foundation palette/typography with ui_style visual_traits, project shared_css classes, and interactive button states.",
           ]
         : [
             `Panggil get_next_design_work dengan project_id "${params.projectId}" untuk mengambil tugas revisi atau draft halaman berikutnya.`,
+            "Untuk revisi palet warna, color_mode, tipografi, radius, effect_level, atau shared_css secara global di seluruh layar, panggil update_design_tokens agar Canvas, modal Acuan Gaya Desain, DESIGN.md, dan handoff Task tetap sinkron.",
             params.isCustomStyle
               ? "Pastikan setiap halaman mengikuti user_brief/referensi, memakai kembali kelas Master Component dari shared_css, tipografi rapi, ikon SVG Lucide konsisten, serta tombol interaktif semantik."
               : "Pastikan setiap halaman memadukan palet/font Foundation + ciri gaya ui_style + kelas shared_css proyek + tombol interaktif (:hover/:active/:focus-visible).",
@@ -203,6 +205,7 @@ export function getReviseWorkNextSteps(language?: string): string[] {
   if (language === "en") {
     return [
       'Read every open user comment (element vk_id + text) and inspect any comment.attachments (multimodal image blocks in tool content, extracted document text_content, or resource_uri), along with work.linked_features and work.relevant_prd. If element.vk_id is "frame", apply the revision to the whole screen rather than looking for data-vk-id="frame" in HTML. Preserve work.design_brief (Foundation + UI Style + interactive buttons) while changing ONLY what was requested.',
+      "If the comment requests a global color/palette, light/dark color_mode, typography, radius, effect_level, or shared_css change, call update_design_tokens first so Acuan Gaya Desain, DESIGN.md, and all Canvas screens stay synchronized (then re-save page HTML via save_design_page if needed).",
       "Save the updated HTML via save_design_page.",
       "Call resolve_design_comment for each addressed comment with a concise note of what changed.",
       "Then call get_next_design_work for the next pending item.",
@@ -210,6 +213,7 @@ export function getReviseWorkNextSteps(language?: string): string[] {
   }
   return [
     'Baca seluruh komentar terbuka dari user (elemen vk_id + teks) serta periksa comment.attachments bila ada (blok gambar multimodal, text_content dokumen/kode, atau resource_uri), bersama work.linked_features dan work.relevant_prd. Jika element.vk_id bernilai "frame", terapkan revisi pada keseluruhan layar (bukan mencari atribut data-vk-id="frame" di HTML). Pertahankan paduan work.design_brief (Foundation + UI Style + tombol interaktif) dan ubah HANYA yang diminta.',
+    "Jika komentar meminta perubahan global pada warna/palet, mode terang/gelap (color_mode), tipografi, radius, tingkat efek, atau shared_css, panggil update_design_tokens terlebih dahulu agar Acuan Gaya Desain, DESIGN.md, dan seluruh layar Canvas otomatis tersinkronisasi (lalu perbarui HTML halaman via save_design_page bila perlu).",
     "Simpan versi baru lewat save_design_page.",
     "Panggil resolve_design_comment untuk setiap komentar yang sudah dikerjakan beserta catatan singkat perubahannya.",
     "Setelah itu panggil get_next_design_work.",

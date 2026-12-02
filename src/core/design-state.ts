@@ -61,7 +61,8 @@ export function assertAllowedDesignStage(
     }
 
     case "add_design_page":
-    case "add_design_pages": {
+    case "add_design_pages":
+    case "update_design_tokens": {
       if (status === "building" || status === "plan_ready") {
         return { allowed: true };
       }

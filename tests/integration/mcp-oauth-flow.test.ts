@@ -467,7 +467,7 @@ describe("MCP OAuth 2.1 end-to-end flow for Claude & ChatGPT", () => {
       result?: { tools?: Array<{ name: string }> };
     };
     const allToolNames = listJson.result?.tools?.map((t) => t.name) ?? [];
-    expect(allToolNames).toHaveLength(29);
+    expect(allToolNames).toHaveLength(30);
     expect(allToolNames).toContain("ping");
     expect(allToolNames).toContain("get_design_status");
     expect(allToolNames).toContain("add_design_pages");

@@ -317,10 +317,10 @@ describe("DesignKit Custom Mode (Mode Bebas) & custom_palette", () => {
     };
     expect(calmProfile.lenis?.enabled).toBe(false);
     expect(calmProfile.gsapWords?.enabled).toBe(true);
-    expect(calmProfile.gsapWords?.y).toBe(8);
+    expect(calmProfile.gsapWords?.y).toBe(10);
     expect(calmProfile.motionCard?.enabled).toBe(true);
-    expect(calmProfile.motionCard?.hoverY).toBe(0);
-    expect(calmProfile.motionCard?.hoverScale).toBe(1);
+    expect(calmProfile.motionCard?.hoverY).toBe(-2);
+    expect(calmProfile.motionCard?.hoverScale).toBe(1.005);
 
     const contractId = getHtmlContract("web", "id", { isCustomStyle: true });
     expect(contractId).toContain("Lucide");
@@ -337,7 +337,9 @@ describe("DesignKit Custom Mode (Mode Bebas) & custom_palette", () => {
     });
     expect(md).toContain("Tailwind CSS");
     expect(md).toContain("lucide-react");
-    expect(md).toContain("framer-motion");
+    expect(md).toContain("GSAP + ScrollTrigger");
+    expect(md).toContain("motion.dev");
+    expect(md).toContain("lenis.dev");
     expect(md).toContain("shadcn/ui");
 
     expect(shouldApplyReactWebUiGuidance(["web"], "web")).toBe(true);

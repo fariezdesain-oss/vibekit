@@ -25,7 +25,7 @@ import type {
 } from "@/lib/schemas/design";
 
 interface DesignSetupEditorModalProps {
-  mode: "setup" | "pattern";
+  mode: "setup" | "theme";
   platform: DesignPlatform;
   uiStyle: DesignUiStyleSelection;
   foundations: readonly DesignFoundationSeed[];
@@ -33,7 +33,6 @@ interface DesignSetupEditorModalProps {
   catalogFontsHref: string | null;
   busy: boolean;
   overriddenPageCount: number;
-  savedColorMode: DesignColorMode;
   draftFoundationSlug: string | null;
   draftUiStyle: DesignUiStyleSelection;
   draftBackgroundPatternId: string;
@@ -62,7 +61,6 @@ export function DesignSetupEditorModal({
   catalogFontsHref,
   busy,
   overriddenPageCount,
-  savedColorMode,
   draftFoundationSlug,
   draftUiStyle,
   draftBackgroundPatternId,
@@ -81,45 +79,25 @@ export function DesignSetupEditorModal({
   onCancel,
   onSave,
 }: DesignSetupEditorModalProps) {
-  if (mode === "pattern") {
-    return (
-      <Card className="p-4 space-y-4 border-accent/40 bg-surface">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <div>
-            <h2 className="text-sm font-semibold text-foreground">
-              Ubah Pola Latar Proyek &amp; Kombinasi
-            </h2>
-            <p className="text-xs text-muted">
-              Platform, palet warna, gaya, dan mode terang/gelap terkunci setelah halaman pertama dibuat, namun pola latar tetap dapat disesuaikan.
-              {overriddenPageCount > 0
-                ? ` (${overriddenPageCount} halaman memakai pola khusus per-halaman dan tidak ikut pola proyek.)`
-                : ""}
-            </p>
-          </div>
-          <div className="flex items-center gap-2">
-            <Button variant="ghost" size="sm" disabled={busy} onClick={onCancel}>
-              Batal
-            </Button>
-            <Button variant="primary" size="sm" disabled={busy} onClick={onSave}>
-              {busy ? "Menyimpan..." : "Simpan Pola"}
-            </Button>
-          </div>
-        </div>
-        {!isCustomDesignUiStyle(uiStyle) && (
-          <BackgroundPatternPicker
-            uiStyle={uiStyle}
-            value={draftBackgroundPatternId}
-            onChange={onChangeDraftBackgroundPattern}
-            tone={draftBackgroundPatternTone}
-            onChangeTone={onChangeDraftBackgroundPatternTone}
-            combo={draftPatternCombo}
-            onChangeCombo={onChangeDraftPatternCombo}
-            colorMode={savedColorMode}
-          />
-        )}
-      </Card>
-    );
-  }
+  const isThemeMode = mode === "theme";
+  const effectiveStyle = isThemeMode ? uiStyle : draftUiStyle;
+  const isEffectiveCustomStyle = isThemeMode
+    ? isCustomDesignUiStyle(uiStyle)
+    : isDraftCustomStyle;
+
+  const headingTitle = isThemeMode
+    ? isEffectiveCustomStyle
+      ? "Ubah Palet Warna & Mode Tema Proyek"
+      : "Ubah Palet Warna, Mode & Pola Latar Proyek"
+    : "Ubah Palet Warna, Gaya UI/UX & Pola Latar (Sebelum Halaman Pertama Dibuat)";
+
+  const headingDescription = isThemeMode
+    ? `Platform dan Gaya UI/UX tetap terkunci setelah halaman pertama dibuat agar markup tidak rusak, namun Palet Warna dan Mode Terang/Gelap dapat diubah langsung untuk seluruh Canvas, Acuan Gaya Desain, dan DESIGN.md.${
+        overriddenPageCount > 0 && !isEffectiveCustomStyle
+          ? ` (${overriddenPageCount} halaman memakai pola khusus per-halaman dan tidak ikut pola proyek.)`
+          : ""
+      }`
+    : "Perubahan otomatis memperbarui token desain & DESIGN.md sebelum AI agent merancang halaman.";
 
   return (
     <Card className="p-4 space-y-4 border-accent/40 bg-surface">
@@ -127,18 +105,16 @@ export function DesignSetupEditorModal({
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div>
           <h2 className="text-sm font-semibold text-foreground">
-            Ubah Palet Warna, Gaya UI/UX &amp; Pola Latar (Sebelum Halaman Pertama Dibuat)
+            {headingTitle}
           </h2>
-          <p className="text-xs text-muted">
-            Perubahan otomatis memperbarui token desain &amp; DESIGN.md sebelum AI agent merancang halaman.
-          </p>
+          <p className="text-xs text-muted">{headingDescription}</p>
         </div>
         <div className="flex items-center gap-2">
           <Button variant="ghost" size="sm" disabled={busy} onClick={onCancel}>
             Batal
           </Button>
           <Button variant="primary" size="sm" disabled={busy} onClick={onSave}>
-            {busy ? "Menyimpan..." : "Simpan Perubahan"}
+            {busy ? "Menyimpan..." : isThemeMode ? "Simpan Tema" : "Simpan Perubahan"}
           </Button>
         </div>
       </div>
@@ -154,9 +130,9 @@ export function DesignSetupEditorModal({
             onClick={() => {
               onChangeDraftFoundationSlug(null);
               onChangeDraftColorMode(
-                isDraftCustomStyle
+                isEffectiveCustomStyle
                   ? (tokensOverride?.customPalette?.mode ?? "light")
-                  : resolveDesignUiStyleBySlug(draftUiStyle).nativeTokens.mode,
+                  : resolveDesignUiStyleBySlug(effectiveStyle).nativeTokens.mode,
               );
             }}
             className={`flex w-full items-center justify-between gap-2 rounded-[10px] border px-3 py-2 text-left text-xs transition-colors cursor-pointer min-h-[44px] ${
@@ -166,7 +142,7 @@ export function DesignSetupEditorModal({
             }`}
           >
             <span>
-              {isDraftCustomStyle
+              {isEffectiveCustomStyle
                 ? "Gunakan Palet Bebas / Referensi (Tanpa Palet Preset)"
                 : "Gunakan Warna Asli Gaya (Tanpa Palet Kustom)"}
             </span>
@@ -190,7 +166,9 @@ export function DesignSetupEditorModal({
         <div className="space-y-3">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <h3 className="text-xs font-semibold text-foreground">
-              Gaya UI/UX ({DESIGN_UI_STYLES.length} Pilihan)
+              {isThemeMode
+                ? "Mode Tampilan"
+                : `Gaya UI/UX (${DESIGN_UI_STYLES.length} Pilihan)`}
             </h3>
             <div
               role="group"
@@ -223,23 +201,27 @@ export function DesignSetupEditorModal({
               })}
             </div>
           </div>
-          <UiStylePicker
-            value={draftUiStyle}
-            onChange={onSelectDraftStyle}
-            foundation={draftFoundation}
-            tokens={draftPreviewTokens}
-            platform={platform}
-            effectLevel={tokensOverride?.effectLevel}
-            radiusPreset={tokensOverride?.radiusPreset}
-            backgroundPattern={draftBackgroundPatternId}
-            onChangeBackgroundPattern={onChangeDraftBackgroundPattern}
-            backgroundPatternTone={draftBackgroundPatternTone}
-            onChangeBackgroundPatternTone={onChangeDraftBackgroundPatternTone}
-            hasPrimaryOverride={Boolean(tokensOverride?.primary)}
-          />
-          {!isCustomDesignUiStyle(draftUiStyle) && (
+
+          {!isThemeMode && (
+            <UiStylePicker
+              value={draftUiStyle}
+              onChange={onSelectDraftStyle}
+              foundation={draftFoundation}
+              tokens={draftPreviewTokens}
+              platform={platform}
+              effectLevel={tokensOverride?.effectLevel}
+              radiusPreset={tokensOverride?.radiusPreset}
+              backgroundPattern={draftBackgroundPatternId}
+              onChangeBackgroundPattern={onChangeDraftBackgroundPattern}
+              backgroundPatternTone={draftBackgroundPatternTone}
+              onChangeBackgroundPatternTone={onChangeDraftBackgroundPatternTone}
+              hasPrimaryOverride={Boolean(tokensOverride?.primary)}
+            />
+          )}
+
+          {!isCustomDesignUiStyle(effectiveStyle) && (
             <BackgroundPatternPicker
-              uiStyle={draftUiStyle}
+              uiStyle={effectiveStyle}
               value={draftBackgroundPatternId}
               onChange={onChangeDraftBackgroundPattern}
               tone={draftBackgroundPatternTone}

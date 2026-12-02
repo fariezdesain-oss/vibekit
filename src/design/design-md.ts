@@ -17,6 +17,7 @@ import {
   type DesignUiStyleSelection,
 } from "@/design/styles/catalog";
 import { buildStyleKitMarkdownSection } from "@/design/styles/kit/contract";
+import { buildCustomMotionStackMarkdownSection } from "@/design/styles/kit/motion-stack";
 import { resolveStyleKit } from "@/design/styles/kit/registry";
 import { renderCssVariables } from "@/design/tokens";
 import { extractPrimaryFontName } from "@/design/typography";
@@ -196,7 +197,9 @@ export function generateDesignMd(params: {
         "- Jaga kontras teks >= 4.5:1, ukuran font isi >= 14px (label >= 12px), area sentuh mobile >= 44px, serta gunakan `.vk-modal` + `.vk-form-grid` untuk dialog Tambah/Ubah/Hapus.",
         "",
         "**Panduan Implementasi Produksi (Web React di VibeKit):**",
-        "- Saat menerjemahkan pratinjau HTML DesignKit ini menjadi kode aplikasi nyata di tahap implementasi VibeKit (kecuali PRD/template menetapkan stack non-React seperti Astro/Expo/Flutter): gunakan React Functional Components + TypeScript, styling eksklusif Tailwind CSS, ikon `lucide-react`, animasi halus `framer-motion` (hormati `prefers-reduced-motion`), dan komponen bergaya `shadcn/ui` dengan mempertahankan tata letak, gaya visual, dan token `--vk-*` dari dokumen ini.",
+        "- Saat menerjemahkan pratinjau HTML DesignKit ini menjadi kode aplikasi nyata di tahap implementasi VibeKit (kecuali PRD/template menetapkan stack non-React seperti Astro/Expo/Flutter): gunakan React Functional Components + TypeScript, styling eksklusif Tailwind CSS, ikon `lucide-react`, komponen bergaya `shadcn/ui`, dan primitif motion StrictMode-safe (`MotionProvider`, `SplitWordsHeading`, `RevealCard`, `RevealSection` dari `vibekit://designkit/craft-guides/motion`) memakai `gsap` (`ScrollTrigger`), `motion` (`motion/react` `whileInView` + `whileHover`), serta `lenis` sambil mempertahankan tata letak, gaya visual, dan token `--vk-*` dari dokumen ini.",
+        "",
+        buildCustomMotionStackMarkdownSection(effectLevel),
         "",
       ]
     : [

@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { designPages, designProjects, projects } from "@/db/schema";
+import { designPages, designProjects, projects, tasks } from "@/db/schema";
 
 const {
   mockSelect,
@@ -211,7 +211,7 @@ describe("DesignKit setup IDOR & plan edit guards", () => {
     expect(mockDelete).not.toHaveBeenCalled();
   });
 
-  it("rejects colorMode changes in updateDesignSetupTx once any page is drafted, while allowing pattern-only updates", async () => {
+  it("allows colorMode and pattern updates in updateDesignSetupTx once pages are drafted, while keeping platform and uiStyle locked", async () => {
     const existingDesign = {
       id: "dp-1",
       projectId: "proj-1",
@@ -237,17 +237,18 @@ describe("DesignKit setup IDOR & plan edit guards", () => {
             return { limit: async () => [existingDesign] };
           }
           if (table === designPages) {
-            return Promise.resolve([{ status: "draft" }]);
+            return Promise.resolve([{ status: "drafted" }]);
           }
           return Promise.resolve([]);
         },
       }),
     }));
 
-    mockUpdate.mockImplementation(() => ({
+    mockUpdate.mockImplementation((table: unknown) => ({
       set: (values: Record<string, unknown>) => ({
         where: () => ({
-          returning: async () => [{ ...existingDesign, ...values }],
+          returning: async () =>
+            table === tasks ? [] : [{ ...existingDesign, ...values }],
         }),
       }),
     }));
@@ -257,26 +258,33 @@ describe("DesignKit setup IDOR & plan edit guards", () => {
       }),
     }));
 
-    const rejected = await updateDesignSetupTx({
+    const lockedStyle = await updateDesignSetupTx({
+      userId: "user-1",
+      projectId: "proj-1",
+      uiStyle: "claymorphism",
+    });
+
+    expect(lockedStyle.ok).toBe(false);
+    if (!lockedStyle.ok) {
+      expect(lockedStyle.code).toBe("CONFLICT");
+    }
+
+    const lockedPlatform = await updateDesignSetupTx({
+      userId: "user-1",
+      projectId: "proj-1",
+      platform: "mobile",
+    });
+
+    expect(lockedPlatform.ok).toBe(false);
+    if (!lockedPlatform.ok) {
+      expect(lockedPlatform.code).toBe("CONFLICT");
+    }
+
+    const allowedColorModeAndPattern = await updateDesignSetupTx({
       userId: "user-1",
       projectId: "proj-1",
       tokensOverride: {
         colorMode: "dark",
-        effectLevel: "balanced",
-        backgroundPattern: "dots",
-      },
-    });
-
-    expect(rejected.ok).toBe(false);
-    if (!rejected.ok) {
-      expect(rejected.code).toBe("CONFLICT");
-    }
-
-    const allowedPatternOnly = await updateDesignSetupTx({
-      userId: "user-1",
-      projectId: "proj-1",
-      tokensOverride: {
-        colorMode: "light",
         effectLevel: "balanced",
         backgroundPattern: "dots",
         backgroundPatternTone: "colored",
@@ -286,10 +294,11 @@ describe("DesignKit setup IDOR & plan edit guards", () => {
       },
     });
 
-    expect(allowedPatternOnly.ok).toBe(true);
-    if (allowedPatternOnly.ok) {
-      expect(allowedPatternOnly.design.tokensOverride?.backgroundPattern).toBe("dots");
-      expect(allowedPatternOnly.design.tokensOverride?.pageBackgroundPatterns?.kasir).toEqual({
+    expect(allowedColorModeAndPattern.ok).toBe(true);
+    if (allowedColorModeAndPattern.ok) {
+      expect(allowedColorModeAndPattern.design.tokensOverride?.colorMode).toBe("dark");
+      expect(allowedColorModeAndPattern.design.tokensOverride?.backgroundPattern).toBe("dots");
+      expect(allowedColorModeAndPattern.design.tokensOverride?.pageBackgroundPatterns?.kasir).toEqual({
         pattern: "grid",
         tone: "neutral",
       });
@@ -396,7 +405,7 @@ describe("DesignKit setup IDOR & plan edit guards", () => {
     }
   });
 
-  it("enforces post-draft lock on customPalette, preserves customPalette on pattern-only updates, validates primary contrast, and clears customPalette when switching to a preset foundation", async () => {
+  it("allows post-draft customPalette updates, preserves customPalette on pattern-only updates, validates primary contrast, switches from catalog foundation to customPalette, and clears customPalette when switching to a preset foundation", async () => {
     const baseCustomPalette = {
       name: "Brand Kustom",
       mode: "light" as const,
@@ -415,8 +424,9 @@ describe("DesignKit setup IDOR & plan edit guards", () => {
         colorMode: "light" as const,
         effectLevel: "balanced" as const,
         backgroundPattern: "none",
+        primary: "#1D4ED8",
         customPalette: baseCustomPalette,
-      },
+      } as Record<string, unknown>,
       userBrief: null,
       status: "building" as const,
     };
@@ -438,10 +448,14 @@ describe("DesignKit setup IDOR & plan edit guards", () => {
         },
       }),
     }));
-    mockUpdate.mockImplementation(() => ({
+    mockUpdate.mockImplementation((table: unknown) => ({
       set: (values: Record<string, unknown>) => ({
         where: () => ({
-          returning: async () => [{ ...currentDesign, ...values }],
+          returning: async () => {
+            if (table === tasks) return [];
+            currentDesign = { ...currentDesign, ...values };
+            return [currentDesign];
+          },
         }),
       }),
     }));
@@ -464,7 +478,7 @@ describe("DesignKit setup IDOR & plan edit guards", () => {
       expect(lowContrastRes.code).toBe("VALIDATION_FAILED");
     }
 
-    const lockedPaletteRes = await updateDesignSetupTx({
+    const updatedPaletteRes = await updateDesignSetupTx({
       userId: "user-1",
       projectId: "proj-1",
       tokensOverride: {
@@ -472,9 +486,10 @@ describe("DesignKit setup IDOR & plan edit guards", () => {
         customPalette: { ...baseCustomPalette, primary: "#0F766E" },
       },
     });
-    expect(lockedPaletteRes.ok).toBe(false);
-    if (!lockedPaletteRes.ok) {
-      expect(lockedPaletteRes.code).toBe("CONFLICT");
+    expect(updatedPaletteRes.ok).toBe(true);
+    if (updatedPaletteRes.ok) {
+      expect(updatedPaletteRes.design.tokensOverride?.customPalette?.primary).toBe("#0F766E");
+      expect(updatedPaletteRes.design.tokensOverride?.primary).toBeUndefined();
     }
 
     const patternPreservedRes = await updateDesignSetupTx({
@@ -488,13 +503,12 @@ describe("DesignKit setup IDOR & plan edit guards", () => {
     });
     expect(patternPreservedRes.ok).toBe(true);
     if (patternPreservedRes.ok) {
-      expect(patternPreservedRes.design.tokensOverride?.customPalette).toEqual(
-        baseCustomPalette,
-      );
+      expect(patternPreservedRes.design.tokensOverride?.customPalette).toEqual({
+        ...baseCustomPalette,
+        primary: "#0F766E",
+      });
     }
 
-    pageStatuses = [{ key: "beranda", status: "planned" }];
-    currentDesign = { ...currentDesign, status: "plan_ready" as unknown as "building" };
     const switchedToPreset = await updateDesignSetupTx({
       userId: "user-1",
       projectId: "proj-1",
@@ -507,6 +521,27 @@ describe("DesignKit setup IDOR & plan edit guards", () => {
         switchedToPreset.design.tokensOverride?.customPalette,
       ).toBeUndefined();
     }
+
+    // Switching back from catalog foundationSlug to customPalette clears foundationSlug & stale primary override
+    currentDesign = {
+      ...currentDesign,
+      foundationSlug: "netral-bersih",
+      tokensOverride: { colorMode: "light", primary: "#2563EB" },
+    };
+    const switchedToCustomPalette = await updateDesignSetupTx({
+      userId: "user-1",
+      projectId: "proj-1",
+      tokensOverride: {
+        customPalette: { ...baseCustomPalette, primary: "#0F766E" },
+      },
+    });
+    expect(switchedToCustomPalette.ok).toBe(true);
+    if (switchedToCustomPalette.ok) {
+      expect(switchedToCustomPalette.design.foundationSlug).toBeNull();
+      expect(switchedToCustomPalette.design.tokensOverride?.customPalette?.primary).toBe("#0F766E");
+      expect(switchedToCustomPalette.design.tokensOverride?.primary).toBeUndefined();
+    }
+    pageStatuses = [{ key: "beranda", status: "planned" }];
   });
 
   it("strips customPalette in startDesignProjectTx when a preset foundationSlug is provided", async () => {
@@ -567,7 +602,7 @@ describe("DesignKit setup IDOR & plan edit guards", () => {
     ).toEqual({ colorMode: "light" });
   });
 
-  it("preserves typography and sharedCss on non-structural pattern updates and locks them once pages are drafted", async () => {
+  it("allows post-draft typography and sharedCss updates, preserves them on pattern updates, rejects forbidden stage via allowedStatuses, and marks linked/_foundation tasks designStale", async () => {
     const typography = { display: "Instrument Serif" as const, body: "Inter" as const };
     const sharedCss = ".vkx-card{padding:16px}";
     let currentDesign = {
@@ -586,6 +621,8 @@ describe("DesignKit setup IDOR & plan edit guards", () => {
       status: "building" as const,
       planApprovedAt: new Date(),
     };
+    const updatedTables: unknown[] = [];
+    const insertedEvents: Array<{ type: string; payload: unknown }> = [];
 
     mockSelect.mockImplementation(() => ({
       from: (table: unknown) => ({
@@ -603,10 +640,14 @@ describe("DesignKit setup IDOR & plan edit guards", () => {
         },
       }),
     }));
-    mockUpdate.mockImplementation(() => ({
+    mockUpdate.mockImplementation((table: unknown) => ({
       set: (values: Record<string, unknown>) => ({
         where: () => ({
           returning: async () => {
+            updatedTables.push(table);
+            if (table === tasks) {
+              return [{ key: "T-001" }, { key: "T-002" }];
+            }
             currentDesign = { ...currentDesign, ...values };
             return [currentDesign];
           },
@@ -614,36 +655,44 @@ describe("DesignKit setup IDOR & plan edit guards", () => {
       }),
     }));
     mockInsert.mockImplementation(() => ({
-      values: () => ({
-        returning: async () => [{ id: "ev-1", projectId: "proj-1" }],
-      }),
+      values: (vals: { type: string; payload: unknown }) => {
+        insertedEvents.push({ type: vals.type, payload: vals.payload });
+        return {
+          returning: async () => [{ id: "ev-1", projectId: "proj-1" }],
+        };
+      },
     }));
 
-    const lockedTypographyRes = await updateDesignSetupTx({
+    const updatedTypographyRes = await updateDesignSetupTx({
       userId: "user-1",
       projectId: "proj-1",
+      allowedStatuses: ["plan_ready", "building"],
       tokensOverride: {
-        colorMode: "light",
         typography: { display: "Sora", body: "Inter" },
-      },
-    });
-    expect(lockedTypographyRes.ok).toBe(false);
-    if (!lockedTypographyRes.ok) {
-      expect(lockedTypographyRes.code).toBe("CONFLICT");
-    }
-
-    const lockedSharedCssRes = await updateDesignSetupTx({
-      userId: "user-1",
-      projectId: "proj-1",
-      tokensOverride: {
-        colorMode: "light",
         sharedCss: ".vkx-card { padding: 24px; }",
       },
     });
-    expect(lockedSharedCssRes.ok).toBe(false);
-    if (!lockedSharedCssRes.ok) {
-      expect(lockedSharedCssRes.code).toBe("CONFLICT");
+    expect(updatedTypographyRes.ok).toBe(true);
+    if (updatedTypographyRes.ok) {
+      expect(updatedTypographyRes.design.tokensOverride?.typography).toEqual({
+        display: "Sora",
+        body: "Inter",
+      });
+      expect(updatedTypographyRes.design.tokensOverride?.sharedCss).toContain("padding:24px");
+      expect(updatedTypographyRes.staleTaskKeys).toEqual(["T-001", "T-002"]);
     }
+    expect(updatedTables).toContain(tasks);
+    expect(insertedEvents).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          type: "task.design_changed",
+          payload: expect.objectContaining({
+            reason: "tokens_updated",
+            taskKeys: ["T-001", "T-002"],
+          }),
+        }),
+      ]),
+    );
 
     const preservedRes = await updateDesignSetupTx({
       userId: "user-1",
@@ -656,8 +705,23 @@ describe("DesignKit setup IDOR & plan edit guards", () => {
     });
     expect(preservedRes.ok).toBe(true);
     if (preservedRes.ok) {
-      expect(preservedRes.design.tokensOverride?.typography).toEqual(typography);
-      expect(preservedRes.design.tokensOverride?.sharedCss).toBe(sharedCss);
+      expect(preservedRes.design.tokensOverride?.typography).toEqual({
+        display: "Sora",
+        body: "Inter",
+      });
+      expect(preservedRes.design.tokensOverride?.sharedCss).toContain("padding:24px");
+    }
+
+    currentDesign = { ...currentDesign, status: "done" as unknown as "building" };
+    const doneRejectedRes = await updateDesignSetupTx({
+      userId: "user-1",
+      projectId: "proj-1",
+      allowedStatuses: ["plan_ready", "building"],
+      tokensOverride: { colorMode: "dark" },
+    });
+    expect(doneRejectedRes.ok).toBe(false);
+    if (!doneRejectedRes.ok) {
+      expect(doneRejectedRes.code).toBe("FORBIDDEN_STAGE");
     }
   });
 });

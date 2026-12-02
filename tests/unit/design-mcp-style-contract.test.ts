@@ -235,7 +235,7 @@ describe("DesignKit MCP Style Kit contract & resources", () => {
     const toolsRes = (await handlers.get("tools/list")!({
       method: "tools/list",
     })) as { tools: unknown[] };
-    expect(toolsRes.tools).toHaveLength(29);
+    expect(toolsRes.tools).toHaveLength(30);
 
     const readRes = (await handlers.get("resources/read")!({
       method: "resources/read",

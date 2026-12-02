@@ -6,8 +6,11 @@ import { renderFrameHtml } from "@/design/render";
 import { sanitizeDesignHtml } from "@/design/sanitize";
 import { DESIGN_UI_STYLES } from "@/design/styles/catalog";
 import {
+  buildCustomMotionStackContract,
+  buildCustomMotionStackMarkdownSection,
   buildMotionStackContract,
   buildMotionStackMarkdownSection,
+  resolveCustomMotionStackProfile,
   resolveMotionStackProfile,
 } from "@/design/styles/kit/motion-stack";
 import { renderStyleShowcaseDocument } from "@/design/styles/kit/showcase";
@@ -35,10 +38,51 @@ describe("Adaptive Motion Stack (GSAP + ScrollTrigger, Motion, Lenis)", () => {
 
       const calm = resolveMotionStackProfile(style.slug, "calm");
       expect(calm.lenis.enabled).toBe(false);
-      expect(calm.motionCard.hoverY).toBe(0);
-      expect(calm.motionCard.hoverX).toBe(0);
-      expect(calm.motionCard.hoverScale).toBe(1);
+      expect(calm.gsapWords.enabled).toBe(true);
+      expect(calm.motionCard.enabled).toBe(true);
+      expect(calm.motionCard.enterY).toBeGreaterThanOrEqual(10);
+      expect(
+        calm.motionCard.hoverY !== 0 ||
+          calm.motionCard.hoverX !== 0,
+      ).toBe(true);
     }
+  });
+
+  it("resolves unified custom-modern motion stack profile, contract, and markdown for Mode Gaya Bebas", () => {
+    const balanced = resolveCustomMotionStackProfile("balanced");
+    expect(balanced.slug).toBe("custom");
+    expect(balanced.tier).toBe("custom-modern");
+    expect(balanced.packages).toEqual(["gsap", "motion", "lenis"]);
+    expect(balanced.lenis.enabled).toBe(true);
+    expect(balanced.gsapWords.enabled).toBe(true);
+    expect(balanced.gsapWords.y).toBe(14);
+    expect(balanced.motionCard.enabled).toBe(true);
+    expect(balanced.motionCard.enterY).toBe(14);
+    expect(balanced.motionCard.hoverY).toBe(-3);
+    expect(balanced.motionCard.hoverScale).toBe(1.01);
+
+    const calm = resolveCustomMotionStackProfile("calm");
+    expect(calm.tier).toBe("custom-modern");
+    expect(calm.lenis.enabled).toBe(false);
+    expect(calm.gsapWords.enabled).toBe(true);
+    expect(calm.motionCard.enterY).toBeGreaterThanOrEqual(10);
+    expect(calm.motionCard.hoverY).toBe(-2);
+    expect(calm.motionCard.hoverScale).toBe(1.005);
+
+    const contract = buildCustomMotionStackContract("balanced");
+    expect(contract.tier).toBe("custom-modern");
+    expect(contract.packages).toEqual(["gsap", "motion", "lenis"]);
+    expect(contract.lenis.enabled).toBe(true);
+    expect(contract.gsap_scroll_words.y).toBe(14);
+    expect(contract.motion_cards.hoverY).toBe(-3);
+    expect(contract.reduced_motion_rule).toContain("prefers-reduced-motion");
+
+    const md = buildCustomMotionStackMarkdownSection("balanced");
+    expect(md).toContain("custom-modern");
+    expect(md).toContain("GSAP + ScrollTrigger");
+    expect(md).toContain("motion.dev");
+    expect(md).toContain("lenis.dev");
+    expect(md).toContain("prefers-reduced-motion: reduce");
   });
 
   it("exposes motion_stack contract and DESIGN.md markdown section with all 3 libraries", () => {
@@ -218,6 +262,20 @@ describe("Adaptive Motion Stack (GSAP + ScrollTrigger, Motion, Lenis)", () => {
     expect(standalone).toContain("script-src 'none'");
     expect(standalone).not.toContain("<script");
     expect(standalone).toContain("data-vk-motion-profile=");
+    const profileAttrMatch = /data-vk-motion-profile="([^"]+)"/.exec(standalone);
+    expect(profileAttrMatch).not.toBeNull();
+    const decodedProfile = JSON.parse(
+      profileAttrMatch![1]!.replaceAll("&quot;", '"'),
+    ) as {
+      lenis: { enabled: boolean };
+      gsapWords: { y: number };
+      motionCard: { enterY: number; hoverY: number };
+    };
+    const expectedCustom = resolveCustomMotionStackProfile("balanced");
+    expect(decodedProfile.lenis.enabled).toBe(expectedCustom.lenis.enabled);
+    expect(decodedProfile.gsapWords.y).toBe(expectedCustom.gsapWords.y);
+    expect(decodedProfile.motionCard.enterY).toBe(expectedCustom.motionCard.enterY);
+    expect(decodedProfile.motionCard.hoverY).toBe(expectedCustom.motionCard.hoverY);
 
     const viewerHtml = buildClientPrototypeViewerHtml({
       projectTitle: "Demo Motion",

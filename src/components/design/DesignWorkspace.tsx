@@ -527,7 +527,7 @@ export function DesignWorkspace({
         {(setup.patternEditorOpen && !canEditSetup) ||
         (setup.setupEditorOpen && canEditSetup) ? (
           <DesignSetupEditorModal
-            mode={setup.setupEditorOpen && canEditSetup ? "setup" : "pattern"}
+            mode={setup.setupEditorOpen && canEditSetup ? "setup" : "theme"}
             platform={platform}
             uiStyle={uiStyle}
             foundations={foundations}
@@ -535,7 +535,6 @@ export function DesignWorkspace({
             catalogFontsHref={setup.catalogFontsHref}
             busy={busy}
             overriddenPageCount={setup.overriddenPageCount}
-            savedColorMode={setup.savedColorMode}
             draftFoundationSlug={setup.draftFoundationSlug}
             draftUiStyle={setup.draftUiStyle}
             draftBackgroundPatternId={setup.draftPattern.id}
@@ -562,7 +561,7 @@ export function DesignWorkspace({
               if (setup.setupEditorOpen && canEditSetup) {
                 void setup.handleSaveSetupUpdate();
               } else {
-                void setup.handleSavePatternOnlyUpdate();
+                void setup.handleSaveThemeUpdate();
               }
             }}
           />

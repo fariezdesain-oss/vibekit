@@ -134,6 +134,7 @@ export async function PATCH(
   if (!updated.ok) {
     const statusMap = {
       VALIDATION_FAILED: 400,
+      FORBIDDEN_STAGE: 409,
       CONFLICT: 409,
       NOT_FOUND: 404,
     } as const;

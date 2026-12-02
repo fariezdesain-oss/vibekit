@@ -38,6 +38,20 @@ describe("DesignKit state machine", () => {
     expect(assertAllowedDesignStage("building", "get_next_design_work").allowed).toBe(true);
     expect(assertAllowedDesignStage("building", "save_design_page").allowed).toBe(true);
     expect(assertAllowedDesignStage("done", "save_design_page").allowed).toBe(false);
+    expect(assertAllowedDesignStage("not_started", "update_design_tokens")).toMatchObject({
+      allowed: false,
+      code: "DESIGN_NOT_READY",
+    });
+    expect(assertAllowedDesignStage("planning", "update_design_tokens")).toMatchObject({
+      allowed: false,
+      code: "FORBIDDEN_STAGE",
+    });
+    expect(assertAllowedDesignStage("plan_ready", "update_design_tokens").allowed).toBe(true);
+    expect(assertAllowedDesignStage("building", "update_design_tokens").allowed).toBe(true);
+    expect(assertAllowedDesignStage("done", "update_design_tokens")).toMatchObject({
+      allowed: false,
+      code: "FORBIDDEN_STAGE",
+    });
     expect(assertAllowedDesignStage("building", "unknown_future_tool")).toMatchObject({
       allowed: false,
       code: "FORBIDDEN_STAGE",

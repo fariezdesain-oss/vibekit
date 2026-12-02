@@ -11,7 +11,10 @@ import {
 import { renderBaseKitCss } from "@/design/styles/kit/base";
 import { renderDropdownKitCss } from "@/design/styles/kit/dropdown-dna";
 import { renderMotionKitCss } from "@/design/styles/kit/motion";
-import { resolveMotionStackProfile } from "@/design/styles/kit/motion-stack";
+import {
+  resolveCustomMotionStackProfile,
+  resolveMotionStackProfile,
+} from "@/design/styles/kit/motion-stack";
 import { resolveStyleKit } from "@/design/styles/kit/registry";
 import { renderBackgroundPatternCss } from "@/design/styles/pattern-css";
 import { renderSidebarHoverKitCss } from "@/design/styles/kit/sidebar-hover-dna";
@@ -820,41 +823,15 @@ html.lenis, html.lenis body { height: auto; }
     ? `<script nonce="${nonce}" id="vk-motion-runtime">${safeMotionCode}</script>`
     : "";
   const motionProfileAttr = (() => {
-    const isCalm = params.effectLevel === "calm";
-    const payload = isCustomStyle
-      ? JSON.stringify({
-          lenis: {
-            enabled: !isCalm,
-            lerp: 0.1,
-            duration: 1.0,
-            smoothWheel: true,
-          },
-          gsapWords: {
-            enabled: true,
-            y: isCalm ? 8 : 14,
-            duration: isCalm ? 0.28 : 0.45,
-            stagger: 0.04,
-          },
-          motionCard: {
-            enabled: true,
-            enterY: isCalm ? 8 : 12,
-            enterScale: 0.99,
-            duration: isCalm ? 0.26 : 0.34,
-            hoverY: isCalm ? 0 : -2,
-            hoverScale: isCalm ? 1 : 1.005,
-          },
-        })
-      : (() => {
-          const mp = resolveMotionStackProfile(
-            styleDef!.slug,
-            params.effectLevel ?? "balanced",
-          );
-          return JSON.stringify({
-            lenis: mp.lenis,
-            gsapWords: mp.gsapWords,
-            motionCard: mp.motionCard,
-          });
-        })();
+    const level = params.effectLevel ?? "balanced";
+    const mp = isCustomStyle
+      ? resolveCustomMotionStackProfile(level)
+      : resolveMotionStackProfile(styleDef!.slug, level);
+    const payload = JSON.stringify({
+      lenis: mp.lenis,
+      gsapWords: mp.gsapWords,
+      motionCard: mp.motionCard,
+    });
     return ` data-vk-motion-profile="${escapeHtmlAttr(payload)}"`;
   })();
 

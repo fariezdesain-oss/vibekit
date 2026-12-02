@@ -31,19 +31,44 @@ describe("DesignKit -> Task handoff domain contract", () => {
       expect(contract.motion_css).toContain("@keyframes vk-modal-in");
       expect(contract.selectors.cards).toContain(".nb-card");
       expect(contract.selectors.buttons).toContain(".nb-btn");
+      expect(contract.required_primitives).toEqual([
+        "MotionProvider",
+        "SplitWordsHeading",
+        "RevealCard",
+        "RevealSection",
+      ]);
+      expect(contract.blueprint_resource_uri).toBe(
+        "vibekit://designkit/craft-guides/motion",
+      );
     }
   });
 
-  it("builds custom_figma_grade contract (framer-motion + lucide-react) for Mode Bebas", () => {
+  it("builds unified custom_figma_grade contract (gsap + motion + lenis + lucide-react + primitives) for Mode Bebas", () => {
     const contract = buildDesignMotionContractForTask({
       uiStyle: "custom",
       effectLevel: "balanced",
     });
 
     expect(contract.mode).toBe("custom_figma_grade");
-    expect(contract.packages).toEqual(["framer-motion", "lucide-react"]);
-    expect(contract.profile).toBeNull();
+    expect(contract.packages).toEqual(["gsap", "motion", "lenis", "lucide-react"]);
     expect(contract.motion_css).toBeNull();
+    if (contract.mode === "custom_figma_grade") {
+      expect(contract.profile.tier).toBe("custom-modern");
+      expect(contract.profile.lenis.enabled).toBe(true);
+      expect(contract.profile.gsap_scroll_words.enabled).toBe(true);
+      expect(contract.profile.motion_cards.hoverY).toBe(-3);
+      expect(contract.selectors.headings).toContain('data-vk-reveal="words"');
+      expect(contract.selectors.cards).toContain('data-vk-reveal="card"');
+      expect(contract.required_primitives).toEqual([
+        "MotionProvider",
+        "SplitWordsHeading",
+        "RevealCard",
+        "RevealSection",
+      ]);
+      expect(contract.blueprint_resource_uri).toBe(
+        "vibekit://designkit/craft-guides/motion",
+      );
+    }
   });
 
   it("generates pattern CSS for preset styles and null for custom mode", () => {
@@ -65,7 +90,7 @@ describe("DesignKit -> Task handoff domain contract", () => {
     expect(customCss).toBeNull();
   });
 
-  it("separates 6 preset style rules (gsap+motion+lenis) from Mode Bebas rules (framer-motion+shadcn/ui)", () => {
+  it("gives both 6 preset styles and Mode Bebas unified GSAP+Motion+Lenis web rules while keeping mobile Reanimated isolation", () => {
     const neoRules = buildTaskUiImplementationRules({
       language: "id",
       platforms: ["web"],
@@ -80,7 +105,9 @@ describe("DesignKit -> Task handoff domain contract", () => {
     const joinedNeo = neoRules.join("\n");
     expect(joinedNeo).toContain("gsap + motion + lenis");
     expect(joinedNeo).toContain("Style DNA asli 1. Neo Brutalism");
-    expect(joinedNeo).toContain("JANGAN menggantinya menjadi framer-motion");
+    expect(joinedNeo).toContain("SplitWordsHeading");
+    expect(joinedNeo).toContain("RevealCard");
+    expect(joinedNeo).toContain("vibekit://designkit/craft-guides/motion");
     expect(joinedNeo).toContain("get_task_design");
 
     const customRules = buildTaskUiImplementationRules({
@@ -89,15 +116,18 @@ describe("DesignKit -> Task handoff domain contract", () => {
       designPlatform: "web",
       isCustomStyle: true,
       styleName: "Bebas (Arahan & Referensi)",
-      effectLevel: "balanced",
-      motionPackages: ["framer-motion", "lucide-react"],
+      effectLevel: "calm",
+      motionPackages: ["gsap", "motion", "lenis", "lucide-react"],
       pageKey: "kasir",
     });
     const joinedCustom = customRules.join("\n");
     expect(joinedCustom).toContain("Mode Bebas / Setara Figma");
-    expect(joinedCustom).toContain("'framer-motion'");
+    expect(joinedCustom).toContain("gsap + motion + lenis");
+    expect(joinedCustom).toContain("SplitWordsHeading");
+    expect(joinedCustom).toContain("RevealCard");
+    expect(joinedCustom).toContain("MotionProvider");
+    expect(joinedCustom).toContain("vibekit://designkit/craft-guides/motion");
     expect(joinedCustom).toContain("shadcn/ui");
-    expect(joinedCustom).not.toContain("lenis");
 
     const mobileRules = buildTaskUiImplementationRules({
       language: "en",
@@ -112,12 +142,28 @@ describe("DesignKit -> Task handoff domain contract", () => {
     expect(mobileRules.join("\n")).not.toContain("lenis");
   });
 
-  it("identifies foundation/theme setup tasks while excluding pure backend tasks", () => {
+  it("identifies foundation/theme and shared UI component/page tasks while excluding pure backend tasks", () => {
     expect(
       isThemeOrFoundationTask({
         key: "T-001",
         title: "Setup proyek dan tema global",
         description: "Inisialisasi app shell dan token warna.",
+        isFirstTask: false,
+      }),
+    ).toBe(true);
+    expect(
+      isThemeOrFoundationTask({
+        key: "T-002",
+        title: "Bangun komponen Navbar & ProductCard dengan animasi",
+        description: "Komponen bersama header dan kartu produk.",
+        isFirstTask: false,
+      }),
+    ).toBe(true);
+    expect(
+      isThemeOrFoundationTask({
+        key: "T-004",
+        title: "Buat halaman Katalog Produk",
+        description: "Tampilkan grid kartu produk dan filter.",
         isFirstTask: false,
       }),
     ).toBe(true);
@@ -131,6 +177,14 @@ describe("DesignKit -> Task handoff domain contract", () => {
     ).toBe(false);
     expect(
       isThemeOrFoundationTask({
+        key: "T-005",
+        title: "Migrasi tabel database PostgreSQL orders",
+        description: "Tambahkan index dan migration SQL.",
+        isFirstTask: false,
+      }),
+    ).toBe(false);
+    expect(
+      isThemeOrFoundationTask({
         key: "T-001",
         title: "Inisialisasi skema DB",
         description: "Setup tabel awal.",
@@ -139,7 +193,7 @@ describe("DesignKit -> Task handoff domain contract", () => {
     ).toBe(true);
   });
 
-  it("builds foundation design rules for preset styles vs Mode Bebas", () => {
+  it("builds unified foundation design rules (MotionProvider, SplitWordsHeading, RevealCard, RevealSection) for preset styles and Mode Bebas", () => {
     const neoFoundation = buildFoundationDesignRules({
       language: "id",
       isCustomStyle: false,
@@ -150,24 +204,47 @@ describe("DesignKit -> Task handoff domain contract", () => {
     }).join("\n");
     expect(neoFoundation).toContain("gsap, motion, lenis");
     expect(neoFoundation).toContain("shared_css, pattern_css, motion_css");
+    expect(neoFoundation).toContain("SplitWordsHeading");
+    expect(neoFoundation).toContain("RevealCard");
+    expect(neoFoundation).toContain("vibekit://designkit/craft-guides/motion");
 
     const customFoundation = buildFoundationDesignRules({
       language: "en",
       isCustomStyle: true,
       styleName: "Bebas (Arahan & Referensi)",
-      motionPackages: ["framer-motion", "lucide-react"],
+      motionPackages: ["gsap", "motion", "lenis", "lucide-react"],
       hasSharedCss: true,
       hasPatternCss: false,
     }).join("\n");
-    expect(customFoundation).toContain("framer-motion, lucide-react");
-    expect(customFoundation).toContain("MotionConfig / framer-motion");
+    expect(customFoundation).toContain("gsap, motion, lenis, lucide-react");
+    expect(customFoundation).toContain("MotionProvider");
+    expect(customFoundation).toContain("SplitWordsHeading");
+    expect(customFoundation).toContain("RevealCard");
+    expect(customFoundation).toContain("RevealSection");
+    expect(customFoundation).toContain("vibekit://designkit/craft-guides/motion");
+
+    const mobileFoundation = buildFoundationDesignRules({
+      language: "id",
+      platforms: ["mobile"],
+      designPlatform: "mobile",
+      isCustomStyle: true,
+      styleName: "Bebas (Arahan & Referensi)",
+      motionPackages: ["gsap", "motion", "lenis", "lucide-react"],
+      hasSharedCss: true,
+      hasPatternCss: false,
+    }).join("\n");
+    expect(mobileFoundation).toContain("React Native / Expo");
+    expect(mobileFoundation).not.toContain("SplitWordsHeading");
+    expect(mobileFoundation).not.toContain("lenis");
   });
 
   it("keeps create_tasks instructions synced for with-DesignKit vs without-DesignKit projects", () => {
     const idWithDesign = ID_INSTRUCTIONS.prdReadyForTasksSteps(true).join("\n");
     expect(idWithDesign).toContain("motion_stack");
     expect(idWithDesign).toContain("gsap + motion + lenis");
-    expect(idWithDesign).toContain("framer-motion");
+    expect(idWithDesign).toContain("SplitWordsHeading");
+    expect(idWithDesign).toContain("RevealCard");
+    expect(idWithDesign).toContain("vibekit://designkit/craft-guides/motion");
 
     const idNoDesign = ID_INSTRUCTIONS.prdReadyForTasksSteps(false).join("\n");
     expect(idNoDesign).not.toContain("get_task_design");
@@ -175,6 +252,9 @@ describe("DesignKit -> Task handoff domain contract", () => {
 
     const enWithDesign = EN_INSTRUCTIONS.prdReadyForTasksSteps(true).join("\n");
     expect(enWithDesign).toContain("motion_stack.packages");
+    expect(enWithDesign).toContain("SplitWordsHeading");
+    expect(enWithDesign).toContain("RevealCard");
+    expect(enWithDesign).toContain("vibekit://designkit/craft-guides/motion");
     expect(enWithDesign).toContain("pages[].sections/states");
 
     const parsed = getTaskDesignSchema.safeParse({

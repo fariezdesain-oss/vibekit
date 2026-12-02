@@ -32,7 +32,10 @@ import {
   buildCrudPatternsContract,
   buildEffectBudgetForStyle,
 } from "@/design/styles/kit/contract";
-import { buildMotionStackContract } from "@/design/styles/kit/motion-stack";
+import {
+  buildCustomMotionStackContract,
+  buildMotionStackContract,
+} from "@/design/styles/kit/motion-stack";
 import { resolveStyleKit, STYLE_KIT_VERSION } from "@/design/styles/kit/registry";
 import { projectIdInputSchema } from "@/lib/schemas/project";
 import {
@@ -212,6 +215,7 @@ export const getNextDesignWorkTool: McpToolDefinition<
             name: "Bebas (Arahan & Referensi)",
             mode: "reference_driven",
             kit: null,
+            motion_stack: buildCustomMotionStackContract(effectiveEffectLevel),
             reference_resource_uri: `vibekit://project/${summary.project.id}/design/style-reference`,
           }
         : {

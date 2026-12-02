@@ -4,6 +4,7 @@ import {
 } from "@/design/craft-contract";
 import { listCraftGuideResourceUris } from "@/design/craft-guides";
 import type { DesignTokens } from "@/design/foundations/catalog";
+import { REQUIRED_MOTION_PRIMITIVES } from "@/design/motion/react-primitives-guide";
 import {
   buildInteractiveStyleCss,
   renderKitCss,
@@ -17,7 +18,11 @@ import {
   type DesignUiStyleSelection,
 } from "@/design/styles/catalog";
 import { renderMotionKitCss } from "@/design/styles/kit/motion";
-import { buildMotionStackContract } from "@/design/styles/kit/motion-stack";
+import {
+  buildCustomMotionStackContract,
+  buildMotionStackContract,
+  type MotionStackContract,
+} from "@/design/styles/kit/motion-stack";
 import { resolveStyleKit } from "@/design/styles/kit/registry";
 import { renderBackgroundPatternCss } from "@/design/styles/pattern-css";
 import type {
@@ -40,19 +45,26 @@ export interface DesignTaskMotionSelectors {
   buttons: string;
 }
 
+const MOTION_BLUEPRINT_RESOURCE_URI = listCraftGuideResourceUris().motion;
+
 export type DesignTaskMotionContract =
   | {
       mode: "style_kit";
       packages: readonly ["gsap", "motion", "lenis"];
-      profile: ReturnType<typeof buildMotionStackContract>;
+      profile: MotionStackContract;
       motion_css: string;
       selectors: DesignTaskMotionSelectors;
+      required_primitives: readonly string[];
+      blueprint_resource_uri: string;
     }
   | {
       mode: "custom_figma_grade";
-      packages: readonly ["framer-motion", "lucide-react"];
-      profile: null;
+      packages: readonly ["gsap", "motion", "lenis", "lucide-react"];
+      profile: MotionStackContract;
       motion_css: null;
+      selectors: DesignTaskMotionSelectors;
+      required_primitives: readonly string[];
+      blueprint_resource_uri: string;
       figma_grade_guidance: string;
     };
 
@@ -67,32 +79,43 @@ const RUNTIME_SELECTORS: DesignTaskMotionSelectors = {
 };
 
 const THEME_FOUNDATION_TASK_RE =
-  /\b(setup|init|fondasi|foundation|tema|theme|token|style|styling|desain|design|layout|shell|motion|animasi|animation|font|typography)\b/i;
+  /\b(setup|init|fondasi|foundation|tema|theme|token|style|styling|desain|design|layout|shell|motion|animasi|animation|font|typography|komponen|component|navbar|sidebar|header|footer|modal|dialog|card|halaman|page|frontend|tampilan|ui)\b/i;
+
+const PURE_BACKEND_TASK_RE =
+  /\b(api|endpoint|route handler|migrasi|migration|schema|skema|database|postgresql|postgres|drizzle|sql|webhook|cron|worker|seed|seeder)\b/i;
+
+const EXPLICIT_UI_SCOPE_RE =
+  /\b(ui|frontend|halaman|page|komponen|component|navbar|sidebar|header|footer|modal|dialog|card|layout|shell|tema|theme|tampilan)\b/i;
 
 export function buildDesignMotionContractForTask(params: {
   uiStyle: DesignUiStyleSelection | string | null | undefined;
   effectLevel?: DesignEffectLevel;
 }): DesignTaskMotionContract {
+  const level = params.effectLevel ?? "balanced";
   if (isCustomDesignUiStyle(params.uiStyle)) {
     return {
       mode: "custom_figma_grade",
-      packages: ["framer-motion", "lucide-react"],
-      profile: null,
+      packages: ["gsap", "motion", "lenis", "lucide-react"],
+      profile: buildCustomMotionStackContract(level),
       motion_css: null,
+      selectors: RUNTIME_SELECTORS,
+      required_primitives: REQUIRED_MOTION_PRIMITIVES,
+      blueprint_resource_uri: MOTION_BLUEPRINT_RESOURCE_URI,
       figma_grade_guidance:
-        "Mode Bebas kualitas Figma: gunakan framer-motion untuk entrance halus, hover/tap micro-interaction tombol/kartu, serta transisi modal/tab dengan menghormati prefers-reduced-motion.",
+        "Mode Bebas kualitas Figma: gunakan stack terpadu gsap (ScrollTrigger per kata via SplitWordsHeading), motion/react (inView + hover kartu/komponen via RevealCard & RevealSection), lenis (via MotionProvider saat aktif), dan lucide-react dengan menghormati prefers-reduced-motion.",
     };
   }
 
   const styleDef = resolveDesignUiStyleBySlug(params.uiStyle);
   const kit = resolveStyleKit(styleDef.slug);
-  const level = params.effectLevel ?? "balanced";
   return {
     mode: "style_kit",
     packages: ["gsap", "motion", "lenis"],
     profile: buildMotionStackContract(kit.slug, level),
     motion_css: renderMotionKitCss(kit.motion, kit.dials.motion),
     selectors: RUNTIME_SELECTORS,
+    required_primitives: REQUIRED_MOTION_PRIMITIVES,
+    blueprint_resource_uri: MOTION_BLUEPRINT_RESOURCE_URI,
   };
 }
 
@@ -220,7 +243,11 @@ export function isThemeOrFoundationTask(task: {
     return true;
   }
   if (task.isFirstTask) return true;
-  return THEME_FOUNDATION_TASK_RE.test(`${task.title} ${task.description}`);
+  const text = `${task.title} ${task.description}`;
+  if (PURE_BACKEND_TASK_RE.test(text) && !EXPLICIT_UI_SCOPE_RE.test(text)) {
+    return false;
+  }
+  return THEME_FOUNDATION_TASK_RE.test(text);
 }
 
 export function buildTaskUiImplementationRules(params: {
@@ -249,18 +276,19 @@ export function buildTaskUiImplementationRules(params: {
     (params.platforms.length === 0 || platformsIncludesWeb(params.platforms));
 
   if (isWeb) {
+    const primitivesList = REQUIRED_MOTION_PRIMITIVES.join(", ");
     if (params.isCustomStyle) {
       rules.push(
         isEn
-          ? "Web UI Standard (Mode Bebas / Figma-grade, unless PRD/template sets a non-React stack like Astro/Flutter): build with React Functional Components + TypeScript, Tailwind CSS exclusively, 'lucide-react' icons, 'framer-motion' for smooth transitions and micro-interactions (respecting prefers-reduced-motion), and clean shadcn/ui-style components faithfully matching DESIGN.md layout, typography, shared_css, and --vk-* tokens."
-          : "Standar Implementasi UI Web (Mode Bebas / Setara Figma, kecuali PRD/template menetapkan stack non-React seperti Astro/Flutter): gunakan React Functional Components + TypeScript, styling eksklusif Tailwind CSS, ikon 'lucide-react', animasi halus & micro-interactions dari 'framer-motion' (hormati prefers-reduced-motion), serta komponen bersih bergaya shadcn/ui (border rapi, kontras tinggi, dukungan dark/light) sambil menerjemahkan tata letak, typography, shared_css, dan token --vk-* dari DESIGN.md secara setia.",
+          ? `Web UI & Motion Standard (Mode Bebas / Figma-grade, effect_level="${params.effectLevel}"): build with React Functional Components + TypeScript, Tailwind CSS, 'lucide-react' icons, and shadcn/ui-style components faithfully matching DESIGN.md. Wire gsap + motion + lenis via ${primitivesList} per ${MOTION_BLUEPRINT_RESOURCE_URI} (GSAP + ScrollTrigger word-by-word heading reveals, motion/react whileInView + whileHover on every card/component including micro-hover in calm mode, Lenis smooth scroll when enabled, respecting prefers-reduced-motion; never rely on static data-vk-* attributes alone or root document.querySelectorAll).`
+          : `Standar Implementasi UI & Motion Web (Mode Bebas / Setara Figma, effect_level="${params.effectLevel}"): gunakan React Functional Components + TypeScript, Tailwind CSS, ikon 'lucide-react', dan komponen bersih bergaya shadcn/ui yang setia pada DESIGN.md. Pasang stack terpadu gsap + motion + lenis lewat primitif ${primitivesList} sesuai blueprint ${MOTION_BLUEPRINT_RESOURCE_URI} (GSAP + ScrollTrigger judul per kata, motion/react whileInView + whileHover pada setiap card/komponen termasuk micro-hover pada mode calm, Lenis smooth scroll bila aktif, hormati prefers-reduced-motion; jangan hanya menempel atribut data-vk-* statis atau document.querySelectorAll satu kali).`,
       );
     } else {
       const pkgs = params.motionPackages.join(" + ");
       rules.push(
         isEn
-          ? `Web UI & Motion Standard (${params.styleName} Style Kit, effect_level="${params.effectLevel}"): install and wire ${pkgs} according to context.design.motion_stack.profile (scroll words reveal with GSAP ScrollTrigger, card/button inView & tactile hover/press with Motion, smooth scroll with Lenis when enabled, respecting prefers-reduced-motion). Preserve authentic ${params.styleName} Style DNA (borders, hard/soft shadows, radius, typography, pattern_css, motion_css) at Figma-grade production quality — do NOT replace its motion or aesthetics with framer-motion or default shadcn/ui rounded styling.`
-          : `Standar UI & Motion Web (Gaya ${params.styleName}, effect_level="${params.effectLevel}"): pasang dan aktifkan ${pkgs} sesuai parameter context.design.motion_stack.profile (reveal judul GSAP ScrollTrigger, animasi inView & hover/press kartu/tombol Motion, smooth scroll Lenis bila aktif, hormati prefers-reduced-motion). Pertahankan Style DNA asli ${params.styleName} (border, shadow khas, radius, typography, pattern_css, motion_css) dengan kualitas produksi setara Figma — JANGAN menggantinya menjadi framer-motion atau menimpa estetika kit dengan styling bawaan shadcn/ui.`,
+          ? `Web UI & Motion Standard (${params.styleName} Style Kit, effect_level="${params.effectLevel}"): install and wire ${pkgs} via ${primitivesList} per ${MOTION_BLUEPRINT_RESOURCE_URI} according to context.design.motion_stack.profile (scroll words reveal with GSAP ScrollTrigger, card/button whileInView & hover/press with Motion including micro-hover in calm mode, smooth scroll with Lenis when enabled, respecting prefers-reduced-motion). Preserve authentic ${params.styleName} Style DNA (borders, hard/soft shadows, radius, typography, pattern_css, motion_css) at Figma-grade production quality — do NOT replace Style Kit aesthetics with default shadcn/ui rounded styling.`
+          : `Standar UI & Motion Web (Gaya ${params.styleName}, effect_level="${params.effectLevel}"): pasang dan aktifkan ${pkgs} lewat primitif ${primitivesList} sesuai blueprint ${MOTION_BLUEPRINT_RESOURCE_URI} dan parameter context.design.motion_stack.profile (reveal judul per kata GSAP ScrollTrigger, whileInView & hover/press setiap card/komponen Motion termasuk micro-hover pada mode calm, smooth scroll Lenis bila aktif, hormati prefers-reduced-motion). Pertahankan Style DNA asli ${params.styleName} (border, shadow khas, radius, typography, pattern_css, motion_css) setara kualitas Figma — JANGAN menimpa estetika kit dengan styling bawaan shadcn/ui.`,
       );
     }
   } else if (params.designPlatform === "mobile") {
@@ -316,6 +344,8 @@ function platformsIncludesWeb(platforms: readonly string[]): boolean {
 
 export function buildFoundationDesignRules(params: {
   language?: string | null;
+  platforms?: readonly string[];
+  designPlatform?: string;
   isCustomStyle: boolean;
   styleName: string;
   motionPackages: readonly string[];
@@ -325,6 +355,10 @@ export function buildFoundationDesignRules(params: {
   referenceCount?: number;
 }): string[] {
   const isEn = params.language === "en";
+  const isMobileOnly =
+    params.designPlatform === "mobile" ||
+    (Boolean(params.platforms?.length) &&
+      !platformsIncludesWeb(params.platforms!));
   const pkgs = params.motionPackages.join(", ");
   const extras = [
     params.hasSharedCss ? "shared_css" : null,
@@ -334,13 +368,41 @@ export function buildFoundationDesignRules(params: {
     .filter(Boolean)
     .join(", ");
 
+  if (isMobileOnly) {
+    if (isEn) {
+      const mobileOut = [
+        `This project uses DesignKit (${params.isCustomStyle ? "Mode Bebas / Figma-grade" : params.styleName}) targeting Mobile. Because this is a foundation/theme setup task, context.design_foundation is attached automatically.`,
+        "Translate --vk-* color/spacing/radius tokens and typography into React Native / Expo theme constants and install native UI/motion packages (e.g., lucide-react-native, react-native-reanimated).",
+        "Create reusable React Native / Expo layout, button, card, and native transition primitives (respecting system reduced-motion settings) ready for upcoming mobile screens.",
+      ];
+      if (params.referenceCount && params.referenceCount > 0) {
+        mobileOut.push(
+          `Inspect the ${params.referenceCount} visual/brief reference(s) via get_task_design include=["references"] while setting up native theme tokens and shell primitives.`,
+        );
+      }
+      return mobileOut;
+    }
+
+    const mobileOut = [
+      `Project ini memakai DesignKit (${params.isCustomStyle ? "Mode Bebas / Setara Figma" : `Gaya ${params.styleName}`}) untuk target Mobile. Karena ini task setup/fondasi tema, context.design_foundation disertakan otomatis.`,
+      "Terjemahkan token warna/spasi/radius --vk-* dan typography ke konstanta tema React Native / Expo serta pasang paket UI/animasi native (misalnya lucide-react-native, react-native-reanimated).",
+      "Siapkan primitif shell, tombol, kartu, dan transisi native React Native / Expo yang menghormati pengaturan reduced-motion sistem agar seluruh layar mobile berikutnya konsisten.",
+    ];
+    if (params.referenceCount && params.referenceCount > 0) {
+      mobileOut.push(
+        `Tinjau ${params.referenceCount} file referensi visual/brief lewat get_task_design include=["references"] agar token dan tata letak awal selaras dengan arahan referensi.`,
+      );
+    }
+    return mobileOut;
+  }
+
+  const primitivesList = REQUIRED_MOTION_PRIMITIVES.join(", ");
+
   if (isEn) {
     const out = [
-      `This project uses DesignKit (${params.isCustomStyle ? "Mode Bebas / Figma-grade" : params.styleName}). Because this is a foundation/theme setup task, context.design_foundation is attached automatically.`,
+      `This project uses DesignKit (${params.isCustomStyle ? "Mode Bebas / Figma-grade" : params.styleName}). Because this is a foundation/theme/shared-UI setup task, context.design_foundation is attached automatically.`,
       `Install animation & icon dependencies (${pkgs}) in package.json, load the configured Google Fonts (typography), and include --vk-* CSS variables${extras ? ` plus ${extras}` : ""} in global styles.`,
-      params.isCustomStyle
-        ? "Create reusable MotionConfig / framer-motion entrance & modal transition helpers respecting prefers-reduced-motion and clean shared layout primitives ready for upcoming UI tasks."
-        : `Create the shared ${params.styleName} motion provider/helpers (GSAP + ScrollTrigger, Motion inView/hover, Lenis smooth scroll with prefers-reduced-motion guard) and reusable layout/button/card primitives so all UI pages inherit the exact Style Kit motion and feel.`,
+      `Read ${MOTION_BLUEPRINT_RESOURCE_URI} and create the shared React StrictMode-safe motion primitives (${primitivesList}) in src/components/motion/ wrapping GSAP + ScrollTrigger, motion/react whileInView + whileHover, Lenis smooth scroll, and prefers-reduced-motion guards so all UI pages & cards inherit unified animations out of the box.`,
     ];
     if (params.kitCssResourceUri && !params.isCustomStyle) {
       out.push(
@@ -356,11 +418,9 @@ export function buildFoundationDesignRules(params: {
   }
 
   const out = [
-    `Project ini memakai DesignKit (${params.isCustomStyle ? "Mode Bebas / Setara Figma" : `Gaya ${params.styleName}`}). Karena ini task setup/fondasi tema, context.design_foundation disertakan otomatis.`,
+    `Project ini memakai DesignKit (${params.isCustomStyle ? "Mode Bebas / Setara Figma" : `Gaya ${params.styleName}`}). Karena ini task setup/fondasi/komponen UI, context.design_foundation disertakan otomatis.`,
     `Pasang dependensi animasi (${pkgs}) di package.json, muat Google Fonts sesuai typography, serta pasang variabel CSS --vk-*${extras ? ` beserta ${extras}` : ""} di stylesheet global.`,
-    params.isCustomStyle
-      ? "Siapkan utilitas/komponen dasar framer-motion (entrance, hover/tap, dialog transition, serta prefers-reduced-motion) dan layout/primitif UI bergaya shadcn/ui yang siap dipakai seluruh halaman berikutnya."
-      : `Siapkan provider/utilitas motion ${params.styleName} (GSAP + ScrollTrigger, Motion inView/hover, Lenis smooth scroll lengkap dengan guard prefers-reduced-motion) serta shell/komponen dasar agar seluruh task halaman UI langsung memiliki efek gerak dan estetika kit yang utuh.`,
+    `Baca blueprint ${MOTION_BLUEPRINT_RESOURCE_URI} lalu bangun/pakai 4 primitif motion React StrictMode-safe (${primitivesList}) di src/components/motion/ (GSAP + ScrollTrigger per kata, motion/react whileInView + whileHover pada card/komponen, Lenis smooth scroll, dan guard prefers-reduced-motion) agar seluruh halaman & komponen langsung punya animasi seragam.`,
   ];
   if (params.kitCssResourceUri && !params.isCustomStyle) {
     out.push(

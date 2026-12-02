@@ -4,7 +4,10 @@ import {
   CRAFT_REVISION_PRESETS,
 } from "@/design/comment-api";
 import { buildRevisionPresetGuidance } from "@/design/craft-contract";
-import { CRAFT_GUIDE_TOPICS } from "@/design/craft-guides";
+import {
+  CRAFT_GUIDE_TOPICS,
+  getCraftGuideMarkdown,
+} from "@/design/craft-guides";
 import { DEFAULT_DESIGN_FOUNDATIONS } from "@/design/foundations/catalog";
 
 const PROJECT_ID = "11111111-1111-4111-8111-111111111111";
@@ -382,5 +385,38 @@ describe("DesignKit Craft Guides MCP, Tool Contracts, & Impeccable Revision Pres
     expect(checklistJoined).toContain("Preset [Audit]");
     expect(checklistJoined).toContain("vibekit://designkit/craft-guides/layout");
     expect(checklistJoined).toContain("vibekit://designkit/craft-guides/a11y");
+  });
+
+  it("includes StrictMode-safe React/Next.js motion primitives blueprint in vibekit://designkit/craft-guides/motion", async () => {
+    const md = getCraftGuideMarkdown("motion");
+    expect(md).toBeTruthy();
+
+    const resourceRes = await readDesignKitResource(
+      "vibekit://designkit/craft-guides/motion",
+      makeCtx().auth,
+    );
+    const resourceText = resourceRes.contents[0]?.text ?? "";
+    expect(resourceText).toBe(md);
+
+    for (const token of [
+      "MotionProvider",
+      "SplitWordsHeading",
+      "RevealCard",
+      "RevealSection",
+      "refreshKey",
+      "gsap.registerPlugin(ScrollTrigger)",
+      "gsap.context",
+      "ctx.revert()",
+      "usePathname",
+      "ScrollTrigger.refresh()",
+      "whileInView",
+      "amount: 0.12",
+      "whileHover",
+      "useReducedMotion",
+      "(hover: hover) and (pointer: fine)",
+      "document.querySelectorAll",
+    ]) {
+      expect(resourceText).toContain(token);
+    }
   });
 });
