@@ -6,7 +6,7 @@ export default function manifest(): MetadataRoute.Manifest {
     short_name: "VibeKit",
     description:
       "Platform pemandu vibecoding untuk mengubah ide aplikasi menjadi struktur fitur, PRD, desain UI, dan daftar task siap dikerjakan agent via MCP.",
-    start_url: "/app",
+    start_url: "/",
     scope: "/",
     display: "standalone",
     lang: "id",

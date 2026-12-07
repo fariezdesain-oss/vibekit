@@ -10,7 +10,7 @@ describe("VibeKit PWA manifest, icons, and service worker", () => {
     const data = manifest();
     expect(data.short_name).toBe("VibeKit");
     expect(data.display).toBe("standalone");
-    expect(data.start_url).toBe("/app");
+    expect(data.start_url).toBe("/");
     expect(data.scope).toBe("/");
     expect(data.icons).toEqual(
       expect.arrayContaining([
