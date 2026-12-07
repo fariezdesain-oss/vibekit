@@ -1,9 +1,11 @@
+import { buildMcpMediaAssetPayload } from "@/core/design-media";
 import { buildMcpReferencePayload } from "@/core/design-references";
 import { buildMcpProjectAttachmentPayload } from "@/core/project-attachments";
 import { getMaxDesignPagesForPlatform } from "@/core/design-plan-validator";
 import { assertAllowedDesignStage } from "@/core/design-state";
 import { EMPTY_DESIGN_SYNC_STATE } from "@/core/sync-state";
 import { resolveDesignFoundationBySlug } from "@/db/repositories/design-foundations-repo";
+import { listDesignMediaAssetMetaForProject } from "@/db/repositories/design-media-repo";
 import { getDesignProjectSummaryForUser } from "@/db/repositories/design-projects-repo";
 import { listDesignReferencesForProject } from "@/db/repositories/design-references-repo";
 import { getProjectStructure } from "@/db/repositories/features-repo";
@@ -15,6 +17,11 @@ import {
 } from "@/design/craft-contract";
 import { listCraftGuideResourceUris } from "@/design/craft-guides";
 import { buildResolvedDesignArtifacts } from "@/design/resolved-artifacts";
+import {
+  buildPluginContractPromptLines,
+  listDesignPlugins,
+  normalizeDesignPluginIds,
+} from "@/design/plugins/registry";
 import {
   MAX_CONTEXT_TECH_PRD_CHARS,
   slicePrdExcerpt,
@@ -86,7 +93,7 @@ export const getDesignContextTool: McpToolDefinition<
     }
 
     const design = summary.design!;
-    const [foundation, prdData, structureData, references, ideaAttachments] =
+    const [foundation, prdData, structureData, references, ideaAttachments, mediaAssets] =
       await Promise.all([
         design.foundationSlug
           ? resolveDesignFoundationBySlug(design.foundationSlug)
@@ -95,6 +102,7 @@ export const getDesignContextTool: McpToolDefinition<
         getProjectStructure(ctx.auth.userId, summary.project.id),
         listDesignReferencesForProject(ctx.auth.userId, summary.project.id),
         listProjectAttachmentsForProject(ctx.auth.userId, summary.project.id),
+        listDesignMediaAssetMetaForProject(ctx.auth.userId, summary.project.id),
       ]);
 
     if (design.foundationSlug && !foundation) {
@@ -158,6 +166,20 @@ export const getDesignContextTool: McpToolDefinition<
     ].slice(0, 6);
     const customPalette = design.tokensOverride?.customPalette ?? null;
     const sharedCss = design.tokensOverride?.sharedCss ?? null;
+    const enabledPlugins = normalizeDesignPluginIds(
+      design.tokensOverride?.enabledPlugins,
+    );
+    const activePlugins = listDesignPlugins().filter((p) =>
+      enabledPlugins.includes(p.id),
+    );
+    const pluginContractLines = buildPluginContractPromptLines(
+      enabledPlugins,
+      summary.project.language,
+    );
+    const sandboxMode =
+      isCustomStyle && design.tokensOverride?.sandboxMode === "open_sandbox"
+        ? "open_sandbox"
+        : "standard";
     const sharedCssClasses = sharedCss ? extractCssClassNames(sharedCss) : [];
     const activeTypography = {
       display: extractPrimaryFontName(
@@ -226,9 +248,30 @@ export const getDesignContextTool: McpToolDefinition<
         curated_fonts: listCuratedGoogleFontsByRole(),
         shared_css: sharedCss,
         shared_css_classes: sharedCssClasses,
+        enabled_plugins: activePlugins.map((p) => ({
+          id: p.id,
+          name: p.name,
+          directives: p.directives,
+          example_markup: p.exampleMarkup,
+        })),
+        plugin_catalog: listDesignPlugins().map((p) => ({
+          id: p.id,
+          name: p.name,
+          category: p.category,
+          directives: p.directives,
+        })),
+        plugin_contract: pluginContractLines,
+        sandbox_mode: sandboxMode,
+        sandbox_dependencies:
+          sandboxMode === "open_sandbox"
+            ? (design.tokensOverride?.sandboxDependencies ?? {})
+            : null,
         shared_css_guidance: isCustomStyle
           ? "Anda dapat mendefinisikan shared_css & typography lewat save_design_plan agar Header/Navbar/Sidebar/Card/Button identik di semua halaman seperti Master Components Figma. Kelas shared_css otomatis disuntikkan via #vk-shared."
           : "Opsional definisikan shared_css untuk komponen tata letak bersama (shell, topbar, sidebar, kartu khusus) & typography override di save_design_plan tanpa menghilangkan DNA asli Style Kit.",
+        media_assets: buildMcpMediaAssetPayload(mediaAssets),
+        media_assets_guidance:
+          "Jika media_assets tidak kosong, gunakan URL `vk-asset://<slug>` di `<img src=\"vk-asset://...\" alt=\"...\" width=\"...\" height=\"...\">` atau `url(vk-asset://...)` agar gambar proyek tampil nyata di iframe preview & ikut diekspor ke assets/ pada ZIP.",
         references: mergedReferences,
         references_guidance: isCustomStyle
           ? foundation

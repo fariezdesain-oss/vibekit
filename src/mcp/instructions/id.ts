@@ -2,14 +2,22 @@ import { stageAtLeast } from "@/core/state-machine";
 import type { InstructionPack } from "./types";
 
 export const ID_INSTRUCTIONS: InstructionPack = {
-  startProjectSteps: (projectId: string, options?: { hasAttachments?: boolean }) => [
+  startProjectSteps: (
+    projectId: string,
+    options?: { hasAttachments?: boolean; authEnforced?: boolean },
+  ) => [
     `Tulis file .vibekit/project.json di root repo berisi {"project_id":"${projectId}"}.`,
     ...(options?.hasAttachments
       ? [
           "User melampirkan file referensi Ide (lihat idea_attachments dan blok gambar di respons ini). Baca seluruh dokumen & gambar tersebut terlebih dahulu sebelum menyusun pertanyaan, dan jangan tanyakan ulang detail yang sudah tertulis jelas di lampiran.",
         ]
       : []),
-    "Buat 6-7 pertanyaan klarifikasi (boleh hingga maksimal 8 jika ide kompleks atau ada pertanyaan domain krusial) dalam bahasa sederhana, mencakup: (a) siapa pengguna/perannya & kebiasaan saat ini (type: text); (b) aksi & tampilan pertama saat membuka aplikasi (single_select, 4-5 opsi); (c) fitur-fitur utama yang diinginkan (multi_select, 4-6 opsi, JANGAN gunakan max_select agar user bebas memilih sebanyak mungkin); (d) alur kerja utama & aturan bisnis khusus sesuai keinginan user (type: text); (e) output, laporan, atau integrasi eksternal yang dibutuhkan seperti cetak/ekspor/notifikasi/offline (multi_select, 4-6 opsi, tanpa max_select); (f) keunggulan & alasan user betah memakai aplikasi ini (multi_select, 4-6 opsi, tanpa max_select); (g) catatan kreativitas bebas, gaya tampilan, atau batasan khusus lainnya (type: text).",
+    ...(options?.authEnforced
+      ? [
+          "Terdeteksi kebutuhan register/login: kebijakan default autentikasi memakai Better Auth (https://better-auth.com/). Pastikan pertanyaan klarifikasi ikut mengonfirmasi metode masuk (Email+Password, OAuth Google/GitHub, verifikasi email, atau pembagian role) tanpa menebak.",
+        ]
+      : []),
+    "Buat 6-8 pertanyaan klarifikasi dalam bahasa sederhana, mencakup: (a) siapa pengguna/perannya & kebiasaan saat ini (type: text); (b) aksi & tampilan pertama saat membuka aplikasi (single_select, 4-5 opsi); (c) fitur-fitur utama yang diinginkan (multi_select, 4-6 opsi, JANGAN gunakan max_select agar user bebas memilih sebanyak mungkin); (d) alur kerja utama & batasan aturan bisnis seperti batas peran/kuota/format pembayaran (type: text); (e) hal apa saja yang TIDAK ingin ada atau sengaja dikecualikan / Non-Goals agar tidak berlebihan (type: text); (f) output, laporan, atau integrasi eksternal yang dibutuhkan seperti cetak/ekspor/notifikasi/offline (multi_select, 4-6 opsi, tanpa max_select); (g) keunggulan, catatan gaya tampilan, atau batasan khusus lainnya (type: text).",
     "Setiap opsi maksimal 40 karakter, spesifik dan relevan dengan ide (bukan generik), dengan allow_other=true agar user bebas menambahkan idenya sendiri.",
     `Panggil save_questions dengan project_id "${projectId}" dan daftar pertanyaan tersebut. Jika user sudah menyebutkan platform, jenis database (local/non_local), atau starter template di teks idea maupun lampiran namun field tersebut masih kosong, Anda dapat sekalian mengisinya lewat parameter opsional platforms, storage_mode, dan template_slug pada save_questions.`,
   ],
@@ -24,12 +32,20 @@ export const ID_INSTRUCTIONS: InstructionPack = {
   ],
   fetchAnswersStep: (projectId: string) =>
     `Panggil get_answers dengan project_id "${projectId}".`,
-  answeredAnswersSteps: (options?: { hasAttachments?: boolean }) => [
+  answeredAnswersSteps: (options?: {
+    hasAttachments?: boolean;
+    authEnforced?: boolean;
+  }) => [
     options?.hasAttachments
       ? "Baca idea, seluruh lampiran Ide (idea_attachments & blok gambar pada get_answers), dan seluruh jawaban user (untuk jawaban yang dilewati, gunakan fakta dari lampiran atau asumsi paling masuk akal)."
       : "Baca idea dan seluruh jawaban user (untuk jawaban yang dilewati, gunakan asumsi paling masuk akal).",
     "Susun 4-8 fitur utama (masing-masing 2-5 sub-fitur) dengan fase 1-4: Fase 1 = fondasi agar produk bisa dipakai pertama kali; Fase 2 = pelengkap fitur inti; Fase 3 = laporan/keamanan/nilai tambah; Fase 4 = penyesuaian & polesan.",
-    "Judul fitur singkat (maks 4 kata), deskripsi satu kalimat, key kebab-case unik. Jangan menambah fitur yang tidak didukung ide, lampiran, atau jawaban user.",
+    "Judul fitur singkat (maks 4 kata), deskripsi satu kalimat, key kebab-case unik. Untuk setiap fitur (WAJIB untuk seluruh fitur Fase 1), isi minimal 1 butir constraints (batasan aturan bisnis/teknis) dan minimal 1 butir non_goals (hal yang DILARANG dibuat di fitur ini). Jangan menambah fitur yang tidak didukung ide, lampiran, atau jawaban user.",
+    ...(options?.authEnforced
+      ? [
+          "Karena fitur autentikasi aktif (Better Auth), cantumkan penggunaan Better Auth pada constraints fitur auth serta larangan membuat hashing password/JWT/tabel sesi manual pada non_goals.",
+        ]
+      : []),
     "Panggil save_structure dengan project_id dan daftar fitur tersebut.",
   ],
   saveStructureNextSteps: (mapUrl?: string, options?: { structureApproved?: boolean }) =>
@@ -45,11 +61,20 @@ export const ID_INSTRUCTIONS: InstructionPack = {
     missing: string[],
     prdUrl?: string,
     designUrl?: string,
-    options?: { prdApproved?: boolean; hasAttachments?: boolean },
+    options?: {
+      prdApproved?: boolean;
+      hasAttachments?: boolean;
+      authEnforced?: boolean;
+    },
   ) =>
     missing.length > 0
       ? [
-          `Lanjutkan menulis bagian PRD berikutnya: "${missing[0]}" menggunakan save_prd_section. Bagian tersisa: ${missing.join(", ")}.`,
+          `Lanjutkan menulis bagian PRD berikutnya: "${missing[0]}" menggunakan save_prd_section. Bagian tersisa: ${missing.join(", ")}. Pastikan bagian "requirements" dan "core_features" memiliki sub-bagian eksplisit "## Batasan" (Constraints) dan "## Non-Goals" (yang tidak boleh dilakukan).`,
+          ...(options?.authEnforced
+            ? [
+                'Kebijakan Auto-Better-Auth aktif: pastikan bagian "tech_stack", "architecture", dan "database_schema" mencantumkan Better Auth (vibekit://guides/better-auth) beserta tabel inti user, session, account, verification.',
+              ]
+            : []),
           ...(options?.hasAttachments
             ? [
                 "Project ini memiliki file lampiran Ide — panggil get_project_attachments bila perlu membaca detail teks dokumen atau gambar referensi asli saat menulis PRD.",
@@ -67,21 +92,31 @@ export const ID_INSTRUCTIONS: InstructionPack = {
           ],
   prdReadyForTasksSteps: (
     hasDesign?: boolean,
-    options?: { hasAttachments?: boolean },
-  ) =>
-    hasDesign
+    options?: { hasAttachments?: boolean; authEnforced?: boolean },
+  ) => {
+    const authTaskRule = options?.authEnforced
+      ? [
+          'WAJIB sertakan task setup Better Auth di Fase 1 (membaca vibekit://guides/better-auth, memasang package better-auth, BETTER_AUTH_SECRET/BETTER_AUTH_URL, skema tabel user/session/account/verification, handler /api/auth/[...all], serta halaman login & register), lengkap dengan out_of_scope melarang auth/JWT manual.',
+        ]
+      : [];
+    return hasDesign
       ? [
           `User sudah menyetujui PRD dan desain DesignKit sudah tersedia! Panggil get_prd, get_structure, dan get_task_design (opsional include=["design_md","tokens","motion","references"] jika ada lampiran teks)${options?.hasAttachments ? ", serta get_project_attachments bila ada spesifikasi/contoh data dari lampiran Ide" : ""} terlebih dahulu untuk membaca DESIGN.md, token --vk-*, typography, shared_css, pattern_css, motion_stack, serta pages[].sections dan pages[].states.`,
           'Pastikan bagian "architecture" PRD memuat kontrak API. Sertakan task setup/tema Fase 1 (boleh memakai feature_key "_foundation" tanpa sub_feature_key) untuk memasang motion_stack.packages (gsap + motion + lenis untuk 6 gaya resmi dan Mode Bebas + lucide-react untuk Mode Bebas), membaca blueprint vibekit://designkit/craft-guides/motion, membangun 4 primitif React StrictMode-safe (MotionProvider, SplitWordsHeading, RevealCard, RevealSection) di src/components/motion/, memasang CSS global (--vk-*, shared_css, motion_css, pattern_css), memuat Google Fonts typography, serta menyiapkan shared layout/navigation shell lintas halaman; lalu pecah fitur berurutan (UI dengan data contoh + design_page_key -> API -> Integrasi UI ke API), key T-001..',
+          ...authTaskRule,
           "Setiap task UI web wajib memiliki acceptance_criteria (1-8 butir) yang memverifikasi seluruh sections, states (empty/loading/error), modal CRUD aksesibel (focus trap + Esc), pemakaian SplitWordsHeading untuk heading per kata + RevealCard (whileInView + whileHover) untuk semua kartu/komponen, serta prefers-reduced-motion sesuai motion_stack.",
           "Aturan depends_on dan lingkup: UI bergantung pada task tema/fondasi; API bergantung pada skema DB; Integrasi bergantung pada UI dan API fitur yang sama. Task non-UI tidak memakai design_page_key. Untuk Mobile (Expo), ikuti token, struktur, dan transisi native, bukan HTML mentah.",
+          "Setiap task implementasi wajib menyertakan out_of_scope (hal yang dilarang ditambah/diubah di luar fitur) serta mematuhi constraints dan non_goals fitur induk.",
           "Panggil create_tasks (maks 100 task per panggilan).",
         ]
       : [
           `User sudah menyetujui PRD! Panggil get_prd dan get_structure${options?.hasAttachments ? " (serta get_project_attachments untuk meninjau file lampiran Ide bila dibutuhkan)" : ""}.`,
+          ...authTaskRule,
           "Pecah menjadi task kecil (~15-60 menit kerja agent per task) dengan pola potongan per fitur (UI dengan data contoh -> API -> Integrasi UI ke API), key T-001.., acceptance_criteria 1-8 butir, dan depends_on yang valid (UI bergantung tema, API bergantung skema DB, Integrasi bergantung UI+API; task pertama fase 1 wajib setup proyek dan boleh memakai feature_key '_foundation' tanpa sub_feature_key; task non-UI tanpa design_page_key; Mobile Expo mengikuti struktur/token).",
+          "Setiap task implementasi wajib menyertakan out_of_scope (hal yang dilarang ditambah/diubah di luar fitur) serta mematuhi constraints dan non_goals fitur induk.",
           "Panggil create_tasks (maks 100 task per panggilan).",
-        ],
+        ];
+  },
   prdCompleteWithDoneDesignSteps: (prdUrl, designUrl) => [
     `PRD 7 bagian dan desain di DesignKit (${designUrl}) sudah siap! Beri tahu user untuk meninjau PRD di ${prdUrl}, lalu tekan tombol "Buka Kanban Task".`,
     'Minta user kembali ke sini dan mengetik "lanjut" setelah menekan tombol "Buka Kanban Task". JANGAN memanggil create_tasks sebelum user menyetujui PRD.',
@@ -183,7 +218,7 @@ export const ID_INSTRUCTIONS: InstructionPack = {
     "Jangan mengubah file di luar lingkup task.",
     "Jangan menyimpan rahasia (API key) di kode atau repo.",
     "Commit kecil dengan pesan jelas setelah task selesai.",
-    "Jika persyaratan ambigu, pilih opsi paling sederhana dan tulis asumsinya di summary.",
+    "Hanya pilih asumsi paling sederhana untuk detail teknis kecil (mis. penamaan variabel internal). Jika persyaratan ambigu pada logika bisnis, skema data, hak akses, atau berpotensi melanggar task.out_of_scope / context.feature_boundaries, DILARANG menebak — hentikan lewat fail_task(retryable=false) dengan pertanyaan jelas untuk user.",
   ],
   noNextTaskSteps: (reason) => {
     switch (reason) {

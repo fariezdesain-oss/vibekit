@@ -1,4 +1,5 @@
 import { buildMcpCommentAttachmentPayload } from "@/core/design-comment-attachments";
+import { buildMcpMediaAssetPayload } from "@/core/design-media";
 import { buildMcpReferencePayload } from "@/core/design-references";
 import { buildMcpProjectAttachmentPayload } from "@/core/project-attachments";
 import {
@@ -6,6 +7,7 @@ import {
   resolveDesignPagePlatform,
 } from "@/core/design-state";
 import { resolveDesignFoundationBySlug } from "@/db/repositories/design-foundations-repo";
+import { listDesignMediaAssetMetaForProject } from "@/db/repositories/design-media-repo";
 import { claimNextDesignWorkTx } from "@/db/repositories/design-pages-repo";
 import { getDesignProjectSummaryForUser } from "@/db/repositories/design-projects-repo";
 import { listDesignReferencesForProject } from "@/db/repositories/design-references-repo";
@@ -19,6 +21,11 @@ import {
 } from "@/design/craft-contract";
 import { listCraftGuideResourceUris } from "@/design/craft-guides";
 import { buildResolvedDesignArtifacts } from "@/design/resolved-artifacts";
+import {
+  buildPluginContractPromptLines,
+  listDesignPlugins,
+  normalizeDesignPluginIds,
+} from "@/design/plugins/registry";
 import { extractCssClassNames } from "@/design/sanitize";
 import { buildDesignWorkContext } from "@/design/work-context";
 import {
@@ -79,7 +86,7 @@ export const getNextDesignWorkTool: McpToolDefinition<
       });
     }
 
-    const [foundation, structureData, prdData, references, ideaAttachments] =
+    const [foundation, structureData, prdData, references, ideaAttachments, mediaAssets] =
       await Promise.all([
         summary.design?.foundationSlug
           ? resolveDesignFoundationBySlug(summary.design.foundationSlug)
@@ -88,6 +95,7 @@ export const getNextDesignWorkTool: McpToolDefinition<
         listPrdForProject(ctx.auth.userId, summary.project.id),
         listDesignReferencesForProject(ctx.auth.userId, summary.project.id),
         listProjectAttachmentsForProject(ctx.auth.userId, summary.project.id),
+        listDesignMediaAssetMetaForProject(ctx.auth.userId, summary.project.id),
       ]);
     if (summary.design?.foundationSlug && !foundation) {
       return formatMcpError({
@@ -140,6 +148,17 @@ export const getNextDesignWorkTool: McpToolDefinition<
     const styleKit = isCustomStyle ? null : resolveStyleKit(uiStyleDef.slug);
     const customPalette = summary.design?.tokensOverride?.customPalette ?? null;
     const sharedCss = summary.design?.tokensOverride?.sharedCss ?? null;
+    const enabledPlugins = normalizeDesignPluginIds(
+      summary.design?.tokensOverride?.enabledPlugins,
+    );
+    const activePlugins = listDesignPlugins().filter((p) =>
+      enabledPlugins.includes(p.id),
+    );
+    const sandboxMode =
+      isCustomStyle &&
+      summary.design?.tokensOverride?.sandboxMode === "open_sandbox"
+        ? "open_sandbox"
+        : "standard";
     const sharedCssClasses = sharedCss ? extractCssClassNames(sharedCss) : [];
     const activeTypography = {
       display: extractPrimaryFontName(
@@ -172,6 +191,21 @@ export const getNextDesignWorkTool: McpToolDefinition<
       typography: activeTypography,
       shared_css: sharedCss,
       shared_css_classes: sharedCssClasses,
+      enabled_plugins: activePlugins.map((p) => ({
+        id: p.id,
+        name: p.name,
+        directives: p.directives,
+        example_markup: p.exampleMarkup,
+      })),
+      plugin_contract: buildPluginContractPromptLines(
+        enabledPlugins,
+        summary.project.language,
+      ),
+      sandbox_mode: sandboxMode,
+      sandbox_dependencies:
+        sandboxMode === "open_sandbox"
+          ? (summary.design?.tokensOverride?.sandboxDependencies ?? {})
+          : null,
       background_pattern: activePattern,
       background_pattern_tone: defaultPatternTone,
       background_pattern_combo: patternCombo,
@@ -318,6 +352,7 @@ export const getNextDesignWorkTool: McpToolDefinition<
       page_platform: pagePlatform,
       page_surface_mode: pageSurfaceMode,
       design_read: summary.design?.tokensOverride?.designRead ?? null,
+      media_assets: buildMcpMediaAssetPayload(mediaAssets),
     };
     const pagePattern = resolveEffectivePagePattern({
       uiStyle: isCustomStyle ? "custom" : uiStyleDef.slug,

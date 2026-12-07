@@ -106,6 +106,7 @@ export const getTaskDesignTool: McpToolDefinition<typeof getTaskDesignSchema> =
         ? buildDesignMotionContractForTask({
             uiStyle: uiStyleSelection,
             effectLevel,
+            enabledPlugins: summary.design.tokensOverride?.enabledPlugins ?? null,
           })
         : undefined;
       const projectPatternCss = include.has("motion")
@@ -171,6 +172,14 @@ export const getTaskDesignTool: McpToolDefinition<typeof getTaskDesignSchema> =
           guide_resource_uris: guideResourceUris,
           typography: activeTypography,
           shared_css: summary.design.tokensOverride?.sharedCss ?? null,
+          enabled_plugins: summary.design.tokensOverride?.enabledPlugins ?? [],
+          sandbox_mode:
+            isCustomStyle &&
+            summary.design.tokensOverride?.sandboxMode === "open_sandbox"
+              ? "open_sandbox"
+              : "standard",
+          sandbox_dependencies:
+            summary.design.tokensOverride?.sandboxDependencies ?? null,
           status: summary.design.status,
           pages: summary.pages.map((p) => {
             const pPat = resolveEffectivePagePattern({
@@ -212,6 +221,7 @@ export const getTaskDesignTool: McpToolDefinition<typeof getTaskDesignSchema> =
               states: p.states,
               status: p.status,
               version: p.version,
+              has_sandbox_code: Boolean(p.sandboxCode),
               background_pattern: {
                 id: pPat.pattern.id,
                 label: pPat.pattern.label,
@@ -253,8 +263,14 @@ export const getTaskDesignTool: McpToolDefinition<typeof getTaskDesignSchema> =
                   states: targetPage.states,
                   status: targetPage.status,
                   version: targetPage.version,
+                  has_sandbox_code: Boolean(targetPage.sandboxCode),
                   ...(include.has("html")
-                    ? { html: targetPage.html ?? "" }
+                    ? {
+                        html: targetPage.html ?? "",
+                        ...(targetPage.sandboxCode
+                          ? { sandbox_code: targetPage.sandboxCode }
+                          : {}),
+                      }
                     : {}),
                 },
               }

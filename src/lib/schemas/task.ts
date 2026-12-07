@@ -11,6 +11,12 @@ export function isSystemFoundationFeatureKey(key: string): boolean {
   return key === SYSTEM_FOUNDATION_FEATURE_KEY;
 }
 
+export const taskOutOfScopeItemSchema = z
+  .string()
+  .trim()
+  .min(5, "Setiap butir out_of_scope minimal 5 karakter.")
+  .max(200, "Setiap butir out_of_scope maksimal 200 karakter.");
+
 export const taskStatusSchema = z.enum([
   "todo",
   "in_progress",
@@ -50,6 +56,11 @@ export const taskItemInputSchema = z.object({
     )
     .min(1, "Minimal 1 kriteria penerimaan.")
     .max(8, "Maksimal 8 kriteria penerimaan."),
+  out_of_scope: z
+    .array(taskOutOfScopeItemSchema)
+    .max(8, "Maksimal 8 butir out_of_scope per task.")
+    .optional()
+    .default([]),
   depends_on: z
     .array(z.string().trim().regex(TASK_KEY_REGEX))
     .max(20)
@@ -114,6 +125,7 @@ export const dashboardUpdateTaskSchema = z
       .min(1)
       .max(8)
       .optional(),
+    out_of_scope: z.array(taskOutOfScopeItemSchema).max(8).optional(),
     depends_on: z.array(z.string().trim().regex(TASK_KEY_REGEX)).max(20).optional(),
     retryable: z.boolean().optional(),
     design_page_key: kebabKeySchema.nullable().optional(),

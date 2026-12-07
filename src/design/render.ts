@@ -18,6 +18,7 @@ import {
 import { resolveStyleKit } from "@/design/styles/kit/registry";
 import { renderBackgroundPatternCss } from "@/design/styles/pattern-css";
 import { renderSidebarHoverKitCss } from "@/design/styles/kit/sidebar-hover-dna";
+import { resolveVkAssetUrisInHtml } from "@/core/design-media";
 import { sanitizeDesignCss } from "@/design/sanitize";
 import { buildGoogleFontsHref, renderCssVariables } from "@/design/tokens";
 import type {
@@ -726,6 +727,7 @@ export function renderFrameHtml(params: {
   language?: string;
   includeInspector?: boolean;
   motionRuntimeCode?: string | null;
+  mediaAssets?: Readonly<Record<string, string>>;
   canvasMode?: boolean;
   nonce?: string;
 }): { html: string; nonce: string } {
@@ -777,9 +779,12 @@ export function renderFrameHtml(params: {
         tone: patternTone,
       });
   const styleCss = buildInteractiveStyleCss(effectiveStyleKey);
-  const sharedCss = params.sharedCss?.trim()
+  const rawSharedCss = params.sharedCss?.trim()
     ? sanitizeDesignCss(params.sharedCss).css
     : "";
+  const sharedCss = params.mediaAssets
+    ? resolveVkAssetUrisInHtml(rawSharedCss, params.mediaAssets)
+    : rawSharedCss;
   const lang = params.language === "en" ? "en" : "id";
   const includeInspector = params.includeInspector ?? true;
   const safeMotionCode =
@@ -842,9 +847,12 @@ html.lenis, html.lenis body { height: auto; }
       : "";
   const bodyClass = `${params.platform === "mobile" ? "vk-mobile" : "vk-web"} vk-style-${effectiveStyleKey}`;
   const canvasAttr = params.canvasMode ? ' data-vk-canvas-frame="true"' : "";
-  const adaptedSanitizedHtml = isCustomStyle
+  const rawAdaptedHtml = isCustomStyle
     ? params.sanitizedHtml
     : adaptPageShellBgForPattern(params.sanitizedHtml);
+  const adaptedSanitizedHtml = params.mediaAssets
+    ? resolveVkAssetUrisInHtml(rawAdaptedHtml, params.mediaAssets)
+    : rawAdaptedHtml;
 
   const html = `<!doctype html>
 <html lang="${lang}"${themeAttr}>

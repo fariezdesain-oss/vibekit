@@ -1,3 +1,7 @@
+import {
+  BETTER_AUTH_GUIDE_URI,
+  renderBetterAuthBlueprintMarkdown,
+} from "@/core/auth-blueprint";
 import { buildMcpProjectAttachmentPayload } from "@/core/project-attachments";
 import { getProjectStructure } from "@/db/repositories/features-repo";
 import {
@@ -59,6 +63,13 @@ export function listVibeKitResourceTemplates() {
       description: `Panduan spesialis on-demand Anti-Slop + Impeccable. Topik valid: ${CRAFT_GUIDE_TOPICS.join(", ")}.`,
       mimeType: "text/markdown",
     },
+    {
+      uriTemplate: BETTER_AUTH_GUIDE_URI,
+      name: "Better Auth Official Blueprint",
+      description:
+        "Panduan implementasi resmi Better Auth (https://better-auth.com/) untuk proyek dengan fitur register, login, dan manajemen sesi.",
+      mimeType: "text/markdown",
+    },
   ];
 }
 
@@ -67,6 +78,17 @@ export async function readVibeKitResource(
   auth: AuthenticatedTokenContext,
 ) {
   const trimmed = uri.trim();
+  if (trimmed.toLowerCase() === BETTER_AUTH_GUIDE_URI) {
+    return {
+      contents: [
+        {
+          uri: BETTER_AUTH_GUIDE_URI,
+          mimeType: "text/markdown",
+          text: renderBetterAuthBlueprintMarkdown(),
+        },
+      ],
+    };
+  }
   if (
     VIBEKIT_CRAFT_GUIDE_RE.test(trimmed) ||
     VIBEKIT_DESIGN_KIT_CSS_RE.test(trimmed)

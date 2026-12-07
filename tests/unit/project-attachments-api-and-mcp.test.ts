@@ -85,6 +85,11 @@ vi.mock("@/db/repositories/features-repo", () => ({
   listParentFeatureKeys: mockListParentFeatureKeys,
 }));
 
+vi.mock("@/db/repositories/design-media-repo", () => ({
+  listDesignMediaAssetsForProject: vi.fn().mockResolvedValue([]),
+  listDesignMediaAssetMetaForProject: vi.fn().mockResolvedValue([]),
+}));
+
 vi.mock("@/db/repositories/tasks-repo", () => ({
   getTaskCountsMap: mockGetTaskCountsMap,
   listTaskFeatureKeys: mockListTaskFeatureKeys,

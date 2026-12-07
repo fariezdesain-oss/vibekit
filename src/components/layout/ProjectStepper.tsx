@@ -62,7 +62,7 @@ export function ProjectStepper({
   ];
 
   return (
-    <nav aria-label="Tahapan proyek" className="flex items-center gap-1 sm:gap-2 overflow-x-auto no-scrollbar">
+    <nav aria-label="Tahapan proyek" className="flex items-center gap-1 sm:gap-1.5 overflow-x-auto no-scrollbar">
       {steps.map((step, index) => {
         const isCurrent = step.id === activeStep;
         const isReached = STEP_INDEX[step.id] <= unlockedRank;
@@ -70,21 +70,21 @@ export function ProjectStepper({
           Boolean(step.href) && (isReached || isCurrent || step.id === "idea");
 
         return (
-          <div key={step.id} className="flex items-center gap-1 sm:gap-2 shrink-0">
+          <div key={step.id} className="flex items-center gap-1 sm:gap-1.5 shrink-0">
             {index > 0 && (
-              <span className="h-px w-2 sm:w-6 bg-border" aria-hidden="true" />
+              <span className="h-px w-2 sm:w-3 xl:w-4 bg-border" aria-hidden="true" />
             )}
             {step.id === "tasks" && projectId && unlockedRank >= 3 && (
               <>
                 <Link
                   href={`/designkit/p/${projectId}`}
                   title="Opsional: rancang tampilan UI di DesignKit sebelum atau sambil mengerjakan task"
-                  className="inline-flex items-center gap-1 rounded-full border border-dashed border-accent/40 bg-accent/5 px-2 py-0.5 text-[10.5px] sm:text-[11px] font-medium text-accent hover:bg-accent/15 transition-colors"
+                  className="inline-flex items-center gap-1 whitespace-nowrap rounded-full border border-dashed border-accent/40 bg-accent/5 px-2 py-0.5 text-[10.5px] sm:text-[11px] font-medium text-accent hover:bg-accent/15 transition-colors"
                 >
                   DesignKit
-                  <span className="hidden sm:inline text-[9px] uppercase opacity-75">opsional</span>
+                  <span className="hidden xl:inline text-[9px] uppercase opacity-75">opsional</span>
                 </Link>
-                <span className="h-px w-2 sm:w-4 bg-border" aria-hidden="true" />
+                <span className="h-px w-2 sm:w-3 bg-border" aria-hidden="true" />
               </>
             )}
             {canNavigate && step.href ? (
@@ -92,7 +92,7 @@ export function ProjectStepper({
                 href={step.href}
                 aria-current={isCurrent ? "step" : undefined}
                 className={cn(
-                  "inline-flex items-center gap-1 sm:gap-1.5 rounded-full px-2 py-0.5 text-[11px] sm:px-2.5 sm:py-1 sm:text-xs font-medium transition-colors",
+                  "inline-flex items-center gap-1 sm:gap-1.5 whitespace-nowrap rounded-full px-2 py-0.5 text-[11px] sm:px-2.5 sm:py-1 sm:text-xs font-medium transition-colors",
                   isCurrent
                     ? "bg-accent/15 text-accent border border-accent/40"
                     : "text-foreground/80 hover:text-foreground hover:bg-surface-elevated",
@@ -110,7 +110,7 @@ export function ProjectStepper({
               <span
                 title="Tahap ini belum tercapai"
                 aria-disabled="true"
-                className="inline-flex items-center gap-1 sm:gap-1.5 rounded-full px-2 py-0.5 text-[11px] sm:px-2.5 sm:py-1 sm:text-xs text-muted/60 cursor-not-allowed"
+                className="inline-flex items-center gap-1 sm:gap-1.5 whitespace-nowrap rounded-full px-2 py-0.5 text-[11px] sm:px-2.5 sm:py-1 sm:text-xs text-muted/60 cursor-not-allowed"
               >
                 <span className="h-1.5 w-1.5 rounded-full bg-muted/40" />
                 {step.label}

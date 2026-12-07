@@ -15,6 +15,10 @@ import {
 } from "@/design/tokens";
 import type { DesignPageViewItem } from "@/design/types";
 import {
+  formatSandboxDepsInput,
+  parseSandboxDepsInput,
+} from "@/components/design/OpenSandboxToggleCard";
+import {
   AppFetchError,
   DEFAULT_MUTATION_TIMEOUT_MS,
   fetchWithTimeout,
@@ -25,6 +29,8 @@ import type {
   DesignBackgroundPatternTone,
   DesignColorMode,
   DesignPagePatternEntry,
+  DesignPluginId,
+  DesignSandboxMode,
   DesignTokensOverride,
 } from "@/lib/schemas/design";
 
@@ -76,6 +82,15 @@ export function useDesignSetupDraft(params: {
       uiStyle,
     ).mode,
   );
+  const [draftEnabledPlugins, setDraftEnabledPlugins] = useState<
+    DesignPluginId[]
+  >(() => [...(tokensOverride?.enabledPlugins ?? [])]);
+  const [draftSandboxMode, setDraftSandboxMode] = useState<DesignSandboxMode>(
+    () => (tokensOverride?.sandboxMode === "open_sandbox" ? "open_sandbox" : "standard"),
+  );
+  const [draftSandboxDepsText, setDraftSandboxDepsText] = useState<string>(
+    () => formatSandboxDepsInput(tokensOverride?.sandboxDependencies),
+  );
 
   const savedFoundationSlug = foundationSlug ?? null;
   const savedBackgroundPattern = tokensOverride?.backgroundPattern ?? "none";
@@ -97,6 +112,16 @@ export function useDesignSetupDraft(params: {
     [foundations, savedFoundationSlug, tokensOverride, uiStyle],
   );
 
+  const savedEnabledPlugins = useMemo(
+    () => tokensOverride?.enabledPlugins ?? [],
+    [tokensOverride?.enabledPlugins],
+  );
+  const savedSandboxMode: DesignSandboxMode =
+    tokensOverride?.sandboxMode === "open_sandbox" ? "open_sandbox" : "standard";
+  const savedSandboxDepsText = useMemo(
+    () => formatSandboxDepsInput(tokensOverride?.sandboxDependencies),
+    [tokensOverride?.sandboxDependencies],
+  );
   const syncSetupDraftToSaved = useCallback(() => {
     setDraftFoundationSlug(savedFoundationSlug);
     setDraftUiStyle(uiStyle);
@@ -104,12 +129,18 @@ export function useDesignSetupDraft(params: {
     setDraftBackgroundPatternTone(savedBackgroundPatternTone);
     setDraftPatternCombo([...savedPatternCombo]);
     setDraftColorMode(savedColorMode);
+    setDraftEnabledPlugins([...savedEnabledPlugins]);
+    setDraftSandboxMode(savedSandboxMode);
+    setDraftSandboxDepsText(savedSandboxDepsText);
   }, [
     savedBackgroundPattern,
     savedBackgroundPatternTone,
     savedColorMode,
+    savedEnabledPlugins,
     savedFoundationSlug,
     savedPatternCombo,
+    savedSandboxDepsText,
+    savedSandboxMode,
     uiStyle,
   ]);
 
@@ -275,12 +306,20 @@ export function useDesignSetupDraft(params: {
   );
 
   const handleSaveSetupUpdate = useCallback(async () => {
+    const parsedDeps = parseSandboxDepsInput(draftSandboxDepsText);
     const nextOverride: DesignTokensOverride = {
       ...(tokensOverride ?? {}),
       colorMode: draftColorMode,
       backgroundPattern: draftPattern.id,
       backgroundPatternTone: draftBackgroundPatternTone,
       backgroundPatternCombo: draftPatternCombo,
+      enabledPlugins: draftEnabledPlugins,
+      sandboxMode: isCustomDesignUiStyle(draftUiStyle)
+        ? draftSandboxMode
+        : "standard",
+      ...(isCustomDesignUiStyle(draftUiStyle) && parsedDeps
+        ? { sandboxDependencies: parsedDeps }
+        : {}),
     };
     const ok = await patchDesignSetup(
       {
@@ -296,9 +335,12 @@ export function useDesignSetupDraft(params: {
   }, [
     draftBackgroundPatternTone,
     draftColorMode,
+    draftEnabledPlugins,
     draftFoundationSlug,
     draftPattern.id,
     draftPatternCombo,
+    draftSandboxDepsText,
+    draftSandboxMode,
     draftUiStyle,
     patchDesignSetup,
     tokensOverride,
@@ -312,9 +354,17 @@ export function useDesignSetupDraft(params: {
     if (draftFoundationSlug !== savedFoundationSlug) {
       delete baseOverride.primary;
     }
+    const parsedDeps = parseSandboxDepsInput(draftSandboxDepsText);
     const nextOverride: DesignTokensOverride = {
       ...baseOverride,
       colorMode: draftColorMode,
+      enabledPlugins: draftEnabledPlugins,
+      ...(isCustomDesignUiStyle(uiStyle)
+        ? {
+            sandboxMode: draftSandboxMode,
+            sandboxDependencies: parsedDeps,
+          }
+        : {}),
       ...(!isCustomDesignUiStyle(uiStyle)
         ? {
             backgroundPattern: draftPattern.id,
@@ -336,9 +386,12 @@ export function useDesignSetupDraft(params: {
   }, [
     draftBackgroundPatternTone,
     draftColorMode,
+    draftEnabledPlugins,
     draftFoundationSlug,
     draftPattern.id,
     draftPatternCombo,
+    draftSandboxDepsText,
+    draftSandboxMode,
     patchDesignSetup,
     savedFoundationSlug,
     tokensOverride,
@@ -379,6 +432,12 @@ export function useDesignSetupDraft(params: {
     setDraftPatternCombo,
     draftColorMode,
     setDraftColorMode,
+    draftEnabledPlugins,
+    setDraftEnabledPlugins,
+    draftSandboxMode,
+    setDraftSandboxMode,
+    draftSandboxDepsText,
+    setDraftSandboxDepsText,
     savedColorMode,
     syncSetupDraftToSaved,
     catalogFontsHref,

@@ -6,6 +6,7 @@ import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
+import { parseBoundaryLines } from "@/core/structure-validator";
 import {
   AppFetchError,
   DEFAULT_MUTATION_TIMEOUT_MS,
@@ -43,6 +44,7 @@ export function TaskCreateModal({
   const [priority, setPriority] = useState<FeaturePriority>("medium");
   const [designPageKey, setDesignPageKey] = useState("");
   const [criteria, setCriteria] = useState("Fitur berfungsi sesuai kebutuhan.");
+  const [outOfScopeText, setOutOfScopeText] = useState("");
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -67,6 +69,7 @@ export function TaskCreateModal({
               .split("\n")
               .map((line) => line.trim())
               .filter((line) => line.length >= 5),
+            out_of_scope: parseBoundaryLines(outOfScopeText, 5, 8, 200),
           }),
         },
         DEFAULT_MUTATION_TIMEOUT_MS,
@@ -210,14 +213,35 @@ export function TaskCreateModal({
           )}
 
           <div>
-            <label className="mb-1 block text-xs font-medium text-muted">
+            <label
+              htmlFor="manual-task-criteria"
+              className="mb-1 block text-xs font-medium text-muted"
+            >
               Acceptance Criteria (satu per baris)
             </label>
             <Textarea
+              id="manual-task-criteria"
               value={criteria}
               onChange={(e) => setCriteria(e.target.value)}
               rows={3}
               className="min-h-[70px]"
+            />
+          </div>
+
+          <div>
+            <label
+              htmlFor="manual-task-out-of-scope"
+              className="mb-1 block text-xs font-medium text-muted"
+            >
+              Di Luar Lingkup Task / Out-of-Scope (Opsional, satu per baris)
+            </label>
+            <Textarea
+              id="manual-task-out-of-scope"
+              value={outOfScopeText}
+              onChange={(e) => setOutOfScopeText(e.target.value)}
+              rows={2}
+              className="min-h-[56px]"
+              placeholder={"Contoh:\nJangan ubah endpoint pembayaran yang sudah ada"}
             />
           </div>
 

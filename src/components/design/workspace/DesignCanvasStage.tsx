@@ -862,6 +862,7 @@ export function DesignCanvasStage({
                                 : null
                             }
                             isStalled={progressHealth.level === "stalled"}
+                            enabledPlugins={tokensOverride?.enabledPlugins ?? []}
                             commentMode={activeTool === "comment"}
                             prototypeMode={activeTool === "prototype"}
                             spacePanning={spacePanning}

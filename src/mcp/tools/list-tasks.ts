@@ -36,6 +36,7 @@ export const listTasksTool: McpToolDefinition<typeof listTasksSchema> = {
           phase: t.phase,
           priority: t.priority,
           status: t.status,
+          out_of_scope: t.outOfScope ?? [],
           depends_on: t.dependsOn,
           design_page_key: t.designPageKey,
           design_version: t.designVersion,

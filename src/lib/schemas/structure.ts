@@ -3,6 +3,12 @@ import { KEBAB_KEY_REGEX } from "./questions";
 
 export const featurePrioritySchema = z.enum(["high", "medium", "low"]);
 
+export const boundaryItemSchema = z
+  .string()
+  .trim()
+  .min(3, "Setiap butir batasan/non-goal minimal 3 karakter.")
+  .max(200, "Setiap butir batasan/non-goal maksimal 200 karakter.");
+
 export const subFeatureInputSchema = z.object({
   key: z
     .string()
@@ -45,24 +51,55 @@ export const featureInputSchema = z.object({
     .min(1, "Fase minimal 1.")
     .max(4, "Fase maksimal 4."),
   priority: featurePrioritySchema.default("medium"),
+  constraints: z
+    .array(boundaryItemSchema)
+    .max(8, "Maksimal 8 butir batasan per fitur.")
+    .optional()
+    .default([]),
+  non_goals: z
+    .array(boundaryItemSchema)
+    .max(8, "Maksimal 8 butir non-goal per fitur.")
+    .optional()
+    .default([]),
   sub_features: z
     .array(subFeatureInputSchema)
     .min(1, "Setiap fitur minimal memiliki 1 sub-fitur.")
     .max(8, "Setiap fitur maksimal memiliki 8 sub-fitur."),
 });
 
-export const saveStructureSchema = z.object({
-  project_id: z.string().uuid("project_id harus berupa UUID yang valid."),
-  summary: z
-    .string()
-    .trim()
-    .max(1000, "Ringkasan maksimal 1000 karakter.")
-    .optional(),
-  features: z
-    .array(featureInputSchema)
-    .min(3, "Minimal harus ada 3 fitur utama.")
-    .max(12, "Maksimal 12 fitur utama."),
-});
+export const saveStructureSchema = z
+  .object({
+    project_id: z.string().uuid("project_id harus berupa UUID yang valid."),
+    summary: z
+      .string()
+      .trim()
+      .max(1000, "Ringkasan maksimal 1000 karakter.")
+      .optional(),
+    features: z
+      .array(featureInputSchema)
+      .min(3, "Minimal harus ada 3 fitur utama.")
+      .max(12, "Maksimal 12 fitur utama."),
+  })
+  .superRefine((val, ctx) => {
+    val.features.forEach((feature, idx) => {
+      if (feature.phase === 1) {
+        if ((feature.constraints?.length ?? 0) < 1) {
+          ctx.addIssue({
+            code: z.ZodIssueCode.custom,
+            path: ["features", idx, "constraints"],
+            message: `Fitur Fase 1 "${feature.title}" wajib memiliki minimal 1 butir constraints (batasan bisnis/teknis).`,
+          });
+        }
+        if ((feature.non_goals?.length ?? 0) < 1) {
+          ctx.addIssue({
+            code: z.ZodIssueCode.custom,
+            path: ["features", idx, "non_goals"],
+            message: `Fitur Fase 1 "${feature.title}" wajib memiliki minimal 1 butir non_goals (yang dilarang dibuat di fitur ini).`,
+          });
+        }
+      }
+    });
+  });
 
 export const dashboardStructureSchema = z.object({
   summary: z.string().trim().max(1000).optional(),

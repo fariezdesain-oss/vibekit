@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { detectProjectAuthPolicy } from "@/core/auth-policy";
 import {
   buildConnectStarterPrompt,
   renderAgentRules,
@@ -68,5 +69,30 @@ describe("Agent rules generator", () => {
     const existing = buildConnectStarterPrompt("p-1");
     expect(existing).toContain("Lanjutkan project p-1");
     expect(existing).toContain("get_project_status");
+  });
+
+  it("includes ## Autentikasi (Better Auth) block only when authPolicy is enforced", () => {
+    const authPolicy = detectProjectAuthPolicy({
+      idea: "Aplikasi manajemen klinik dengan register dan login dokter maupun admin",
+      templateSlug: "nextjs-fullstack",
+    });
+    const withAuth = renderAgentRules({
+      projectId: "11111111-1111-4111-8111-111111111111",
+      projectTitle: "Klinik App",
+      format: "agents",
+      authPolicy,
+    });
+    expect(withAuth.content).toContain("## Autentikasi (Better Auth)");
+    expect(withAuth.content).toContain("vibekit://guides/better-auth");
+
+    const noAuth = renderAgentRules({
+      projectId: "11111111-1111-4111-8111-111111111111",
+      projectTitle: "Kalkulator HPP",
+      format: "agents",
+      authPolicy: detectProjectAuthPolicy({
+        idea: "Kalkulator HPP dan daftar produk warung lokal",
+      }),
+    });
+    expect(noAuth.content).not.toContain("## Autentikasi (Better Auth)");
   });
 });

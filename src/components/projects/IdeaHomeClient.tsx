@@ -685,9 +685,9 @@ export function IdeaHomeClient({
             )}
 
             <div className="mt-2 sm:mt-2.5 flex flex-wrap items-center justify-between gap-2 border-t border-border/60 pt-2 sm:pt-2.5">
-              <div className="flex flex-wrap items-center gap-1.5 sm:gap-2">
-                <label className="inline-flex h-8 items-center gap-1 sm:gap-1.5 rounded-[8px] sm:rounded-[10px] border border-border bg-surface-elevated px-2 sm:px-2.5 text-[11px] sm:text-xs text-foreground">
-                  <Globe className="h-3 w-3 sm:h-3.5 sm:w-3.5 text-muted" />
+              <div className="flex w-full sm:w-auto flex-nowrap items-center gap-1.5 sm:gap-2 overflow-x-auto no-scrollbar">
+                <label className="inline-flex h-8 shrink-0 whitespace-nowrap items-center gap-1 sm:gap-1.5 rounded-[8px] sm:rounded-[10px] border border-border bg-surface-elevated px-2 sm:px-2.5 text-[11px] sm:text-xs text-foreground">
+                  <Globe className="h-3 w-3 sm:h-3.5 sm:w-3.5 shrink-0 text-muted" aria-hidden="true" />
                   <select
                     aria-label="Bahasa project"
                     value={language}
@@ -697,7 +697,7 @@ export function IdeaHomeClient({
                     className="bg-transparent text-[11px] sm:text-xs focus:outline-none"
                   >
                     <option value="id" className="bg-surface text-foreground">
-                      Bahasa Indonesia
+                      Indonesia
                     </option>
                     <option value="en" className="bg-surface text-foreground">
                       English
@@ -710,24 +710,27 @@ export function IdeaHomeClient({
                   uploading={uploadingAttachments}
                   disabled={submitting}
                   onSelectFiles={handleStageFiles}
+                  className="shrink-0 whitespace-nowrap"
                 />
 
                 <Button
                   variant="secondary"
                   size="sm"
                   onClick={() => setShowTemplateModal(true)}
-                  className="h-8 text-[11px] sm:text-xs px-2 sm:px-3"
+                  className="h-8 shrink-0 whitespace-nowrap max-w-[160px] sm:max-w-none text-[11px] sm:text-xs px-2 sm:px-3"
                 >
-                  <Box className="h-3 w-3 sm:h-3.5 sm:w-3.5 text-accent" />
-                  {selectedTemplate
-                    ? selectedTemplate.name
-                    : filteredTemplates.isFiltered
-                      ? `Template (${matchingTemplateCount} cocok)`
-                      : `Template (${templates.length})`}
+                  <Box className="h-3 w-3 sm:h-3.5 sm:w-3.5 shrink-0 text-accent" aria-hidden="true" />
+                  <span className="truncate">
+                    {selectedTemplate
+                      ? selectedTemplate.name
+                      : filteredTemplates.isFiltered
+                        ? `Template (${matchingTemplateCount} cocok)`
+                        : `Template (${templates.length})`}
+                  </span>
                 </Button>
               </div>
 
-              <div className="flex items-center gap-1.5 sm:gap-2">
+              <div className="flex w-full sm:w-auto items-center justify-between sm:justify-end gap-1.5 sm:gap-2">
                 <span className="text-[11px] sm:text-xs text-muted tabular-nums">
                   {wordCount.toLocaleString("id-ID")} kata ·{" "}
                   {trimmedIdea.length.toLocaleString("id-ID")} karakter

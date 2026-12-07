@@ -1,6 +1,7 @@
 "use client";
 
 import {
+  AlertTriangle,
   ArrowRight,
   Download,
   Edit3,
@@ -19,7 +20,12 @@ import { Badge } from "@/components/ui/badge";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Textarea } from "@/components/ui/textarea";
+import {
+  inspectPrdAuthCompliance,
+  type ProjectAuthPolicy,
+} from "@/core/auth-policy";
 import type { ProjectStage } from "@/core/state-machine";
+import { inspectPrdBoundaries } from "@/core/prd-boundaries";
 import { EMPTY_SYNC_STATE, type ProjectSyncState } from "@/core/sync-state";
 import { useProjectEvents } from "@/hooks/useProjectEvents";
 import {
@@ -62,6 +68,7 @@ interface PrdViewerProps {
   tasksCount?: number;
   initialPrdApproved?: boolean;
   syncState?: ProjectSyncState;
+  authPolicy?: ProjectAuthPolicy | null;
   initialSections: PrdSectionViewItem[];
   initialRevisions: PrdRevisionItem[];
   initialLatestEventId?: number;
@@ -73,6 +80,7 @@ export function PrdViewer({
   tasksCount = 0,
   initialPrdApproved = false,
   syncState = EMPTY_SYNC_STATE,
+  authPolicy = null,
   initialSections,
   initialRevisions,
   initialLatestEventId,
@@ -484,6 +492,53 @@ export function PrdViewer({
               {error}
             </p>
           )}
+
+          {currentRecord &&
+            !isEditing &&
+            (() => {
+              const boundaryInspection = inspectPrdBoundaries(
+                activeSection,
+                currentRecord.content,
+              );
+              const authInspection = authPolicy
+                ? inspectPrdAuthCompliance(
+                    activeSection,
+                    currentRecord.content,
+                    authPolicy,
+                  )
+                : { checked: false, compliant: true, warnings: [] };
+              const allWarnings = [
+                ...boundaryInspection.warnings,
+                ...authInspection.warnings,
+              ];
+              if (allWarnings.length === 0) return null;
+              const heading =
+                boundaryInspection.warnings.length > 0 &&
+                authInspection.warnings.length > 0
+                  ? "Kelengkapan Batasan & Kebijakan Better Auth Perlu Dilengkapi"
+                  : authInspection.warnings.length > 0
+                    ? "Kesesuaian Kebijakan Better Auth Perlu Dilengkapi"
+                    : "Kelengkapan Batasan & Non-Goals Perlu Dilengkapi";
+              return (
+                <div
+                  role="status"
+                  className="mb-4 rounded-[10px] border border-warning/40 bg-warning/10 px-3 py-2.5 text-xs text-foreground flex items-start gap-2"
+                >
+                  <AlertTriangle
+                    className="h-4 w-4 shrink-0 mt-0.5 text-warning"
+                    aria-hidden="true"
+                  />
+                  <div className="space-y-1">
+                    <p className="font-semibold">{heading}</p>
+                    <ul className="list-disc pl-4 space-y-0.5 text-muted">
+                      {allWarnings.map((w, idx) => (
+                        <li key={idx}>{w}</li>
+                      ))}
+                    </ul>
+                  </div>
+                </div>
+              );
+            })()}
 
           {isEditing ? (
             <div className="space-y-3">

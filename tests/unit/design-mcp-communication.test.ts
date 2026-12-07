@@ -61,6 +61,11 @@ vi.mock("@/db/repositories/project-attachments-repo", () => ({
   listProjectAttachmentMetaForProject: vi.fn().mockResolvedValue([]),
 }));
 
+vi.mock("@/db/repositories/design-media-repo", () => ({
+  listDesignMediaAssetsForProject: vi.fn().mockResolvedValue([]),
+  listDesignMediaAssetMetaForProject: vi.fn().mockResolvedValue([]),
+}));
+
 import { createDesignCommentTx } from "@/db/repositories/design-comments-repo";
 import {
   addDesignPageTx,

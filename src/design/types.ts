@@ -71,6 +71,7 @@ export interface DesignPageViewItem {
   position: number;
   status: "planned" | "drafted" | "revising" | "approved";
   html?: string | null;
+  hasSandboxCode?: boolean;
   version: number;
   lint: DesignLintResultJson | null;
   openComments: number;

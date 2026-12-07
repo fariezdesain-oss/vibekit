@@ -28,6 +28,8 @@ function makeFeature(key: string, title = "Feature"): FeatureTreeNode {
     description: "Desc",
     phase: 1,
     priority: "high",
+    constraints: [],
+    non_goals: [],
     sub_features: [{ key: `${key}-sub`, title: "Sub", description: "" }],
   };
 }

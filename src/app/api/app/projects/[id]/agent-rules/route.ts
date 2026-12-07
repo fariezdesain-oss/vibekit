@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
+import { resolveProjectAuthPolicyFromProject } from "@/db/repositories/auth-policy-repo";
 import { getProjectForUser } from "@/db/repositories/projects-repo";
 import { renderAgentRules } from "@/lib/agent-rules";
 import { apiError, isValidUuid } from "@/lib/api-response";
@@ -38,10 +39,13 @@ export async function GET(
     return apiError("NOT_FOUND", "Project tidak ditemukan.", 404);
   }
 
+  const authPolicy = await resolveProjectAuthPolicyFromProject(project);
+
   const { filename, content } = renderAgentRules({
     projectId: project.id,
     projectTitle: project.title,
     format: parsedFormat.data,
+    authPolicy,
   });
 
   return new NextResponse(content, {

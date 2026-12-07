@@ -21,7 +21,8 @@ describe("MCP instruction templates", () => {
     expect(joined).toContain(".vibekit/project.json");
     expect(joined).toContain("proj-123");
     expect(joined).toContain("save_questions");
-    expect(joined).toContain("6-7 pertanyaan");
+    expect(joined).toContain("6-8 pertanyaan");
+    expect(joined).toContain("Non-Goals");
     expect(joined).toContain("alur kerja");
     expect(joined).toContain("catatan");
     expect(joined).toContain("platforms, storage_mode, dan template_slug");
@@ -31,7 +32,8 @@ describe("MCP instruction templates", () => {
       language: "en",
       projectId: "proj-123",
     }).join("\n");
-    expect(enJoined).toContain("6-7");
+    expect(enJoined).toContain("6-8");
+    expect(enJoined).toContain("Non-Goals");
     expect(enJoined.toLowerCase()).toContain("workflow");
     expect(enJoined).toContain("platforms, storage_mode, and template_slug");
     expect(enJoined).not.toContain("max_select: 3");

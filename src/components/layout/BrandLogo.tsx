@@ -16,27 +16,22 @@ export function BrandLogo({ href = "/", className }: BrandLogoProps) {
       )}
     >
       <span
-        className="flex h-6 w-6 sm:h-8 sm:w-8 items-center justify-center rounded-[7px] sm:rounded-[10px] bg-accent/15 border border-accent/40 text-accent"
+        className="flex h-7 w-7 sm:h-8 sm:w-8 items-center justify-center rounded-[7px] sm:rounded-[8px] bg-surface border border-border shrink-0"
         aria-hidden="true"
       >
         <svg
-          className="h-3.5 w-3.5 sm:h-[18px] sm:w-[18px]"
-          viewBox="0 0 24 24"
+          className="h-5 w-5 sm:h-6 sm:w-6"
+          viewBox="0 0 32 32"
           fill="none"
           xmlns="http://www.w3.org/2000/svg"
         >
           <path
-            d="M4 7.5L12 3L20 7.5V16.5L12 21L4 16.5V7.5Z"
-            stroke="currentColor"
-            strokeWidth="2"
-            strokeLinejoin="round"
+            d="M5.5 8 H10.3 L14.5 18.2 L18.7 8 H23.5 L16.8 24 H12.2 Z"
+            className="fill-foreground"
           />
           <path
-            d="M8.5 11.5L11.5 14.5L16 9.5"
-            stroke="currentColor"
-            strokeWidth="2"
-            strokeLinecap="round"
-            strokeLinejoin="round"
+            d="M21.2 16.2 L26.8 24 H22.0 L19.4 20.1 Z"
+            className="fill-accent"
           />
         </svg>
       </span>

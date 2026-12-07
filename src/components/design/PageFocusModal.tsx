@@ -20,6 +20,7 @@ import {
 } from "@/components/design/DeviceToggle";
 import { PagePatternOverrideControl } from "@/components/design/PagePatternOverrideControl";
 import type { DesignPageViewItem } from "@/components/design/PlanEditor";
+import { useDesignPluginsState } from "@/components/design/use-design-plugins";
 import { useMotionRuntimeState } from "@/components/design/use-motion-runtime-url";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -40,6 +41,8 @@ import {
   type DummyActionPayload,
 } from "@/design/inspector-helpers";
 import { injectMotionRuntimeIntoSrcDoc } from "@/design/motion-inject";
+import { injectPluginRuntimesIntoSrcDoc } from "@/design/plugin-inject";
+import type { DesignPluginId } from "@/design/plugins/registry";
 import {
   isCustomDesignUiStyle,
   type DesignUiStyleSelection,
@@ -58,6 +61,7 @@ import type {
   DesignColorMode,
   DesignPagePatternEntry,
   DesignPlatform,
+  DesignSandboxMode,
 } from "@/lib/schemas/design";
 
 interface VersionItem {
@@ -71,6 +75,8 @@ interface VersionItem {
 interface PageVersionResponse {
   html: string;
   renderedHtml: string | null;
+  hasSandboxCode?: boolean;
+  sandboxError?: string | null;
   version: number;
   lint: DesignPageViewItem["lint"];
   versions: VersionItem[];
@@ -97,6 +103,8 @@ interface PageFocusModalProps {
   onApprove: (pageKey: string) => Promise<boolean>;
   onRequestRevision: (pageKey: string) => Promise<boolean>;
   onClose: () => void;
+  enabledPlugins?: readonly DesignPluginId[];
+  sandboxMode?: DesignSandboxMode;
 }
 
 export function PageFocusModal({
@@ -118,9 +126,14 @@ export function PageFocusModal({
   onApprove,
   onRequestRevision,
   onClose,
+  enabledPlugins = [],
+  sandboxMode = "standard",
 }: PageFocusModalProps) {
   const queryClient = useQueryClient();
   const [selectedVersion, setSelectedVersion] = useState<number | null>(null);
+  const [sandboxLive, setSandboxLive] = useState<boolean>(
+    () => sandboxMode === "open_sandbox" && Boolean(page.hasSandboxCode),
+  );
   const [patternMutatedLocally, setPatternMutatedLocally] = useState(false);
   const [prevInitialRenderedHtml, setPrevInitialRenderedHtml] =
     useState(initialRenderedHtml);
@@ -149,6 +162,10 @@ export function PageFocusModal({
       ? selectedVersion
       : null;
 
+  const canUseLiveSandbox =
+    sandboxMode === "open_sandbox" &&
+    Boolean(page.hasSandboxCode);
+
   const versionQuery = useQuery<PageVersionResponse>({
     queryKey: [
       "designkit-page-version",
@@ -160,6 +177,7 @@ export function PageFocusModal({
       defaultBackgroundPatternTone,
       pagePatternOverride?.pattern ?? null,
       pagePatternOverride?.tone ?? null,
+      sandboxLive && canUseLiveSandbox ? "sandbox-live" : "snapshot",
     ],
     retry: (failureCount, err) => {
       if (err instanceof AppFetchError && err.kind === "unauthorized") {
@@ -168,10 +186,15 @@ export function PageFocusModal({
       return failureCount < 1;
     },
     queryFn: async () => {
-      const query =
-        requestedVersion !== null && requestedVersion > 0
-          ? `?version=${requestedVersion}`
-          : "";
+      const searchParams = new URLSearchParams();
+      if (requestedVersion !== null && requestedVersion > 0) {
+        searchParams.set("version", String(requestedVersion));
+      }
+      if (sandboxLive && canUseLiveSandbox) {
+        searchParams.set("sandboxLive", "1");
+      }
+      const qs = searchParams.toString();
+      const query = qs ? `?${qs}` : "";
       const res = await fetchAppApi(
         `/api/designkit/projects/${projectId}/pages/${page.key}${query}`,
         { cache: "no-store" },
@@ -242,17 +265,28 @@ export function PageFocusModal({
   const activeLint = versionQuery.data?.lint ?? page.lint;
   const { code: motionRuntimeCode, ready: motionRuntimeReady } =
     useMotionRuntimeState();
+  const { codeMap: pluginCodeMap } = useDesignPluginsState(enabledPlugins);
+  const isShowingLiveSandbox =
+    sandboxLive &&
+    (canUseLiveSandbox || Boolean(versionQuery.data?.hasSandboxCode)) &&
+    sandboxMode === "open_sandbox";
   const activeRenderedHtml =
-    requestedVersion === null && !patternMutatedLocally
+    requestedVersion === null &&
+    !patternMutatedLocally &&
+    !isShowingLiveSandbox
       ? (versionQuery.data?.renderedHtml ?? initialRenderedHtml ?? null)
       : (versionQuery.data?.renderedHtml ?? null);
-  const enhancedRenderedHtml = useMemo(
-    () =>
-      activeRenderedHtml
-        ? injectMotionRuntimeIntoSrcDoc(activeRenderedHtml, motionRuntimeCode)
-        : null,
-    [activeRenderedHtml, motionRuntimeCode],
-  );
+  const enhancedRenderedHtml = useMemo(() => {
+    if (!activeRenderedHtml) return null;
+    if (isShowingLiveSandbox) {
+      return activeRenderedHtml;
+    }
+    const withMotion = injectMotionRuntimeIntoSrcDoc(
+      activeRenderedHtml,
+      motionRuntimeCode,
+    );
+    return injectPluginRuntimesIntoSrcDoc(withMotion, pluginCodeMap);
+  }, [activeRenderedHtml, isShowingLiveSandbox, motionRuntimeCode, pluginCodeMap]);
 
   const dims = DEVICE_DIMENSIONS[viewport];
   const lintSummary = summarizeLintIssues(activeLint);
@@ -395,6 +429,40 @@ export function PageFocusModal({
           </div>
 
           <div className="flex flex-wrap items-center gap-1.5 sm:gap-2">
+            {(canUseLiveSandbox || versionQuery.data?.hasSandboxCode) &&
+              sandboxMode === "open_sandbox" && (
+                <div
+                  role="group"
+                  aria-label="Mode Pratinjau Open Sandbox"
+                  className="inline-flex items-center rounded-[8px] border border-border bg-background p-0.5"
+                >
+                  <button
+                    type="button"
+                    aria-pressed={sandboxLive}
+                    onClick={() => setSandboxLive(true)}
+                    className={`inline-flex min-h-[44px] sm:min-h-[26px] items-center rounded-[6px] px-2.5 text-[11px] font-medium cursor-pointer transition-colors ${
+                      sandboxLive
+                        ? "bg-accent text-white"
+                        : "text-muted hover:text-foreground"
+                    }`}
+                  >
+                    Live Sandbox
+                  </button>
+                  <button
+                    type="button"
+                    aria-pressed={!sandboxLive}
+                    onClick={() => setSandboxLive(false)}
+                    className={`inline-flex min-h-[44px] sm:min-h-[26px] items-center rounded-[6px] px-2.5 text-[11px] font-medium cursor-pointer transition-colors ${
+                      !sandboxLive
+                        ? "bg-accent text-white"
+                        : "text-muted hover:text-foreground"
+                    }`}
+                  >
+                    HTML Snapshot
+                  </button>
+                </div>
+              )}
+
             <a
               href={`/api/designkit/projects/${projectId}/export/${page.key}.html`}
               download={`${page.key}.html`}

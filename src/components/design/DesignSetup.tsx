@@ -28,6 +28,14 @@ import {
   type DesignPickerMode,
 } from "@/components/design/DesignPickerModal";
 import { DesignReferenceStrip } from "@/components/design/DesignReferenceStrip";
+import { DesignMediaManager } from "@/components/design/DesignMediaManager";
+import { DesignTemplatePicker } from "@/components/design/DesignTemplatePicker";
+import {
+  formatSandboxDepsInput,
+  OpenSandboxToggleCard,
+  parseSandboxDepsInput,
+} from "@/components/design/OpenSandboxToggleCard";
+import { PluginPicker } from "@/components/design/PluginPicker";
 import { resolveStylePreviewClasses } from "@/components/design/style-stage-helpers";
 import { SessionExpiredModal } from "@/components/layout/SessionExpiredModal";
 import { Button, buttonVariants } from "@/components/ui/button";
@@ -65,13 +73,19 @@ import {
   readApiErrorMessage,
   readJsonSafe,
 } from "@/lib/http-client";
+import { serializeProjectToTemplatePack } from "@/design/templates/packs";
 import type {
   DesignBackgroundPatternTone,
   DesignColorMode,
+  DesignCustomPalette,
+  DesignCustomTypography,
   DesignEffectLevel,
   DesignPagePatternEntry,
   DesignPlatform,
+  DesignPluginId,
   DesignRadiusPreset,
+  DesignSandboxMode,
+  DesignTemplatePackPayload,
 } from "@/lib/schemas/design";
 import { cn } from "@/lib/utils";
 
@@ -112,6 +126,32 @@ export function DesignSetup({
   const [colorModeOverride, setColorModeOverride] =
     useState<DesignColorMode | null>(null);
   const [userBrief, setUserBrief] = useState("");
+  const [enabledPlugins, setEnabledPlugins] = useState<DesignPluginId[]>([]);
+  const [appliedTemplateSlug, setAppliedTemplateSlug] = useState<string | null>(
+    null,
+  );
+  const [customPaletteOverride, setCustomPaletteOverride] =
+    useState<DesignCustomPalette | null>(null);
+  const [typographyOverride, setTypographyOverride] =
+    useState<DesignCustomTypography | null>(null);
+  const [sharedCssOverride, setSharedCssOverride] = useState<string | null>(null);
+  const [sandboxMode, setSandboxMode] = useState<DesignSandboxMode>("standard");
+  const [sandboxDepsText, setSandboxDepsText] = useState("");
+  const prePackSnapshotRef = useRef<{
+    uiStyle: DesignUiStyleSelection;
+    foundationSlug: string | null;
+    colorModeOverride: DesignColorMode | null;
+    effectLevel: DesignEffectLevel;
+    radiusPreset: DesignRadiusPreset;
+    enabledPlugins: DesignPluginId[];
+    userBrief: string;
+    customPalette: DesignCustomPalette | null;
+    typography: DesignCustomTypography | null;
+    sharedCss: string | null;
+    sandboxMode: DesignSandboxMode;
+    sandboxDepsText: string;
+  } | null>(null);
+  const lastAppliedPackBriefRef = useRef<string | null>(null);
   const [references, setReferences] =
     useState<DesignReferenceMeta[]>(initialReferences);
   const [uploadingCount, setUploadingCount] = useState(0);
@@ -167,6 +207,83 @@ export function DesignSetup({
   function handleSelectFoundation(nextSlug: string | null) {
     setFoundationSlug(nextSlug);
     setColorModeOverride(null);
+    if (nextSlug) {
+      setCustomPaletteOverride(null);
+    }
+  }
+
+  function handleApplyTemplatePack(pack: DesignTemplatePackPayload) {
+    if (!appliedTemplateSlug) {
+      prePackSnapshotRef.current = {
+        uiStyle,
+        foundationSlug,
+        colorModeOverride,
+        effectLevel,
+        radiusPreset,
+        enabledPlugins: [...enabledPlugins],
+        userBrief,
+        customPalette: customPaletteOverride,
+        typography: typographyOverride,
+        sharedCss: sharedCssOverride,
+        sandboxMode,
+        sandboxDepsText,
+      };
+    }
+    lastAppliedPackBriefRef.current = pack.userBrief ?? null;
+    setAppliedTemplateSlug(pack.slug ?? null);
+    setUiStyle(pack.uiStyle ?? "custom");
+    setFoundationSlug(pack.foundationSlug ?? null);
+    setColorModeOverride(pack.colorMode ?? null);
+    setEffectLevel(pack.effectLevel ?? "balanced");
+    setRadiusPreset(pack.radiusPreset ?? "medium");
+    setEnabledPlugins(pack.enabledPlugins ?? []);
+    if (pack.userBrief) {
+      setUserBrief(pack.userBrief);
+    }
+    setCustomPaletteOverride(
+      pack.foundationSlug ? null : (pack.customPalette ?? null),
+    );
+    setTypographyOverride(pack.typography ?? null);
+    setSharedCssOverride(pack.sharedCss ?? null);
+    setSandboxMode(pack.sandboxMode ?? "standard");
+    setSandboxDepsText(formatSandboxDepsInput(pack.sandboxDependencies));
+  }
+
+  function handleDetachTemplatePack() {
+    const snapshot = prePackSnapshotRef.current;
+    const appliedBrief = (lastAppliedPackBriefRef.current ?? "").trim();
+    setAppliedTemplateSlug(null);
+    if (snapshot) {
+      setUiStyle(snapshot.uiStyle);
+      setFoundationSlug(snapshot.foundationSlug);
+      setColorModeOverride(snapshot.colorModeOverride);
+      setEffectLevel(snapshot.effectLevel);
+      setRadiusPreset(snapshot.radiusPreset);
+      setEnabledPlugins(snapshot.enabledPlugins);
+      setCustomPaletteOverride(snapshot.customPalette);
+      setTypographyOverride(snapshot.typography);
+      setSharedCssOverride(snapshot.sharedCss);
+      setSandboxMode(snapshot.sandboxMode);
+      setSandboxDepsText(snapshot.sandboxDepsText);
+      if (userBrief.trim() === appliedBrief) {
+        setUserBrief(snapshot.userBrief);
+      }
+    } else {
+      setColorModeOverride(null);
+      setEffectLevel("balanced");
+      setRadiusPreset("medium");
+      setEnabledPlugins([]);
+      setCustomPaletteOverride(null);
+      setTypographyOverride(null);
+      setSharedCssOverride(null);
+      setSandboxMode("standard");
+      setSandboxDepsText("");
+      if (appliedBrief && userBrief.trim() === appliedBrief) {
+        setUserBrief("");
+      }
+    }
+    prePackSnapshotRef.current = null;
+    lastAppliedPackBriefRef.current = null;
   }
 
   function handleSelectStyle(nextStyle: DesignUiStyleSelection) {
@@ -198,15 +315,21 @@ export function DesignSetup({
         ...(validPrimary ? { primary: validPrimary } : {}),
         ...(radiusPreset !== "medium" ? { radiusPreset } : {}),
         colorMode: effectiveColorMode,
+        ...(!activeFoundation && customPaletteOverride
+          ? { customPalette: customPaletteOverride }
+          : {}),
+        ...(typographyOverride ? { typography: typographyOverride } : {}),
       },
       uiStyle,
     );
   }, [
     activeFoundation,
+    customPaletteOverride,
     effectiveColorMode,
     hasValidPrimaryOverride,
     primaryOverride,
     radiusPreset,
+    typographyOverride,
     uiStyle,
   ]);
 
@@ -439,6 +562,13 @@ export function DesignSetup({
         backgroundPattern?: string;
         backgroundPatternTone?: DesignBackgroundPatternTone;
         backgroundPatternCombo?: DesignPagePatternEntry[];
+        enabledPlugins?: DesignPluginId[];
+        templatePackId?: string;
+        customPalette?: DesignCustomPalette;
+        typography?: DesignCustomTypography;
+        sharedCss?: string;
+        sandboxMode?: DesignSandboxMode;
+        sandboxDependencies?: Record<string, string>;
       } = {};
       if (primaryOverride.trim()) {
         override.primary = primaryOverride.trim();
@@ -461,6 +591,28 @@ export function DesignSetup({
       }
       if (!isCustomStyle && backgroundPatternCombo.length > 0) {
         override.backgroundPatternCombo = backgroundPatternCombo;
+      }
+      if (enabledPlugins.length > 0) {
+        override.enabledPlugins = enabledPlugins;
+      }
+      if (appliedTemplateSlug) {
+        override.templatePackId = appliedTemplateSlug;
+      }
+      if (!foundationSlug && customPaletteOverride) {
+        override.customPalette = customPaletteOverride;
+      }
+      if (typographyOverride) {
+        override.typography = typographyOverride;
+      }
+      if (sharedCssOverride?.trim()) {
+        override.sharedCss = sharedCssOverride.trim();
+      }
+      if (isCustomStyle && sandboxMode === "open_sandbox") {
+        override.sandboxMode = "open_sandbox";
+        const parsedDeps = parseSandboxDepsInput(sandboxDepsText);
+        if (parsedDeps) {
+          override.sandboxDependencies = parsedDeps;
+        }
       }
 
       const trimmedBrief = userBrief.trim();
@@ -725,7 +877,7 @@ export function DesignSetup({
               {activeFoundation
                 ? activeFoundation.name
                 : isCustomStyle
-                  ? "Palet Referensi"
+                  ? (customPaletteOverride?.name ?? "Palet Referensi")
                   : "Warna Asli Gaya"}
               {hasValidPrimaryOverride
                 ? ` · ${primaryOverride.trim().toUpperCase()}`
@@ -782,7 +934,7 @@ export function DesignSetup({
                 {activeFoundation
                   ? activeFoundation.name
                   : isCustomStyle
-                    ? "Bebas (Referensi)"
+                    ? (customPaletteOverride?.name ?? "Bebas (Referensi)")
                     : "Asli Gaya"}
               </span>
             </Button>
@@ -833,28 +985,68 @@ export function DesignSetup({
       </div>
 
       {isCustomStyle ? (
-        <div className="rounded-[12px] border border-border bg-surface p-3.5 sm:p-4 flex flex-wrap items-center justify-between gap-3">
-          <div className="min-w-0 space-y-1">
-            <div className="flex flex-wrap items-center gap-2">
-              <span className="inline-flex items-center rounded-md bg-surface-elevated px-2 py-0.5 text-[11px] font-semibold text-accent">
-                Mode Bebas Aktif
-              </span>
-              <h3 className="text-xs sm:text-sm font-bold text-foreground">
-                Ikuti Teks Arahan, Contoh Template &amp; Gambar Palet
-              </h3>
+        <div className="space-y-3">
+          <div className="rounded-[12px] border border-border bg-surface p-3.5 sm:p-4 flex flex-wrap items-center justify-between gap-3">
+            <div className="min-w-0 space-y-1">
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="inline-flex items-center rounded-md bg-surface-elevated px-2 py-0.5 text-[11px] font-semibold text-accent">
+                  Mode Bebas Aktif
+                </span>
+                <h3 className="text-xs sm:text-sm font-bold text-foreground">
+                  Ikuti Teks Arahan, Contoh Template &amp; Gambar Palet
+                </h3>
+              </div>
+              <p className="text-[11px] sm:text-xs text-muted">
+                Tanpa mengunci CSS Style Kit bawaan: agent akan membaca arahan visual serta file lampiran Anda (dan mengekstrak palet warna ke token proyek).
+              </p>
             </div>
-            <p className="text-[11px] sm:text-xs text-muted">
-              Tanpa mengunci CSS Style Kit bawaan: agent akan membaca arahan visual serta file lampiran Anda (dan mengekstrak palet warna ke token proyek).
-            </p>
+            <Button
+              variant="secondary"
+              size="sm"
+              onClick={() => setPickerMode("style")}
+              className="min-h-[44px] sm:min-h-[34px] shrink-0"
+            >
+              Pilih Preset Opsional
+            </Button>
           </div>
-          <Button
-            variant="secondary"
-            size="sm"
-            onClick={() => setPickerMode("style")}
-            className="min-h-[44px] sm:min-h-[34px] shrink-0"
-          >
-            Pilih Preset Opsional
-          </Button>
+          <DesignTemplatePicker
+            activePackSlug={appliedTemplateSlug}
+            disabled={submitting}
+            canExportCurrent
+            onApplyPack={handleApplyTemplatePack}
+            onDetachPack={handleDetachTemplatePack}
+            onBuildCurrentPackPayload={(name) =>
+              serializeProjectToTemplatePack({
+                name,
+                platform,
+                foundationSlug,
+                uiStyle,
+                userBrief,
+                customPalette: foundationSlug ? null : customPaletteOverride,
+                typography: typographyOverride,
+                sharedCss: sharedCssOverride,
+                enabledPlugins,
+                effectLevel,
+                radiusPreset,
+                colorMode: effectiveColorMode,
+                sandboxMode,
+                sandboxDependencies: parseSandboxDepsInput(sandboxDepsText),
+              })
+            }
+          />
+          <PluginPicker
+            value={enabledPlugins}
+            onChange={setEnabledPlugins}
+            disabled={submitting}
+          />
+          <OpenSandboxToggleCard
+            mode={sandboxMode}
+            depsText={sandboxDepsText}
+            disabled={submitting}
+            onChangeMode={setSandboxMode}
+            onChangeDepsText={setSandboxDepsText}
+          />
+          <DesignMediaManager projectId={projectId} compact />
         </div>
       ) : (
         <>

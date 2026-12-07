@@ -162,6 +162,34 @@
       "when": 1795860000000,
       "tag": "0022_design_comments_batch_idx",
       "breakpoints": true
+    },
+    {
+      "idx": 23,
+      "version": "7",
+      "when": 1795900000000,
+      "tag": "0023_design_media_assets",
+      "breakpoints": true
+    },
+    {
+      "idx": 24,
+      "version": "7",
+      "when": 1795950000000,
+      "tag": "0024_design_template_packs",
+      "breakpoints": true
+    },
+    {
+      "idx": 25,
+      "version": "7",
+      "when": 1796000000000,
+      "tag": "0025_design_page_sandbox_code",
+      "breakpoints": true
+    },
+    {
+      "idx": 26,
+      "version": "7",
+      "when": 1796050000000,
+      "tag": "0026_feature_constraints_and_task_out_of_scope",
+      "breakpoints": true
     }
   ]
 }

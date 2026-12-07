@@ -92,6 +92,22 @@ export const getNextTaskTool: McpToolDefinition<typeof projectIdInputSchema> = {
     }
 
     const rules = [...getImplementationRules(project.language)];
+    const hasOutOfScope = (claimed.task.outOfScope?.length ?? 0) > 0;
+    const hasFeatureBoundaries = Boolean(claimed.context.featureBoundaries);
+    if (hasOutOfScope || hasFeatureBoundaries) {
+      rules.push(
+        project.language === "en"
+          ? "STRICT BOUNDARIES & NON-GOALS: Do NOT build, add, or modify anything forbidden by task.out_of_scope or context.feature_boundaries.non_goals, and strictly obey context.feature_boundaries.constraints."
+          : "PATUHI BATASAN & LARANGAN: dilarang membuat atau menambah hal apa pun yang tercatat di task.out_of_scope dan context.feature_boundaries.non_goals, serta patuhi seluruh context.feature_boundaries.constraints.",
+      );
+    }
+    if (claimed.context.authContract) {
+      rules.push(
+        project.language === "en"
+          ? `MANDATORY AUTH BETTER AUTH: Read ${claimed.context.authContract.guide_resource_uri} and implement authentication with Better Auth (https://better-auth.com/) per context.auth_contract; DO NOT hand-roll password hashing, custom JWTs, or custom session tables.`
+          : `AUTENTIKASI WAJIB BETTER AUTH: baca resource ${claimed.context.authContract.guide_resource_uri} lalu terapkan Better Auth (https://better-auth.com/) sesuai context.auth_contract; DILARANG membuat hashing password, JWT, atau tabel sesi manual.`,
+      );
+    }
     if (claimed.context.design) {
       const d = claimed.context.design;
       rules.push(
@@ -193,6 +209,7 @@ export const getNextTaskTool: McpToolDefinition<typeof projectIdInputSchema> = {
           phase: claimed.task.phase,
           priority: claimed.task.priority,
           acceptance_criteria: claimed.task.acceptanceCriteria,
+          out_of_scope: claimed.task.outOfScope ?? [],
           depends_on: claimed.task.dependsOn,
           attempts: claimed.task.attempts,
         },
@@ -210,6 +227,12 @@ export const getNextTaskTool: McpToolDefinition<typeof projectIdInputSchema> = {
           template: claimed.context.templateRepoUrl
             ? { repo_url: claimed.context.templateRepoUrl }
             : {},
+          ...(claimed.context.featureBoundaries
+            ? { feature_boundaries: claimed.context.featureBoundaries }
+            : {}),
+          ...(claimed.context.authContract
+            ? { auth_contract: claimed.context.authContract }
+            : {}),
           ...(claimed.context.design ? { design: claimed.context.design } : {}),
           ...(claimed.context.designFoundation
             ? { design_foundation: claimed.context.designFoundation }

@@ -2,14 +2,22 @@ import { stageAtLeast } from "@/core/state-machine";
 import type { InstructionPack } from "./types";
 
 export const EN_INSTRUCTIONS: InstructionPack = {
-  startProjectSteps: (projectId: string, options?: { hasAttachments?: boolean }) => [
+  startProjectSteps: (
+    projectId: string,
+    options?: { hasAttachments?: boolean; authEnforced?: boolean },
+  ) => [
     `Write .vibekit/project.json at repo root with {"project_id":"${projectId}"}.`,
     ...(options?.hasAttachments
       ? [
           "The user attached reference files with their Idea (see idea_attachments and any image blocks in this response). Read all attached documents and images first before crafting questions, and avoid asking redundant questions already answered in the attachments.",
         ]
       : []),
-    "Create 6-7 clarification questions (up to 8 if the idea is complex or needs crucial domain clarification) in plain language covering: (a) target roles & current workflow/workaround (type: text); (b) first screen/action when opening the app (single_select, 4-5 options); (c) desired core features (multi_select, 4-6 options, DO NOT cap with max_select so users can pick freely); (d) main step-by-step workflow & custom business rules (type: text); (e) required outputs, reports, or external integrations (multi_select, 4-6 options, no max_select); (f) strengths & what brings users back (multi_select, 4-6 options, no max_select); (g) open creative notes, UI style, or custom constraints (type: text).",
+    ...(options?.authEnforced
+      ? [
+          "Register/login requirements detected: the default auth backend policy is Better Auth (https://better-auth.com/). Ensure your clarification questions confirm login methods (Email+Password, OAuth Google/GitHub, email verification, or user roles) instead of guessing.",
+        ]
+      : []),
+    "Create 6-8 clarification questions in plain language covering: (a) target roles & current workflow/workaround (type: text); (b) first screen/action when opening the app (single_select, 4-5 options); (c) desired core features (multi_select, 4-6 options, DO NOT cap with max_select so users can pick freely); (d) main step-by-step workflow & explicit business constraints like roles/quotas/payment rules (type: text); (e) what MUST NOT be built / explicit Non-Goals or exclusions (type: text); (f) required outputs, reports, or external integrations (multi_select, 4-6 options, no max_select); (g) strengths, UI style notes, or other constraints (type: text).",
     "Keep each option concise (max 40 chars), specific to the idea, and keep allow_other=true.",
     `Call save_questions with project_id "${projectId}" and the questions array. If the user explicitly specified platforms, database mode (local/non_local), or a starter template in the idea text or attachments while those project fields are still empty, you may populate them via the optional platforms, storage_mode, and template_slug parameters on save_questions.`,
   ],
@@ -24,12 +32,20 @@ export const EN_INSTRUCTIONS: InstructionPack = {
   ],
   fetchAnswersStep: (projectId: string) =>
     `Call get_answers with project_id "${projectId}".`,
-  answeredAnswersSteps: (options?: { hasAttachments?: boolean }) => [
+  answeredAnswersSteps: (options?: {
+    hasAttachments?: boolean;
+    authEnforced?: boolean;
+  }) => [
     options?.hasAttachments
       ? "Read the idea, all attached Idea files (idea_attachments & image blocks in get_answers), and all user answers (for skipped items, rely on attachment facts or the simplest reasonable assumption)."
       : "Read the idea and all answers (for skipped items, pick the simplest reasonable assumption).",
     "Organize 4-8 main features (2-5 sub-features each) across phases 1-4 (Phase 1 = minimum usable foundation).",
-    "Keep feature titles short (max 4 words), one-sentence descriptions, unique kebab-case keys. Do not invent unsupported features.",
+    "Keep feature titles short (max 4 words), one-sentence descriptions, unique kebab-case keys. For every feature (MANDATORY on all Phase 1 features), fill at least 1 item in constraints (business/technical limits) and at least 1 item in non_goals (what is FORBIDDEN to build). Do not invent unsupported features.",
+    ...(options?.authEnforced
+      ? [
+          "Since Better Auth policy is active, specify Better Auth in the auth feature's constraints and forbid manual password hashing / custom JWT / custom session tables in non_goals.",
+        ]
+      : []),
     "Call save_structure with project_id and the features tree.",
   ],
   saveStructureNextSteps: (mapUrl?: string, options?: { structureApproved?: boolean }) =>
@@ -45,11 +61,20 @@ export const EN_INSTRUCTIONS: InstructionPack = {
     missing: string[],
     prdUrl?: string,
     designUrl?: string,
-    options?: { prdApproved?: boolean; hasAttachments?: boolean },
+    options?: {
+      prdApproved?: boolean;
+      hasAttachments?: boolean;
+      authEnforced?: boolean;
+    },
   ) =>
     missing.length > 0
       ? [
-          `Write the next missing PRD section: "${missing[0]}" via save_prd_section. Remaining: ${missing.join(", ")}.`,
+          `Write the next missing PRD section: "${missing[0]}" via save_prd_section. Remaining: ${missing.join(", ")}. Ensure "requirements" and "core_features" include explicit "## Constraints" and "## Non-Goals" subsections.`,
+          ...(options?.authEnforced
+            ? [
+                'Auto-Better-Auth policy is active: ensure "tech_stack", "architecture", and "database_schema" specify Better Auth (vibekit://guides/better-auth) with its core user, session, account, and verification tables.',
+              ]
+            : []),
           ...(options?.hasAttachments
             ? [
                 "This project has Idea file attachments — call get_project_attachments if you need to re-read full document text or original reference images while writing the PRD.",
@@ -67,21 +92,31 @@ export const EN_INSTRUCTIONS: InstructionPack = {
           ],
   prdReadyForTasksSteps: (
     hasDesign?: boolean,
-    options?: { hasAttachments?: boolean },
-  ) =>
-    hasDesign
+    options?: { hasAttachments?: boolean; authEnforced?: boolean },
+  ) => {
+    const authTaskRule = options?.authEnforced
+      ? [
+          "MANDATORY: include a Phase 1 Better Auth setup task (read vibekit://guides/better-auth, install better-auth, configure BETTER_AUTH_SECRET/BETTER_AUTH_URL, generate user/session/account/verification schema, mount /api/auth/[...all], build register/login UI) with out_of_scope banning manual auth/JWT.",
+        ]
+      : [];
+    return hasDesign
       ? [
           `PRD approved and DesignKit pages are ready! Call get_prd, get_structure, and get_task_design (include=["design_md","tokens","motion","references"] if text attachments exist)${options?.hasAttachments ? ", plus get_project_attachments if raw Idea attachment specs/sample data are needed" : ""} first to inspect DESIGN.md, --vk-* tokens, typography, shared_css, pattern_css, motion_stack, and pages[].sections/states.`,
           'Ensure the PRD "architecture" section specifies API contracts. Include a Phase 1 theme/foundation task (you may use feature_key "_foundation" without sub_feature_key) to install motion_stack.packages (gsap + motion + lenis for both the 6 official styles and Mode Bebas + lucide-react for Mode Bebas), read vibekit://designkit/craft-guides/motion, build the 4 StrictMode-safe React primitives (MotionProvider, SplitWordsHeading, RevealCard, RevealSection) in src/components/motion/, configure global CSS (--vk-*, shared_css, motion_css, pattern_css), Google Fonts typography, and shared layout/navigation shell; then slice features vertically (UI with sample data + design_page_key -> API -> UI-to-API integration), keys T-001..',
+          ...authTaskRule,
           "Every web UI task must include 1-8 acceptance_criteria covering all page sections, states (empty/loading/error), accessible CRUD modals (focus trap + Esc), SplitWordsHeading for word-by-word heading reveals, RevealCard (whileInView + whileHover) for cards/components, and prefers-reduced-motion per motion_stack.",
           "Follow depends_on and scope rules: UI depends_on theme/foundation; API depends_on DB schema; Integration depends_on both UI and API of the same feature. Non-UI tasks must omit design_page_key. For Mobile (Expo), follow design tokens, structure, and native transitions rather than raw HTML.",
+          "Include explicit out_of_scope prohibitions on every feature implementation task matching its parent feature constraints and non_goals.",
           "Call create_tasks (max 100 tasks per call).",
         ]
       : [
           `PRD approved by user! Call get_prd and get_structure${options?.hasAttachments ? " (and get_project_attachments to inspect uploaded Idea files if needed)" : ""}.`,
+          ...authTaskRule,
           "Break work into small verifiable tasks using vertical feature slices (UI with sample data -> API -> UI-to-API integration), keys T-001.., 1-8 acceptance_criteria, valid depends_on (UI depends_on theme, API depends_on DB schema, Integration depends_on UI+API; first phase 1 task = project setup, which may use feature_key '_foundation' without sub_feature_key; non-UI tasks omit design_page_key; Mobile Expo follows design tokens/structure).",
+          "Include explicit out_of_scope prohibitions on every feature implementation task matching its parent feature constraints and non_goals.",
           "Call create_tasks (max 100 tasks per call).",
-        ],
+        ];
+  },
   prdCompleteWithDoneDesignSteps: (prdUrl, designUrl) => [
     `All 7 PRD sections and DesignKit pages (${designUrl}) are ready! Tell the user to review the PRD at ${prdUrl}, then click "Buka Kanban Task".`,
     'Ask the user to reply "lanjut" or "continue" after clicking. DO NOT call create_tasks until the user approves the PRD.',
@@ -183,7 +218,7 @@ export const EN_INSTRUCTIONS: InstructionPack = {
     "Do not modify files outside the task scope.",
     "Never store secrets or API keys in code or the repository.",
     "Make small, clear commits after completing each task.",
-    "When requirements are ambiguous, choose the simplest option and note assumptions in summary.",
+    "Only pick the simplest assumption for minor internal details (e.g. local variable naming). If requirements are ambiguous on business logic, data schema, permissions, or risk violating task.out_of_scope / context.feature_boundaries, DO NOT guess — stop via fail_task(retryable=false) with specific questions for the user.",
   ],
   noNextTaskSteps: (reason) => {
     switch (reason) {

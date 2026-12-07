@@ -10,11 +10,13 @@ import {
   inferDefaultDesignPlatform,
   resolveDesignPagePlatform,
 } from "@/core/design-state";
+import { buildMediaAssetDataUriMap } from "@/core/design-media";
 import { listDesignCommentsForProject } from "@/db/repositories/design-comments-repo";
 import {
   listActiveDesignFoundations,
   resolveDesignFoundationBySlug,
 } from "@/db/repositories/design-foundations-repo";
+import { listDesignMediaAssetsForProject } from "@/db/repositories/design-media-repo";
 import { getDesignProjectSummaryForUser } from "@/db/repositories/design-projects-repo";
 import {
   listDesignReferencesForProject,
@@ -109,7 +111,7 @@ export default async function DesignKitProjectPage({
 
   const design = summary.design;
 
-  const [foundation, comments, structureData, latestEventId] = await Promise.all([
+  const [foundation, comments, structureData, latestEventId, mediaAssets] = await Promise.all([
     design.foundationSlug
       ? resolveDesignFoundationBySlug(design.foundationSlug)
       : Promise.resolve(null),
@@ -119,7 +121,9 @@ export default async function DesignKitProjectPage({
     }),
     getProjectStructure(session.user.id, summary.project.id),
     getLatestEventId(session.user.id, summary.project.id),
+    listDesignMediaAssetsForProject(session.user.id, summary.project.id),
   ]);
+  const mediaAssetMap = buildMediaAssetDataUriMap(mediaAssets);
 
   const activeFoundation = design.foundationSlug
     ? (foundation ?? foundations.find((f) => f.slug === design.foundationSlug) ?? null)
@@ -171,6 +175,7 @@ export default async function DesignKitProjectPage({
         ),
         hasPrimaryOverride: Boolean(design.tokensOverride?.primary),
         sharedCss: design.tokensOverride?.sharedCss ?? null,
+        mediaAssets: mediaAssetMap,
         language: summary.project.language,
         includeInspector: true,
         canvasMode: true,
@@ -216,6 +221,7 @@ export default async function DesignKitProjectPage({
           notes: p.notes,
           position: p.position,
           status: p.status,
+          hasSandboxCode: Boolean(p.hasSandboxCode),
           version: p.version,
           lint: p.lint,
           openComments: p.openComments,

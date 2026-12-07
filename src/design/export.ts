@@ -1,4 +1,10 @@
 import { strToU8, zipSync } from "fflate";
+import {
+  buildMediaAssetDataUriMap,
+  mimeTypeToExtension,
+  resolveVkAssetUrisInHtml,
+  type DesignMediaAssetRecord,
+} from "@/core/design-media";
 import { resolveDesignPagePlatform } from "@/core/design-state";
 import type { DesignReferenceRecord } from "@/core/design-references";
 import type {
@@ -69,6 +75,7 @@ export function renderStandalonePageHtml(params: {
   hasCustomPalette?: boolean;
   hasPrimaryOverride?: boolean;
   sharedCss?: string | null;
+  mediaAssets?: Readonly<Record<string, string>>;
   language?: string;
 }): string {
   return renderFrameHtml({
@@ -83,6 +90,7 @@ export function renderStandalonePageHtml(params: {
     hasCustomPalette: params.hasCustomPalette,
     hasPrimaryOverride: params.hasPrimaryOverride,
     sharedCss: params.sharedCss,
+    mediaAssets: params.mediaAssets,
     language: params.language,
     includeInspector: false,
   }).html;
@@ -104,6 +112,8 @@ export function buildDesignExportZip(params: {
   pageBackgroundPatterns?: Readonly<Record<string, DesignPagePatternEntry>> | null;
   hasPrimaryOverride?: boolean;
   sharedCss?: string | null;
+  enabledPlugins?: readonly string[] | null;
+  pluginRuntimeCode?: string | null;
   motionRuntimeCode?: string | null;
   tokens: DesignTokens;
   pages: readonly ExportDesignPageInput[];
@@ -111,6 +121,7 @@ export function buildDesignExportZip(params: {
   references?: ReadonlyArray<
     Pick<DesignReferenceRecord, "filename" | "kind" | "mimeType" | "sizeBytes">
   >;
+  mediaAssets?: readonly DesignMediaAssetRecord[];
   designNotes?: string | null;
   language?: string;
 }): Uint8Array {
@@ -122,6 +133,9 @@ export function buildDesignExportZip(params: {
     ...(params.effectLevel ? { effectLevel: params.effectLevel } : {}),
     ...(params.radiusPreset ? { radiusPreset: params.radiusPreset } : {}),
     ...(params.sharedCss?.trim() ? { sharedCss: params.sharedCss.trim() } : {}),
+    ...(params.enabledPlugins?.length
+      ? { enabledPlugins: [...params.enabledPlugins] as import("@/design/plugins/registry").DesignPluginId[] }
+      : {}),
     ...(params.backgroundPattern ? { backgroundPattern: params.backgroundPattern } : {}),
     ...(params.backgroundPatternTone
       ? { backgroundPatternTone: params.backgroundPatternTone }
@@ -191,6 +205,7 @@ export function buildDesignExportZip(params: {
       mono: extractPrimaryFontName(params.tokens.font.mono, "JetBrains Mono"),
     },
     hasSharedCss: Boolean(params.sharedCss?.trim()),
+    enabledPlugins: params.enabledPlugins ?? [],
     effectLevel,
     backgroundPattern: activePattern.id,
     backgroundPatternTone: defaultPatternTone,
@@ -232,6 +247,13 @@ export function buildDesignExportZip(params: {
         hasPrimaryOverride: params.hasPrimaryOverride,
       }).html;
 
+  const mediaRecords = params.mediaAssets ?? [];
+  const mediaDataUriMap = buildMediaAssetDataUriMap(mediaRecords);
+  const mediaRelativeUrlMap: Record<string, string> = {};
+  for (const asset of mediaRecords) {
+    mediaRelativeUrlMap[asset.slug] = `../assets/${asset.slug}.${mimeTypeToExtension(asset.mimeType)}`;
+  }
+
   const renderedStandalonePages = resolvedPages.map(({ page, safeKey, pagePat }) => {
     const sanitizedHtml =
       page.html && page.html.trim().length > 0
@@ -250,8 +272,27 @@ export function buildDesignExportZip(params: {
       hasCustomPalette,
       hasPrimaryOverride: params.hasPrimaryOverride,
       sharedCss: params.sharedCss,
+      mediaAssets: mediaDataUriMap,
       language: params.language,
     });
+    const standaloneRelative =
+      mediaRecords.length > 0
+        ? renderStandalonePageHtml({
+            sanitizedHtml,
+            tokens: params.tokens,
+            platform: pagePlatform,
+            uiStyle: uiStyleSelection,
+            effectLevel,
+            radiusPreset: params.radiusPreset,
+            backgroundPattern: pagePat.pattern.id,
+            backgroundPatternTone: pagePat.tone,
+            hasCustomPalette,
+            hasPrimaryOverride: params.hasPrimaryOverride,
+            sharedCss: params.sharedCss,
+            mediaAssets: mediaRelativeUrlMap,
+            language: params.language,
+          })
+        : standalone;
     return {
       key: page.key,
       title: page.title,
@@ -259,6 +300,7 @@ export function buildDesignExportZip(params: {
       platform: pagePlatform,
       file: `pages/${safeKey}.html`,
       standaloneHtml: standalone,
+      standaloneRelativeHtml: standaloneRelative,
     };
   });
 
@@ -277,19 +319,45 @@ export function buildDesignExportZip(params: {
     uiStyleName: manifest.uiStyleName,
     pages: renderedStandalonePages,
     motionRuntimeCode: params.motionRuntimeCode,
+    pluginRuntimeCode: params.pluginRuntimeCode,
     language: params.language,
   });
 
   const files: Record<string, Uint8Array> = {
     "DESIGN.md": strToU8(designMd),
-    "manifest.json": strToU8(JSON.stringify(manifest, null, 2)),
-    "style-reference.html": strToU8(styleReferenceHtml),
+    "manifest.json": strToU8(
+      JSON.stringify(
+        {
+          ...manifest,
+          mediaAssets: mediaRecords.map((asset) => ({
+            slug: asset.slug,
+            uri: `vk-asset://${asset.slug}`,
+            file: `assets/${asset.slug}.${mimeTypeToExtension(asset.mimeType)}`,
+            mimeType: asset.mimeType,
+            width: asset.width,
+            height: asset.height,
+            altText: asset.altText,
+          })),
+        },
+        null,
+        2,
+      ),
+    ),
+    "style-reference.html": strToU8(
+      resolveVkAssetUrisInHtml(styleReferenceHtml, mediaDataUriMap),
+    ),
     "tokens/figma-variables.json": strToU8(JSON.stringify(figmaTokensDoc, null, 2)),
     "index.html": strToU8(prototypeViewerHtml),
   };
 
+  for (const asset of mediaRecords) {
+    files[`assets/${asset.slug}.${mimeTypeToExtension(asset.mimeType)}`] = Uint8Array.from(
+      Buffer.from(asset.dataBase64, "base64"),
+    );
+  }
+
   for (const pageEntry of renderedStandalonePages) {
-    files[pageEntry.file] = strToU8(pageEntry.standaloneHtml);
+    files[pageEntry.file] = strToU8(pageEntry.standaloneRelativeHtml);
   }
 
   return zipSync(files);

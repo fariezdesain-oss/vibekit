@@ -1,6 +1,7 @@
 import * as csstree from "css-tree";
 import { parse, parseFragment, serialize } from "parse5";
 import type { DefaultTreeAdapterTypes } from "parse5";
+import { SAFE_VK_ASSET_URI_RE } from "@/core/design-media";
 
 type Node = DefaultTreeAdapterTypes.Node;
 type Element = DefaultTreeAdapterTypes.Element;
@@ -264,6 +265,10 @@ function isSafeDataUri(val: string): boolean {
   return /^data:image\/(png|jpeg|webp|gif)[;,]/.test(normalized);
 }
 
+function isSafeAssetOrDataUri(val: string): boolean {
+  return isSafeDataUri(val) || SAFE_VK_ASSET_URI_RE.test(val.trim());
+}
+
 const ALLOWED_CSS_ATRULES = new Set([
   "media",
   "supports",
@@ -308,7 +313,7 @@ function extractSingleSafeUrlTarget(fnNode: csstree.FunctionNode): string | null
     }
     return null;
   }
-  if (!target || !isSafeDataUri(target)) {
+  if (!target || !isSafeAssetOrDataUri(target)) {
     return null;
   }
   return target;
@@ -342,7 +347,7 @@ function isSafeImageSetFunction(fnNode: csstree.FunctionNode): boolean {
     }
     if (child.type === "String" || child.type === "Url") {
       const target = decodeCssEscapes(child.value).trim();
-      if (!isSafeDataUri(target)) {
+      if (!isSafeAssetOrDataUri(target)) {
         return false;
       }
       candidateCount += 1;
@@ -414,7 +419,7 @@ function sanitizeOrRejectCssValue(
 
       if (valNode.type === "Url") {
         const decodedUrl = decodeCssEscapes(valNode.value).trim();
-        if (!isSafeDataUri(decodedUrl)) {
+        if (!isSafeAssetOrDataUri(decodedUrl)) {
           recordRemoval(counts, `${prefix}external-url`);
           if (depth === 0 && valList && valItem) {
             valList.replace(
@@ -751,7 +756,7 @@ export function sanitizeDesignHtml(rawHtml: string): SanitizeHtmlResult {
         }
 
         if (attrName === "src") {
-          if (!isSafeDataUri(attr.value)) {
+          if (!isSafeAssetOrDataUri(attr.value)) {
             recordRemoval(counts, "external-src");
             continue;
           }

@@ -21,6 +21,7 @@ import { listParentFeaturesWithMeta } from "@/db/repositories/features-repo";
 import { getPrdCompletenessForProject } from "@/db/repositories/prd-repo";
 import {
   designComments,
+  designMediaAssets,
   designPages,
   designProjects,
   designReferences,
@@ -48,7 +49,12 @@ import { SYSTEM_FOUNDATION_FEATURE_KEY } from "@/lib/schemas/task";
 function assembleDesignProjectSummary(params: {
   project: typeof projects.$inferSelect;
   design: typeof designProjects.$inferSelect | null;
-  pages: Array<typeof designPages.$inferSelect>;
+  pages: Array<
+    Omit<typeof designPages.$inferSelect, "sandboxCode"> & {
+      sandboxCode?: string | null;
+      hasSandboxCode?: boolean;
+    }
+  >;
   openCommentsByPageId: Map<string, number>;
   prdCompleteness: ReturnType<typeof computePrdCompleteness>;
   designSync?: DesignSyncState;
@@ -112,6 +118,9 @@ export async function getDesignProjectSummaryForUser(
           html: includeHtml
             ? designPages.html
             : sql<string | null>`NULL`.as("html"),
+          hasSandboxCode: sql<boolean>`${designPages.sandboxCode} IS NOT NULL`.as(
+            "has_sandbox_code",
+          ),
           lint: designPages.lint,
           claimedAt: designPages.claimedAt,
           createdAt: designPages.createdAt,
@@ -193,6 +202,9 @@ export async function listUserDesignProjects(userId: string) {
         status: designPages.status,
         version: designPages.version,
         html: sql<string | null>`NULL`.as("html"),
+        hasSandboxCode: sql<boolean>`${designPages.sandboxCode} IS NOT NULL`.as(
+          "has_sandbox_code",
+        ),
         lint: designPages.lint,
         claimedAt: designPages.claimedAt,
         createdAt: designPages.createdAt,
@@ -450,6 +462,17 @@ export async function startDesignProjectTx(params: {
 
     const uiStyle: DesignUiStyleSelection =
       params.uiStyle ?? CUSTOM_DESIGN_UI_STYLE_SLUG;
+    if (
+      params.tokensOverride?.sandboxMode === "open_sandbox" &&
+      uiStyle !== CUSTOM_DESIGN_UI_STYLE_SLUG
+    ) {
+      return {
+        ok: false as const,
+        code: "VALIDATION_FAILED" as const,
+        message:
+          'Mode "Open Sandbox" hanya dapat diaktifkan pada Mode Gaya Bebas ("custom").',
+      };
+    }
     let initialTokensOverride: DesignTokensOverride | null =
       sanitizeSharedCssInOverride(params.tokensOverride);
     if (
@@ -528,6 +551,9 @@ export interface DesignTokenClearFlags {
   customPalette?: boolean;
   typography?: boolean;
   sharedCss?: boolean;
+  enabledPlugins?: boolean;
+  templatePackId?: boolean;
+  sandboxDependencies?: boolean;
 }
 
 function mergeDefinedTokensOverride(
@@ -719,6 +745,41 @@ export async function updateDesignSetupTx(params: {
           : normalizedIncomingSharedCss !== undefined &&
             normalizedIncomingSharedCss !==
               (design.tokensOverride?.sharedCss ?? "")));
+    const hasEnabledPluginsChange =
+      Boolean(
+        params.clearTokens?.enabledPlugins &&
+          (design.tokensOverride?.enabledPlugins?.length ?? 0) > 0,
+      ) ||
+      (params.tokensOverride !== undefined &&
+        (params.tokensOverride === null
+          ? (design.tokensOverride?.enabledPlugins?.length ?? 0) > 0
+          : params.tokensOverride.enabledPlugins !== undefined &&
+            JSON.stringify(params.tokensOverride.enabledPlugins) !==
+              JSON.stringify(design.tokensOverride?.enabledPlugins ?? [])));
+    const hasSandboxDepsChange =
+      Boolean(
+        params.clearTokens?.sandboxDependencies &&
+          design.tokensOverride?.sandboxDependencies,
+      ) ||
+      (params.tokensOverride !== undefined &&
+        (params.tokensOverride === null
+          ? Boolean(design.tokensOverride?.sandboxDependencies)
+          : params.tokensOverride.sandboxDependencies !== undefined &&
+            JSON.stringify(params.tokensOverride.sandboxDependencies) !==
+              JSON.stringify(design.tokensOverride?.sandboxDependencies ?? {})));
+    const targetUiStyle = params.uiStyle ?? design.uiStyle;
+    const requestedSandboxMode = params.tokensOverride?.sandboxMode;
+    if (
+      requestedSandboxMode === "open_sandbox" &&
+      targetUiStyle !== CUSTOM_DESIGN_UI_STYLE_SLUG
+    ) {
+      return {
+        ok: false as const,
+        code: "VALIDATION_FAILED" as const,
+        message:
+          'Mode "Open Sandbox" hanya dapat diaktifkan pada Mode Gaya Bebas ("custom").',
+      };
+    }
     const hasPageSurfaceModesChange =
       params.tokensOverride !== undefined &&
       (params.tokensOverride === null
@@ -751,7 +812,9 @@ export async function updateDesignSetupTx(params: {
       hasColorModeChange ||
       hasCustomPaletteChange ||
       hasTypographyChange ||
-      hasSharedCssChange;
+      hasSharedCssChange ||
+      hasEnabledPluginsChange ||
+      hasSandboxDepsChange;
 
     const draftedCount = pages.filter((p) => p.status !== "planned").length;
     if (isLockedStructuralUpdate && !canModifyDesignSetup(draftedCount)) {
@@ -829,6 +892,11 @@ export async function updateDesignSetupTx(params: {
       if (params.clearTokens.customPalette) delete restOverride.customPalette;
       if (params.clearTokens.typography) delete restOverride.typography;
       if (params.clearTokens.sharedCss) delete restOverride.sharedCss;
+      if (params.clearTokens.enabledPlugins) delete restOverride.enabledPlugins;
+      if (params.clearTokens.templatePackId) delete restOverride.templatePackId;
+      if (params.clearTokens.sandboxDependencies) {
+        delete restOverride.sandboxDependencies;
+      }
       nextTokensOverride =
         Object.keys(restOverride).length > 0 ? restOverride : null;
     }
@@ -959,6 +1027,9 @@ export async function deleteDesignProjectTx(userId: string, projectId: string) {
     await tx
       .delete(designReferences)
       .where(eq(designReferences.projectId, projectId));
+    await tx
+      .delete(designMediaAssets)
+      .where(eq(designMediaAssets.projectId, projectId));
     await tx.delete(designPages).where(eq(designPages.projectId, projectId));
     const [deleted] = await tx
       .delete(designProjects)

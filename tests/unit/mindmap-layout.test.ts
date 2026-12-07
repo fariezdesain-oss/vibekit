@@ -10,6 +10,8 @@ const SAMPLE_FEATURES: FeatureTreeNode[] = [
     description: "Catat transaksi",
     phase: 1,
     priority: "high",
+    constraints: [],
+    non_goals: [],
     sub_features: [
       { key: "pilih-barang", title: "Pilih Barang", description: "" },
       { key: "hitung-total", title: "Hitung Total", description: "" },
@@ -21,6 +23,8 @@ const SAMPLE_FEATURES: FeatureTreeNode[] = [
     description: "Pantau stok",
     phase: 2,
     priority: "medium",
+    constraints: [],
+    non_goals: [],
     sub_features: [
       { key: "daftar-stok", title: "Daftar Stok", description: "" },
     ],

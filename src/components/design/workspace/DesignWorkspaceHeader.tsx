@@ -4,6 +4,8 @@ import {
   BookOpen,
   CheckCircle2,
   FileArchive,
+  ImagePlus,
+  Layers,
   Palette,
   RotateCcw,
   Trash2,
@@ -32,11 +34,15 @@ interface DesignWorkspaceHeaderProps {
   styleRefOpen: boolean;
   setupEditorOpen: boolean;
   patternEditorOpen: boolean;
+  mediaEditorOpen?: boolean;
+  templateEditorOpen?: boolean;
   onSelectTab: (tab: DesignWorkspaceTab) => void;
   onChangeViewport: (viewport: DeviceViewportKey) => void;
   onOpenStyleRef: (triggerEl: HTMLElement | null) => void;
   onToggleSetupEditor: () => void;
   onTogglePatternEditor: () => void;
+  onToggleMediaEditor?: () => void;
+  onToggleTemplateEditor?: () => void;
   onReopenDesign: (triggerEl: HTMLElement | null) => void;
   onCompleteDesign: () => void;
   onDeleteDesign: () => void;
@@ -57,11 +63,15 @@ export function DesignWorkspaceHeader({
   styleRefOpen,
   setupEditorOpen,
   patternEditorOpen,
+  mediaEditorOpen = false,
+  templateEditorOpen = false,
   onSelectTab,
   onChangeViewport,
   onOpenStyleRef,
   onToggleSetupEditor,
   onTogglePatternEditor,
+  onToggleMediaEditor,
+  onToggleTemplateEditor,
   onReopenDesign,
   onCompleteDesign,
   onDeleteDesign,
@@ -137,6 +147,32 @@ export function DesignWorkspaceHeader({
           >
             <Palette className="h-3 w-3" aria-hidden="true" />
             {isCustomStyle ? "Palet & Tema" : "Palet & Pola"}
+          </Button>
+        )}
+
+        {onToggleMediaEditor && (
+          <Button
+            variant={mediaEditorOpen ? "primary" : "secondary"}
+            size="compact"
+            className="shrink-0"
+            disabled={busy}
+            onClick={onToggleMediaEditor}
+          >
+            <ImagePlus className="h-3 w-3" aria-hidden="true" />
+            Media
+          </Button>
+        )}
+
+        {onToggleTemplateEditor && (
+          <Button
+            variant={templateEditorOpen ? "primary" : "secondary"}
+            size="compact"
+            className="shrink-0"
+            disabled={busy}
+            onClick={onToggleTemplateEditor}
+          >
+            <Layers className="h-3 w-3" aria-hidden="true" />
+            Template
           </Button>
         )}
 

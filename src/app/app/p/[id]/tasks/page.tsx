@@ -2,6 +2,7 @@ import { notFound, redirect } from "next/navigation";
 import { KanbanBoard } from "@/components/kanban/KanbanBoard";
 import { AppHeader } from "@/components/layout/AppHeader";
 import { stageAtLeast } from "@/core/state-machine";
+import { resolveProjectAuthPolicyForProject } from "@/db/repositories/auth-policy-repo";
 import { getDesignProjectSummaryForUser } from "@/db/repositories/design-projects-repo";
 import { getLatestEventId } from "@/db/repositories/events-repo";
 import { getProjectStructure } from "@/db/repositories/features-repo";
@@ -29,11 +30,12 @@ export default async function ProjectTasksPage({
     notFound();
   }
 
-  const [tasksData, structureData, designProjectSummary, latestEventId] = await Promise.all([
+  const [tasksData, structureData, designProjectSummary, latestEventId, authPolicy] = await Promise.all([
     listTasksForProject(session.user.id, id),
     getProjectStructure(session.user.id, id),
     getDesignProjectSummaryForUser(session.user.id, id, { includeHtml: false }),
     getLatestEventId(session.user.id, id),
+    resolveProjectAuthPolicyForProject(session.user.id, id),
   ]);
 
   if (!tasksData) {
@@ -54,6 +56,8 @@ export default async function ProjectTasksPage({
   const features = (structureData?.features ?? []).map((f) => ({
     key: f.key,
     title: f.title,
+    constraints: f.constraints ?? [],
+    non_goals: f.non_goals ?? [],
   }));
 
   const designSummary = designProjectSummary?.design
@@ -77,6 +81,7 @@ export default async function ProjectTasksPage({
         projectTitle={tasksData.project.title}
         stage={tasksData.project.stage}
         activeStep="tasks"
+        authBadgeLabel={authPolicy?.enforced ? "Better Auth" : undefined}
       />
       <KanbanBoard
         projectId={tasksData.project.id}

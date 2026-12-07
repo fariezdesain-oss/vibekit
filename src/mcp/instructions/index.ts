@@ -18,9 +18,11 @@ export function getStartProjectSteps(params: {
   language?: string;
   projectId: string;
   hasAttachments?: boolean;
+  authEnforced?: boolean;
 }): string[] {
   return getPack(params.language).startProjectSteps(params.projectId, {
     hasAttachments: params.hasAttachments,
+    authEnforced: params.authEnforced,
   });
 }
 
@@ -36,10 +38,14 @@ export function getAnswersNextSteps(params: {
   status: "pending" | "answered";
   answerUrl: string;
   hasAttachments?: boolean;
+  authEnforced?: boolean;
 }): string[] {
   const pack = getPack(params.language);
   return params.status === "answered"
-    ? pack.answeredAnswersSteps({ hasAttachments: params.hasAttachments })
+    ? pack.answeredAnswersSteps({
+        hasAttachments: params.hasAttachments,
+        authEnforced: params.authEnforced,
+      })
     : pack.pendingAnswersSteps(params.answerUrl);
 }
 
@@ -56,7 +62,11 @@ export function getPrdSectionNextSteps(
   missing: string[],
   prdUrl?: string,
   designUrl?: string,
-  options?: { prdApproved?: boolean; hasAttachments?: boolean },
+  options?: {
+    prdApproved?: boolean;
+    hasAttachments?: boolean;
+    authEnforced?: boolean;
+  },
 ): string[] {
   return getPack(language).prdNextSectionSteps(
     missing,
@@ -137,6 +147,7 @@ export function getStatusNextSteps(params: {
   tasksDesignChanged?: number;
   unlinkedDesignPages?: string[];
   hasAttachments?: boolean;
+  authEnforced?: boolean;
   answerUrl?: string;
   mapUrl?: string;
   prdUrl?: string;
@@ -196,11 +207,13 @@ export function getStatusNextSteps(params: {
     case "idea":
       return pack.startProjectSteps(params.projectId, {
         hasAttachments: params.hasAttachments,
+        authEnforced: params.authEnforced,
       });
     case "questions":
       if (!params.hasQuestions) {
         return pack.startProjectSteps(params.projectId, {
           hasAttachments: params.hasAttachments,
+          authEnforced: params.authEnforced,
         });
       }
       if (!params.answersSubmitted) {
@@ -208,7 +221,10 @@ export function getStatusNextSteps(params: {
       }
       return [
         pack.fetchAnswersStep(params.projectId),
-        ...pack.answeredAnswersSteps({ hasAttachments: params.hasAttachments }),
+        ...pack.answeredAnswersSteps({
+          hasAttachments: params.hasAttachments,
+          authEnforced: params.authEnforced,
+        }),
       ];
     case "structure":
       if (!params.structureApproved) {
@@ -216,6 +232,7 @@ export function getStatusNextSteps(params: {
       }
       return pack.prdNextSectionSteps(params.prdMissing, prdUrl, designUrl, {
         hasAttachments: params.hasAttachments,
+        authEnforced: params.authEnforced,
       });
     case "prd":
       if (params.prdMissing.length === 0) {
@@ -228,11 +245,15 @@ export function getStatusNextSteps(params: {
           }
           return pack.prdNextSectionSteps([], prdUrl, designUrl, {
             hasAttachments: params.hasAttachments,
+            authEnforced: params.authEnforced,
           });
         }
         const taskSteps = pack.prdReadyForTasksSteps(
           Boolean(params.design),
-          { hasAttachments: params.hasAttachments },
+          {
+            hasAttachments: params.hasAttachments,
+            authEnforced: params.authEnforced,
+          },
         );
         if (params.design && params.design.status !== "done") {
           return [
@@ -244,6 +265,7 @@ export function getStatusNextSteps(params: {
       }
       return pack.prdNextSectionSteps(params.prdMissing, prdUrl, designUrl, {
         hasAttachments: params.hasAttachments,
+        authEnforced: params.authEnforced,
       });
     case "tasks":
       if (params.executionApproved === false) {

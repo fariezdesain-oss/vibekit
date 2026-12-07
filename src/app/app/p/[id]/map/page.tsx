@@ -6,6 +6,7 @@ import {
   computeProjectSyncState,
   findUncoveredFeatureKeys,
 } from "@/core/sync-state";
+import { resolveProjectAuthPolicyForProject } from "@/db/repositories/auth-policy-repo";
 import {
   getLatestEventId,
   getLatestSyncEventIds,
@@ -33,13 +34,15 @@ export default async function ProjectMapPage({
     notFound();
   }
 
-  const [data, prdData, tasksData, syncEvents, latestEventId] = await Promise.all([
-    getProjectStructure(session.user.id, id),
-    listPrdForProject(session.user.id, id),
-    listTasksForProject(session.user.id, id),
-    getLatestSyncEventIds(id),
-    getLatestEventId(session.user.id, id),
-  ]);
+  const [data, prdData, tasksData, syncEvents, latestEventId, authPolicy] =
+    await Promise.all([
+      getProjectStructure(session.user.id, id),
+      listPrdForProject(session.user.id, id),
+      listTasksForProject(session.user.id, id),
+      getLatestSyncEventIds(id),
+      getLatestEventId(session.user.id, id),
+      resolveProjectAuthPolicyForProject(session.user.id, id),
+    ]);
   if (!data) {
     notFound();
   }
@@ -90,6 +93,7 @@ export default async function ProjectMapPage({
         projectTitle={data.project.title}
         stage={data.project.stage}
         activeStep="structure"
+        authBadgeLabel={authPolicy?.enforced ? "Better Auth" : undefined}
       />
       <MindMapCanvas
         projectId={data.project.id}

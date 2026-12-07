@@ -29,6 +29,7 @@ function safeJsonForHtmlScript(value: unknown): string {
 }
 
 const SHARED_MOTION_PLACEHOLDER = "/*VK_SHARED_MOTION_RUNTIME*/";
+const SHARED_PLUGINS_PLACEHOLDER = "/*VK_SHARED_PLUGIN_RUNTIMES*/";
 const SHARED_KIT_CSS_PLACEHOLDER = "/*VK_SHARED_KIT_CSS*/";
 const SHARED_KIT_BRIDGE_CSS_PLACEHOLDER = "/*VK_SHARED_KIT_BRIDGE_CSS*/";
 const SHARED_CUSTOM_CSS_PLACEHOLDER = "/*VK_SHARED_CUSTOM_CSS*/";
@@ -143,6 +144,7 @@ const FRAME_INTERACTION_BRIDGE_JS = `(function(){
 function enhanceStandaloneHtmlForPrototypeViewer(
   standaloneHtml: string,
   hasSharedMotionRuntime: boolean,
+  hasSharedPluginRuntimes: boolean,
   sharedStylePlaceholders: {
     kitCss: string | null;
     bridgeCss: string | null;
@@ -178,6 +180,9 @@ function enhanceStandaloneHtmlForPrototypeViewer(
     hasSharedMotionRuntime
       ? `<script nonce="${nonce}" id="vk-motion-runtime">${SHARED_MOTION_PLACEHOLDER}</script>`
       : "",
+    hasSharedPluginRuntimes
+      ? `<script nonce="${nonce}" id="vk-plugin-runtimes">${SHARED_PLUGINS_PLACEHOLDER}</script>`
+      : "",
   ]
     .filter(Boolean)
     .join("\n");
@@ -200,6 +205,7 @@ export function buildClientPrototypeViewerHtml(params: {
   uiStyleName: string;
   pages: readonly PrototypeViewerPageEntry[];
   motionRuntimeCode?: string | null;
+  pluginRuntimeCode?: string | null;
   language?: string;
 }): string {
   const isEn = params.language === "en";
@@ -209,6 +215,12 @@ export function buildClientPrototypeViewerHtml(params: {
       ? params.motionRuntimeCode.replace(/<\/script/gi, "<\\/script")
       : "";
   const hasSharedMotionRuntime = safeMotion.length > 0;
+  const safePlugins =
+    typeof params.pluginRuntimeCode === "string" &&
+    params.pluginRuntimeCode.trim().length > 0
+      ? params.pluginRuntimeCode.replace(/<\/script/gi, "<\\/script")
+      : "";
+  const hasSharedPluginRuntimes = safePlugins.length > 0;
   const rawHtmls = params.pages.map((p) => p.standaloneHtml);
   const sharedKitCss = extractIdenticalStyleBlock(rawHtmls, "vk-kit");
   const sharedBridgeCss = extractIdenticalStyleBlock(rawHtmls, "vk-kit-bridge");
@@ -222,6 +234,7 @@ export function buildClientPrototypeViewerHtml(params: {
     html: enhanceStandaloneHtmlForPrototypeViewer(
       p.standaloneHtml,
       hasSharedMotionRuntime,
+      hasSharedPluginRuntimes,
       {
         kitCss: sharedKitCss,
         bridgeCss: sharedBridgeCss,
@@ -392,6 +405,7 @@ export function buildClientPrototypeViewerHtml(params: {
   </div>
   <script type="application/json" id="vk-prototype-pages">${safeJsonForHtmlScript(serializedPages)}</script>
   <script type="application/json" id="vk-shared-motion-runtime">${safeJsonForHtmlScript(safeMotion)}</script>
+  <script type="application/json" id="vk-shared-plugin-runtimes">${safeJsonForHtmlScript(safePlugins)}</script>
   <script type="application/json" id="vk-shared-styles">${safeJsonForHtmlScript({
     kitCss: sharedKitCss ?? "",
     bridgeCss: sharedBridgeCss ?? "",
@@ -401,9 +415,11 @@ export function buildClientPrototypeViewerHtml(params: {
     (function () {
       var pagesEl = document.getElementById("vk-prototype-pages");
       var motionEl = document.getElementById("vk-shared-motion-runtime");
+      var pluginsEl = document.getElementById("vk-shared-plugin-runtimes");
       var stylesEl = document.getElementById("vk-shared-styles");
       var pages = JSON.parse(pagesEl ? pagesEl.textContent || "[]" : "[]");
       var sharedMotion = JSON.parse(motionEl ? motionEl.textContent || '""' : '""');
+      var sharedPlugins = JSON.parse(pluginsEl ? pluginsEl.textContent || '""' : '""');
       var sharedStyles = JSON.parse(stylesEl ? stylesEl.textContent || "{}" : "{}");
       var selectEl = document.getElementById("vk-page-select");
       var stageEl = document.getElementById("vk-stage");
@@ -446,6 +462,9 @@ export function buildClientPrototypeViewerHtml(params: {
         }
         if (sharedMotion && htmlDoc.indexOf("${SHARED_MOTION_PLACEHOLDER}") !== -1) {
           htmlDoc = htmlDoc.replace("${SHARED_MOTION_PLACEHOLDER}", function () { return sharedMotion; });
+        }
+        if (sharedPlugins && htmlDoc.indexOf("${SHARED_PLUGINS_PLACEHOLDER}") !== -1) {
+          htmlDoc = htmlDoc.replace("${SHARED_PLUGINS_PLACEHOLDER}", function () { return sharedPlugins; });
         }
         stageEl.srcdoc = htmlDoc;
         prevBtn.disabled = currentIdx === 0;

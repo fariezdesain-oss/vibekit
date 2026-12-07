@@ -704,6 +704,8 @@ export function collectLintContext(params: LintPageParams): LintAnalysisContext 
         const isLoadingSelector = /\.vk-spinner|\.vk-btn--loading/.test(
           joinedSelectors,
         );
+        const isOfficialMarqueeSelector =
+          hasReducedMotionQuery && /\[data-vk-marquee\b/i.test(joinedSelectors);
 
         let ruleHasViewportMinHeight = false;
         let ruleHasOpaqueShellBg = false;
@@ -838,6 +840,7 @@ export function collectLintContext(params: LintPageParams): LintAnalysisContext 
 
             if (
               !isLoadingSelector &&
+              !isOfficialMarqueeSelector &&
               (prop === "transition" ||
                 prop === "transition-duration" ||
                 prop === "animation" ||
@@ -858,7 +861,10 @@ export function collectLintContext(params: LintPageParams): LintAnalysisContext 
               (prop === "animation" || prop === "animation-iteration-count") &&
               /\binfinite\b/i.test(val)
             ) {
-              if (!isLoadingSelector || activeStyleKit?.dials.motion === 1) {
+              if (
+                (!isLoadingSelector && !isOfficialMarqueeSelector) ||
+                activeStyleKit?.dials.motion === 1
+              ) {
                 motionViolations += 1;
               }
             }

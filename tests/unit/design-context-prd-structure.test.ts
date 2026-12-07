@@ -39,6 +39,11 @@ vi.mock("@/db/repositories/project-attachments-repo", () => ({
   listProjectAttachmentMetaForProject: vi.fn().mockResolvedValue([]),
 }));
 
+vi.mock("@/db/repositories/design-media-repo", () => ({
+  listDesignMediaAssetsForProject: vi.fn().mockResolvedValue([]),
+  listDesignMediaAssetMetaForProject: vi.fn().mockResolvedValue([]),
+}));
+
 vi.mock("@/db/repositories/features-repo", () => ({
   getProjectStructure: getProjectStructureMock,
 }));

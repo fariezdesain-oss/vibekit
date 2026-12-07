@@ -244,6 +244,7 @@ export async function createManualTaskTx(params: {
           phase: params.item.phase,
           priority: params.item.priority,
           acceptanceCriteria: params.item.acceptance_criteria,
+          outOfScope: params.item.out_of_scope ?? [],
           dependsOn: params.item.depends_on ?? [],
           status: "todo",
           position: nextPosition,
@@ -405,6 +406,8 @@ export async function updateManualTaskTx(params: {
       updateSet.priority = params.patch.priority;
     if (params.patch.acceptance_criteria !== undefined)
       updateSet.acceptanceCriteria = params.patch.acceptance_criteria;
+    if (params.patch.out_of_scope !== undefined)
+      updateSet.outOfScope = params.patch.out_of_scope;
     if (params.patch.depends_on !== undefined)
       updateSet.dependsOn = params.patch.depends_on;
     if (params.patch.retryable !== undefined)

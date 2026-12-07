@@ -66,9 +66,17 @@ export const saveDesignPageTool: McpToolDefinition<
       pageKey: input.page_key,
       rawHtml: input.html,
       summary: input.summary,
+      sandboxCode: input.sandbox_code,
     });
 
     if (!saved.ok) {
+      if (saved.code === "SANDBOX_VALIDATION_FAILED") {
+        return formatMcpError({
+          code: "VALIDATION_FAILED",
+          problem: saved.message,
+          fix: 'Perbaiki TSX sandbox_code (hanya import ESM dari esm.sh/cdn.jsdelivr.net dan pastikan sandbox_mode="open_sandbox" aktif di Mode Bebas).',
+        });
+      }
       if (saved.code === "VALIDATION_FAILED") {
         return formatMcpError({
           code: "VALIDATION_FAILED",
@@ -143,6 +151,7 @@ export const saveDesignPageTool: McpToolDefinition<
       data: {
         page_key: input.page_key,
         version: saved.version,
+        has_sandbox_code: Boolean(input.sandbox_code),
         craft_score: craftScore ?? null,
         lint: saved.lint,
         sanitized: saved.sanitized,

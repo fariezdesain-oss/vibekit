@@ -63,6 +63,9 @@ export const saveDesignPlanTool: McpToolDefinition<
       typography: input.typography ?? undefined,
       sharedCss: input.shared_css ?? undefined,
       designRead: input.design_read ?? undefined,
+      enabledPlugins: input.enabled_plugins,
+      sandboxMode: input.sandbox_mode,
+      sandboxDependencies: input.sandbox_dependencies,
     });
 
     if (!saved.ok) {

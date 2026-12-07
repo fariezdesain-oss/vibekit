@@ -27,6 +27,8 @@ import type {
   DesignCustomPalette,
   DesignCustomTypography,
   DesignPlanPageInput,
+  DesignPluginId,
+  DesignSandboxMode,
   DesignSurfaceMode,
 } from "@/lib/schemas/design";
 
@@ -39,6 +41,9 @@ export async function saveDesignPlanTx(params: {
   typography?: DesignCustomTypography | null;
   sharedCss?: string | null;
   designRead?: string | null;
+  enabledPlugins?: DesignPluginId[];
+  sandboxMode?: DesignSandboxMode;
+  sandboxDependencies?: Record<string, string> | null;
 }) {
   return withTransaction(async (tx) => {
     const [project] = await awaitForUpdate(
@@ -309,6 +314,59 @@ export async function saveDesignPlanTx(params: {
         shouldUpdateTokensOverride = true;
         const restOverride = { ...nextTokensOverride };
         delete restOverride.designRead;
+        nextTokensOverride =
+          Object.keys(restOverride).length > 0 ? restOverride : null;
+      }
+    }
+
+    if (params.enabledPlugins !== undefined) {
+      shouldUpdateTokensOverride = true;
+      if (params.enabledPlugins.length > 0) {
+        nextTokensOverride = {
+          ...(nextTokensOverride ?? {}),
+          enabledPlugins: params.enabledPlugins,
+        };
+      } else if (nextTokensOverride?.enabledPlugins !== undefined) {
+        const restOverride = { ...nextTokensOverride };
+        delete restOverride.enabledPlugins;
+        nextTokensOverride =
+          Object.keys(restOverride).length > 0 ? restOverride : null;
+      }
+    }
+
+    if (params.sandboxMode !== undefined) {
+      if (
+        params.sandboxMode === "open_sandbox" &&
+        design.uiStyle !== "custom"
+      ) {
+        return {
+          ok: false as const,
+          code: "VALIDATION_FAILED" as const,
+          errors: [
+            'Mode "Open Sandbox" hanya dapat diaktifkan pada Mode Gaya Bebas ("custom").',
+          ],
+        };
+      }
+      shouldUpdateTokensOverride = true;
+      nextTokensOverride = {
+        ...(nextTokensOverride ?? {}),
+        sandboxMode: params.sandboxMode,
+      };
+    }
+
+    if (params.sandboxDependencies !== undefined) {
+      shouldUpdateTokensOverride = true;
+      if (
+        params.sandboxDependencies &&
+        Object.keys(params.sandboxDependencies).length > 0
+      ) {
+        nextTokensOverride = {
+          ...(nextTokensOverride ?? {}),
+          sandboxDependencies: params.sandboxDependencies,
+        };
+      } else if (nextTokensOverride?.sandboxDependencies !== undefined) {
+        const restOverride = { ...nextTokensOverride };
+        delete restOverride.sandboxDependencies;
         nextTokensOverride =
           Object.keys(restOverride).length > 0 ? restOverride : null;
       }

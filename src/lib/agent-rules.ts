@@ -1,3 +1,6 @@
+import { BETTER_AUTH_GUIDE_URI } from "@/core/auth-blueprint";
+import type { ProjectAuthPolicy } from "@/core/auth-policy";
+
 export type AgentRulesFormat = "agents" | "claude" | "gemini";
 
 const FORMAT_FILENAME: Record<AgentRulesFormat, string> = {
@@ -10,8 +13,17 @@ export function renderAgentRules(params: {
   projectId: string;
   projectTitle: string;
   format: AgentRulesFormat;
+  authPolicy?: ProjectAuthPolicy | null;
 }): { filename: string; content: string } {
   const filename = FORMAT_FILENAME[params.format];
+  const authSection = params.authPolicy?.enforced
+    ? `
+## Autentikasi (Better Auth)
+- Proyek ini memiliki fitur akun/login dan **WAJIB** menggunakan **Better Auth** (\`https://better-auth.com/\`, baca resource MCP \`${BETTER_AUTH_GUIDE_URI}\`).
+- Gunakan adapter & target stack resmi (${params.authPolicy.adapterHint?.framework ?? "sesuai tech_stack PRD"} · ${params.authPolicy.adapterHint?.database ?? "sesuai skema PRD"}), jalankan \`npx auth@latest generate\`, dan simpan rahasia hanya di environment variable (\`BETTER_AUTH_SECRET\`, \`BETTER_AUTH_URL\`).
+- **DILARANG** menulis hashing password manual, JWT rakitan sendiri (\`jsonwebtoken\`), tabel sesi manual, atau berpindah ke \`next-auth\`/\`lucia\`.
+`
+    : "";
   const content = `# Aturan Kerja dengan VibeKit
 
 Project VibeKit: **${params.projectTitle}** · project_id: \`${params.projectId}\`
@@ -25,7 +37,7 @@ Project VibeKit: **${params.projectTitle}** · project_id: \`${params.projectId}
    lalu \`complete_task\` (atau \`fail_task\` dengan alasan). Lanjutkan sampai tidak ada task tersisa.
 6. Jangan menyimpan token/API key di repo. Jangan mengubah file di luar lingkup task.
 7. Tulis kode mengikuti tech stack di PRD (bagian tech_stack).
-
+${authSection}
 ## Desain (DesignKit)
 - Jika project punya desain (\`get_project_status.design != null\`): sebelum mengerjakan task UI, baca \`context.design\` pada task atau panggil \`get_task_design\`. Ikuti \`DESIGN.md\` dan HTML halaman; jangan menyimpang dari struktur & token.
 - Jangan membuat task UI sebelum user memilih antara "desain dulu" atau "langsung task".

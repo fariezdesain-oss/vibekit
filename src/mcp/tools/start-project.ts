@@ -1,3 +1,5 @@
+import { detectProjectAuthPolicy } from "@/core/auth-policy";
+import { toMcpAuthPolicySummary } from "@/db/repositories/auth-policy-repo";
 import { createProjectTx } from "@/db/repositories/projects-repo";
 import {
   getTemplateBySlug,
@@ -60,16 +62,26 @@ export const startProjectTool: McpToolDefinition<typeof startProjectSchema> = {
       });
     }
 
+    const authPolicy = detectProjectAuthPolicy({
+      idea: result.project.idea,
+      templateSlug: result.project.templateSlug ?? null,
+      platforms: result.project.platforms ?? [],
+      storageMode: result.project.storageMode ?? null,
+    });
     const projectUrl = `${ctx.appBaseUrl}/app/p/${result.project.id}/questions`;
     return formatMcpSuccess({
       summary: `Project "${result.project.title}" berhasil dibuat pada tahap questions.`,
       data: {
         project_id: result.project.id,
         url: projectUrl,
+        ...(authPolicy.requiresAuth
+          ? { auth_policy: toMcpAuthPolicySummary(authPolicy) }
+          : {}),
       },
       nextSteps: getStartProjectSteps({
         language: result.project.language,
         projectId: result.project.id,
+        authEnforced: authPolicy.enforced,
       }),
     });
   },

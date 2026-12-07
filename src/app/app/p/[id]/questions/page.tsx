@@ -1,6 +1,7 @@
 import { notFound, redirect } from "next/navigation";
 import { AppHeader } from "@/components/layout/AppHeader";
 import { QuestionForm } from "@/components/questions/QuestionForm";
+import { resolveProjectAuthPolicyForProject } from "@/db/repositories/auth-policy-repo";
 import { getLatestEventId } from "@/db/repositories/events-repo";
 import { getProjectStructure } from "@/db/repositories/features-repo";
 import { listProjectAttachmentMetaForProject } from "@/db/repositories/project-attachments-repo";
@@ -27,12 +28,14 @@ export default async function ProjectQuestionsPage({
   if (!isValidUuid(id)) {
     notFound();
   }
-  const [data, structureData, latestEventId, attachments] = await Promise.all([
-    listQuestionsWithAnswers(session.user.id, id),
-    getProjectStructure(session.user.id, id),
-    getLatestEventId(session.user.id, id),
-    listProjectAttachmentMetaForProject(session.user.id, id),
-  ]);
+  const [data, structureData, latestEventId, attachments, authPolicy] =
+    await Promise.all([
+      listQuestionsWithAnswers(session.user.id, id),
+      getProjectStructure(session.user.id, id),
+      getLatestEventId(session.user.id, id),
+      listProjectAttachmentMetaForProject(session.user.id, id),
+      resolveProjectAuthPolicyForProject(session.user.id, id),
+    ]);
   if (!data) {
     notFound();
   }
@@ -53,6 +56,7 @@ export default async function ProjectQuestionsPage({
         projectTitle={data.project.title}
         stage={data.project.stage}
         activeStep="questions"
+        authBadgeLabel={authPolicy?.enforced ? "Better Auth" : undefined}
       />
       <QuestionForm
         projectId={data.project.id}

@@ -8,6 +8,8 @@ export interface DesignWorkStructureFeatureInput {
   description?: string;
   phase: number;
   priority: FeaturePriority;
+  constraints?: readonly string[];
+  non_goals?: readonly string[];
   sub_features?: ReadonlyArray<{
     key: string;
     title: string;
@@ -24,6 +26,8 @@ export interface DesignWorkLinkedFeature {
   description: string;
   phase: number;
   priority: FeaturePriority;
+  constraints: string[];
+  non_goals: string[];
   sub_features: Array<{
     key: string;
     title: string;
@@ -82,6 +86,8 @@ export function buildDesignWorkContext(params: {
       description: feature.description ?? "",
       phase: feature.phase,
       priority: feature.priority,
+      constraints: [...(feature.constraints ?? [])],
+      non_goals: [...(feature.non_goals ?? [])],
       sub_features: (feature.sub_features ?? []).map((sub) => ({
         key: sub.key,
         title: sub.title,

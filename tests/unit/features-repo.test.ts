@@ -38,6 +38,8 @@ describe("Features repository helpers", () => {
         phase: 2,
         priority: "medium",
         position: 1,
+        constraints: [],
+        nonGoals: [],
       },
       {
         id: "f-1",
@@ -48,6 +50,8 @@ describe("Features repository helpers", () => {
         phase: 1,
         priority: "high",
         position: 0,
+        constraints: [],
+        nonGoals: [],
       },
       {
         id: "sf-1",
@@ -58,6 +62,8 @@ describe("Features repository helpers", () => {
         phase: 1,
         priority: "high",
         position: 0,
+        constraints: [],
+        nonGoals: [],
       },
     ]);
 
@@ -106,6 +112,8 @@ describe("Features repository helpers", () => {
           description: "Penjualan utama",
           phase: 1,
           priority: "high",
+          constraints: ["Maks 1 item per baris."],
+          non_goals: ["Tidak mendukung multi-cabang."],
           sub_features: [
             { key: "pilih-barang", title: "Pilih Barang", description: "" },
           ],

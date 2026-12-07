@@ -15,6 +15,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
+import { parseBoundaryLines } from "@/core/structure-validator";
 import { formatDateTimeId } from "@/lib/format-date";
 import type { FeaturePriority } from "@/lib/schemas/structure";
 import type { ManualTaskPatchInput, TaskStatus } from "@/lib/schemas/task";
@@ -24,6 +25,10 @@ interface TaskDetailDrawerProps {
   projectId: string;
   task: KanbanTaskItem;
   featureTitle: string;
+  featureBoundaries?: {
+    constraints: string[];
+    non_goals: string[];
+  };
   designPages?: KanbanDesignPageOption[];
   availableTasks?: Array<{ key: string; title: string }>;
   actionError?: string | null;
@@ -36,6 +41,7 @@ export function TaskDetailDrawer({
   projectId,
   task,
   featureTitle,
+  featureBoundaries,
   designPages = [],
   availableTasks = [],
   actionError,
@@ -51,6 +57,9 @@ export function TaskDetailDrawer({
   const [priority, setPriority] = useState<FeaturePriority>(task.priority);
   const [designPageKey, setDesignPageKey] = useState(task.designPageKey ?? "");
   const [dependsOn, setDependsOn] = useState<string[]>(task.dependsOn);
+  const [outOfScopeText, setOutOfScopeText] = useState(
+    (task.outOfScope ?? []).join("\n"),
+  );
   const [dirtyTitle, setDirtyTitle] = useState(false);
   const [dirtyDescription, setDirtyDescription] = useState(false);
   const [dirtyStatus, setDirtyStatus] = useState(false);
@@ -58,6 +67,7 @@ export function TaskDetailDrawer({
   const [dirtyPriority, setDirtyPriority] = useState(false);
   const [dirtyDesignPage, setDirtyDesignPage] = useState(false);
   const [dirtyDependsOn, setDirtyDependsOn] = useState(false);
+  const [dirtyOutOfScope, setDirtyOutOfScope] = useState(false);
   const [saving, setSaving] = useState(false);
   const [deleting, setDeleting] = useState(false);
 
@@ -70,6 +80,7 @@ export function TaskDetailDrawer({
     if (!dirtyPriority) setPriority(task.priority);
     if (!dirtyDesignPage) setDesignPageKey(task.designPageKey ?? "");
     if (!dirtyDependsOn) setDependsOn(task.dependsOn);
+    if (!dirtyOutOfScope) setOutOfScopeText((task.outOfScope ?? []).join("\n"));
   }
 
   useEffect(() => {
@@ -109,6 +120,9 @@ export function TaskDetailDrawer({
         phase,
         priority,
         depends_on: dependsOn,
+        ...(dirtyOutOfScope
+          ? { out_of_scope: parseBoundaryLines(outOfScopeText, 5, 8, 200) }
+          : {}),
         ...(designChanged
           ? { design_page_key: normalizedDesignPageKey || null }
           : {}),
@@ -121,6 +135,7 @@ export function TaskDetailDrawer({
         setDirtyPriority(false);
         setDirtyDesignPage(false);
         setDirtyDependsOn(false);
+        setDirtyOutOfScope(false);
       }
     } finally {
       setSaving(false);
@@ -310,6 +325,60 @@ export function TaskDetailDrawer({
             ))}
           </ul>
         </div>
+
+        <div>
+          <label
+            htmlFor="detail-task-out-of-scope"
+            className="mb-1.5 block text-xs font-semibold uppercase tracking-wider text-muted"
+          >
+            Di Luar Lingkup Task (Out-of-Scope)
+          </label>
+          <Textarea
+            id="detail-task-out-of-scope"
+            value={outOfScopeText}
+            onChange={(e) => {
+              setOutOfScopeText(e.target.value);
+              setDirtyOutOfScope(true);
+            }}
+            rows={3}
+            className="min-h-[64px] text-xs"
+            placeholder="Satu butir per baris (min 5 karakter), misalnya hal yang tidak boleh diubah oleh task ini."
+          />
+        </div>
+
+        {featureBoundaries &&
+          (featureBoundaries.constraints.length > 0 ||
+            featureBoundaries.non_goals.length > 0) && (
+            <div className="rounded-[10px] border border-border bg-background p-3 space-y-2">
+              <h3 className="text-xs font-semibold uppercase tracking-wider text-muted">
+                Batasan & Non-Goals Fitur Induk
+              </h3>
+              {featureBoundaries.constraints.length > 0 && (
+                <div>
+                  <p className="text-[11px] font-medium text-foreground">
+                    Batasan (Constraints):
+                  </p>
+                  <ul className="mt-1 list-disc pl-4 space-y-0.5 text-xs text-muted">
+                    {featureBoundaries.constraints.map((item, idx) => (
+                      <li key={idx}>{item}</li>
+                    ))}
+                  </ul>
+                </div>
+              )}
+              {featureBoundaries.non_goals.length > 0 && (
+                <div>
+                  <p className="text-[11px] font-medium text-foreground">
+                    Non-Goals:
+                  </p>
+                  <ul className="mt-1 list-disc pl-4 space-y-0.5 text-xs text-muted">
+                    {featureBoundaries.non_goals.map((item, idx) => (
+                      <li key={idx}>{item}</li>
+                    ))}
+                  </ul>
+                </div>
+              )}
+            </div>
+          )}
 
         {task.designPageKey && (
           <div className="rounded-[10px] border border-border bg-background p-3 space-y-2">

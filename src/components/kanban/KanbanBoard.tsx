@@ -69,7 +69,12 @@ interface KanbanBoardProps {
   } | null;
   designPages?: KanbanDesignPageOption[];
   initialTasks: KanbanTaskItem[];
-  features: Array<{ key: string; title: string }>;
+  features: Array<{
+    key: string;
+    title: string;
+    constraints?: string[];
+    non_goals?: string[];
+  }>;
   initialLatestEventId?: number;
 }
 
@@ -151,6 +156,19 @@ export function KanbanBoard({
         DesignPageStatus
       >,
     [designPages],
+  );
+  const featureBoundariesMap = useMemo(
+    () =>
+      new Map(
+        features.map((f) => [
+          f.key,
+          {
+            constraints: f.constraints ?? [],
+            non_goals: f.non_goals ?? [],
+          },
+        ]),
+      ),
+    [features],
   );
   const bannerState = deriveTasksBannerState({
     tasks,
@@ -808,6 +826,7 @@ export function KanbanBoard({
           featureTitle={
             featureTitleMap.get(detailTask.featureKey) ?? detailTask.featureKey
           }
+          featureBoundaries={featureBoundariesMap.get(detailTask.featureKey)}
           designPages={designPages}
           availableTasks={tasks.map((t) => ({ key: t.key, title: t.title }))}
           actionError={actionError}

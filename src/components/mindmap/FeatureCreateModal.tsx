@@ -8,9 +8,11 @@ import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import {
   buildNewFeatureNode,
+  parseBoundaryLines,
   validateFeatureForm,
   type FeatureFormSubInput,
 } from "@/core/structure-validator";
+import { FeatureBoundariesFields } from "./FeatureBoundariesFields";
 import type { FeatureTreeNode } from "@/db/repositories/features-repo";
 import type { FeaturePriority } from "@/lib/schemas/structure";
 
@@ -37,6 +39,8 @@ export function FeatureCreateModal({
   const [subFeatures, setSubFeatures] = useState<FeatureFormSubInput[]>([
     { title: "", description: "" },
   ]);
+  const [constraintsText, setConstraintsText] = useState("");
+  const [nonGoalsText, setNonGoalsText] = useState("");
   const [showErrors, setShowErrors] = useState(false);
   const [touchedFields, setTouchedFields] = useState<Record<string, boolean>>(
     {},
@@ -113,6 +117,8 @@ export function FeatureCreateModal({
           phase,
           priority,
           sub_features: subFeatures,
+          constraints: parseBoundaryLines(constraintsText),
+          non_goals: parseBoundaryLines(nonGoalsText),
         },
         existingFeatures,
       );
@@ -357,6 +363,15 @@ export function FeatureCreateModal({
               })}
             </div>
           </div>
+
+          <FeatureBoundariesFields
+            idPrefix="new-feature"
+            constraintsValue={constraintsText}
+            nonGoalsValue={nonGoalsText}
+            onConstraintsChange={setConstraintsText}
+            onNonGoalsChange={setNonGoalsText}
+            disabled={submitting}
+          />
 
           {submitError && (
             <div

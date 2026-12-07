@@ -317,6 +317,7 @@ describe("P1-6 / P1-7 / P1-8: VibeKit row locks, gate prerequisites, PRD stage t
         phase: 1,
         priority: "medium",
         acceptance_criteria: ["Kriteria valid minimal 5 char"],
+        out_of_scope: [],
         depends_on: [],
       },
     });
@@ -390,6 +391,7 @@ describe("P1-6 / P1-7 / P1-8: VibeKit row locks, gate prerequisites, PRD stage t
         phase: 1,
         priority: "high",
         acceptance_criteria: ["Tampilan kasir sesuai desain"],
+        out_of_scope: [],
         depends_on: [],
         design_page_key: "layar-kasir",
       },
@@ -438,6 +440,7 @@ describe("P1-6 / P1-7 / P1-8: VibeKit row locks, gate prerequisites, PRD stage t
         phase: 1,
         priority: "high",
         acceptance_criteria: ["Struktur fondasi terpasang"],
+        out_of_scope: [],
         depends_on: [],
       },
     });
@@ -472,6 +475,7 @@ describe("P1-6 / P1-7 / P1-8: VibeKit row locks, gate prerequisites, PRD stage t
         phase: 1,
         priority: "high",
         acceptance_criteria: ["Struktur fondasi terpasang"],
+        out_of_scope: [],
         depends_on: [],
       },
     });

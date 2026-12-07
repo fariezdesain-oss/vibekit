@@ -125,6 +125,8 @@ describe("Hard-delete cascading & orphan reference cleanup", () => {
           description: "Fitur kasir utama.",
           phase: 1,
           priority: "high",
+          constraints: [],
+          non_goals: [],
           sub_features: [
             { key: "kasir-scan", title: "Scan Barcode", description: "" },
           ],

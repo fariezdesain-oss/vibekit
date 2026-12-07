@@ -13,6 +13,7 @@ const eslintConfig = defineConfig([
     "build/**",
     "next-env.d.ts",
     "public/vk-motion-runtime.js",
+    "public/vk-plugins/**",
   ]),
 ]);
 

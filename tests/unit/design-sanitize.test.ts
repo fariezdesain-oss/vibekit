@@ -266,5 +266,22 @@ describe("DesignKit HTML/CSS allowlist sanitizer (XSS corpus)", () => {
     expect(result.html).toContain('data-vk-target="dasbor-harian"');
     expect(result.html).toContain('data-vk-target="/kelas"');
   });
+
+  it("allows safe vk-asset:// URIs in <img src> and CSS url(...) while still stripping https URLs", () => {
+    const raw = `
+      <main>
+        <div style="background-image:url(vk-asset://hero-banner)"></div>
+        <img src="vk-asset://product-shot" alt="Produk">
+        <img src="vk-asset://../evil" alt="Traversal">
+        <img src="https://evil.example/a.png" alt="External">
+      </main>
+    `;
+
+    const result = sanitizeDesignHtml(raw);
+    expect(result.html).toContain('src="vk-asset://product-shot"');
+    expect(result.html).toContain("vk-asset://hero-banner");
+    expect(result.html).not.toContain("vk-asset://../evil");
+    expect(result.html).not.toContain("evil.example");
+  });
 });
 

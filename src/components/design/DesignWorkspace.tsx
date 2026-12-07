@@ -5,6 +5,8 @@ import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { DesignCommentViewItem } from "@/components/design/CommentSidebar";
 import { DesignMdView } from "@/components/design/DesignMdView";
+import { DesignMediaManager } from "@/components/design/DesignMediaManager";
+import { DesignTemplatePicker } from "@/components/design/DesignTemplatePicker";
 import { PageFocusModal } from "@/components/design/PageFocusModal";
 import { PlanEditor } from "@/components/design/PlanEditor";
 import { DesignCanvasStage } from "@/components/design/workspace/DesignCanvasStage";
@@ -41,10 +43,12 @@ import {
   CUSTOM_DESIGN_UI_STYLE_SLUG,
   type DesignUiStyleSelection,
 } from "@/design/styles/catalog";
+import { serializeProjectToTemplatePack } from "@/design/templates/packs";
 import type { DesignPageViewItem } from "@/design/types";
 import type {
   DesignPlatform,
   DesignProjectStatus,
+  DesignTemplatePackPayload,
   DesignTokensOverride,
 } from "@/lib/schemas/design";
 
@@ -109,6 +113,8 @@ export function DesignWorkspace({
     null,
   );
   const [copiedSyncPrompt, setCopiedSyncPrompt] = useState(false);
+  const [mediaEditorOpen, setMediaEditorOpen] = useState(false);
+  const [templateEditorOpen, setTemplateEditorOpen] = useState(false);
   const syncCopyTimerRef = useRef<number | null>(null);
   const styleRefOpen = styleRefTrigger !== null;
   const reopenModalOpen = reopenTrigger !== null;
@@ -375,6 +381,106 @@ export function DesignWorkspace({
     (status === "planning" || status === "plan_ready") &&
     sync.localPages.every((p) => p.status === "planned");
 
+  async function handleApplyWorkspaceTemplatePack(
+    pack: DesignTemplatePackPayload,
+  ) {
+    setBusy(true);
+    setActionError(null);
+    try {
+      const nextOverride: DesignTokensOverride = {
+        ...(tokensOverride ?? {}),
+        enabledPlugins: pack.enabledPlugins ?? [],
+        colorMode: pack.colorMode ?? setup.activeProjectTokens.mode,
+        effectLevel: pack.effectLevel ?? tokensOverride?.effectLevel,
+        radiusPreset: pack.radiusPreset ?? tokensOverride?.radiusPreset,
+        typography: pack.typography ?? undefined,
+        sharedCss: pack.sharedCss ?? undefined,
+        templatePackId: pack.slug ?? undefined,
+        sandboxMode: pack.sandboxMode ?? "standard",
+        sandboxDependencies: pack.sandboxDependencies ?? undefined,
+        ...(!pack.foundationSlug && pack.customPalette
+          ? { customPalette: pack.customPalette }
+          : {}),
+      };
+      const payload: Record<string, unknown> = {
+        tokens_override: nextOverride,
+        clear_tokens: {
+          customPalette: Boolean(pack.foundationSlug) || !pack.customPalette,
+          typography: !pack.typography,
+          sharedCss: !pack.sharedCss,
+          sandboxDependencies: !pack.sandboxDependencies,
+        },
+      };
+      if (canEditSetup) {
+        payload.foundation_slug = pack.foundationSlug ?? null;
+        payload.ui_style = pack.uiStyle ?? "custom";
+        if (pack.userBrief !== undefined) {
+          payload.user_brief = pack.userBrief;
+        }
+      }
+      const res = await fetch(`/api/designkit/projects/${projectId}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload),
+      });
+      if (!res.ok) {
+        const json = (await res.json().catch(() => null)) as {
+          error?: { message?: string };
+        } | null;
+        setActionError(
+          json?.error?.message ?? "Gagal menerapkan Template Pack ke proyek.",
+        );
+        return;
+      }
+      setTemplateEditorOpen(false);
+      router.refresh();
+    } catch {
+      setActionError("Koneksi terganggu saat menerapkan Template Pack.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function handleDetachWorkspaceTemplatePack() {
+    setBusy(true);
+    setActionError(null);
+    try {
+      const res = await fetch(`/api/designkit/projects/${projectId}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          tokens_override: {
+            enabledPlugins: [],
+            sandboxMode: "standard",
+          },
+          clear_tokens: {
+            templatePackId: true,
+            customPalette: true,
+            typography: true,
+            sharedCss: true,
+            enabledPlugins: true,
+            sandboxDependencies: true,
+          },
+        }),
+      });
+      if (!res.ok) {
+        const json = (await res.json().catch(() => null)) as {
+          error?: { message?: string };
+        } | null;
+        setActionError(
+          json?.error?.message ?? "Gagal mencopot Template Pack dari proyek.",
+        );
+        return;
+      }
+      setTemplateEditorOpen(false);
+      router.refresh();
+    } catch {
+      setActionError("Koneksi terganggu saat mencopot Template Pack.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
   return (
     <main className="mx-auto flex w-full max-w-7xl flex-1 flex-col gap-3 sm:gap-5 px-2.5 py-2.5 sm:px-4 sm:py-5">
       {!canvasFullscreen && (
@@ -423,18 +529,36 @@ export function DesignWorkspace({
           styleRefOpen={styleRefOpen}
           setupEditorOpen={setup.setupEditorOpen}
           patternEditorOpen={setup.patternEditorOpen}
+          mediaEditorOpen={mediaEditorOpen}
+          templateEditorOpen={templateEditorOpen}
           onSelectTab={setTab}
           onChangeViewport={setViewport}
           onOpenStyleRef={(triggerEl) => setStyleRefTrigger(triggerEl)}
           onToggleSetupEditor={() => {
             setup.syncSetupDraftToSaved();
             setup.setPatternEditorOpen(false);
+            setMediaEditorOpen(false);
+            setTemplateEditorOpen(false);
             setup.setSetupEditorOpen((prev) => !prev);
           }}
           onTogglePatternEditor={() => {
             setup.syncSetupDraftToSaved();
             setup.setSetupEditorOpen(false);
+            setMediaEditorOpen(false);
+            setTemplateEditorOpen(false);
             setup.setPatternEditorOpen((prev) => !prev);
+          }}
+          onToggleMediaEditor={() => {
+            setup.setSetupEditorOpen(false);
+            setup.setPatternEditorOpen(false);
+            setTemplateEditorOpen(false);
+            setMediaEditorOpen((prev) => !prev);
+          }}
+          onToggleTemplateEditor={() => {
+            setup.setSetupEditorOpen(false);
+            setup.setPatternEditorOpen(false);
+            setMediaEditorOpen(false);
+            setTemplateEditorOpen((prev) => !prev);
           }}
           onReopenDesign={(triggerEl) => {
             setActionError(null);
@@ -524,6 +648,37 @@ export function DesignWorkspace({
           </div>
         )}
 
+        {mediaEditorOpen ? (
+          <DesignMediaManager projectId={projectId} />
+        ) : null}
+
+        {templateEditorOpen ? (
+          <DesignTemplatePicker
+            activePackSlug={tokensOverride?.templatePackId ?? null}
+            disabled={busy}
+            canExportCurrent
+            onApplyPack={(pack) => void handleApplyWorkspaceTemplatePack(pack)}
+            onDetachPack={() => void handleDetachWorkspaceTemplatePack()}
+            onBuildCurrentPackPayload={(name) =>
+              serializeProjectToTemplatePack({
+                name,
+                platform,
+                foundationSlug,
+                uiStyle,
+                customPalette: tokensOverride?.customPalette ?? null,
+                typography: tokensOverride?.typography ?? null,
+                sharedCss: tokensOverride?.sharedCss ?? null,
+                enabledPlugins: tokensOverride?.enabledPlugins ?? [],
+                effectLevel: tokensOverride?.effectLevel,
+                radiusPreset: tokensOverride?.radiusPreset,
+                colorMode: setup.activeProjectTokens.mode,
+                sandboxMode: tokensOverride?.sandboxMode,
+                sandboxDependencies: tokensOverride?.sandboxDependencies ?? null,
+              })
+            }
+          />
+        ) : null}
+
         {(setup.patternEditorOpen && !canEditSetup) ||
         (setup.setupEditorOpen && canEditSetup) ? (
           <DesignSetupEditorModal
@@ -541,6 +696,9 @@ export function DesignWorkspace({
             draftBackgroundPatternTone={setup.draftBackgroundPatternTone}
             draftPatternCombo={setup.draftPatternCombo}
             draftColorMode={setup.draftColorMode}
+            draftEnabledPlugins={setup.draftEnabledPlugins}
+            draftSandboxMode={setup.draftSandboxMode}
+            draftSandboxDepsText={setup.draftSandboxDepsText}
             draftFoundation={setup.draftFoundation}
             draftPreviewTokens={setup.draftPreviewTokens}
             isDraftCustomStyle={setup.isDraftCustomStyle}
@@ -552,6 +710,9 @@ export function DesignWorkspace({
             }
             onChangeDraftPatternCombo={setup.setDraftPatternCombo}
             onChangeDraftColorMode={setup.setDraftColorMode}
+            onChangeDraftEnabledPlugins={setup.setDraftEnabledPlugins}
+            onChangeDraftSandboxMode={setup.setDraftSandboxMode}
+            onChangeDraftSandboxDepsText={setup.setDraftSandboxDepsText}
             onCancel={() => {
               setup.syncSetupDraftToSaved();
               setup.setPatternEditorOpen(false);
@@ -737,6 +898,8 @@ export function DesignWorkspace({
           }}
           onApprove={(k) => handlePageAction(k, "approve")}
           onRequestRevision={(k) => handlePageAction(k, "request-revision")}
+          enabledPlugins={tokensOverride?.enabledPlugins ?? []}
+          sandboxMode={tokensOverride?.sandboxMode ?? "standard"}
           onClose={() => {
             setActionError(null);
             setFocusedPageKey(null);

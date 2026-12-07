@@ -37,6 +37,11 @@ vi.mock("@/db/repositories/design-foundations-repo", () => ({
   resolveDesignFoundationBySlug: vi.fn().mockResolvedValue(null),
 }));
 
+vi.mock("@/db/repositories/design-media-repo", () => ({
+  listDesignMediaAssetsForProject: vi.fn().mockResolvedValue([]),
+  listDesignMediaAssetMetaForProject: vi.fn().mockResolvedValue([]),
+}));
+
 const PROJECT_ID = "11111111-1111-4111-8111-111111111111";
 
 describe("Timeout & session hardening", () => {

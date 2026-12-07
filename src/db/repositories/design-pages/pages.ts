@@ -13,6 +13,7 @@ import {
 import { awaitForUpdate } from "@/db/tx-helpers";
 import { resolvePageSurfaceMode } from "@/design/craft-contract";
 import { lintDesignPage } from "@/design/lint";
+import { validateAndCompileOpenSandboxCode } from "@/design/sandbox/open-sandbox";
 import { sanitizeDesignHtml } from "@/design/sanitize";
 import type { DesignPageState } from "@/lib/schemas/design";
 
@@ -24,6 +25,7 @@ export async function saveDesignPageTx(params: {
   pageKey: string;
   rawHtml: string;
   summary: string;
+  sandboxCode?: string | null;
 }) {
   return withTransaction(async (tx) => {
     const [project] = await awaitForUpdate(
@@ -90,6 +92,32 @@ export async function saveDesignPageTx(params: {
       design.platform,
     );
     const clean = sanitizeDesignHtml(params.rawHtml);
+    const trimmedSandboxCode =
+      typeof params.sandboxCode === "string" && params.sandboxCode.trim().length > 0
+        ? params.sandboxCode
+        : null;
+    if (trimmedSandboxCode) {
+      if (
+        design.uiStyle !== "custom" ||
+        design.tokensOverride?.sandboxMode !== "open_sandbox"
+      ) {
+        return {
+          ok: false as const,
+          code: "SANDBOX_VALIDATION_FAILED" as const,
+          message:
+            'Parameter sandbox_code hanya dapat digunakan saat ui_style="custom" dan sandbox_mode="open_sandbox".',
+        };
+      }
+      const sandboxCompiled =
+        validateAndCompileOpenSandboxCode(trimmedSandboxCode);
+      if (!sandboxCompiled.ok) {
+        return {
+          ok: false as const,
+          code: "SANDBOX_VALIDATION_FAILED" as const,
+          message: sandboxCompiled.message,
+        };
+      }
+    }
     const pageSurfaceMode = resolvePageSurfaceMode({
       pageKey: page.key,
       explicitModes: design.tokensOverride?.pageSurfaceModes,
@@ -146,6 +174,7 @@ export async function saveDesignPageTx(params: {
       pageId: page.id,
       version: nextVersion,
       html: clean.html,
+      sandboxCode: trimmedSandboxCode,
       summary: params.summary,
       lint,
     });
@@ -171,6 +200,7 @@ export async function saveDesignPageTx(params: {
       .update(designPages)
       .set({
         html: clean.html,
+        sandboxCode: trimmedSandboxCode,
         version: nextVersion,
         lint,
         status: nextPageStatus,
@@ -273,12 +303,18 @@ export async function getDesignPageWithVersions(
     isActivePageSnapshot &&
     (!targetVersion || targetVersion.version <= page.version)
   ) {
+    const resolvedSandboxCode =
+      targetVersion?.version === page.version
+        ? (targetVersion.sandboxCode ?? page.sandboxCode ?? null)
+        : (page.sandboxCode ?? null);
     return {
       page,
       html:
         targetVersion?.version === page.version
           ? targetVersion.html
           : (page.html ?? ""),
+      sandboxCode: resolvedSandboxCode,
+      hasSandboxCode: Boolean(resolvedSandboxCode),
       version: page.version,
       lint: targetVersion?.version === page.version ? targetVersion.lint : page.lint,
       versions,
@@ -290,9 +326,12 @@ export async function getDesignPageWithVersions(
     return null;
   }
 
+  const fallbackSandboxCode = targetVersion?.sandboxCode ?? page.sandboxCode ?? null;
   return {
     page,
     html: targetVersion?.html ?? page.html ?? "",
+    sandboxCode: fallbackSandboxCode,
+    hasSandboxCode: Boolean(fallbackSandboxCode),
     version: targetVersion?.version ?? page.version,
     lint: targetVersion?.lint ?? page.lint,
     versions,

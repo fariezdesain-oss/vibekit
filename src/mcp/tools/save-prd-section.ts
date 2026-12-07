@@ -1,4 +1,7 @@
+import { inspectPrdAuthCompliance } from "@/core/auth-policy";
+import { inspectPrdBoundaries } from "@/core/prd-boundaries";
 import { assertAllowedStageForTool, stageAtLeast } from "@/core/state-machine";
+import { resolveProjectAuthPolicyFromProject } from "@/db/repositories/auth-policy-repo";
 import { upsertPrdSectionTx } from "@/db/repositories/prd-repo";
 import { listProjectAttachmentMetaForProject } from "@/db/repositories/project-attachments-repo";
 import { getProjectForUser } from "@/db/repositories/projects-repo";
@@ -74,10 +77,48 @@ export const savePrdSectionTool: McpToolDefinition<
 
     const prdUrl = `${ctx.appBaseUrl}/app/p/${project.id}/prd`;
     const designUrl = `${ctx.appBaseUrl}/designkit/p/${project.id}`;
+    const boundaryCheck = inspectPrdBoundaries(
+      input.section,
+      input.content_markdown,
+      project.language,
+    );
+    const shouldCheckAuth =
+      input.section === "tech_stack" ||
+      input.section === "database_schema" ||
+      input.section === "architecture" ||
+      saved.missing.length > 0;
+    const authPolicy = shouldCheckAuth
+      ? await resolveProjectAuthPolicyFromProject(project)
+      : null;
+    const authCheck = authPolicy
+      ? inspectPrdAuthCompliance(
+          input.section,
+          input.content_markdown,
+          authPolicy,
+          project.language,
+        )
+      : { checked: false, compliant: true, warnings: [] };
     const attachmentMeta =
       saved.missing.length > 0
         ? await listProjectAttachmentMetaForProject(ctx.auth.userId, project.id)
         : [];
+    const baseNextSteps = getPrdSectionNextSteps(
+      project.language,
+      saved.missing,
+      prdUrl,
+      designUrl,
+      {
+        prdApproved:
+          Boolean(project.prdApprovedAt) ||
+          stageAtLeast(project.stage, "tasks"),
+        hasAttachments: attachmentMeta.length > 0,
+        authEnforced: Boolean(authPolicy?.enforced),
+      },
+    );
+    const warningSteps = [
+      ...boundaryCheck.warnings.map((w) => `Peringatan batas lingkup: ${w}`),
+      ...authCheck.warnings.map((w) => `Peringatan kebijakan Auth: ${w}`),
+    ];
     return formatMcpSuccess({
       summary: `Bagian PRD "${saved.section}" (v${saved.version}) tersimpan untuk "${project.title}".`,
       data: {
@@ -86,19 +127,17 @@ export const savePrdSectionTool: McpToolDefinition<
         done: saved.done,
         missing: saved.missing,
         prd_url: prdUrl,
+        ...(boundaryCheck.warnings.length > 0
+          ? { boundary_warnings: boundaryCheck.warnings }
+          : {}),
+        ...(authCheck.warnings.length > 0
+          ? { auth_warnings: authCheck.warnings }
+          : {}),
       },
-      nextSteps: getPrdSectionNextSteps(
-        project.language,
-        saved.missing,
-        prdUrl,
-        designUrl,
-        {
-          prdApproved:
-            Boolean(project.prdApprovedAt) ||
-            stageAtLeast(project.stage, "tasks"),
-          hasAttachments: attachmentMeta.length > 0,
-        },
-      ),
+      nextSteps:
+        warningSteps.length > 0
+          ? [...warningSteps, ...baseNextSteps]
+          : baseNextSteps,
     });
   },
 };

@@ -129,6 +129,7 @@ export async function PATCH(
     tokensOverride: parsed.data.tokens_override,
     pageBackgroundPatternPatch: parsed.data.page_background_pattern_patch,
     userBrief: parsed.data.user_brief,
+    clearTokens: parsed.data.clear_tokens,
   });
 
   if (!updated.ok) {

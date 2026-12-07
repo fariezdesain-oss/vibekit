@@ -35,6 +35,11 @@ export function getHtmlContract(
         : "12. EFFECT BUDGET & MOTION STACK: respect ui_style.kit.effect_budget and ui_style.kit.motion_stack (GSAP + ScrollTrigger word reveals, Motion card entrance/hover, Lenis smooth scroll calibrated to ui_style). In HTML previews (no <script>), mark reveal headings with data-vk-reveal=\"words\" and use .vk-card/.vk-stat. Animate ONLY transform, opacity, color, background-color, border-color, box-shadow; never animate width, height, or letter-spacing; guard hover transforms with @media (hover: hover) and (pointer: fine); always respect prefers-reduced-motion.",
       "13. CRUD MODALS & FORMS: whenever a page provides Create, Update, or Delete actions (<= 5 fields), build separate .vk-modal + .vk-form-grid dialogs for Create (#modal-tambah-... with empty/placeholder inputs), Update (#modal-ubah-... with realistic prefilled row values), and Delete (#modal-hapus-... using .vk-modal.vk-confirm naming the item, consequence, danger button, and Cancel). Connect every Create/Update/Delete trigger via href=\"#modal-...\" or data-link=\"#modal-...\"; every modal needs aria-labelledby + visible close control.",
       "14. ANTI-SLOP & IMPECCABLE CRAFT (L33-L38): avoid nested cards (cards inside cards), avoid decorative colored left stripes on non-status containers, remove redundant eyebrow pills above <h1> and decorative pulsing dots, never use cliché fake identities (John Doe, Sarah Chen, Acme Corp, johndoe@example.com), set explicit width/height or aspect-ratio on every <img>, and in Custom Mode avoid default purple-blue gradients or making cards/inputs pill-shaped.",
+      ...(isCustomStyle
+        ? [
+            "15. OPEN SANDBOX MODE (opt-in): only when design_brief.sandbox_mode === \"open_sandbox\", you may additionally send React/Three.js TSX via save_design_page.sandbox_code (ESM imports mapped via design_brief.sandbox_dependencies, zero eval/document.cookie/untrusted CDN) while ALWAYS supplying a valid static html snapshot for fast canvas preview and ZIP export.",
+          ]
+        : []),
     ].join("\n");
   }
 
@@ -65,6 +70,11 @@ export function getHtmlContract(
       : "12. ANGGARAN EFEK & MOTION STACK: patuhi ui_style.kit.effect_budget dan ui_style.kit.motion_stack (GSAP + ScrollTrigger judul per kata, Motion masuk & hover kartu, Lenis smooth scroll yang dikalibrasi ke ui_style). Pada pratinjau HTML (tanpa <script>), tandai judul dengan data-vk-reveal=\"words\" dan pakai .vk-card/.vk-stat. Animasikan HANYA transform, opacity, color, background-color, border-color, box-shadow; dilarang menganimasikan width/height/letter-spacing; bungkus hover transform dalam @media (hover: hover) and (pointer: fine); selalu hormati prefers-reduced-motion.",
     "13. MODAL & FORM CRUD: apabila halaman memiliki aksi Tambah (Create), Ubah (Update), atau Hapus (Delete) dengan <= 5 field, WAJIB buat dialog .vk-modal + .vk-form-grid terpisah untuk Tambah (#modal-tambah-... berisi input kosong), Ubah (#modal-ubah-... berisi nilai contoh terisi/prefilled), dan konfirmasi Hapus (#modal-hapus-... memakai .vk-modal.vk-confirm yang menyebut objek, konsekuensi, tombol bahaya spesifik, dan tombol Batal). Hubungkan setiap tombol pemicu dengan href=\"#modal-...\" atau data-link=\"#modal-...\", serta lengkapi aria-labelledby dan tombol tutup.",
     "14. KUALITAS ANTI-SLOP & IMPECCABLE (L33-L38): dilarang menaruh kartu di dalam kartu (nested cards), hindari garis aksen vertikal dekoratif di kiri kartu non-status, hapus pil eyebrow redundan di atas <h1> serta dot berdenyut dekoratif, dilarang memakai data fiktif klise (John Doe, Sarah Chen, Acme Corp, johndoe@example.com), beri atribut width/height atau aspect-ratio pada setiap <img>, dan di Mode Bebas hindari gradien biru-ungu default maupun kontainer/kartu berbentuk pill penuh.",
+    ...(isCustomStyle
+      ? [
+          "15. MODE OPEN SANDBOX (opsional): hanya jika design_brief.sandbox_mode === \"open_sandbox\", Anda boleh menyertakan komponen React/Three.js TSX pada parameter save_design_page.sandbox_code (impor ESM sesuai design_brief.sandbox_dependencies, tanpa eval/document.cookie/CDN tak dikenal) sambil TETAP wajib mengirim html snapshot untuk grid kanvas cepat dan ekspor ZIP.",
+        ]
+      : []),
   ].join("\n");
 }
 

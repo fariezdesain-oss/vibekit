@@ -101,3 +101,34 @@ export async function loadValidFeatureMapTx(tx: DbTransaction, projectId: string
 
   return validFeatures;
 }
+
+export interface FeatureBoundariesEntry {
+  constraints: string[];
+  nonGoals: string[];
+}
+
+export async function loadFeatureBoundariesMapTx(
+  tx: DbTransaction,
+  projectId: string,
+): Promise<Map<string, FeatureBoundariesEntry>> {
+  const rows = await tx
+    .select({
+      parentId: features.parentId,
+      key: features.key,
+      constraints: features.constraints,
+      nonGoals: features.nonGoals,
+    })
+    .from(features)
+    .where(eq(features.projectId, projectId));
+
+  const boundaries = new Map<string, FeatureBoundariesEntry>();
+  for (const row of rows) {
+    if (row.parentId === null) {
+      boundaries.set(row.key, {
+        constraints: row.constraints ?? [],
+        nonGoals: row.nonGoals ?? [],
+      });
+    }
+  }
+  return boundaries;
+}

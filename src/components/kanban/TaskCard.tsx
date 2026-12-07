@@ -24,6 +24,7 @@ export interface KanbanTaskItem {
   phase: number;
   priority: FeaturePriority;
   acceptanceCriteria: string[];
+  outOfScope?: string[];
   dependsOn: string[];
   status: TaskStatus;
   claimedAt: string | null;
@@ -129,7 +130,9 @@ export function TaskCard({
         <p className="text-xs sm:text-sm font-medium text-foreground leading-snug line-clamp-2">
           {task.title}
         </p>
-        {(task.designPageKey || task.designStale) && (
+        {(task.designPageKey ||
+          task.designStale ||
+          (task.outOfScope?.length ?? 0) > 0) && (
           <div className="mt-1.5 sm:mt-2 flex flex-wrap items-center gap-1 sm:gap-1.5 text-[10px] sm:text-[11px]">
             {task.designPageKey && (
               <span className="inline-flex items-center gap-1 rounded-[6px] border border-accent/45 bg-accent/10 px-1.5 py-0.5 font-mono text-foreground">
@@ -141,6 +144,11 @@ export function TaskCard({
               <span className="inline-flex items-center gap-1 rounded-[6px] border border-warning/50 bg-warning/15 px-1.5 py-0.5 font-medium text-foreground">
                 <AlertTriangle className="h-3 w-3 shrink-0 text-warning" aria-hidden="true" />
                 Desain berubah
+              </span>
+            )}
+            {(task.outOfScope?.length ?? 0) > 0 && (
+              <span className="inline-flex items-center rounded-[6px] border border-border bg-background px-1.5 py-0.5 font-medium text-muted">
+                {task.outOfScope?.length} non-scope
               </span>
             )}
           </div>

@@ -5,6 +5,7 @@ import {
 import { listCraftGuideResourceUris } from "@/design/craft-guides";
 import type { DesignTokens } from "@/design/foundations/catalog";
 import { REQUIRED_MOTION_PRIMITIVES } from "@/design/motion/react-primitives-guide";
+import { collectPluginProductionPackages } from "@/design/plugins/registry";
 import {
   buildInteractiveStyleCss,
   renderKitCss,
@@ -90,12 +91,17 @@ const EXPLICIT_UI_SCOPE_RE =
 export function buildDesignMotionContractForTask(params: {
   uiStyle: DesignUiStyleSelection | string | null | undefined;
   effectLevel?: DesignEffectLevel;
+  enabledPlugins?: readonly string[] | null;
 }): DesignTaskMotionContract {
   const level = params.effectLevel ?? "balanced";
+  const pluginPackages = collectPluginProductionPackages(params.enabledPlugins);
   if (isCustomDesignUiStyle(params.uiStyle)) {
+    const mergedPackages = Array.from(
+      new Set(["gsap", "motion", "lenis", "lucide-react", ...pluginPackages]),
+    ) as unknown as readonly ["gsap", "motion", "lenis", "lucide-react"];
     return {
       mode: "custom_figma_grade",
-      packages: ["gsap", "motion", "lenis", "lucide-react"],
+      packages: mergedPackages,
       profile: buildCustomMotionStackContract(level),
       motion_css: null,
       selectors: RUNTIME_SELECTORS,
@@ -108,9 +114,12 @@ export function buildDesignMotionContractForTask(params: {
 
   const styleDef = resolveDesignUiStyleBySlug(params.uiStyle);
   const kit = resolveStyleKit(styleDef.slug);
+  const mergedKitPackages = Array.from(
+    new Set(["gsap", "motion", "lenis", ...pluginPackages]),
+  ) as unknown as readonly ["gsap", "motion", "lenis"];
   return {
     mode: "style_kit",
-    packages: ["gsap", "motion", "lenis"],
+    packages: mergedKitPackages,
     profile: buildMotionStackContract(kit.slug, level),
     motion_css: renderMotionKitCss(kit.motion, kit.dials.motion),
     selectors: RUNTIME_SELECTORS,

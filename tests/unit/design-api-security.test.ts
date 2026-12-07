@@ -63,6 +63,11 @@ vi.mock("@/db/repositories/features-repo", () => ({
   getProjectStructure: vi.fn().mockResolvedValue({ features: [] }),
 }));
 
+vi.mock("@/db/repositories/design-media-repo", () => ({
+  listDesignMediaAssetsForProject: vi.fn().mockResolvedValue([]),
+  listDesignMediaAssetMetaForProject: vi.fn().mockResolvedValue([]),
+}));
+
 const VALID_ID = "11111111-1111-4111-8111-111111111111";
 const VALID_CID = "22222222-2222-4222-8222-222222222222";
 

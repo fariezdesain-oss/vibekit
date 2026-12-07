@@ -1111,5 +1111,33 @@ export function getFrameInspectorScript(): string {
     var multi = Boolean(ev.ctrlKey || ev.metaKey);
     emitAreaSelect(el, multi);
   }, true);
+
+  if (document.body && document.body.getAttribute('data-vk-sandbox-mode') === 'open_sandbox') {
+    var sbCounter = 1;
+    var tagSandboxElements = function(rootNode) {
+      if (!rootNode || typeof rootNode.querySelectorAll !== 'function') return;
+      var candidates = rootNode.querySelectorAll('section, article, nav, header, footer, main, button, a, h1, h2, h3, form, canvas, svg');
+      for (var sbi = 0; sbi < candidates.length; sbi += 1) {
+        var node = candidates[sbi];
+        if (!node.getAttribute('data-vk-id')) {
+          node.setAttribute('data-vk-id', 'sb' + sbCounter);
+          sbCounter += 1;
+        }
+      }
+    };
+    var sandboxRoot = document.getElementById('vk-sandbox-root') || document.body;
+    tagSandboxElements(sandboxRoot);
+    if (typeof MutationObserver === 'function') {
+      var sbTimer = null;
+      var sbObserver = new MutationObserver(function() {
+        if (sbTimer !== null) return;
+        sbTimer = setTimeout(function() {
+          sbTimer = null;
+          tagSandboxElements(sandboxRoot);
+        }, 60);
+      });
+      sbObserver.observe(sandboxRoot, { childList: true, subtree: true });
+    }
+  }
 })();`;
 }

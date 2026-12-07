@@ -3,6 +3,11 @@
 import { Moon, Sun } from "lucide-react";
 import { BackgroundPatternPicker } from "@/components/design/BackgroundPatternPicker";
 import { FoundationCard } from "@/components/design/FoundationCard";
+import {
+  formatSandboxDepsInput,
+  OpenSandboxToggleCard,
+} from "@/components/design/OpenSandboxToggleCard";
+import { PluginPicker } from "@/components/design/PluginPicker";
 import { UiStylePicker } from "@/components/design/UiStylePicker";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
@@ -21,6 +26,8 @@ import type {
   DesignColorMode,
   DesignPagePatternEntry,
   DesignPlatform,
+  DesignPluginId,
+  DesignSandboxMode,
   DesignTokensOverride,
 } from "@/lib/schemas/design";
 
@@ -39,6 +46,9 @@ interface DesignSetupEditorModalProps {
   draftBackgroundPatternTone: DesignBackgroundPatternTone;
   draftPatternCombo: DesignPagePatternEntry[];
   draftColorMode: DesignColorMode;
+  draftEnabledPlugins?: DesignPluginId[];
+  draftSandboxMode?: DesignSandboxMode;
+  draftSandboxDepsText?: string;
   draftFoundation: DesignFoundationSeed | null;
   draftPreviewTokens: DesignTokens;
   isDraftCustomStyle: boolean;
@@ -48,6 +58,9 @@ interface DesignSetupEditorModalProps {
   onChangeDraftBackgroundPatternTone: (tone: DesignBackgroundPatternTone) => void;
   onChangeDraftPatternCombo: (combo: DesignPagePatternEntry[]) => void;
   onChangeDraftColorMode: (mode: DesignColorMode) => void;
+  onChangeDraftEnabledPlugins?: (plugins: DesignPluginId[]) => void;
+  onChangeDraftSandboxMode?: (mode: DesignSandboxMode) => void;
+  onChangeDraftSandboxDepsText?: (depsText: string) => void;
   onCancel: () => void;
   onSave: () => void;
 }
@@ -67,6 +80,9 @@ export function DesignSetupEditorModal({
   draftBackgroundPatternTone,
   draftPatternCombo,
   draftColorMode,
+  draftEnabledPlugins = [],
+  draftSandboxMode = "standard",
+  draftSandboxDepsText = formatSandboxDepsInput(tokensOverride?.sandboxDependencies),
   draftFoundation,
   draftPreviewTokens,
   isDraftCustomStyle,
@@ -76,6 +92,9 @@ export function DesignSetupEditorModal({
   onChangeDraftBackgroundPatternTone,
   onChangeDraftPatternCombo,
   onChangeDraftColorMode,
+  onChangeDraftEnabledPlugins,
+  onChangeDraftSandboxMode,
+  onChangeDraftSandboxDepsText,
   onCancel,
   onSave,
 }: DesignSetupEditorModalProps) {
@@ -231,6 +250,26 @@ export function DesignSetupEditorModal({
               colorMode={draftColorMode}
             />
           )}
+
+          {isEffectiveCustomStyle && onChangeDraftEnabledPlugins && (
+            <PluginPicker
+              value={draftEnabledPlugins}
+              onChange={onChangeDraftEnabledPlugins}
+              disabled={busy}
+              compact
+            />
+          )}
+          {isEffectiveCustomStyle &&
+            onChangeDraftSandboxMode &&
+            onChangeDraftSandboxDepsText && (
+              <OpenSandboxToggleCard
+                mode={draftSandboxMode}
+                depsText={draftSandboxDepsText}
+                disabled={busy}
+                onChangeMode={onChangeDraftSandboxMode}
+                onChangeDepsText={onChangeDraftSandboxDepsText}
+              />
+            )}
         </div>
       </div>
     </Card>

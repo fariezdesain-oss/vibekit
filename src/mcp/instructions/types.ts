@@ -24,12 +24,15 @@ export interface DesignStatusSummaryInput {
 export interface InstructionPack {
   startProjectSteps: (
     projectId: string,
-    options?: { hasAttachments?: boolean },
+    options?: { hasAttachments?: boolean; authEnforced?: boolean },
   ) => string[];
   saveQuestionsNextSteps: (answerUrl: string) => string[];
   pendingAnswersSteps: (answerUrl: string) => string[];
   fetchAnswersStep: (projectId: string) => string;
-  answeredAnswersSteps: (options?: { hasAttachments?: boolean }) => string[];
+  answeredAnswersSteps: (options?: {
+    hasAttachments?: boolean;
+    authEnforced?: boolean;
+  }) => string[];
   saveStructureNextSteps: (
     mapUrl?: string,
     options?: { structureApproved?: boolean },
@@ -38,11 +41,15 @@ export interface InstructionPack {
     missing: string[],
     prdUrl?: string,
     designUrl?: string,
-    options?: { prdApproved?: boolean; hasAttachments?: boolean },
+    options?: {
+      prdApproved?: boolean;
+      hasAttachments?: boolean;
+      authEnforced?: boolean;
+    },
   ) => string[];
   prdReadyForTasksSteps: (
     hasDesign?: boolean,
-    options?: { hasAttachments?: boolean },
+    options?: { hasAttachments?: boolean; authEnforced?: boolean },
   ) => string[];
   prdCompleteWithDoneDesignSteps: (prdUrl: string, designUrl: string) => string[];
   designInProgressBeforeTasksSteps: (

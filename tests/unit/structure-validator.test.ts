@@ -18,6 +18,10 @@ function makeFeature(idx: number, phase = 1) {
     description: `Deskripsi singkat fitur ${idx}.`,
     phase,
     priority: "high" as const,
+    constraints:
+      phase === 1 ? [`Aturan batas fitur ${idx}.`] : [],
+    non_goals:
+      phase === 1 ? [`Fitur ${idx} tidak mencakup integrasi eksternal.`] : [],
     sub_features: [
       {
         key: `sub-${idx}-a`,

@@ -1,5 +1,10 @@
+import { detectProjectAuthPolicy } from "@/core/auth-policy";
 import { buildMcpProjectAttachmentPayload } from "@/core/project-attachments";
 import { assertAllowedStageForTool } from "@/core/state-machine";
+import {
+  serializeAnswerValueToText,
+  toMcpAuthPolicySummary,
+} from "@/db/repositories/auth-policy-repo";
 import { listProjectAttachmentsForProject } from "@/db/repositories/project-attachments-repo";
 import { listQuestionsWithAnswers } from "@/db/repositories/questions-repo";
 import { resolveTemplateDetail } from "@/db/repositories/templates-repo";
@@ -50,6 +55,15 @@ export const getAnswersTool: McpToolDefinition<typeof projectIdInputSchema> = {
     const attachmentPayload = buildMcpProjectAttachmentPayload(attachments, {
       source: "idea",
     });
+    const authPolicy = detectProjectAuthPolicy({
+      idea: result.project.idea,
+      answers: result.items.map((item) =>
+        serializeAnswerValueToText(item.answerValue),
+      ),
+      templateSlug: result.project.templateSlug ?? null,
+      platforms: result.project.platforms ?? [],
+      storageMode: result.project.storageMode ?? null,
+    });
 
     return formatMcpSuccess({
       summary: isAnswered
@@ -62,6 +76,9 @@ export const getAnswersTool: McpToolDefinition<typeof projectIdInputSchema> = {
         storage_mode: result.project.storageMode ?? null,
         template: result.project.templateSlug ?? null,
         template_detail: templateDetail,
+        ...(authPolicy.requiresAuth
+          ? { auth_policy: toMcpAuthPolicySummary(authPolicy) }
+          : {}),
         ...(attachmentPayload.items.length > 0
           ? { idea_attachments: attachmentPayload.items }
           : {}),
@@ -78,6 +95,7 @@ export const getAnswersTool: McpToolDefinition<typeof projectIdInputSchema> = {
         status,
         answerUrl,
         hasAttachments: attachmentPayload.items.length > 0,
+        authEnforced: authPolicy.enforced,
       }),
       extraContent:
         attachmentPayload.imageBlocks.length > 0

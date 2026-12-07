@@ -19,6 +19,8 @@ export interface FlatFeatureRow {
   description: string;
   phase: number;
   priority: FeaturePriority;
+  constraints: string[];
+  nonGoals: string[];
   position: number;
 }
 
@@ -28,6 +30,8 @@ export interface FeatureTreeNode {
   description: string;
   phase: number;
   priority: FeaturePriority;
+  constraints: string[];
+  non_goals: string[];
   sub_features: Array<{
     key: string;
     title: string;
@@ -63,6 +67,8 @@ export function buildStructureTree(rows: FlatFeatureRow[]): FeatureTreeNode[] {
       description: parent.description,
       phase: parent.phase,
       priority: parent.priority,
+      constraints: parent.constraints ?? [],
+      non_goals: parent.nonGoals ?? [],
       sub_features: children.map((child) => ({
         key: child.key,
         title: child.title,
@@ -121,6 +127,8 @@ export async function getProjectStructure(userId: string, projectId: string) {
       description: features.description,
       phase: features.phase,
       priority: features.priority,
+      constraints: features.constraints,
+      nonGoals: features.nonGoals,
       position: features.position,
     })
     .from(features)
@@ -192,6 +200,8 @@ export async function replaceProjectStructureTx(params: {
             description: feature.description,
             phase: feature.phase,
             priority: feature.priority,
+            constraints: feature.constraints ?? [],
+            nonGoals: feature.non_goals ?? [],
             position: fIdx,
           })
           .returning({ id: features.id });

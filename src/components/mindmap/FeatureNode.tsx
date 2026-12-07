@@ -58,6 +58,21 @@ export function FeatureNode({ data }: NodeProps) {
         <ChevronRight className="h-3.5 w-3.5 shrink-0" />
       </div>
 
+      {((feature.constraints?.length ?? 0) > 0 || (feature.non_goals?.length ?? 0) > 0) && (
+        <div className="mt-1.5 flex flex-wrap items-center gap-1.5 text-[10px] text-muted">
+          {(feature.constraints?.length ?? 0) > 0 && (
+            <span className="rounded bg-background px-1.5 py-0.5 border border-border/70">
+              {feature.constraints.length} batasan
+            </span>
+          )}
+          {(feature.non_goals?.length ?? 0) > 0 && (
+            <span className="rounded bg-background px-1.5 py-0.5 border border-border/70">
+              {feature.non_goals.length} non-goal
+            </span>
+          )}
+        </div>
+      )}
+
       {taskSummary && taskSummary.total > 0 && (
         <div className="mt-2 flex items-center justify-between border-t border-border/60 pt-1.5 text-[11px]">
           <span

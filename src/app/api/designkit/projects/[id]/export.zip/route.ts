@@ -2,10 +2,12 @@ import { readFile } from "node:fs/promises";
 import path from "node:path";
 import { NextResponse } from "next/server";
 import { resolveDesignFoundationBySlug } from "@/db/repositories/design-foundations-repo";
+import { listDesignMediaAssetsForProject } from "@/db/repositories/design-media-repo";
 import { getDesignProjectSummaryForUser } from "@/db/repositories/design-projects-repo";
 import { listDesignReferencesForProject } from "@/db/repositories/design-references-repo";
 import { getProjectStructure } from "@/db/repositories/features-repo";
 import { buildDesignExportZip } from "@/design/export";
+import { normalizeDesignPluginIds } from "@/design/plugins/registry";
 import { resolveEffectiveEffectLevel } from "@/design/styles/kit/contract";
 import { resolveDesignTokens } from "@/design/tokens";
 import { apiError, isValidUuid } from "@/lib/api-response";
@@ -44,12 +46,13 @@ export async function GET(
     return apiError("NOT_FOUND", "Desain tidak ditemukan.", 404);
   }
 
-  const [foundation, references, structureData] = await Promise.all([
+  const [foundation, references, structureData, mediaAssets] = await Promise.all([
     summary.design.foundationSlug
       ? resolveDesignFoundationBySlug(summary.design.foundationSlug)
       : Promise.resolve(null),
     listDesignReferencesForProject(session.user.id, id),
     getProjectStructure(session.user.id, id),
+    listDesignMediaAssetsForProject(session.user.id, id),
   ]);
   if (summary.design.foundationSlug && !foundation) {
     return apiError("NOT_FOUND", "Palet warna desain tidak ditemukan.", 404);
@@ -74,6 +77,23 @@ export async function GET(
   } catch {
     motionRuntimeCode = null;
   }
+  const enabledPlugins = normalizeDesignPluginIds(
+    summary.design.tokensOverride?.enabledPlugins,
+  );
+  const pluginRuntimeChunks = await Promise.all(
+    enabledPlugins.map(async (pluginId) => {
+      try {
+        return await readFile(
+          path.join(process.cwd(), "public", "vk-plugins", `${pluginId}.js`),
+          "utf8",
+        );
+      } catch {
+        return "";
+      }
+    }),
+  );
+  const pluginRuntimeCode =
+    pluginRuntimeChunks.filter(Boolean).join("\n") || null;
   const zipBytes = buildDesignExportZip({
     projectTitle: summary.project.title,
     platform: summary.design.platform,
@@ -92,11 +112,14 @@ export async function GET(
       summary.design.tokensOverride?.pageBackgroundPatterns,
     hasPrimaryOverride: Boolean(summary.design.tokensOverride?.primary),
     sharedCss: summary.design.tokensOverride?.sharedCss ?? null,
+    enabledPlugins,
+    pluginRuntimeCode,
     motionRuntimeCode,
     tokens,
     pages: summary.pages,
     userBrief: summary.design.userBrief,
     references,
+    mediaAssets,
     designNotes: summary.design.designNotes,
     language: summary.project.language,
   });

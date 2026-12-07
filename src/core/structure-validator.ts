@@ -15,6 +15,8 @@ export interface FeatureFormInput {
   description: string;
   phase: number;
   priority: FeaturePriority;
+  constraints?: string[];
+  non_goals?: string[];
   sub_features: FeatureFormSubInput[];
 }
 
@@ -128,6 +130,14 @@ export function buildNewFeatureNode(
     description: input.description.trim(),
     phase: input.phase,
     priority: input.priority,
+    constraints: (input.constraints ?? [])
+      .map((item) => item.trim())
+      .filter((item) => item.length >= 3)
+      .slice(0, 8),
+    non_goals: (input.non_goals ?? [])
+      .map((item) => item.trim())
+      .filter((item) => item.length >= 3)
+      .slice(0, 8),
     sub_features: input.sub_features.map((sub, idx) => ({
       key: generateUniqueKey(
         sub.title,
@@ -268,4 +278,20 @@ export function diffRemovedStructureKeys(
     removedSubFeatureLinks,
   };
 }
+
+/** Parses newline-separated boundary or non-goal statements into sanitized items. */
+export function parseBoundaryLines(
+  text: string,
+  minLength = 3,
+  maxItems = 8,
+  maxLength = 200,
+): string[] {
+  return text
+    .split("\n")
+    .map((line) => line.trim())
+    .filter((line) => line.length >= minLength)
+    .slice(0, maxItems)
+    .map((line) => line.slice(0, maxLength));
+}
+
 

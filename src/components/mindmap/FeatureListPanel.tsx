@@ -192,10 +192,20 @@ export function FeatureListPanel({
                           </Badge>
                         )}
                       </div>
-                      <div className="mt-0.5 flex items-center gap-2 text-[11px] text-muted">
+                      <div className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[11px] text-muted">
                         <span>Fase {feature.phase}</span>
                         <span>•</span>
                         <span>{feature.sub_features.length} sub-fitur</span>
+                        {((feature.constraints?.length ?? 0) > 0 ||
+                          (feature.non_goals?.length ?? 0) > 0) && (
+                          <>
+                            <span>•</span>
+                            <span>
+                              {feature.constraints?.length ?? 0} batasan ·{" "}
+                              {feature.non_goals?.length ?? 0} non-goal
+                            </span>
+                          </>
+                        )}
                       </div>
                     </button>
 

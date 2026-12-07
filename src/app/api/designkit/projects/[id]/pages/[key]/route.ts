@@ -1,6 +1,8 @@
 import { NextResponse } from "next/server";
+import { buildMediaAssetDataUriMap } from "@/core/design-media";
 import { resolveDesignPagePlatform } from "@/core/design-state";
 import { resolveDesignFoundationBySlug } from "@/db/repositories/design-foundations-repo";
+import { listDesignMediaAssetsForProject } from "@/db/repositories/design-media-repo";
 import {
   clearDesignPageVersionsTx,
   getDesignPageWithVersions,
@@ -8,6 +10,10 @@ import {
 import { getDesignRenderContextForUser } from "@/db/repositories/design-projects-repo";
 import { getProjectStructure } from "@/db/repositories/features-repo";
 import { renderFrameHtml } from "@/design/render";
+import {
+  renderOpenSandboxFrameHtml,
+  validateAndCompileOpenSandboxCode,
+} from "@/design/sandbox/open-sandbox";
 import { resolveEffectivePagePattern } from "@/design/styles/catalog";
 import { resolveEffectiveEffectLevel } from "@/design/styles/kit/contract";
 import { resolveDesignTokens } from "@/design/tokens";
@@ -33,6 +39,7 @@ export async function GET(
   const reqUrl = new URL(request.url);
   const versionParam = reqUrl.searchParams.get("version");
   const canvasMode = reqUrl.searchParams.get("canvasMode") === "1";
+  const sandboxLive = reqUrl.searchParams.get("sandboxLive") === "1";
   let version: number | undefined;
   if (versionParam !== null) {
     if (!/^[1-9]\d*$/.test(versionParam)) {
@@ -44,16 +51,19 @@ export async function GET(
     }
     version = Number(versionParam);
   }
-  const [summary, data, structureData] = await Promise.all([
+  const [summary, data, structureData, mediaAssets] = await Promise.all([
     getDesignRenderContextForUser(session.user.id, id),
     getDesignPageWithVersions(session.user.id, id, parsedKey.data, version),
     getProjectStructure(session.user.id, id),
+    listDesignMediaAssetsForProject(session.user.id, id),
   ]);
+  const mediaAssetMap = buildMediaAssetDataUriMap(mediaAssets);
   if (!summary || !data) {
     return apiError("NOT_FOUND", "Halaman desain tidak ditemukan.", 404);
   }
 
   let renderedHtml: string | null = null;
+  let sandboxError: string | null = null;
   if (data.html && summary.design) {
     const foundation = summary.design.foundationSlug
       ? await resolveDesignFoundationBySlug(summary.design.foundationSlug)
@@ -69,38 +79,65 @@ export async function GET(
         summary.design.tokensOverride,
         summary.design.uiStyle,
       );
-      const effectivePagePattern = resolveEffectivePagePattern({
-        uiStyle: summary.design.uiStyle,
-        tokensOverride: summary.design.tokensOverride,
-        pageKey: parsedKey.data,
-      });
-      renderedHtml = renderFrameHtml({
-        sanitizedHtml: data.html,
-        tokens,
-        platform: resolveDesignPagePlatform(
-          data.page.platform,
-          summary.design.platform,
-        ),
-        uiStyle: summary.design.uiStyle,
-        effectLevel,
-        radiusPreset: summary.design.tokensOverride?.radiusPreset,
-        backgroundPattern: effectivePagePattern.pattern.id,
-        backgroundPatternTone: effectivePagePattern.tone,
-        hasCustomPalette: Boolean(
-          foundation || summary.design.tokensOverride?.customPalette,
-        ),
-        hasPrimaryOverride: Boolean(summary.design.tokensOverride?.primary),
-        sharedCss: summary.design.tokensOverride?.sharedCss ?? null,
-        language: summary.project.language,
-        includeInspector: true,
-        canvasMode,
-      }).html;
+      const pagePlatform = resolveDesignPagePlatform(
+        data.page.platform,
+        summary.design.platform,
+      );
+      const isOpenSandboxProject =
+        summary.design.uiStyle === "custom" &&
+        summary.design.tokensOverride?.sandboxMode === "open_sandbox";
+      if (sandboxLive && isOpenSandboxProject && data.sandboxCode) {
+        const compiled = validateAndCompileOpenSandboxCode(data.sandboxCode);
+        if (compiled.ok) {
+          renderedHtml = renderOpenSandboxFrameHtml({
+            compiledJs: compiled.compiledJs,
+            tokens,
+            platform: pagePlatform,
+            sharedCss: summary.design.tokensOverride?.sharedCss ?? null,
+            sandboxDependencies:
+              summary.design.tokensOverride?.sandboxDependencies ?? null,
+            mediaAssets: mediaAssetMap,
+            language: summary.project.language,
+            includeInspector: true,
+          }).html;
+        } else {
+          sandboxError = compiled.message;
+        }
+      }
+      if (!renderedHtml) {
+        const effectivePagePattern = resolveEffectivePagePattern({
+          uiStyle: summary.design.uiStyle,
+          tokensOverride: summary.design.tokensOverride,
+          pageKey: parsedKey.data,
+        });
+        renderedHtml = renderFrameHtml({
+          sanitizedHtml: data.html,
+          tokens,
+          platform: pagePlatform,
+          uiStyle: summary.design.uiStyle,
+          effectLevel,
+          radiusPreset: summary.design.tokensOverride?.radiusPreset,
+          backgroundPattern: effectivePagePattern.pattern.id,
+          backgroundPatternTone: effectivePagePattern.tone,
+          hasCustomPalette: Boolean(
+            foundation || summary.design.tokensOverride?.customPalette,
+          ),
+          hasPrimaryOverride: Boolean(summary.design.tokensOverride?.primary),
+          sharedCss: summary.design.tokensOverride?.sharedCss ?? null,
+          mediaAssets: mediaAssetMap,
+          language: summary.project.language,
+          includeInspector: true,
+          canvasMode,
+        }).html;
+      }
     }
   }
 
   return NextResponse.json(
     {
       ...data,
+      hasSandboxCode: Boolean(data.sandboxCode),
+      sandboxError,
       openComments:
         "openComments" in data && typeof data.openComments === "number"
           ? data.openComments

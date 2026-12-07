@@ -19,6 +19,7 @@ function makeTask(key: string, dependsOn: string[] = []) {
     phase: 1,
     priority: "high" as const,
     acceptance_criteria: ["Tampil dengan benar dan lulus pengujian unit"],
+    out_of_scope: [],
     depends_on: dependsOn,
   };
 }

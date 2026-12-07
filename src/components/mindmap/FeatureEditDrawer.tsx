@@ -7,9 +7,11 @@ import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import {
   generateUniqueKey,
+  parseBoundaryLines,
   slugifyFeatureKey,
   validateFeatureForm,
 } from "@/core/structure-validator";
+import { FeatureBoundariesFields } from "./FeatureBoundariesFields";
 import type { FeatureTreeNode } from "@/db/repositories/features-repo";
 import type { FeaturePriority } from "@/lib/schemas/structure";
 
@@ -42,6 +44,19 @@ export function FeatureEditDrawer({
 }: FeatureEditDrawerProps) {
   const [deleteError, setDeleteError] = useState<string | null>(null);
   const [deleting, setDeleting] = useState(false);
+  const [boundariesDraft, setBoundariesDraft] = useState(() => ({
+    key: feature.key,
+    constraintsText: (feature.constraints ?? []).join("\n"),
+    nonGoalsText: (feature.non_goals ?? []).join("\n"),
+  }));
+  const activeBoundaries =
+    boundariesDraft.key === feature.key
+      ? boundariesDraft
+      : {
+          key: feature.key,
+          constraintsText: (feature.constraints ?? []).join("\n"),
+          nonGoalsText: (feature.non_goals ?? []).join("\n"),
+        };
 
   const validation = validateFeatureForm(
     {
@@ -351,6 +366,35 @@ export function FeatureEditDrawer({
             })}
           </div>
         </div>
+
+        <FeatureBoundariesFields
+          idPrefix={`edit-feature-${feature.key}`}
+          constraintsValue={activeBoundaries.constraintsText}
+          nonGoalsValue={activeBoundaries.nonGoalsText}
+          onConstraintsChange={(next) => {
+            setBoundariesDraft({
+              ...activeBoundaries,
+              key: feature.key,
+              constraintsText: next,
+            });
+            onChange({
+              ...feature,
+              constraints: parseBoundaryLines(next),
+            });
+          }}
+          onNonGoalsChange={(next) => {
+            setBoundariesDraft({
+              ...activeBoundaries,
+              key: feature.key,
+              nonGoalsText: next,
+            });
+            onChange({
+              ...feature,
+              non_goals: parseBoundaryLines(next),
+            });
+          }}
+          disabled={busy || deleting}
+        />
       </div>
 
       {onSave && (

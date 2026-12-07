@@ -8,6 +8,10 @@ import {
   DESIGN_UI_STYLE_SELECTION_SLUGS,
 } from "@/design/styles/catalog";
 import {
+  DESIGN_PLUGIN_IDS,
+  type DesignPluginId,
+} from "@/design/plugins/registry";
+import {
   isCuratedGoogleFont,
   resolveCuratedGoogleFont,
 } from "@/design/typography";
@@ -40,6 +44,36 @@ export const designEffectLevelSchema = z.enum(["calm", "balanced", "expressive"]
 export const designBackgroundPatternToneSchema = z.enum(["neutral", "colored"]);
 export const designColorModeSchema = z.enum(["light", "dark"]);
 export const designCommentStatusSchema = z.enum(["open", "resolved"]);
+export const designPluginIdSchema = z.enum(DESIGN_PLUGIN_IDS);
+export const MAX_DESIGN_PLUGINS = 10;
+export const designSandboxModeSchema = z.enum(["standard", "open_sandbox"]);
+export const MAX_SANDBOX_DEPENDENCIES = 12;
+export const MAX_SANDBOX_CODE_CHARS = 102_400;
+
+const npmPackageNameSchema = z
+  .string()
+  .trim()
+  .min(1)
+  .max(100)
+  .regex(
+    /^(?:@[a-z0-9-~][a-z0-9-._~]*\/)?[a-z0-9-~][a-z0-9-._~]*$/,
+    "Nama paket npm tidak valid.",
+  );
+
+const npmPackageVersionSchema = z
+  .string()
+  .trim()
+  .min(1)
+  .max(32)
+  .regex(/^[0-9A-Za-z.^~*-]{1,32}$/, "Versi paket npm tidak valid.");
+
+export const designSandboxDepsSchema = z
+  .record(npmPackageNameSchema, npmPackageVersionSchema)
+  .refine(
+    (v) => Object.keys(v).length <= MAX_SANDBOX_DEPENDENCIES,
+    `Maksimal ${MAX_SANDBOX_DEPENDENCIES} paket dependensi Open Sandbox.`,
+  );
+
 export const designSurfaceModeSchema = z.enum([
   "persuade",
   "operate",
@@ -164,6 +198,13 @@ export const designTokensOverrideSchema = z
       )
       .optional(),
     designRead: z.string().trim().min(10).max(300).optional(),
+    enabledPlugins: z
+      .array(designPluginIdSchema)
+      .max(MAX_DESIGN_PLUGINS)
+      .optional(),
+    templatePackId: kebabKeySchema.optional(),
+    sandboxMode: designSandboxModeSchema.optional(),
+    sandboxDependencies: designSandboxDepsSchema.optional(),
   })
   .strict();
 
@@ -205,6 +246,18 @@ export type PageBackgroundPatternPatch = z.infer<
   typeof pageBackgroundPatternPatchSchema
 >;
 
+export const designTokenClearFlagsSchema = z
+  .object({
+    primary: z.boolean().optional(),
+    customPalette: z.boolean().optional(),
+    typography: z.boolean().optional(),
+    sharedCss: z.boolean().optional(),
+    enabledPlugins: z.boolean().optional(),
+    templatePackId: z.boolean().optional(),
+    sandboxDependencies: z.boolean().optional(),
+  })
+  .strict();
+
 export const updateDesignSetupSchema = z
   .object({
     platform: designPlatformSchema.optional(),
@@ -213,6 +266,7 @@ export const updateDesignSetupSchema = z
     tokens_override: designTokensOverrideSchema.nullable().optional(),
     page_background_pattern_patch: pageBackgroundPatternPatchSchema.optional(),
     user_brief: designBriefSchema.nullable().optional(),
+    clear_tokens: designTokenClearFlagsSchema.optional(),
   })
   .refine(
     (v) =>
@@ -221,7 +275,8 @@ export const updateDesignSetupSchema = z
       v.ui_style !== undefined ||
       v.tokens_override !== undefined ||
       v.page_background_pattern_patch !== undefined ||
-      v.user_brief !== undefined,
+      v.user_brief !== undefined ||
+      v.clear_tokens !== undefined,
     { message: "Minimal satu field perubahan setup desain wajib diisi." },
   );
 
@@ -253,6 +308,9 @@ export const saveDesignPlanSchema = z.object({
   typography: designCustomTypographySchema.nullable().optional(),
   shared_css: designSharedCssSchema.nullable().optional(),
   design_read: z.string().trim().min(10).max(300).nullable().optional(),
+  enabled_plugins: z.array(designPluginIdSchema).max(MAX_DESIGN_PLUGINS).optional(),
+  sandbox_mode: designSandboxModeSchema.optional(),
+  sandbox_dependencies: designSandboxDepsSchema.nullable().optional(),
 });
 
 export const dashboardSaveDesignPlanSchema = z.object({
@@ -280,6 +338,11 @@ export const saveDesignPageSchema = z.object({
   page_key: kebabKeySchema,
   html: z.string().min(100, "HTML minimal 100 karakter.").max(204_800, "HTML maksimal 200 KB."),
   summary: z.string().trim().min(5).max(500),
+  sandbox_code: z
+    .string()
+    .min(20, "Kode sandbox minimal 20 karakter.")
+    .max(MAX_SANDBOX_CODE_CHARS, "Kode sandbox maksimal 100 KB.")
+    .optional(),
 });
 
 export const getDesignPageSchema = z.object({
@@ -313,7 +376,7 @@ export const designCommentTargetSchema = z.object({
     .trim()
     .min(1)
     .max(60)
-    .regex(/^(frame|v\d+)$/, "vk_id elemen tidak valid."),
+    .regex(/^(frame|v\d+|sb\d+)$/, "vk_id elemen tidak valid."),
   tag: z.string().trim().min(1).max(40),
   text_snippet: z.string().trim().max(80).default(""),
   rect: z
@@ -449,6 +512,13 @@ export const updateDesignTokensSchema = z
     radius_preset: designRadiusPresetSchema.optional(),
     effect_level: designEffectLevelSchema.optional(),
     shared_css: designSharedCssSchema.nullable().optional(),
+    enabled_plugins: z
+      .array(designPluginIdSchema)
+      .max(MAX_DESIGN_PLUGINS)
+      .nullable()
+      .optional(),
+    sandbox_mode: designSandboxModeSchema.optional(),
+    sandbox_dependencies: designSandboxDepsSchema.nullable().optional(),
   })
   .strict()
   .refine(
@@ -460,7 +530,10 @@ export const updateDesignTokensSchema = z
       v.typography !== undefined ||
       v.radius_preset !== undefined ||
       v.effect_level !== undefined ||
-      v.shared_css !== undefined,
+      v.shared_css !== undefined ||
+      v.enabled_plugins !== undefined ||
+      v.sandbox_mode !== undefined ||
+      v.sandbox_dependencies !== undefined,
     { message: "Minimal satu field token desain wajib diisi." },
   )
   .refine(
@@ -470,6 +543,61 @@ export const updateDesignTokensSchema = z
         "Tidak dapat mengisi foundation_slug dan custom_palette secara bersamaan. Pilih salah satu atau set salah satunya null.",
     },
   );
+
+export const designTemplatePackCategorySchema = z.enum([
+  "saas",
+  "portfolio",
+  "editorial",
+  "ecommerce",
+  "dashboard",
+  "creative",
+  "custom",
+]);
+
+export const designTemplatePackSuggestedPageSchema = z.object({
+  key: kebabKeySchema,
+  title: z.string().trim().min(2).max(60),
+  route: z
+    .string()
+    .trim()
+    .min(1)
+    .max(80)
+    .regex(/^\//, 'Route halaman harus diawali "/".'),
+  surfaceMode: designSurfaceModeSchema,
+});
+
+export const designTemplatePackPayloadSchema = z.object({
+  schemaVersion: z.literal(1).optional().default(1),
+  slug: z.string().trim().min(2).max(64).optional(),
+  name: z.string().trim().min(2, "Nama template minimal 2 karakter.").max(80),
+  description: z.string().trim().max(300).optional().default(""),
+  category: designTemplatePackCategorySchema.optional().default("custom"),
+  platform: designPlatformSchema.optional(),
+  foundationSlug: z.string().trim().min(1).max(80).nullable().optional(),
+  uiStyle: designUiStyleSchema.optional().default("custom"),
+  userBrief: z.string().trim().max(2500).optional(),
+  customPalette: designCustomPaletteSchema.nullable().optional(),
+  typography: designCustomTypographySchema.nullable().optional(),
+  sharedCss: z.string().max(16_384).nullable().optional(),
+  enabledPlugins: z
+    .array(designPluginIdSchema)
+    .max(MAX_DESIGN_PLUGINS)
+    .optional()
+    .default([]),
+  effectLevel: designEffectLevelSchema.optional().default("balanced"),
+  radiusPreset: designRadiusPresetSchema.optional().default("medium"),
+  colorMode: designColorModeSchema.optional().default("light"),
+  sandboxMode: designSandboxModeSchema.optional().default("standard"),
+  sandboxDependencies: designSandboxDepsSchema.nullable().optional(),
+  suggestedPages: z
+    .array(designTemplatePackSuggestedPageSchema)
+    .max(12)
+    .optional(),
+});
+
+export const createDesignTemplatePackSchema = z.object({
+  pack: designTemplatePackPayloadSchema,
+});
 
 export type DesignPlatform = z.infer<typeof designPlatformSchema>;
 export type DesignProjectStatus = z.infer<typeof designProjectStatusSchema>;
@@ -486,6 +614,14 @@ export type DesignTokensOverride = z.infer<typeof designTokensOverrideSchema>;
 export type DesignPlanPageInput = z.infer<typeof designPlanPageInputSchema>;
 export type DesignCommentStatus = z.infer<typeof designCommentStatusSchema>;
 export type DesignSurfaceMode = z.infer<typeof designSurfaceModeSchema>;
+export type DesignSandboxMode = z.infer<typeof designSandboxModeSchema>;
+export type DesignTemplatePackCategory = z.infer<
+  typeof designTemplatePackCategorySchema
+>;
+export type DesignTemplatePackPayload = z.infer<
+  typeof designTemplatePackPayloadSchema
+>;
+export type { DesignPluginId };
 export type ReopenDesignInput = z.infer<typeof reopenDesignSchema>;
 export type UpdateDesignTokensInput = z.infer<typeof updateDesignTokensSchema>;
 

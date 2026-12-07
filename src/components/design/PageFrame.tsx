@@ -13,8 +13,11 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import type { DesignCommentViewItem } from "@/components/design/CommentSidebar";
 import type { DeviceViewportKey } from "@/components/design/DeviceToggle";
 import type { DesignPageViewItem } from "@/components/design/PlanEditor";
+import { useDesignPluginsState } from "@/components/design/use-design-plugins";
 import { useMotionRuntimeState } from "@/components/design/use-motion-runtime-url";
 import { injectMotionRuntimeIntoSrcDoc } from "@/design/motion-inject";
+import { injectPluginRuntimesIntoSrcDoc } from "@/design/plugin-inject";
+import type { DesignPluginId } from "@/design/plugins/registry";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { getFrameBoxMetrics } from "@/design/canvas-flow";
@@ -85,6 +88,7 @@ interface PageFrameProps {
   hasOtherActiveClaim?: boolean;
   claimElapsedLabel?: string | null;
   isStalled?: boolean;
+  enabledPlugins?: readonly DesignPluginId[];
 }
 
 export function PageFrame({
@@ -120,6 +124,7 @@ export function PageFrame({
   hasOtherActiveClaim = false,
   claimElapsedLabel = null,
   isStalled = false,
+  enabledPlugins = [],
 }: PageFrameProps) {
   const containerRef = useRef<HTMLDivElement | null>(null);
   const iframeRef = useRef<HTMLIFrameElement | null>(null);
@@ -129,14 +134,17 @@ export function PageFrame({
   const iframePanningRef = useRef(iframePanning);
   const { code: motionRuntimeCode, ready: motionRuntimeReady } =
     useMotionRuntimeState();
+  const { codeMap: pluginCodeMap, ready: pluginsReady } =
+    useDesignPluginsState(enabledPlugins);
 
-  const enhancedSrcDoc = useMemo(
-    () =>
-      renderedSrcDoc
-        ? injectMotionRuntimeIntoSrcDoc(renderedSrcDoc, motionRuntimeCode)
-        : null,
-    [motionRuntimeCode, renderedSrcDoc],
-  );
+  const enhancedSrcDoc = useMemo(() => {
+    if (!renderedSrcDoc) return null;
+    const withMotion = injectMotionRuntimeIntoSrcDoc(
+      renderedSrcDoc,
+      motionRuntimeCode,
+    );
+    return injectPluginRuntimesIntoSrcDoc(withMotion, pluginCodeMap);
+  }, [motionRuntimeCode, pluginCodeMap, renderedSrcDoc]);
 
   const { dims, scale, scaledWidth, scaledHeight, outerWidth } =
     getFrameBoxMetrics(platform, viewport);
@@ -472,6 +480,15 @@ export function PageFrame({
           >
             {getDesignPageStatusLabel(page.status)}
           </Badge>
+          {page.hasSandboxCode && (
+            <Badge
+              variant="neutral"
+              className="px-1.5 py-0 text-[10px] font-semibold text-accent"
+              title="Halaman ini memiliki komponen Open Sandbox interaktif"
+            >
+              Open Sandbox
+            </Badge>
+          )}
           {page.lint?.craftScore && (
             <Badge
               variant={
@@ -577,7 +594,7 @@ export function PageFrame({
                 </span>
               )}
             </div>
-          ) : !motionRuntimeReady ? (
+          ) : !motionRuntimeReady || !pluginsReady ? (
             <div className="flex h-full items-center justify-center p-4 text-center text-xs text-muted">
               Menyiapkan pratinjau...
             </div>

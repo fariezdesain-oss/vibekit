@@ -1,5 +1,7 @@
+import { buildMediaAssetDataUriMap } from "@/core/design-media";
 import { resolveDesignPagePlatform } from "@/core/design-state";
 import { resolveDesignFoundationBySlug } from "@/db/repositories/design-foundations-repo";
+import { listDesignMediaAssetsForProject } from "@/db/repositories/design-media-repo";
 import { getDesignPageWithVersions } from "@/db/repositories/design-pages-repo";
 import { getDesignProjectSummaryForUser } from "@/db/repositories/design-projects-repo";
 import { getProjectStructure } from "@/db/repositories/features-repo";
@@ -29,11 +31,13 @@ export async function GET(
   if (!kebabKeySchema.safeParse(cleanKey).success) {
     return apiError("VALIDATION_FAILED", "Key halaman tidak valid.", 400);
   }
-  const [summary, pageData, structureData] = await Promise.all([
+  const [summary, pageData, structureData, mediaAssets] = await Promise.all([
     getDesignProjectSummaryForUser(session.user.id, id),
     getDesignPageWithVersions(session.user.id, id, cleanKey),
     getProjectStructure(session.user.id, id),
+    listDesignMediaAssetsForProject(session.user.id, id),
   ]);
+  const mediaAssetMap = buildMediaAssetDataUriMap(mediaAssets);
 
   if (!summary || !summary.design || !pageData) {
     return apiError("NOT_FOUND", "Halaman desain tidak ditemukan.", 404);
@@ -82,6 +86,7 @@ export async function GET(
     ),
     hasPrimaryOverride: Boolean(summary.design.tokensOverride?.primary),
     sharedCss: summary.design.tokensOverride?.sharedCss ?? null,
+    mediaAssets: mediaAssetMap,
     language: summary.project.language,
   });
 

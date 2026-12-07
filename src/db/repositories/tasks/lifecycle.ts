@@ -1,5 +1,9 @@
 import { and, asc, eq, inArray, sql } from "drizzle-orm";
 import {
+  buildTaskAuthContract,
+  isAuthRelatedTask,
+} from "@/core/auth-policy";
+import {
   findUnlinkedDesignPages,
   resolveDesignPagePlatform,
 } from "@/core/design-state";
@@ -12,12 +16,14 @@ import {
 } from "@/core/task-picker";
 import { validateTasksBatch } from "@/core/task-validator";
 import { withTransaction } from "@/db/client";
+import { resolveProjectAuthPolicyTx } from "@/db/repositories/auth-policy-repo";
 import { resolveDesignFoundationBySlug } from "@/db/repositories/design-foundations-repo";
 import {
   deleteTaskEventsInTx,
   recordEventInTx,
 } from "@/db/repositories/events-repo";
 import {
+  loadFeatureBoundariesMapTx,
   loadValidFeatureMapTx,
   MAX_TASKS_PER_PROJECT,
   syncProjectStageFromTasksTx,
@@ -55,7 +61,11 @@ import type {
   DesignTokensOverride,
 } from "@/lib/schemas/design";
 import type { FeaturePriority } from "@/lib/schemas/structure";
-import type { TaskItemInput, TaskStatus } from "@/lib/schemas/task";
+import {
+  isSystemFoundationFeatureKey,
+  type TaskItemInput,
+  type TaskStatus,
+} from "@/lib/schemas/task";
 
 type TasksTx = Parameters<Parameters<typeof withTransaction>[0]>[0];
 
@@ -126,6 +136,7 @@ async function loadDesignArtifactsForClaimTx(params: {
   const motionStack = buildDesignMotionContractForTask({
     uiStyle: designProj.uiStyle,
     effectLevel: artifacts.effectLevel,
+    enabledPlugins: designProj.tokensOverride?.enabledPlugins ?? null,
   });
 
   const tokensOverride =
@@ -169,7 +180,10 @@ export async function createTasksTx(params: {
       return { ok: false as const, code: "NOT_FOUND" as const };
     }
 
-    const validFeatures = await loadValidFeatureMapTx(tx, params.projectId);
+    const [validFeatures, featureBoundariesMap] = await Promise.all([
+      loadValidFeatureMapTx(tx, params.projectId),
+      loadFeatureBoundariesMapTx(tx, params.projectId),
+    ]);
 
     const existingRows = await tx
       .select({
@@ -209,6 +223,26 @@ export async function createTasksTx(params: {
         ok: false as const,
         code: validation.code,
         errors: validation.errors,
+      };
+    }
+
+    const boundaryErrors: string[] = [];
+    for (const item of params.items) {
+      if (isSystemFoundationFeatureKey(item.feature_key)) continue;
+      const parentBoundaries = featureBoundariesMap.get(item.feature_key);
+      const hasFeatureNonGoals = (parentBoundaries?.nonGoals.length ?? 0) > 0;
+      const hasTaskOutOfScope = (item.out_of_scope?.length ?? 0) > 0;
+      if (!hasFeatureNonGoals && !hasTaskOutOfScope) {
+        boundaryErrors.push(
+          `Task "${item.key}": fitur "${item.feature_key}" belum memiliki non_goals di Struktur sehingga task wajib menyertakan minimal 1 butir out_of_scope (hal yang dilarang/tidak boleh dilakukan).`,
+        );
+      }
+    }
+    if (boundaryErrors.length > 0) {
+      return {
+        ok: false as const,
+        code: "VALIDATION_FAILED" as const,
+        errors: boundaryErrors,
       };
     }
 
@@ -275,6 +309,7 @@ export async function createTasksTx(params: {
             phase: item.phase,
             priority: item.priority,
             acceptanceCriteria: item.acceptance_criteria,
+            outOfScope: item.out_of_scope ?? [],
             dependsOn: item.depends_on,
             status: "todo" as const,
             position: startPosition + idx,
@@ -370,6 +405,7 @@ export async function claimNextTaskTx(userId: string, projectId: string) {
       phase: number;
       priority: FeaturePriority;
       acceptance_criteria: string[];
+      out_of_scope: string[];
       depends_on: string[];
       status: TaskStatus;
       attempts: number;
@@ -377,7 +413,7 @@ export async function claimNextTaskTx(userId: string, projectId: string) {
       design_page_key: string | null;
     }>(sql`
       SELECT t.id, t.key, t.title, t.description, t.feature_key, t.sub_feature_key,
-             t.phase, t.priority, t.acceptance_criteria, t.depends_on, t.status,
+             t.phase, t.priority, t.acceptance_criteria, t.out_of_scope, t.depends_on, t.status,
              t.attempts, t.position, t.design_page_key
       FROM tasks t
       WHERE t.project_id = ${projectId}
@@ -735,6 +771,37 @@ export async function claimNextTaskTx(userId: string, projectId: string) {
       sizeBytes: r.sizeBytes,
     }));
 
+    let featureBoundaries: {
+      feature_key: string;
+      constraints: string[];
+      non_goals: string[];
+    } | null = null;
+    if (!isSystemFoundationFeatureKey(claimedRow.feature_key)) {
+      const featureBoundaryMap = await loadFeatureBoundariesMapTx(tx, projectId);
+      const matched = featureBoundaryMap.get(claimedRow.feature_key);
+      if (
+        matched &&
+        (matched.constraints.length > 0 || matched.nonGoals.length > 0)
+      ) {
+        featureBoundaries = {
+          feature_key: claimedRow.feature_key,
+          constraints: matched.constraints,
+          non_goals: matched.nonGoals,
+        };
+      }
+    }
+
+    const authPolicy = await resolveProjectAuthPolicyTx(tx, project);
+    const authContract =
+      authPolicy.enforced &&
+      isAuthRelatedTask({
+        featureKey: claimedRow.feature_key,
+        title: claimedRow.title,
+        description: claimedRow.description,
+      })
+        ? buildTaskAuthContract(authPolicy)
+        : null;
+
     return {
       ok: true as const,
       project,
@@ -754,6 +821,8 @@ export async function claimNextTaskTx(userId: string, projectId: string) {
         designFoundation: designFoundationContext,
         deletedDesignPageWarning,
         projectAttachments: projectAttachmentMetas,
+        featureBoundaries,
+        authContract,
       },
     };
   });

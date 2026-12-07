@@ -18,6 +18,7 @@ import {
 } from "@/design/styles/catalog";
 import { buildStyleKitMarkdownSection } from "@/design/styles/kit/contract";
 import { buildCustomMotionStackMarkdownSection } from "@/design/styles/kit/motion-stack";
+import { buildPluginsMarkdownSection } from "@/design/plugins/registry";
 import { resolveStyleKit } from "@/design/styles/kit/registry";
 import { renderCssVariables } from "@/design/tokens";
 import { extractPrimaryFontName } from "@/design/typography";
@@ -55,6 +56,9 @@ export function generateDesignMd(params: {
   effectLevel?: DesignEffectLevel | null;
   radiusPreset?: DesignRadiusPreset | null;
   sharedCss?: string | null;
+  enabledPlugins?: readonly string[] | null;
+  sandboxMode?: "standard" | "open_sandbox" | null;
+  sandboxDependencies?: Readonly<Record<string, string>> | null;
   tokens: DesignTokens;
   pages: ReadonlyArray<{
     key: string;
@@ -248,6 +252,21 @@ export function generateDesignMd(params: {
     .map(([topic, uri]) => `\`${topic}\`: \`${uri}\``)
     .join(" · ");
 
+  const pluginsSection = buildPluginsMarkdownSection(params.enabledPlugins);
+  const sandboxDepsEntries = Object.entries(params.sandboxDependencies ?? {});
+  const sandboxSection =
+    isCustomStyle && params.sandboxMode === "open_sandbox"
+      ? [
+          "### Mode Eksekusi: Open Sandbox (React / Three.js / ESM)",
+          "Proyek memakai sub-mode **Open Sandbox** pada Mode Gaya Bebas: halaman dapat menyertakan kode modul TSX/ESM interaktif (`sandbox_code`) selain fragmen HTML fallback.",
+          ...(sandboxDepsEntries.length > 0
+            ? [
+                `- **Dependensi Sandbox Terdaftar:** ${sandboxDepsEntries.map(([k, v]) => `\`${k}@${v}\``).join(", ")}`,
+              ]
+            : []),
+        ].join("\n")
+      : null;
+
   const sections = [
     `# DESIGN.md - ${escapeMdCell(params.projectTitle)}`,
     "",
@@ -280,6 +299,8 @@ export function generateDesignMd(params: {
     ...craftDigestLines,
     `- **Panduan Spesialis (MCP Resource):** ${guideUris}`,
     "",
+    ...(pluginsSection ? [pluginsSection, ""] : []),
+    ...(sandboxSection ? [sandboxSection, ""] : []),
     ...(params.sharedCss?.trim()
       ? [
           "### Master Components CSS (Shared Project Styles)",

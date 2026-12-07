@@ -488,40 +488,43 @@ export function MindMapCanvas({
 
   return (
     <div className="relative flex flex-1 flex-col">
-      <div className="border-b border-border bg-background/80 px-2.5 py-1.5 sm:px-4 sm:py-2.5">
-        <WaitingAgentBanner
-          projectId={projectId}
-          status={bannerState.status}
-          statusLabel={bannerState.statusLabel}
-          title={bannerState.title}
-          description={bannerState.description}
-          compact={
-            (!structureApproved || prdDoneCount > 0) &&
-            newFeatureKeysForSync.length === 0 &&
-            !structureUpdatedSync
-          }
-          showPrompt={
-            (structureApproved && prdDoneCount === 0) ||
-            newFeatureKeysForSync.length > 0 ||
-            structureUpdatedSync
-          }
-          promptText={
-            newFeatureKeysForSync.length > 0 || structureUpdatedSync
-              ? buildProjectSyncPrompt({
-                  projectId,
-                  uncoveredFeatures: newFeatureKeysForSync,
-                })
-              : structureApproved && prdDoneCount === 0
-                ? `lanjut (project ${projectId})`
-                : undefined
-          }
-          isDisconnected={isDisconnected}
-          connectionState={connectionState}
-          onRetryNow={retryNow}
-        />
+      <div className="border-b border-border bg-background/80">
+        <div className="mx-auto w-full max-w-7xl px-2.5 py-1.5 sm:px-4 sm:py-2.5">
+          <WaitingAgentBanner
+            projectId={projectId}
+            status={bannerState.status}
+            statusLabel={bannerState.statusLabel}
+            title={bannerState.title}
+            description={bannerState.description}
+            compact={
+              (!structureApproved || prdDoneCount > 0) &&
+              newFeatureKeysForSync.length === 0 &&
+              !structureUpdatedSync
+            }
+            showPrompt={
+              (structureApproved && prdDoneCount === 0) ||
+              newFeatureKeysForSync.length > 0 ||
+              structureUpdatedSync
+            }
+            promptText={
+              newFeatureKeysForSync.length > 0 || structureUpdatedSync
+                ? buildProjectSyncPrompt({
+                    projectId,
+                    uncoveredFeatures: newFeatureKeysForSync,
+                  })
+                : structureApproved && prdDoneCount === 0
+                  ? `lanjut (project ${projectId})`
+                  : undefined
+            }
+            isDisconnected={isDisconnected}
+            connectionState={connectionState}
+            onRetryNow={retryNow}
+          />
+        </div>
       </div>
-      <div className="flex flex-nowrap overflow-x-auto no-scrollbar sm:flex-wrap items-center justify-between gap-1.5 sm:gap-2 border-b border-border bg-surface/70 px-2.5 py-1.5 sm:px-4">
-        <div className="flex flex-nowrap sm:flex-wrap items-center gap-1.5 shrink-0">
+      <div className="border-b border-border bg-surface/70">
+        <div className="mx-auto flex w-full max-w-7xl flex-nowrap overflow-x-auto no-scrollbar sm:flex-wrap items-center justify-between gap-1.5 sm:gap-2 px-2.5 py-1.5 sm:px-4">
+          <div className="flex flex-nowrap sm:flex-wrap items-center gap-1.5 shrink-0">
           <Button
             variant="secondary"
             size="xs"
@@ -600,10 +603,13 @@ export function MindMapCanvas({
             <ArrowRight className="h-3 w-3" aria-hidden="true" />
           </Button>
         </div>
+        </div>
       </div>
 
       <div className="flex flex-1 min-h-[420px] sm:min-h-[540px] w-full bg-background overflow-hidden">
-        <FeatureListPanel
+        <div className="mx-auto flex flex-1 min-w-0 w-full max-w-7xl sm:px-4">
+          <div className="flex flex-1 min-w-0 overflow-hidden sm:border-x sm:border-border/60">
+            <FeatureListPanel
           features={features}
           selectedKey={selectedKey}
           recentlyAddedKeys={recentlyAddedKeys}
@@ -644,6 +650,8 @@ export function MindMapCanvas({
                 className="!bg-surface !border-border !rounded-[10px] [&_button]:!bg-surface [&_button]:!border-border [&_button]:!text-foreground hover:[&_button]:!bg-surface-elevated"
               />
             </ReactFlow>
+          </div>
+        </div>
           </div>
         </div>
       </div>

@@ -6,6 +6,10 @@ import {
   findUncoveredFeatureKeys,
 } from "@/core/sync-state";
 import { findDesignGatedTasks } from "@/core/task-picker";
+import {
+  resolveProjectAuthPolicyFromProject,
+  toMcpAuthPolicySummary,
+} from "@/db/repositories/auth-policy-repo";
 import { getDesignProjectSummaryForUser } from "@/db/repositories/design-projects-repo";
 import { getLatestSyncEventIds } from "@/db/repositories/events-repo";
 import { listParentFeatureKeys } from "@/db/repositories/features-repo";
@@ -61,6 +65,7 @@ export const getProjectStatusTool: McpToolDefinition<
       designSummary,
       tasksList,
       attachmentMeta,
+      authPolicy,
     ] = await Promise.all([
       countQuestionsForProject(project.id),
       getPrdCompletenessForProject(project.id),
@@ -72,6 +77,7 @@ export const getProjectStatusTool: McpToolDefinition<
       }),
       listTasksForProject(ctx.auth.userId, project.id),
       listProjectAttachmentMetaForProject(ctx.auth.userId, project.id),
+      resolveProjectAuthPolicyFromProject(project),
     ]);
 
     const designInfo = designSummary?.design
@@ -153,6 +159,9 @@ export const getProjectStatusTool: McpToolDefinition<
         storage_mode: project.storageMode ?? null,
         template: project.templateSlug,
         template_detail: templateDetail,
+        ...(authPolicy.requiresAuth
+          ? { auth_policy: toMcpAuthPolicySummary(authPolicy) }
+          : {}),
         project_attachments: attachmentMeta.map((a) => ({
           id: a.id,
           filename: a.filename,
@@ -202,6 +211,7 @@ export const getProjectStatusTool: McpToolDefinition<
         tasksDesignChanged,
         unlinkedDesignPages,
         hasAttachments: attachmentMeta.length > 0,
+        authEnforced: authPolicy.enforced,
         answerUrl: `${ctx.appBaseUrl}/app/p/${project.id}/questions`,
         mapUrl: `${ctx.appBaseUrl}/app/p/${project.id}/map`,
         prdUrl: `${ctx.appBaseUrl}/app/p/${project.id}/prd`,

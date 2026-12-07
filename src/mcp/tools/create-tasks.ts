@@ -15,7 +15,7 @@ export const createTasksTool: McpToolDefinition<typeof createTasksSchema> = {
     "Membuat daftar task implementasi (1..100 per panggilan) yang terikat pada fitur di struktur (atau feature_key '_foundation' untuk task setup/tema lintas fitur), bebas siklus dependensi, dan opsional menautkan design_page_key untuk task UI DesignKit.",
   inputSchema: createTasksSchema,
   fixHint:
-    "Pastikan setiap task punya key unik T-001.., feature_key ada di struktur (atau '_foundation' tanpa sub_feature_key untuk setup/fondasi), design_page_key valid (jika ada DesignKit), serta depends_on tidak membentuk siklus.",
+    "Pastikan setiap task punya key unik T-001.., feature_key ada di struktur (atau '_foundation' tanpa sub_feature_key untuk setup/fondasi), out_of_scope terisi jika fitur belum punya non_goals, design_page_key valid (jika ada DesignKit), serta depends_on tidak membentuk siklus.",
   example: {
     project_id: "<uuid>",
     mode: "append",
@@ -32,6 +32,9 @@ export const createTasksTool: McpToolDefinition<typeof createTasksSchema> = {
         design_page_key: "layar-kasir",
         acceptance_criteria: [
           "Tampilan layar kasir sesuai halaman DesignKit layar-kasir",
+        ],
+        out_of_scope: [
+          "Jangan menambahkan modul autentikasi atau integrasi payment gateway eksternal.",
         ],
         depends_on: [],
       },

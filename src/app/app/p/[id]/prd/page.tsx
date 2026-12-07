@@ -2,6 +2,7 @@ import { notFound, redirect } from "next/navigation";
 import { AppHeader } from "@/components/layout/AppHeader";
 import { PrdViewer } from "@/components/prd/PrdViewer";
 import { stageAtLeast } from "@/core/state-machine";
+import { resolveProjectAuthPolicyForProject } from "@/db/repositories/auth-policy-repo";
 import { getLatestEventId } from "@/db/repositories/events-repo";
 import { listPrdForProject } from "@/db/repositories/prd-repo";
 import { getProjectSyncStateForProject } from "@/db/repositories/project-sync-repo";
@@ -26,10 +27,11 @@ export default async function ProjectPrdPage({
     notFound();
   }
 
-  const [data, tasksData, latestEventId] = await Promise.all([
+  const [data, tasksData, latestEventId, authPolicy] = await Promise.all([
     listPrdForProject(session.user.id, id),
     listTasksForProject(session.user.id, id),
     getLatestEventId(session.user.id, id),
+    resolveProjectAuthPolicyForProject(session.user.id, id),
   ]);
   if (!data) {
     notFound();
@@ -47,6 +49,7 @@ export default async function ProjectPrdPage({
         projectTitle={data.project.title}
         stage={data.project.stage}
         activeStep="prd"
+        authBadgeLabel={authPolicy?.enforced ? "Better Auth" : undefined}
       />
       <PrdViewer
         projectId={data.project.id}
@@ -57,6 +60,7 @@ export default async function ProjectPrdPage({
           stageAtLeast(data.project.stage, "tasks")
         }
         syncState={syncState}
+        authPolicy={authPolicy}
         initialSections={data.sections.map((s) => ({
           ...s,
           updatedAt: s.updatedAt.toISOString(),

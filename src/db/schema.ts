@@ -15,6 +15,7 @@ import {
 } from "drizzle-orm/pg-core";
 
 import type { DesignAttachmentKind } from "@/core/design-comment-attachments";
+import type { DesignMediaMimeType } from "@/core/design-media";
 import type { DesignReferenceKind } from "@/core/design-references";
 import type { ProjectAttachmentKind } from "@/core/project-attachments";
 import type {
@@ -32,6 +33,7 @@ import type {
   DesignPagePlatform,
   DesignPageState,
   DesignPlatform,
+  DesignTemplatePackPayload,
   DesignTokensOverride,
 } from "@/lib/schemas/design";
 export * from "./auth-schema";
@@ -251,6 +253,8 @@ export const features = pgTable(
     description: text("description").notNull().default(""),
     phase: integer("phase").notNull(),
     priority: featurePriorityEnum("priority").notNull().default("medium"),
+    constraints: jsonb("constraints").$type<string[]>().notNull().default([]),
+    nonGoals: jsonb("non_goals").$type<string[]>().notNull().default([]),
     position: integer("position").notNull().default(0),
     createdAt: timestamp("created_at", { withTimezone: true })
       .notNull()
@@ -328,6 +332,7 @@ export const tasks = pgTable(
     acceptanceCriteria: jsonb("acceptance_criteria")
       .$type<string[]>()
       .notNull(),
+    outOfScope: jsonb("out_of_scope").$type<string[]>().notNull().default([]),
     dependsOn: jsonb("depends_on").$type<string[]>().notNull().default([]),
     status: taskStatusEnum("status").notNull().default("todo"),
     claimedAt: timestamp("claimed_at", { withTimezone: true }),
@@ -443,6 +448,68 @@ export const designReferences = pgTable(
   ],
 );
 
+export const designMediaAssets = pgTable(
+  "design_media_assets",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    projectId: uuid("project_id")
+      .notNull()
+      .references(() => projects.id, { onDelete: "cascade" }),
+    slug: text("slug").notNull(),
+    filename: text("filename").notNull(),
+    altText: text("alt_text").notNull().default(""),
+    mimeType: text("mime_type").$type<DesignMediaMimeType>().notNull(),
+    width: integer("width").notNull().default(800),
+    height: integer("height").notNull().default(600),
+    sizeBytes: integer("size_bytes").notNull(),
+    dataBase64: text("data_base64").notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+  },
+  (table) => [
+    uniqueIndex("design_media_assets_project_slug_uq").on(
+      table.projectId,
+      table.slug,
+    ),
+    index("design_media_assets_project_created_idx").on(
+      table.projectId,
+      table.createdAt,
+    ),
+  ],
+);
+
+export const designTemplatePacks = pgTable(
+  "design_template_packs",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    userId: text("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    slug: text("slug").notNull(),
+    name: text("name").notNull(),
+    description: text("description").notNull().default(""),
+    category: text("category").notNull().default("custom"),
+    payload: jsonb("payload").$type<DesignTemplatePackPayload>().notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+  },
+  (table) => [
+    uniqueIndex("design_template_packs_user_slug_uq").on(
+      table.userId,
+      table.slug,
+    ),
+    index("design_template_packs_user_created_idx").on(
+      table.userId,
+      table.createdAt,
+    ),
+  ],
+);
+
 export const designPages = pgTable(
   "design_pages",
   {
@@ -462,6 +529,7 @@ export const designPages = pgTable(
     position: integer("position").notNull().default(0),
     status: designPageStatusEnum("status").notNull().default("planned"),
     html: text("html"),
+    sandboxCode: text("sandbox_code"),
     version: integer("version").notNull().default(0),
     lint: jsonb("lint").$type<DesignLintResultJson | null>(),
     claimedAt: timestamp("claimed_at", { withTimezone: true }),
@@ -487,6 +555,7 @@ export const designPageVersions = pgTable(
       .references(() => designPages.id, { onDelete: "cascade" }),
     version: integer("version").notNull(),
     html: text("html").notNull(),
+    sandboxCode: text("sandbox_code"),
     summary: text("summary").notNull(),
     lint: jsonb("lint").$type<DesignLintResultJson | null>(),
     createdAt: timestamp("created_at", { withTimezone: true })

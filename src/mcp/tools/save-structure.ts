@@ -11,10 +11,10 @@ export const saveStructureTool: McpToolDefinition<typeof saveStructureSchema> =
   {
     name: "save_structure",
     description:
-      "Menyimpan peta fitur utama (3-12) beserta sub-fitur dan fase (1-4). Mengganti seluruh struktur sebelumnya jika belum ada task.",
+      "Menyimpan peta fitur utama (3-12) beserta sub-fitur, fase (1-4), batasan (constraints), dan hal yang dilarang dibuat (non_goals). Mengganti seluruh struktur sebelumnya jika belum ada task.",
     inputSchema: saveStructureSchema,
     fixHint:
-      "Koreksi daftar fitur (3..12 fitur, masing-masing 1..8 sub_features, minimal 1 fitur di Fase 1, key kebab-case unik) lalu panggil ulang save_structure.",
+      "Koreksi daftar fitur (3..12 fitur, 1..8 sub_features, minimal 1 fitur Fase 1, key kebab-case unik, dan wajib minimal 1 constraints + 1 non_goals untuk setiap fitur Fase 1) lalu panggil ulang save_structure.",
     example: {
       project_id: "<uuid>",
       features: [
@@ -24,6 +24,8 @@ export const saveStructureTool: McpToolDefinition<typeof saveStructureSchema> =
           description: "Antarmuka utama untuk mencatat penjualan.",
           phase: 1,
           priority: "high",
+          constraints: ["Hanya transaksi tunai Rupiah tanpa pajak/diskon bertingkat"],
+          non_goals: ["Tidak mengintegrasikan payment gateway atau login multi-kasir"],
           sub_features: [
             {
               key: "pilih-barang",

@@ -116,6 +116,22 @@ export const updateDesignTokensTool: McpToolDefinition<
       }
     }
 
+    if (input.enabled_plugins === null) {
+      clearTokens.enabledPlugins = true;
+    } else if (input.enabled_plugins !== undefined) {
+      tokensOverridePatch.enabledPlugins = input.enabled_plugins;
+    }
+
+    if (input.sandbox_mode !== undefined) {
+      tokensOverridePatch.sandboxMode = input.sandbox_mode;
+    }
+
+    if (input.sandbox_dependencies === null) {
+      clearTokens.sandboxDependencies = true;
+    } else if (input.sandbox_dependencies !== undefined) {
+      tokensOverridePatch.sandboxDependencies = input.sandbox_dependencies;
+    }
+
     const hasPatch = Object.keys(tokensOverridePatch).length > 0;
     const hasClears = Object.values(clearTokens).some(Boolean);
 
@@ -222,6 +238,10 @@ export const updateDesignTokensTool: McpToolDefinition<
         effect_level: artifacts.effectLevel,
         css_variables: artifacts.cssVariables,
         shared_css_classes: sharedCssClasses,
+        enabled_plugins: design.tokensOverride?.enabledPlugins ?? [],
+        sandbox_mode: design.tokensOverride?.sandboxMode ?? "standard",
+        sandbox_dependencies:
+          design.tokensOverride?.sandboxDependencies ?? null,
         stale_task_keys: staleTaskKeys,
       },
       nextSteps,
