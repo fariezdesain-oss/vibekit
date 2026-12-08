@@ -588,8 +588,8 @@ export function IdeaHomeClient({
             )}
 
             <div className="mt-2.5 sm:mt-3 flex flex-wrap items-center justify-between gap-2 sm:gap-2.5 border-t border-border/60 pt-2 sm:pt-2.5">
-              <div className="flex flex-wrap items-center gap-1.5">
-                <span className="mr-0.5 text-[10.5px] sm:text-[11px] font-medium text-muted">
+              <div className="flex w-full sm:w-auto flex-nowrap items-center gap-1 sm:gap-1.5 overflow-x-auto no-scrollbar">
+                <span className="mr-0.5 shrink-0 whitespace-nowrap text-[10.5px] sm:text-[11px] font-medium text-muted">
                   Database:
                 </span>
                 {STORAGE_OPTIONS.map((opt) => {
@@ -603,13 +603,13 @@ export function IdeaHomeClient({
                       title={opt.hint}
                       onClick={() => toggleStorage(opt.id)}
                       className={cn(
-                        "inline-flex items-center gap-1 sm:gap-1.5 rounded-full border px-2 py-0.5 text-[11px] sm:px-2.5 sm:py-1 sm:text-xs transition-colors cursor-pointer",
+                        "inline-flex shrink-0 whitespace-nowrap items-center gap-1 sm:gap-1.5 rounded-full border px-2 py-1 text-[11px] sm:px-2.5 sm:py-1 sm:text-xs transition-colors cursor-pointer active:scale-[0.98] focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-accent",
                         active
                           ? "border-accent bg-accent/15 text-foreground font-medium"
                           : "border-border bg-surface-elevated text-muted hover:text-foreground hover:border-accent/40",
                       )}
                     >
-                      <Icon className="h-3 w-3 sm:h-3.5 sm:w-3.5" aria-hidden="true" />
+                      <Icon className="h-3 w-3 shrink-0 sm:h-3.5 sm:w-3.5" aria-hidden="true" />
                       {opt.label}
                     </button>
                   );
@@ -617,10 +617,10 @@ export function IdeaHomeClient({
               </div>
 
               <div
-                className="flex flex-wrap items-center gap-1.5"
+                className="flex w-full sm:w-auto flex-nowrap items-center gap-1 sm:gap-1.5 overflow-x-auto no-scrollbar"
                 title="Bisa pilih satu atau mix beberapa platform"
               >
-                <span className="mr-0.5 text-[10.5px] sm:text-[11px] font-medium text-muted">
+                <span className="mr-0.5 shrink-0 whitespace-nowrap text-[10.5px] sm:text-[11px] font-medium text-muted">
                   Platform:
                 </span>
                 {PLATFORM_OPTIONS.map((opt) => {
@@ -633,13 +633,13 @@ export function IdeaHomeClient({
                       aria-pressed={active}
                       onClick={() => togglePlatform(opt.id)}
                       className={cn(
-                        "inline-flex items-center gap-1 sm:gap-1.5 rounded-full border px-2 py-0.5 text-[11px] sm:px-2.5 sm:py-1 sm:text-xs transition-colors cursor-pointer",
+                        "inline-flex shrink-0 whitespace-nowrap items-center gap-1 sm:gap-1.5 rounded-full border px-2 py-1 text-[11px] sm:px-2.5 sm:py-1 sm:text-xs transition-colors cursor-pointer active:scale-[0.98] focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-accent",
                         active
                           ? "border-accent bg-accent/15 text-foreground font-medium"
                           : "border-border bg-surface-elevated text-muted hover:text-foreground hover:border-accent/40",
                       )}
                     >
-                      <Icon className="h-3 w-3 sm:h-3.5 sm:w-3.5" aria-hidden="true" />
+                      <Icon className="h-3 w-3 shrink-0 sm:h-3.5 sm:w-3.5" aria-hidden="true" />
                       {opt.label}
                     </button>
                   );

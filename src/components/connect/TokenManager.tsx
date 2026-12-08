@@ -527,43 +527,50 @@ export function TokenManager({
               const isCopied = copiedRowId === tok.id;
 
               return (
-                <div key={tok.id} className="px-2.5 py-2.5 sm:px-3.5 sm:py-3 text-[11px] sm:text-xs space-y-2">
-                  <div className="flex flex-wrap items-center justify-between gap-2 sm:gap-3">
-                    <div className="min-w-0 flex-1 space-y-1">
-                      <div className="flex flex-wrap items-center gap-1.5 sm:gap-2">
-                        <span className="font-medium text-foreground">
-                          {tok.name}
-                        </span>
-                        <code className="font-mono text-muted">
-                          {tok.prefix}••••••••
-                        </code>
-                        <Badge variant="success">Aktif</Badge>
-                        {(["vibekit", "designkit"] as const).map((scope) => {
-                          const active = (tok.scopes ?? ["vibekit"]).includes(
-                            scope,
-                          );
-                          return (
-                            <button
-                              key={scope}
-                              type="button"
-                              disabled={updatingScopeId === tok.id}
-                              onClick={() =>
-                                handleToggleExistingScope(tok, scope)
-                              }
-                              title={`Klik untuk ${active ? "menonaktifkan" : "mengaktifkan"} scope ${scope}`}
-                              className={`min-h-[26px] sm:min-h-0 rounded-full border px-2 py-0.5 font-mono text-[10px] transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent ${
-                                active
-                                  ? "border-accent/50 bg-accent/15 text-accent"
-                                  : "border-border bg-surface text-muted hover:text-foreground"
-                              }`}
-                            >
-                              {active ? "✓ " : "+ "}
-                              {scope}
-                            </button>
-                          );
-                        })}
+                <div key={tok.id} className="p-3 sm:px-3.5 sm:py-3 text-[11px] sm:text-xs space-y-2">
+                  <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2.5 sm:gap-3">
+                    <div className="min-w-0 flex-1 space-y-1.5">
+                      <div className="flex flex-col sm:flex-row sm:flex-wrap sm:items-center gap-1.5 sm:gap-2">
+                        <div className="flex flex-wrap items-center gap-1.5 sm:gap-2 min-w-0">
+                          <span className="font-medium text-foreground truncate">
+                            {tok.name}
+                          </span>
+                          <code className="font-mono text-muted shrink-0 whitespace-nowrap">
+                            {tok.prefix}••••••••
+                          </code>
+                          <Badge variant="success" className="shrink-0 whitespace-nowrap">
+                            Aktif
+                          </Badge>
+                        </div>
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          {(["vibekit", "designkit"] as const).map((scope) => {
+                            const active = (tok.scopes ?? ["vibekit"]).includes(
+                              scope,
+                            );
+                            return (
+                              <button
+                                key={scope}
+                                type="button"
+                                aria-pressed={active}
+                                disabled={updatingScopeId === tok.id}
+                                onClick={() =>
+                                  handleToggleExistingScope(tok, scope)
+                                }
+                                title={`Klik untuk ${active ? "menonaktifkan" : "mengaktifkan"} scope ${scope}`}
+                                className={`inline-flex shrink-0 whitespace-nowrap items-center min-h-[26px] sm:min-h-0 rounded-full border px-2 py-0.5 font-mono text-[10px] transition-colors cursor-pointer active:scale-[0.98] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent ${
+                                  active
+                                    ? "border-accent/50 bg-accent/15 text-accent"
+                                    : "border-border bg-surface text-muted hover:text-foreground"
+                                }`}
+                              >
+                                {active ? "✓ " : "+ "}
+                                {scope}
+                              </button>
+                            );
+                          })}
+                        </div>
                       </div>
-                      <p className="text-[10.5px] sm:text-[11px] text-muted">
+                      <p className="text-[11px] leading-relaxed text-muted">
                         Dibuat: {formatDateId(tok.createdAt)} · Terakhir
                         dipakai:{" "}
                         {tok.lastUsedAt
@@ -571,13 +578,13 @@ export function TokenManager({
                           : "Belum pernah"}
                       </p>
                       {!isRevealable && (
-                        <p className="text-[10.5px] sm:text-[11px] text-muted">
+                        <p className="text-[11px] leading-relaxed text-muted">
                           {getUnrevealableHintText(tok.unrevealableReason)}
                         </p>
                       )}
                     </div>
 
-                    <div className="flex flex-wrap items-center gap-1.5">
+                    <div className="flex flex-wrap items-center gap-1.5 border-t border-border/60 pt-2 sm:border-t-0 sm:pt-0 sm:shrink-0">
                       {isRevealable ? (
                         <>
                           <Button
@@ -590,7 +597,7 @@ export function TokenManager({
                                 : `Lihat token ${tok.name}`
                             }
                             onClick={() => handleToggleReveal(tok)}
-                            className="h-7 sm:h-8 text-[11px] sm:text-xs"
+                            className="h-8 text-[11px] sm:text-xs whitespace-nowrap"
                           >
                             {isVisible ? (
                               <>
@@ -616,7 +623,7 @@ export function TokenManager({
                             disabled={isLoading || revokingId === tok.id}
                             aria-label={`Salin token ${tok.name}`}
                             onClick={() => handleCopyRowToken(tok)}
-                            className="h-7 sm:h-8 text-[11px] sm:text-xs"
+                            className="h-8 text-[11px] sm:text-xs whitespace-nowrap"
                           >
                             {isCopied ? (
                               <>
@@ -644,7 +651,7 @@ export function TokenManager({
                           disabled={isLoading || revokingId === tok.id}
                           aria-label={`Buat ulang token ${tok.name}`}
                           onClick={() => handleRotateToken(tok)}
-                          className="h-7 sm:h-8 text-[11px] sm:text-xs"
+                          className="h-8 text-[11px] sm:text-xs whitespace-nowrap"
                         >
                           <RefreshCw
                             className="h-3 w-3 sm:h-3.5 sm:w-3.5"
@@ -659,7 +666,7 @@ export function TokenManager({
                         size="compact"
                         disabled={revokingId === tok.id || isLoading}
                         aria-label={`Cabut token ${tok.name}`}
-                        className="h-7 sm:h-8 text-[11px] sm:text-xs text-danger hover:text-danger"
+                        className="ml-auto sm:ml-0 h-8 text-[11px] sm:text-xs whitespace-nowrap text-danger hover:text-danger"
                         onClick={() => handleRevoke(tok.id, tok.name)}
                       >
                         <Trash2 className="h-3 w-3 sm:h-3.5 sm:w-3.5" aria-hidden="true" />
