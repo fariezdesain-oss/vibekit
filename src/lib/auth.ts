@@ -17,9 +17,19 @@ function createAuth() {
   const useSecureCookies = Boolean(
     configuredBaseUrl?.startsWith("https://") || process.env.VERCEL === "1",
   );
+  const secret = process.env.BETTER_AUTH_SECRET?.trim() || undefined;
+  if (
+    process.env.NODE_ENV === "production" &&
+    process.env.NEXT_PHASE !== "phase-production-build" &&
+    (!secret || secret.length < 32)
+  ) {
+    throw new Error(
+      "BETTER_AUTH_SECRET wajib diset minimal 32 karakter saat runtime production.",
+    );
+  }
 
   return betterAuth({
-    secret: process.env.BETTER_AUTH_SECRET?.trim() || undefined,
+    secret,
     baseURL: configuredBaseUrl,
     database: drizzleAdapter(getDb(), {
       provider: "pg",

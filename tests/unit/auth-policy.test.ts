@@ -9,6 +9,8 @@ import {
   inspectPrdAuthCompliance,
   isAuthRelatedTask,
 } from "@/core/auth-policy";
+import { resolveProjectAuthPolicyTx } from "@/db/repositories/auth-policy-repo";
+import type { DbTransaction } from "@/db/client";
 
 describe("Auto-Better-Auth domain policy & blueprint", () => {
   it("detects Indonesian & English login/register signals while avoiding common false positives", () => {
@@ -176,6 +178,18 @@ describe("Auto-Better-Auth domain policy & blueprint", () => {
     ).toBe(true);
     expect(
       isAuthRelatedTask({
+        featureKey: "onboarding",
+        title: "Implementasi layar sign-in dan sign-up pengguna",
+      }),
+    ).toBe(true);
+    expect(
+      isAuthRelatedTask({
+        featureKey: "session",
+        title: "Tambah tombol log-in dengan magic link",
+      }),
+    ).toBe(true);
+    expect(
+      isAuthRelatedTask({
         featureKey: "laporan",
         title: "Ekspor laporan penjualan CSV",
         description: "Unduh laporan harian dalam format CSV",
@@ -199,5 +213,30 @@ describe("Auto-Better-Auth domain policy & blueprint", () => {
     expect(markdown).toContain("npx auth@latest generate");
     expect(markdown).toContain("/api/auth/[...all]");
     expect(markdown).toContain("DILARANG");
+  });
+
+  it("propagates SQL errors in resolveProjectAuthPolicyTx instead of swallowing them on an active transaction", async () => {
+    const failingTx = {
+      select: () => ({
+        from: () => ({
+          innerJoin: () => ({
+            where: async () => {
+              throw new Error("statement_timeout");
+            },
+          }),
+          where: async () => [],
+        }),
+      }),
+    } as unknown as DbTransaction;
+
+    await expect(
+      resolveProjectAuthPolicyTx(failingTx, {
+        id: "proj-1",
+        idea: "Portal login",
+        templateSlug: "nextjs-fullstack",
+        platforms: ["web"],
+        storageMode: "non_local",
+      }),
+    ).rejects.toThrow("statement_timeout");
   });
 });

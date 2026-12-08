@@ -15,6 +15,7 @@ import {
 import { apiError, isValidUuid, parseJsonBody } from "@/lib/api-response";
 import { requireSession } from "@/lib/auth";
 import { verifySameOriginMutation } from "@/lib/csrf";
+import { readFormDataWithLimit } from "@/lib/multipart-limit";
 import { buildRateLimitHeaders, checkRateLimit } from "@/lib/ratelimit";
 import {
   kebabKeySchema,
@@ -105,16 +106,25 @@ export async function POST(
       }
     }
 
-    let formData: FormData;
-    try {
-      formData = await request.formData();
-    } catch {
+    const formResult = await readFormDataWithLimit(
+      request,
+      MAX_COMMENT_ATTACHMENTS_REQUEST_BYTES,
+    );
+    if (!formResult.ok) {
+      if (formResult.reason === "too_large") {
+        return apiError(
+          "VALIDATION_FAILED",
+          `Ukuran total unggahan melebihi batas maksimal ${formatReferenceBytes(MAX_COMMENT_ATTACHMENTS_REQUEST_BYTES)}.`,
+          413,
+        );
+      }
       return apiError(
         "VALIDATION_FAILED",
         "Body unggahan harus berupa multipart/form-data yang valid.",
         400,
       );
     }
+    const formData = formResult.formData;
 
     const rawTargets = formData.get("targets");
     if (typeof rawTargets === "string" && rawTargets.trim()) {

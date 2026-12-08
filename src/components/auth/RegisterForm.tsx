@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useState, type FormEvent } from "react";
+import { useEffect, useState, type FormEvent } from "react";
 import {
   AuthSubmitButton,
   type AuthSubmitPhase,
@@ -11,16 +11,30 @@ import { Card } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { PasswordInput } from "@/components/ui/password-input";
 import { authClient } from "@/lib/auth-client";
+import { sanitizePostLoginRedirect } from "@/lib/auth-guard";
 import { startNavigation } from "@/lib/navigation-progress";
 import { registerSchema } from "@/lib/schemas/auth";
 
-export function RegisterForm() {
+export function RegisterForm({ nextUrl = "/app" }: { nextUrl?: string }) {
   const router = useRouter();
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [phase, setPhase] = useState<AuthSubmitPhase>("idle");
+  const safeNext = sanitizePostLoginRedirect(nextUrl);
+
+  useEffect(() => {
+    if (phase !== "redirecting") return;
+    const timer = window.setTimeout(() => {
+      setPhase("idle");
+    }, 10_000);
+    return () => window.clearTimeout(timer);
+  }, [phase]);
+  const loginHref =
+    safeNext && safeNext !== "/app"
+      ? `/login?next=${encodeURIComponent(safeNext)}`
+      : "/login";
 
   async function handleSubmit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
@@ -51,8 +65,8 @@ export function RegisterForm() {
 
       navigating = true;
       setPhase("redirecting");
-      startNavigation("/app");
-      router.push("/app");
+      startNavigation(safeNext);
+      router.push(safeNext);
       router.refresh();
     } catch {
       setError("Gagal terhubung ke server. Coba lagi sesaat.");
@@ -136,7 +150,7 @@ export function RegisterForm() {
 
       <p className="mt-4 sm:mt-5 text-center text-xs sm:text-sm text-muted">
         Sudah punya akun?{" "}
-        <Link href="/login" className="text-accent hover:underline">
+        <Link href={loginHref} className="text-accent hover:underline">
           Masuk
         </Link>
       </p>

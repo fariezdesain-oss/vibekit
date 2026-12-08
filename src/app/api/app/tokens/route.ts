@@ -10,7 +10,7 @@ import { buildRateLimitHeaders, checkRateLimit } from "@/lib/ratelimit";
 import { createTokenSchema } from "@/lib/schemas/token";
 
 export async function GET() {
-  const session = await requireSession();
+  const session = await requireSession({ disableCookieCache: true });
   if (!session) {
     return apiError("UNAUTHORIZED", "Silakan masuk terlebih dahulu.", 401);
   }

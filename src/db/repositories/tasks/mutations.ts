@@ -36,24 +36,31 @@ export async function linkTasksToDesignTx(params: {
     );
     if (!project) return { ok: false as const, code: "NOT_FOUND" as const };
 
-    const [taskRows, pageRows] = await Promise.all([
-      tx
-        .select({ id: tasks.id, key: tasks.key })
-        .from(tasks)
-        .where(eq(tasks.projectId, params.projectId)),
-      tx
-        .select({ key: designPages.key, version: designPages.version })
-        .from(designPages)
-        .where(eq(designPages.projectId, params.projectId)),
-    ]);
+    const taskRows = await tx
+      .select({ id: tasks.id, key: tasks.key })
+      .from(tasks)
+      .where(eq(tasks.projectId, params.projectId));
+    const pageRows = await tx
+      .select({ key: designPages.key, version: designPages.version })
+      .from(designPages)
+      .where(eq(designPages.projectId, params.projectId));
 
     const taskByKey = new Map(taskRows.map((t) => [t.key, t.id]));
     const pageVerByKey = new Map(pageRows.map((p) => [p.key, p.version]));
 
     let linkedCount = 0;
     const failed: Array<{ task_key: string; design_page_key: string; reason: string }> = [];
+    const seenTaskKeys = new Set<string>();
 
     for (const link of params.links) {
+      if (seenTaskKeys.has(link.task_key)) {
+        failed.push({
+          ...link,
+          reason: `Duplikat task_key "${link.task_key}" dalam satu permintaan.`,
+        });
+        continue;
+      }
+      seenTaskKeys.add(link.task_key);
       const taskId = taskByKey.get(link.task_key);
       const pageVersion = pageVerByKey.get(link.design_page_key);
       if (!taskId) {
@@ -106,6 +113,14 @@ export async function createManualTaskTx(params: {
 
     if (!project) {
       return { ok: false as const, code: "NOT_FOUND" as const };
+    }
+
+    if (!stageAtLeast(project.stage, "prd")) {
+      return {
+        ok: false as const,
+        code: "FORBIDDEN_STAGE" as const,
+        message: "Task baru hanya dapat dibuat setelah project memasuki tahap PRD.",
+      };
     }
 
     if (isSystemFoundationFeatureKey(params.item.feature_key)) {
@@ -627,17 +642,18 @@ export async function bulkDeleteTasksTx(params: {
       .returning({ key: tasks.key });
 
     const deletedKeys = deleted.map((d) => d.key);
-    await cleanupDeletedTaskReferencesTx(tx, params.projectId, deletedKeys);
-
-    await syncProjectStageFromTasksTx(
-      tx,
-      params.projectId,
-      project.stage,
-      new Date(),
-    );
-
     if (deletedKeys.length > 0) {
+      await cleanupDeletedTaskReferencesTx(tx, params.projectId, deletedKeys);
+
+      await syncProjectStageFromTasksTx(
+        tx,
+        params.projectId,
+        project.stage,
+        new Date(),
+      );
+
       await recordEventInTx(tx, params.projectId, "tasks.bulk_deleted", {
+        keys: deletedKeys,
         count: deletedKeys.length,
       });
     }

@@ -18,7 +18,7 @@ export const dcrRegisterSchema = z.object({
   client_name: z.string().trim().min(1).max(120).optional(),
   redirect_uris: z.array(z.string().trim().min(1).max(1000)).min(1).max(20),
   grant_types: z.array(z.enum(OAUTH_GRANT_TYPES)).min(1).max(2).optional(),
-  response_types: z.array(z.string().trim().min(1)).max(10).optional(),
+  response_types: z.array(z.string().trim().min(1)).min(1).max(10).optional(),
   token_endpoint_auth_method: z
     .enum(OAUTH_TOKEN_ENDPOINT_AUTH_METHODS)
     .optional(),

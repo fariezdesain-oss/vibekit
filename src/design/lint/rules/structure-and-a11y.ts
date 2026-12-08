@@ -8,7 +8,7 @@ export function applyStructureAndA11yRules(
   const { params } = ctx;
   const { errors, warnings, info } = buckets;
 
-  const bytes = Buffer.byteLength(params.html, "utf8");
+  const bytes = params.rawHtmlBytes ?? Buffer.byteLength(params.html, "utf8");
   if (bytes > MAX_HTML_BYTES) {
     errors.push({
       rule: "L01",

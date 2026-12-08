@@ -255,6 +255,7 @@ export const designTokenClearFlagsSchema = z
     enabledPlugins: z.boolean().optional(),
     templatePackId: z.boolean().optional(),
     sandboxDependencies: z.boolean().optional(),
+    pageBackgroundPatterns: z.boolean().optional(),
   })
   .strict();
 
@@ -460,23 +461,30 @@ export const updateDesignCommentSchema = z.object({
   resolution_note: z.string().trim().max(300).optional(),
 });
 
-export const reopenDesignSchema = z.object({
-  page_keys: z
-    .array(kebabKeySchema)
-    .min(1, "Pilih minimal satu halaman untuk direvisi.")
-    .max(50, "Maksimal 50 halaman dalam satu permintaan revisi.")
-    .optional(),
-  note: z
-    .string()
-    .trim()
-    .max(500, "Catatan revisi maksimal 500 karakter.")
-    .optional()
-    .transform((v) => (v && v.length > 0 ? v : undefined))
-    .refine(
-      (v) => v === undefined || v.length >= 2,
-      "Catatan revisi minimal 2 karakter jika diisi.",
-    ),
-});
+export const reopenDesignSchema = z
+  .object({
+    page_keys: z
+      .array(kebabKeySchema)
+      .min(1, "Pilih minimal satu halaman untuk direvisi.")
+      .max(50, "Maksimal 50 halaman dalam satu permintaan revisi.")
+      .optional(),
+    note: z
+      .string()
+      .trim()
+      .max(500, "Catatan revisi maksimal 500 karakter.")
+      .optional()
+      .transform((v) => (v && v.length > 0 ? v : undefined))
+      .refine(
+        (v) => v === undefined || v.length >= 2,
+        "Catatan revisi minimal 2 karakter jika diisi.",
+      ),
+  })
+  .refine(
+    (v) => !v.note || (Array.isArray(v.page_keys) && v.page_keys.length > 0),
+    {
+      message: "Catatan revisi (note) wajib disertai minimal satu page_keys.",
+    },
+  );
 
 export const getTaskDesignSchema = z.object({
   project_id: z.string().uuid("project_id harus berupa UUID yang valid."),
@@ -578,7 +586,7 @@ export const designTemplatePackPayloadSchema = z.object({
   userBrief: z.string().trim().max(2500).optional(),
   customPalette: designCustomPaletteSchema.nullable().optional(),
   typography: designCustomTypographySchema.nullable().optional(),
-  sharedCss: z.string().max(16_384).nullable().optional(),
+  sharedCss: z.string().max(24_000).nullable().optional(),
   enabledPlugins: z
     .array(designPluginIdSchema)
     .max(MAX_DESIGN_PLUGINS)

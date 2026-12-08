@@ -113,10 +113,16 @@ export function useProjectEvents(
   });
   const onNewEventsRef = useRef(options?.onNewEvents);
   const consecutiveFailuresRef = useRef(0);
+  const isEnabled = options?.enabled ?? true;
+  const enabledRef = useRef(isEnabled);
 
   useEffect(() => {
     onNewEventsRef.current = options?.onNewEvents;
   }, [options?.onNewEvents]);
+
+  useEffect(() => {
+    enabledRef.current = isEnabled;
+  }, [isEnabled]);
 
   useEffect(() => {
     const prev = pollStateRef.current;
@@ -272,12 +278,13 @@ export function useProjectEvents(
   useEffect(() => {
     if (typeof window === "undefined") return;
     const onOnline = () => {
-      if (connectionState !== "session_expired") {
+      if (enabledRef.current && connectionState !== "session_expired") {
         void refetchQuery();
       }
     };
     window.addEventListener("online", onOnline);
     const unsubRecovered = subscribeSessionRecovered(() => {
+      if (!enabledRef.current) return;
       consecutiveFailuresRef.current = 0;
       void refetchQuery();
     });

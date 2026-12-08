@@ -162,9 +162,9 @@ export function PageFocusModal({
       ? selectedVersion
       : null;
 
-  const canUseLiveSandbox =
+  const canRequestLiveSandbox =
     sandboxMode === "open_sandbox" &&
-    Boolean(page.hasSandboxCode);
+    (requestedVersion !== null || Boolean(page.hasSandboxCode));
 
   const versionQuery = useQuery<PageVersionResponse>({
     queryKey: [
@@ -177,7 +177,7 @@ export function PageFocusModal({
       defaultBackgroundPatternTone,
       pagePatternOverride?.pattern ?? null,
       pagePatternOverride?.tone ?? null,
-      sandboxLive && canUseLiveSandbox ? "sandbox-live" : "snapshot",
+      sandboxLive && canRequestLiveSandbox ? "sandbox-live" : "snapshot",
     ],
     retry: (failureCount, err) => {
       if (err instanceof AppFetchError && err.kind === "unauthorized") {
@@ -190,7 +190,7 @@ export function PageFocusModal({
       if (requestedVersion !== null && requestedVersion > 0) {
         searchParams.set("version", String(requestedVersion));
       }
-      if (sandboxLive && canUseLiveSandbox) {
+      if (sandboxLive && canRequestLiveSandbox) {
         searchParams.set("sandboxLive", "1");
       }
       const qs = searchParams.toString();
@@ -265,11 +265,14 @@ export function PageFocusModal({
   const activeLint = versionQuery.data?.lint ?? page.lint;
   const { code: motionRuntimeCode, ready: motionRuntimeReady } =
     useMotionRuntimeState();
-  const { codeMap: pluginCodeMap } = useDesignPluginsState(enabledPlugins);
+  const { codeMap: pluginCodeMap, ready: pluginsReady } =
+    useDesignPluginsState(enabledPlugins);
+  const effectiveHasSandbox =
+    requestedVersion === null
+      ? (versionQuery.data?.hasSandboxCode ?? Boolean(page.hasSandboxCode))
+      : Boolean(versionQuery.data?.hasSandboxCode);
   const isShowingLiveSandbox =
-    sandboxLive &&
-    (canUseLiveSandbox || Boolean(versionQuery.data?.hasSandboxCode)) &&
-    sandboxMode === "open_sandbox";
+    sandboxLive && effectiveHasSandbox && sandboxMode === "open_sandbox";
   const activeRenderedHtml =
     requestedVersion === null &&
     !patternMutatedLocally &&
@@ -429,8 +432,7 @@ export function PageFocusModal({
           </div>
 
           <div className="flex flex-wrap items-center gap-1.5 sm:gap-2">
-            {(canUseLiveSandbox || versionQuery.data?.hasSandboxCode) &&
-              sandboxMode === "open_sandbox" && (
+            {effectiveHasSandbox && sandboxMode === "open_sandbox" && (
                 <div
                   role="group"
                   aria-label="Mode Pratinjau Open Sandbox"
@@ -603,13 +605,24 @@ export function PageFocusModal({
                   );
                 })()}
                 <div className="mx-auto w-fit max-w-full overflow-auto rounded-[12px] border border-border bg-surface shadow">
+                  {versionQuery.data?.sandboxError && (
+                    <div
+                      role="alert"
+                      className="border-b border-warning/40 bg-warning/10 px-3 py-2 text-xs text-foreground"
+                    >
+                      Gagal menjalankan Live Sandbox: {versionQuery.data.sandboxError}
+                    </div>
+                  )}
                   {platform === "mobile" && (
                     <div className="flex items-center justify-between bg-black/80 px-3 py-1 text-[10px] font-mono text-white">
                       <span>09:41</span>
                       <span>5G · 100%</span>
                     </div>
                   )}
-                  {!motionRuntimeReady ? (
+                  {!motionRuntimeReady ||
+                  (!isShowingLiveSandbox &&
+                    enabledPlugins.length > 0 &&
+                    !pluginsReady) ? (
                     <div
                       className="flex items-center justify-center p-4 text-center text-xs text-muted"
                       style={{

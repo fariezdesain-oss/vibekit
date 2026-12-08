@@ -9,6 +9,14 @@ import {
   type BuiltInTemplatePackItem,
 } from "@/design/templates/catalog";
 import type { SavedTemplatePackItem } from "@/design/templates/packs";
+import {
+  AppFetchError,
+  DEFAULT_MUTATION_TIMEOUT_MS,
+  DEFAULT_POLL_TIMEOUT_MS,
+  fetchAppApi,
+  readApiErrorMessage,
+  readJsonSafe,
+} from "@/lib/http-client";
 import type { DesignTemplatePackPayload } from "@/lib/schemas/design";
 import { cn } from "@/lib/utils";
 
@@ -16,8 +24,8 @@ interface DesignTemplatePickerProps {
   activePackSlug?: string | null;
   disabled?: boolean;
   canExportCurrent?: boolean;
-  onApplyPack: (pack: DesignTemplatePackPayload) => void;
-  onDetachPack?: () => void;
+  onApplyPack: (pack: DesignTemplatePackPayload) => Promise<boolean> | boolean;
+  onDetachPack?: () => Promise<boolean> | boolean;
   onBuildCurrentPackPayload?: (name: string) => DesignTemplatePackPayload;
 }
 
@@ -41,13 +49,17 @@ export function DesignTemplatePicker({
 
   useEffect(() => {
     let active = true;
-    void fetch("/api/designkit/template-packs", { cache: "no-store" })
+    void fetchAppApi(
+      "/api/designkit/template-packs",
+      { cache: "no-store" },
+      DEFAULT_POLL_TIMEOUT_MS,
+    )
       .then(async (res) => {
         if (!res.ok) return;
-        const json = (await res.json()) as {
+        const json = await readJsonSafe<{
           savedPacks?: SavedTemplatePackItem[];
-        };
-        if (active && Array.isArray(json.savedPacks)) {
+        }>(res);
+        if (active && Array.isArray(json?.savedPacks)) {
           setSavedPacks(json.savedPacks);
         }
       })
@@ -71,26 +83,42 @@ export function DesignTemplatePicker({
     try {
       const text = await file.text();
       const rawJson = JSON.parse(text) as unknown;
-      const res = await fetch("/api/designkit/template-packs", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ pack: rawJson }),
-      });
-      const json = (await res.json()) as {
-        pack?: SavedTemplatePackItem;
-        error?: { message?: string };
-      };
-      if (!res.ok || !json.pack) {
+      const res = await fetchAppApi(
+        "/api/designkit/template-packs",
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ pack: rawJson }),
+        },
+        DEFAULT_MUTATION_TIMEOUT_MS,
+      );
+      if (!res.ok) {
         setError(
-          json.error?.message ?? "Gagal mengimpor file JSON Template Pack.",
+          res.status === 401
+            ? "Sesi login Anda telah berakhir. Silakan masuk kembali."
+            : await readApiErrorMessage(
+                res,
+                "Gagal mengimpor file JSON Template Pack.",
+              ),
         );
         return;
       }
+      const json = await readJsonSafe<{ pack?: SavedTemplatePackItem }>(res);
+      if (!json?.pack) {
+        setError("Respons server saat mengimpor Template Pack tidak valid.");
+        return;
+      }
       setSavedPacks((prev) => [json.pack!, ...prev]);
-      onApplyPack(json.pack.payload);
-      setStatusMessage(`Template "${json.pack.name}" berhasil diimpor & diterapkan.`);
-    } catch {
-      setError("File yang dipilih bukan JSON Template Pack yang valid.");
+      const applied = await onApplyPack(json.pack.payload);
+      if (applied) {
+        setStatusMessage(`Template "${json.pack.name}" berhasil diimpor & diterapkan.`);
+      }
+    } catch (err) {
+      setError(
+        err instanceof AppFetchError && err.kind === "timeout"
+          ? "Permintaan ke server melebihi batas waktu."
+          : "File yang dipilih bukan JSON Template Pack yang valid.",
+      );
     } finally {
       setBusy(false);
     }
@@ -108,25 +136,38 @@ export function DesignTemplatePicker({
     setBusy(true);
     try {
       const payload = onBuildCurrentPackPayload(trimmed);
-      const res = await fetch("/api/designkit/template-packs", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ pack: payload }),
-      });
-      const json = (await res.json()) as {
-        pack?: SavedTemplatePackItem;
-        error?: { message?: string };
-      };
-      if (!res.ok || !json.pack) {
-        setError(json.error?.message ?? "Gagal menyimpan Template Pack.");
+      const res = await fetchAppApi(
+        "/api/designkit/template-packs",
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ pack: payload }),
+        },
+        DEFAULT_MUTATION_TIMEOUT_MS,
+      );
+      if (!res.ok) {
+        setError(
+          res.status === 401
+            ? "Sesi login Anda telah berakhir. Silakan masuk kembali."
+            : await readApiErrorMessage(res, "Gagal menyimpan Template Pack."),
+        );
+        return;
+      }
+      const json = await readJsonSafe<{ pack?: SavedTemplatePackItem }>(res);
+      if (!json?.pack) {
+        setError("Respons server saat menyimpan Template Pack tidak valid.");
         return;
       }
       setSavedPacks((prev) => [json.pack!, ...prev]);
       setPackName("");
       setShowSaveForm(false);
       setStatusMessage(`Preset "${json.pack.name}" disimpan ke akun Anda.`);
-    } catch {
-      setError("Koneksi terganggu saat menyimpan Template Pack.");
+    } catch (err) {
+      setError(
+        err instanceof AppFetchError && err.kind === "timeout"
+          ? "Permintaan ke server melebihi batas waktu."
+          : "Koneksi terganggu saat menyimpan Template Pack.",
+      );
     } finally {
       setBusy(false);
     }
@@ -143,7 +184,7 @@ export function DesignTemplatePicker({
     link.href = url;
     link.download = `${payload.slug ?? "template-pack"}.json`;
     link.click();
-    URL.revokeObjectURL(url);
+    window.setTimeout(() => URL.revokeObjectURL(url), 1000);
   };
 
   const handleDeleteSaved = async (packId: string) => {
@@ -151,19 +192,26 @@ export function DesignTemplatePicker({
     setStatusMessage(null);
     setBusy(true);
     try {
-      const res = await fetch(`/api/designkit/template-packs/${packId}`, {
-        method: "DELETE",
-      });
+      const res = await fetchAppApi(
+        `/api/designkit/template-packs/${packId}`,
+        { method: "DELETE" },
+        DEFAULT_MUTATION_TIMEOUT_MS,
+      );
       if (!res.ok) {
-        const json = (await res.json().catch(() => null)) as {
-          error?: { message?: string };
-        } | null;
-        setError(json?.error?.message ?? "Gagal menghapus Template Pack.");
+        setError(
+          res.status === 401
+            ? "Sesi login Anda telah berakhir. Silakan masuk kembali."
+            : await readApiErrorMessage(res, "Gagal menghapus Template Pack."),
+        );
         return;
       }
       setSavedPacks((prev) => prev.filter((item) => item.id !== packId));
-    } catch {
-      setError("Koneksi terganggu saat menghapus Template Pack.");
+    } catch (err) {
+      setError(
+        err instanceof AppFetchError && err.kind === "timeout"
+          ? "Permintaan ke server melebihi batas waktu."
+          : "Koneksi terganggu saat menghapus Template Pack.",
+      );
     } finally {
       setBusy(false);
     }
@@ -205,9 +253,11 @@ export function DesignTemplatePicker({
               variant="secondary"
               size="sm"
               disabled={disabled || busy}
-              onClick={() => {
-                onDetachPack();
-                setStatusMessage("Template Pack dicopot dari pengaturan proyek.");
+              onClick={async () => {
+                const ok = await onDetachPack();
+                if (ok) {
+                  setStatusMessage("Template Pack dicopot dari pengaturan proyek.");
+                }
               }}
               className="min-h-[44px] sm:min-h-[32px] cursor-pointer"
             >
@@ -401,9 +451,11 @@ export function DesignTemplatePicker({
                     type="button"
                     aria-pressed="true"
                     disabled={disabled || busy}
-                    onClick={() => {
-                      onDetachPack();
-                      setStatusMessage(`Template "${item.name}" dicopot.`);
+                    onClick={async () => {
+                      const ok = await onDetachPack();
+                      if (ok) {
+                        setStatusMessage(`Template "${item.name}" dicopot.`);
+                      }
                     }}
                     className="inline-flex min-h-[44px] sm:min-h-[30px] shrink-0 items-center gap-1 rounded-[8px] border border-accent bg-surface px-2.5 text-[11px] font-semibold text-foreground hover:border-danger/60 hover:text-danger transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-accent"
                   >
@@ -415,11 +467,13 @@ export function DesignTemplatePicker({
                     type="button"
                     aria-pressed={isSelected}
                     disabled={disabled || busy}
-                    onClick={() => {
-                      onApplyPack(item.payload);
-                      setStatusMessage(
-                        `Template "${item.name}" diterapkan ke pengaturan.`,
-                      );
+                    onClick={async () => {
+                      const ok = await onApplyPack(item.payload);
+                      if (ok) {
+                        setStatusMessage(
+                          `Template "${item.name}" diterapkan ke pengaturan.`,
+                        );
+                      }
                     }}
                     className={cn(
                       "inline-flex min-h-[44px] sm:min-h-[30px] shrink-0 items-center rounded-[8px] border px-2.5 text-[11px] font-semibold transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-accent",

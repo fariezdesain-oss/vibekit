@@ -152,7 +152,7 @@ export function assertAllowedStageForTool(
     }
 
     case "create_tasks": {
-      if (stage === "prd" && ctx.prdApproved === false) {
+      if (stage === "prd" && !ctx.prdApproved) {
         return {
           allowed: false,
           code: "FORBIDDEN_STAGE",
@@ -162,7 +162,7 @@ export function assertAllowedStageForTool(
         };
       }
       if (
-        (stage === "prd" && ctx.prdApproved !== false) ||
+        (stage === "prd" && Boolean(ctx.prdApproved)) ||
         stage === "tasks" ||
         stage === "implementation" ||
         stage === "done"
@@ -178,7 +178,7 @@ export function assertAllowedStageForTool(
     }
 
     case "get_next_task": {
-      if (stage === "tasks" && ctx.executionApproved === false) {
+      if (stage === "tasks" && !ctx.executionApproved) {
         return {
           allowed: false,
           code: "FORBIDDEN_STAGE",
@@ -188,7 +188,7 @@ export function assertAllowedStageForTool(
         };
       }
       if (
-        (stage === "tasks" && ctx.executionApproved !== false) ||
+        (stage === "tasks" && Boolean(ctx.executionApproved)) ||
         stage === "implementation" ||
         stage === "done"
       ) {
@@ -204,7 +204,7 @@ export function assertAllowedStageForTool(
 
     case "complete_task":
     case "fail_task": {
-      if (stage === "tasks" && ctx.executionApproved === false) {
+      if (stage === "tasks" && !ctx.executionApproved) {
         return {
           allowed: false,
           code: "FORBIDDEN_STAGE",
@@ -214,7 +214,7 @@ export function assertAllowedStageForTool(
         };
       }
       if (
-        stage === "tasks" ||
+        (stage === "tasks" && Boolean(ctx.executionApproved)) ||
         stage === "implementation" ||
         stage === "done"
       ) {

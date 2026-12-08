@@ -40,7 +40,6 @@ import {
   type SelectedElementPayload,
 } from "@/components/design/PageFrame";
 import { DesignDummyActionCard } from "@/components/design/workspace/DesignDummyActionCard";
-import { SessionExpiredModal } from "@/components/layout/SessionExpiredModal";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { resolveDesignPagePlatform } from "@/core/design-state";
 import {
@@ -396,16 +395,6 @@ export function DesignCanvasStage({
             : "flex flex-col gap-3 sm:gap-4 lg:flex-row",
         )}
       >
-        {canvasFullscreen && (
-          <SessionExpiredModal
-            open={connectionState === "session_expired"}
-            currentPath={`/designkit/p/${projectId}`}
-            onRecovered={() => {
-              onRetryNow();
-              onRouterRefresh();
-            }}
-          />
-        )}
         <div
           ref={canvasViewportRef}
           className={cn(

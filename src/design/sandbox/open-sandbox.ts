@@ -2,7 +2,10 @@ import { transform } from "sucrase";
 import { resolveVkAssetUrisInHtml } from "@/core/design-media";
 import type { DesignTokens } from "@/design/foundations/catalog";
 import { getFrameInspectorScript } from "@/design/inspector-script";
-import { generateFrameNonce } from "@/design/render";
+import {
+  escapeInlineScriptCode,
+  resolveSafeFrameNonce,
+} from "@/design/render";
 import { sanitizeDesignCss } from "@/design/sanitize";
 import { buildGoogleFontsHref, renderCssVariables } from "@/design/tokens";
 import {
@@ -21,8 +24,10 @@ export const DEFAULT_SANDBOX_DEPENDENCIES: Readonly<Record<string, string>> = {
   "lucide-react": "0.469.0",
 };
 
-const SAFE_PACKAGE_NAME_RE = /^(@[a-z0-9._-]+\/)?[a-z0-9._-]+$/i;
-const SAFE_PACKAGE_VERSION_RE = /^[a-z0-9._^~-]+$/i;
+const SAFE_PACKAGE_NAME_RE =
+  /^(?:@[a-z0-9-~][a-z0-9-._~]*\/)?[a-z0-9-~][a-z0-9-._~]*$/;
+const SAFE_PACKAGE_VERSION_RE = /^[0-9A-Za-z.^~*-]{1,32}$/;
+const FORBIDDEN_DEP_KEYS = new Set(["__proto__", "constructor", "prototype"]);
 
 const FORBIDDEN_SANDBOX_PATTERNS: ReadonlyArray<{
   re: RegExp;
@@ -123,7 +128,14 @@ export function normalizeSandboxDependencies(
   for (const [rawPkg, rawVer] of Object.entries(deps)) {
     const pkg = rawPkg.trim();
     const ver = rawVer.trim();
-    if (!SAFE_PACKAGE_NAME_RE.test(pkg) || !SAFE_PACKAGE_VERSION_RE.test(ver)) {
+    if (
+      pkg.length > 100 ||
+      pkg.includes("..") ||
+      ver.includes("..") ||
+      FORBIDDEN_DEP_KEYS.has(pkg) ||
+      !SAFE_PACKAGE_NAME_RE.test(pkg) ||
+      !SAFE_PACKAGE_VERSION_RE.test(ver)
+    ) {
       continue;
     }
     merged[pkg] = ver;
@@ -145,7 +157,7 @@ export function buildOpenSandboxImportMap(
     "react/jsx-runtime": `https://esm.sh/react@${reactVer}/jsx-runtime`,
     "react/jsx-dev-runtime": `https://esm.sh/react@${reactVer}/jsx-dev-runtime`,
     "react-dom": `https://esm.sh/react-dom@${reactDomVer}?deps=react@${reactVer}`,
-    "react-dom/": `https://esm.sh/react-dom@${reactDomVer}/?deps=react@${reactVer}`,
+    "react-dom/": `https://esm.sh/react-dom@${reactDomVer}/`,
     "react-dom/client": `https://esm.sh/react-dom@${reactDomVer}/client?deps=react@${reactVer}`,
   };
 
@@ -172,33 +184,120 @@ function escapeHtmlAttr(val: string): string {
     .replaceAll(">", "&gt;");
 }
 
+function maskCommentsAndStrings(code: string): string {
+  const out: string[] = [];
+  let i = 0;
+  while (i < code.length) {
+    const ch = code[i]!;
+    const next = code[i + 1];
+
+    if (ch === "/" && next === "/") {
+      out.push(" ", " ");
+      i += 2;
+      while (i < code.length && code[i] !== "\n") {
+        out.push(" ");
+        i += 1;
+      }
+      continue;
+    }
+
+    if (ch === "/" && next === "*") {
+      out.push(" ", " ");
+      i += 2;
+      while (i < code.length) {
+        if (code[i] === "*" && code[i + 1] === "/") {
+          out.push(" ", " ");
+          i += 2;
+          break;
+        }
+        out.push(code[i] === "\n" ? "\n" : " ");
+        i += 1;
+      }
+      continue;
+    }
+
+    if (ch === "'" || ch === '"' || ch === "`") {
+      const quote = ch;
+      out.push(" ");
+      i += 1;
+      while (i < code.length) {
+        const c = code[i]!;
+        if (c === "\\") {
+          out.push(" ");
+          if (i + 1 < code.length) {
+            out.push(code[i + 1] === "\n" ? "\n" : " ");
+            i += 2;
+          } else {
+            i += 1;
+          }
+          continue;
+        }
+        out.push(c === "\n" ? "\n" : " ");
+        i += 1;
+        if (c === quote) break;
+      }
+      continue;
+    }
+
+    out.push(ch);
+    i += 1;
+  }
+  return out.join("");
+}
+
+function stripNamedModuleExports(compiledJs: string): string {
+  const masked = maskCommentsAndStrings(compiledJs);
+  const re = /^[ \t]*export[ \t]+(?=(?:const|let|var|function|class)\b)/gm;
+  let result = "";
+  let lastIdx = 0;
+  let match: RegExpExecArray | null;
+  while ((match = re.exec(masked)) !== null) {
+    const lineStart = match.index;
+    const exportOffset = match[0].indexOf("export");
+    const cutStart = lineStart + exportOffset;
+    const cutEnd = lineStart + match[0].length;
+    result += compiledJs.slice(lastIdx, cutStart);
+    lastIdx = cutEnd;
+  }
+  result += compiledJs.slice(lastIdx);
+  return result;
+}
+
 function rewriteSandboxDefaultExport(compiledJs: string): string {
+  const masked = maskCommentsAndStrings(compiledJs);
   const namedFnMatch =
     /\bexport\s+default\s+(?:async\s+)?function\s+([A-Za-z_$][\w$]*)\s*\(/.exec(
-      compiledJs,
+      masked,
     );
-  if (namedFnMatch) {
+  if (namedFnMatch && namedFnMatch.index !== undefined) {
     const fnName = namedFnMatch[1]!;
-    const stripped = compiledJs.replace(
-      /\bexport\s+default\s+((?:async\s+)?function\s+)/,
-      "$1",
-    );
+    const idx = namedFnMatch.index;
+    const stripped =
+      compiledJs.slice(0, idx) +
+      compiledJs
+        .slice(idx)
+        .replace(/\bexport\s+default\s+((?:async\s+)?function\s+)/, "$1");
     return `${stripped}\nconst __VK_SANDBOX_APP__ = ${fnName};`;
   }
 
   const namedClassMatch = /\bexport\s+default\s+class\s+([A-Za-z_$][\w$]*)\b/.exec(
-    compiledJs,
+    masked,
   );
-  if (namedClassMatch) {
+  if (namedClassMatch && namedClassMatch.index !== undefined) {
     const className = namedClassMatch[1]!;
-    const stripped = compiledJs.replace(/\bexport\s+default\s+class\s+/, "class ");
+    const idx = namedClassMatch.index;
+    const stripped =
+      compiledJs.slice(0, idx) +
+      compiledJs.slice(idx).replace(/\bexport\s+default\s+class\s+/, "class ");
     return `${stripped}\nconst __VK_SANDBOX_APP__ = ${className};`;
   }
 
-  if (/\bexport\s+default\s+/.test(compiledJs)) {
-    return compiledJs.replace(
-      /\bexport\s+default\s+/,
-      "const __VK_SANDBOX_APP__ = ",
+  const exprMatch = /\bexport\s+default\s+/.exec(masked);
+  if (exprMatch && exprMatch.index !== undefined) {
+    const idx = exprMatch.index;
+    return (
+      compiledJs.slice(0, idx) +
+      compiledJs.slice(idx).replace(/\bexport\s+default\s+/, "const __VK_SANDBOX_APP__ = ")
     );
   }
 
@@ -206,8 +305,8 @@ function rewriteSandboxDefaultExport(compiledJs: string): string {
 }
 
 function buildSandboxMountCode(compiledJs: string): string {
-  const preparedCode = rewriteSandboxDefaultExport(
-    compiledJs.replace(/^\s*export\s+(?=(?:const|let|var|function|class)\b)/gm, ""),
+  const preparedCode = stripNamedModuleExports(
+    rewriteSandboxDefaultExport(compiledJs),
   );
 
   return `import * as __VkReact from "react";
@@ -271,7 +370,7 @@ export function renderOpenSandboxFrameHtml(params: {
   includeInspector?: boolean;
   nonce?: string;
 }): { html: string; nonce: string } {
-  const nonce = params.nonce ?? generateFrameNonce();
+  const nonce = resolveSafeFrameNonce(params.nonce);
   const lang = params.language === "en" ? "en" : "id";
   const cssVars = renderCssVariables(params.tokens, params.platform, "custom");
   const fontsHref = buildGoogleFontsHref(params.tokens);
@@ -286,8 +385,10 @@ export function renderOpenSandboxFrameHtml(params: {
     : params.compiledJs;
   const importMapJson = JSON.stringify(
     buildOpenSandboxImportMap(params.sandboxDependencies),
-  ).replace(/<\/script/gi, "<\\/script");
-  const mountModuleCode = buildSandboxMountCode(resolvedJs);
+  ).replace(/</g, "\\u003c");
+  const mountModuleCode = escapeInlineScriptCode(
+    buildSandboxMountCode(resolvedJs),
+  );
 
   const csp = [
     "default-src 'none'",
@@ -302,7 +403,7 @@ export function renderOpenSandboxFrameHtml(params: {
 
   const inspectorTag =
     (params.includeInspector ?? true)
-      ? `<script nonce="${nonce}">${getFrameInspectorScript()}</script>`
+      ? `<script nonce="${nonce}">${escapeInlineScriptCode(getFrameInspectorScript())}</script>`
       : "";
   const themeAttr = params.tokens.mode === "dark" ? ' data-theme="dark"' : "";
   const bodyClass = `${params.platform === "mobile" ? "vk-mobile" : "vk-web"} vk-style-custom`;

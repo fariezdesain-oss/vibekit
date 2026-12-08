@@ -267,6 +267,9 @@ export function KanbanBoard({
       ...(patch.phase !== undefined ? { phase: patch.phase } : {}),
       ...(patch.priority !== undefined ? { priority: patch.priority } : {}),
       ...(patch.depends_on !== undefined ? { dependsOn: patch.depends_on } : {}),
+      ...(patch.out_of_scope !== undefined
+        ? { outOfScope: patch.out_of_scope }
+        : {}),
       ...(patch.design_page_key !== undefined
         ? { designPageKey: patch.design_page_key }
         : {}),
@@ -315,6 +318,9 @@ export function KanbanBoard({
           : {}),
         ...(serverTask?.dependsOn !== undefined
           ? { dependsOn: serverTask.dependsOn }
+          : {}),
+        ...(serverTask?.outOfScope !== undefined
+          ? { outOfScope: serverTask.outOfScope }
           : {}),
         ...(serverTask?.designStale !== undefined
           ? { designStale: serverTask.designStale }

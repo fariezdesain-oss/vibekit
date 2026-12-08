@@ -1,6 +1,7 @@
 import { and, count, desc, eq } from "drizzle-orm";
 import { getDb, withTransaction } from "@/db/client";
-import { designTemplatePacks } from "@/db/schema";
+import { awaitForUpdate, isPgUniqueViolation } from "@/db/tx-helpers";
+import { designTemplatePacks, users } from "@/db/schema";
 import {
   MAX_USER_TEMPLATE_PACKS,
   type SavedTemplatePackItem,
@@ -41,9 +42,24 @@ export async function createDesignTemplatePackForUser(params: {
   payload: DesignTemplatePackPayload;
 }): Promise<
   | { ok: true; pack: SavedTemplatePackItem }
-  | { ok: false; code: "LIMIT_REACHED"; message: string }
+  | { ok: false; code: "LIMIT_REACHED" | "CONFLICT" | "NOT_FOUND"; message: string }
 > {
   return withTransaction(async (tx) => {
+    const [owner] = await awaitForUpdate(
+      tx
+        .select({ id: users.id })
+        .from(users)
+        .where(eq(users.id, params.userId))
+        .limit(1),
+    );
+    if (!owner) {
+      return {
+        ok: false as const,
+        code: "NOT_FOUND" as const,
+        message: "Pengguna tidak ditemukan.",
+      };
+    }
+
     const existingRows = await tx
       .select({ id: designTemplatePacks.id, slug: designTemplatePacks.slug })
       .from(designTemplatePacks)
@@ -58,10 +74,11 @@ export async function createDesignTemplatePackForUser(params: {
     }
 
     const usedSlugs = new Set(existingRows.map((row) => row.slug));
-    let finalSlug = params.slug;
+    const slugBase = params.slug.slice(0, 48).replace(/-+$/, "") || "pack";
+    let finalSlug = params.slug.slice(0, 56);
     let suffix = 2;
     while (usedSlugs.has(finalSlug)) {
-      finalSlug = `${params.slug}-${suffix}`.slice(0, 56);
+      finalSlug = `${slugBase}-${suffix}`.slice(0, 56);
       suffix += 1;
     }
 
@@ -70,22 +87,33 @@ export async function createDesignTemplatePackForUser(params: {
       slug: finalSlug,
     };
 
-    const [inserted] = await tx
-      .insert(designTemplatePacks)
-      .values({
-        userId: params.userId,
-        slug: finalSlug,
-        name: finalPayload.name,
-        description: finalPayload.description ?? "",
-        category: finalPayload.category ?? "custom",
-        payload: finalPayload,
-      })
-      .returning();
+    try {
+      const [inserted] = await tx
+        .insert(designTemplatePacks)
+        .values({
+          userId: params.userId,
+          slug: finalSlug,
+          name: finalPayload.name,
+          description: finalPayload.description ?? "",
+          category: finalPayload.category ?? "custom",
+          payload: finalPayload,
+        })
+        .returning();
 
-    return {
-      ok: true as const,
-      pack: toSavedTemplatePackItem(inserted!),
-    };
+      return {
+        ok: true as const,
+        pack: toSavedTemplatePackItem(inserted!),
+      };
+    } catch (err) {
+      if (isPgUniqueViolation(err)) {
+        return {
+          ok: false as const,
+          code: "CONFLICT" as const,
+          message: "Slug Template Pack sudah digunakan. Coba lagi.",
+        };
+      }
+      throw err;
+    }
   });
 }
 

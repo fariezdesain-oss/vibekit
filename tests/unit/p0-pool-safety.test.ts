@@ -230,8 +230,7 @@ describe("P0-1: no inner getDb() or outbound HTTP inside withTransaction", () =>
   });
 
   it("refreshOAuthTokenTx does not perform outbound CIMD fetch inside withTransaction", async () => {
-    const originalFetch = globalThis.fetch;
-    globalThis.fetch = vi.fn(async () => {
+    const mockFetch = vi.fn(async () => {
       if (txTracker.inTx) {
         txTracker.fetchCalledInTx = true;
       }
@@ -243,7 +242,7 @@ describe("P0-1: no inner getDb() or outbound HTTP inside withTransaction", () =>
         }),
         { status: 200, headers: { "Content-Type": "application/json" } },
       );
-    }) as typeof fetch;
+    }) as unknown as typeof fetch;
 
     try {
       mockGetDb.mockImplementation(() => ({
@@ -338,10 +337,16 @@ describe("P0-1: no inner getDb() or outbound HTTP inside withTransaction", () =>
         values: async () => [],
       }));
 
-      await refreshOAuthTokenTx({ refreshToken: "vkr_dummy_token" });
+      await refreshOAuthTokenTx({
+        refreshToken: "vkr_dummy_token",
+        clientResolveOptions: {
+          dnsLookup: async () => [{ address: "93.184.216.34", family: 4 }],
+          fetcher: mockFetch,
+        },
+      });
       expect(txTracker.fetchCalledInTx).toBe(false);
     } finally {
-      globalThis.fetch = originalFetch;
+      vi.clearAllMocks();
     }
   });
 });

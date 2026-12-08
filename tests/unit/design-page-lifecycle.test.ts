@@ -222,6 +222,99 @@ describe("Design page lifecycle guards, row locking, and task designStale reset"
     }
   });
 
+  it("preserves existing sandboxCode on open_sandbox revisions when params.sandboxCode is omitted", async () => {
+    const existingTsx =
+      'export default function App(){ return <main><h1>Kasir</h1></main>; }';
+    const insertedValues: Array<Record<string, unknown>> = [];
+    const updatedValues: Array<Record<string, unknown>> = [];
+
+    mockSelect.mockImplementation(() => ({
+      from: (table: unknown) => ({
+        where: () => {
+          if (table === projects) {
+            return { limit: async () => [{ id: "proj-1", title: "Kasir" }] };
+          }
+          if (table === designProjects) {
+            return {
+              limit: async () => [
+                {
+                  id: "dp-1",
+                  projectId: "proj-1",
+                  platform: "web",
+                  uiStyle: "custom",
+                  tokensOverride: { sandboxMode: "open_sandbox" },
+                  status: "building",
+                },
+              ],
+            };
+          }
+          if (table === designComments) {
+            return Promise.resolve([]);
+          }
+          return {
+            orderBy: () => ({
+              offset: async () => [],
+            }),
+          };
+        },
+      }),
+    }));
+
+    mockExecute.mockResolvedValue({
+      rows: [
+        {
+          id: "page-1",
+          key: "kasir",
+          title: "Kasir",
+          route: "/kasir",
+          purpose: "Kasir harian",
+          status: "revising",
+          version: 1,
+          states: [],
+          platform: "web",
+          sandbox_code: existingTsx,
+        },
+      ],
+    });
+    mockInsert.mockImplementation(() => ({
+      values: (vals: Record<string, unknown>) => {
+        insertedValues.push(vals);
+        return { returning: async () => [{ id: "ev-1" }] };
+      },
+    }));
+    mockUpdate.mockImplementation(() => ({
+      set: (vals: Record<string, unknown>) => {
+        updatedValues.push(vals);
+        return {
+          where: () => ({
+            returning: async () => [
+              {
+                id: "page-1",
+                key: "kasir",
+                version: 2,
+                status: "drafted",
+                sandboxCode: existingTsx,
+              },
+            ],
+          }),
+        };
+      },
+    }));
+
+    const saved = await saveDesignPageTx({
+      userId: "u-1",
+      projectId: "proj-1",
+      pageKey: "kasir",
+      rawHtml:
+        "<main><h1>Halaman Kasir Warung</h1><p>Revisi tata letak ringkas dan tombol utama transaksi kasir.</p></main>",
+      summary: "Revisi HTML tanpa menghapus kode sandbox.",
+    });
+
+    expect(saved.ok).toBe(true);
+    expect(insertedValues[0]?.sandboxCode).toBe(existingTsx);
+    expect(updatedValues[0]?.sandboxCode).toBe(existingTsx);
+  });
+
   it("resets designStale to false when completeTaskTx marks a task done", async () => {
     const setPayloads: Array<Record<string, unknown>> = [];
 

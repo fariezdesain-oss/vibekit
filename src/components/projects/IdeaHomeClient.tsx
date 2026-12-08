@@ -154,8 +154,15 @@ export function IdeaHomeClient({
   const [pendingProjectId, setPendingProjectId] = useState<string | null>(null);
   const createdProjectIdRef = useRef<string | null>(null);
   const stagedAttachmentsRef = useRef<StagedProjectAttachment[]>([]);
+  const navTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [editingTitle, setEditingTitle] = useState("");
+
+  useEffect(() => {
+    return () => {
+      if (navTimerRef.current) clearTimeout(navTimerRef.current);
+    };
+  }, []);
 
   useEffect(() => {
     stagedAttachmentsRef.current = stagedAttachments;
@@ -411,6 +418,11 @@ export function IdeaHomeClient({
 
       const targetPath = `/app/p/${projectId}/questions`;
       navigating = true;
+      if (navTimerRef.current) clearTimeout(navTimerRef.current);
+      navTimerRef.current = setTimeout(() => {
+        navTimerRef.current = null;
+        setSubmitting(false);
+      }, 10_000);
       startNavigation(targetPath);
       router.push(targetPath);
       router.refresh();
@@ -806,15 +818,38 @@ export function IdeaHomeClient({
                       <div className="flex flex-1 items-center gap-1.5">
                         <Input
                           value={editingTitle}
+                          maxLength={120}
+                          autoFocus
                           onChange={(e) => setEditingTitle(e.target.value)}
+                          onKeyDown={(e) => {
+                            if (e.key === "Enter") {
+                              e.preventDefault();
+                              void handleRename(proj.id);
+                            } else if (e.key === "Escape") {
+                              e.preventDefault();
+                              setEditingId(null);
+                              setEditingTitle("");
+                            }
+                          }}
                           className="h-8 text-xs sm:text-sm"
                           aria-label="Nama project baru"
                         />
                         <Button
                           size="sm"
-                          onClick={() => handleRename(proj.id)}
+                          onClick={() => void handleRename(proj.id)}
                         >
                           Simpan
+                        </Button>
+                        <Button
+                          type="button"
+                          variant="ghost"
+                          size="sm"
+                          onClick={() => {
+                            setEditingId(null);
+                            setEditingTitle("");
+                          }}
+                        >
+                          Batal
                         </Button>
                       </div>
                     ) : (

@@ -56,7 +56,9 @@ export function computeCraftScore(params: {
   const score = Math.max(0, Math.min(100, rawScore));
 
   let grade: DesignCraftScoreSummary["grade"] = "D";
-  if (p0 === 0 && score >= 90) {
+  if (p0 > 0) {
+    grade = "D";
+  } else if (score >= 90) {
     grade = "A";
   } else if (score >= 75) {
     grade = "B";

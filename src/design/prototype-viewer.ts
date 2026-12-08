@@ -74,6 +74,11 @@ const FRAME_INTERACTION_BRIDGE_JS = `(function(){
     if (!hash || hash.charAt(0) !== '#') return false;
     var target = document.getElementById(hash.slice(1));
     if (!target) return false;
+    var isDialogTarget =
+      (target.classList &&
+        (target.classList.contains('vk-modal') || target.classList.contains('vk-confirm'))) ||
+      (target.getAttribute && target.getAttribute('role') === 'dialog');
+    if (!isDialogTarget) return false;
     showModal(target);
     return true;
   }
@@ -149,6 +154,11 @@ function enhanceStandaloneHtmlForPrototypeViewer(
     kitCss: string | null;
     bridgeCss: string | null;
     sharedCss: string | null;
+    kitPh: string;
+    bridgePh: string;
+    customPh: string;
+    motionPh: string;
+    pluginsPh: string;
   },
 ): string {
   const nonce = generateFrameNonce();
@@ -160,28 +170,28 @@ function enhanceStandaloneHtmlForPrototypeViewer(
   if (sharedStylePlaceholders.kitCss) {
     html = html.replace(
       `<style id="vk-kit">${sharedStylePlaceholders.kitCss}</style>`,
-      `<style id="vk-kit">${SHARED_KIT_CSS_PLACEHOLDER}</style>`,
+      `<style id="vk-kit">${sharedStylePlaceholders.kitPh}</style>`,
     );
   }
   if (sharedStylePlaceholders.bridgeCss) {
     html = html.replace(
       `<style id="vk-kit-bridge">${sharedStylePlaceholders.bridgeCss}</style>`,
-      `<style id="vk-kit-bridge">${SHARED_KIT_BRIDGE_CSS_PLACEHOLDER}</style>`,
+      `<style id="vk-kit-bridge">${sharedStylePlaceholders.bridgePh}</style>`,
     );
   }
   if (sharedStylePlaceholders.sharedCss) {
     html = html.replace(
       `<style id="vk-shared">${sharedStylePlaceholders.sharedCss}</style>`,
-      `<style id="vk-shared">${SHARED_CUSTOM_CSS_PLACEHOLDER}</style>`,
+      `<style id="vk-shared">${sharedStylePlaceholders.customPh}</style>`,
     );
   }
   const injectedTags = [
     `<script nonce="${nonce}" id="vk-proto-bridge">${FRAME_INTERACTION_BRIDGE_JS}</script>`,
     hasSharedMotionRuntime
-      ? `<script nonce="${nonce}" id="vk-motion-runtime">${SHARED_MOTION_PLACEHOLDER}</script>`
+      ? `<script nonce="${nonce}" id="vk-motion-runtime">${sharedStylePlaceholders.motionPh}</script>`
       : "",
     hasSharedPluginRuntimes
-      ? `<script nonce="${nonce}" id="vk-plugin-runtimes">${SHARED_PLUGINS_PLACEHOLDER}</script>`
+      ? `<script nonce="${nonce}" id="vk-plugin-runtimes">${sharedStylePlaceholders.pluginsPh}</script>`
       : "",
   ]
     .filter(Boolean)
@@ -225,6 +235,12 @@ export function buildClientPrototypeViewerHtml(params: {
   const sharedKitCss = extractIdenticalStyleBlock(rawHtmls, "vk-kit");
   const sharedBridgeCss = extractIdenticalStyleBlock(rawHtmls, "vk-kit-bridge");
   const sharedCustomCss = extractIdenticalStyleBlock(rawHtmls, "vk-shared");
+  const placeholderNonce = generateFrameNonce().replace(/[^a-zA-Z0-9]/g, "");
+  const kitPh = `${SHARED_KIT_CSS_PLACEHOLDER}:${placeholderNonce}`;
+  const bridgePh = `${SHARED_KIT_BRIDGE_CSS_PLACEHOLDER}:${placeholderNonce}`;
+  const customPh = `${SHARED_CUSTOM_CSS_PLACEHOLDER}:${placeholderNonce}`;
+  const motionPh = `${SHARED_MOTION_PLACEHOLDER}:${placeholderNonce}`;
+  const pluginsPh = `${SHARED_PLUGINS_PLACEHOLDER}:${placeholderNonce}`;
   const serializedPages = params.pages.map((p) => ({
     key: p.key,
     title: p.title,
@@ -239,6 +255,11 @@ export function buildClientPrototypeViewerHtml(params: {
         kitCss: sharedKitCss,
         bridgeCss: sharedBridgeCss,
         sharedCss: sharedCustomCss,
+        kitPh,
+        bridgePh,
+        customPh,
+        motionPh,
+        pluginsPh,
       },
     ),
   }));
@@ -410,6 +431,11 @@ export function buildClientPrototypeViewerHtml(params: {
     kitCss: sharedKitCss ?? "",
     bridgeCss: sharedBridgeCss ?? "",
     sharedCss: sharedCustomCss ?? "",
+    kitPh,
+    bridgePh,
+    customPh,
+    motionPh,
+    pluginsPh,
   })}</script>
   <script>
     (function () {
@@ -451,20 +477,30 @@ export function buildClientPrototypeViewerHtml(params: {
         selectEl.value = String(currentIdx);
         routeEl.textContent = active.route + " (" + active.key + ")";
         var htmlDoc = active.html;
-        if (sharedStyles.kitCss && htmlDoc.indexOf("${SHARED_KIT_CSS_PLACEHOLDER}") !== -1) {
-          htmlDoc = htmlDoc.replace("${SHARED_KIT_CSS_PLACEHOLDER}", function () { return sharedStyles.kitCss; });
+        if (sharedStyles.kitCss && sharedStyles.kitPh) {
+          htmlDoc = htmlDoc.replace("<style id=\"vk-kit\">" + sharedStyles.kitPh + "</style>", function () {
+            return "<style id=\"vk-kit\">" + sharedStyles.kitCss + "</style>";
+          });
         }
-        if (sharedStyles.bridgeCss && htmlDoc.indexOf("${SHARED_KIT_BRIDGE_CSS_PLACEHOLDER}") !== -1) {
-          htmlDoc = htmlDoc.replace("${SHARED_KIT_BRIDGE_CSS_PLACEHOLDER}", function () { return sharedStyles.bridgeCss; });
+        if (sharedStyles.bridgeCss && sharedStyles.bridgePh) {
+          htmlDoc = htmlDoc.replace("<style id=\"vk-kit-bridge\">" + sharedStyles.bridgePh + "</style>", function () {
+            return "<style id=\"vk-kit-bridge\">" + sharedStyles.bridgeCss + "</style>";
+          });
         }
-        if (sharedStyles.sharedCss && htmlDoc.indexOf("${SHARED_CUSTOM_CSS_PLACEHOLDER}") !== -1) {
-          htmlDoc = htmlDoc.replace("${SHARED_CUSTOM_CSS_PLACEHOLDER}", function () { return sharedStyles.sharedCss; });
+        if (sharedStyles.sharedCss && sharedStyles.customPh) {
+          htmlDoc = htmlDoc.replace("<style id=\"vk-shared\">" + sharedStyles.customPh + "</style>", function () {
+            return "<style id=\"vk-shared\">" + sharedStyles.sharedCss + "</style>";
+          });
         }
-        if (sharedMotion && htmlDoc.indexOf("${SHARED_MOTION_PLACEHOLDER}") !== -1) {
-          htmlDoc = htmlDoc.replace("${SHARED_MOTION_PLACEHOLDER}", function () { return sharedMotion; });
+        if (sharedMotion && sharedStyles.motionPh) {
+          htmlDoc = htmlDoc.replace(">" + sharedStyles.motionPh + "</script>", function () {
+            return ">" + sharedMotion + "</script>";
+          });
         }
-        if (sharedPlugins && htmlDoc.indexOf("${SHARED_PLUGINS_PLACEHOLDER}") !== -1) {
-          htmlDoc = htmlDoc.replace("${SHARED_PLUGINS_PLACEHOLDER}", function () { return sharedPlugins; });
+        if (sharedPlugins && sharedStyles.pluginsPh) {
+          htmlDoc = htmlDoc.replace(">" + sharedStyles.pluginsPh + "</script>", function () {
+            return ">" + sharedPlugins + "</script>";
+          });
         }
         stageEl.srcdoc = htmlDoc;
         prevBtn.disabled = currentIdx === 0;

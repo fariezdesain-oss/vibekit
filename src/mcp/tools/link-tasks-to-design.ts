@@ -30,6 +30,14 @@ export const linkTasksToDesignTool: McpToolDefinition<
       });
     }
 
+    if (res.linkedCount === 0 && res.failed.length > 0) {
+      return formatMcpError({
+        code: "VALIDATION_FAILED",
+        problem: `Tidak ada task yang berhasil ditautkan: ${res.failed.map((f) => f.reason).join(" ")}`,
+        fix: "Periksa daftar key task melalui list_tasks dan key halaman desain melalui get_task_design.",
+      });
+    }
+
     return formatMcpSuccess({
       summary: `${res.linkedCount} task berhasil ditautkan ke halaman desain (${res.failed.length} gagal).`,
       data: {

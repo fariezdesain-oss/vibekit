@@ -73,7 +73,7 @@ export async function revokeOAuthTokenByValue(params: {
       .where(eq(oauthClients.clientId, tokenRow.clientId))
       .limit(1);
     if (tokenClient?.clientSecretHash) {
-      return { ok: false, error: "invalid_client" };
+      return { ok: true };
     }
   } else if (params.clientId !== tokenRow.clientId) {
     return { ok: true };

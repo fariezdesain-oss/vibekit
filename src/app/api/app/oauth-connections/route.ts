@@ -6,7 +6,7 @@ import { requireSession } from "@/lib/auth";
 export const runtime = "nodejs";
 
 export async function GET() {
-  const session = await requireSession();
+  const session = await requireSession({ disableCookieCache: true });
   if (!session) {
     return apiError("UNAUTHORIZED", "Silakan masuk terlebih dahulu.", 401);
   }

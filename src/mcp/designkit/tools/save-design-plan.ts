@@ -33,6 +33,7 @@ export const saveDesignPlanTool: McpToolDefinition<
     const summary = await getDesignProjectSummaryForUser(
       ctx.auth.userId,
       input.project_id,
+      { includeHtml: false },
     );
     if (!summary) {
       return formatMcpError({
@@ -59,10 +60,10 @@ export const saveDesignPlanTool: McpToolDefinition<
       projectId: summary.project.id,
       pages: input.pages,
       source: "mcp",
-      customPalette: input.custom_palette ?? undefined,
-      typography: input.typography ?? undefined,
-      sharedCss: input.shared_css ?? undefined,
-      designRead: input.design_read ?? undefined,
+      customPalette: input.custom_palette,
+      typography: input.typography,
+      sharedCss: input.shared_css,
+      designRead: input.design_read,
       enabledPlugins: input.enabled_plugins,
       sandboxMode: input.sandbox_mode,
       sandboxDependencies: input.sandbox_dependencies,

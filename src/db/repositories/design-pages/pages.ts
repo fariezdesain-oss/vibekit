@@ -67,8 +67,9 @@ export async function saveDesignPageTx(params: {
       version: number;
       states: DesignPageState[];
       platform: string | null;
+      sandbox_code: string | null;
     }>(sql`
-      SELECT id, key, title, route, purpose, status, version, states, platform
+      SELECT id, key, title, route, purpose, status, version, states, platform, sandbox_code
       FROM design_pages
       WHERE project_id = ${params.projectId} AND key = ${params.pageKey}
       LIMIT 1
@@ -92,15 +93,18 @@ export async function saveDesignPageTx(params: {
       design.platform,
     );
     const clean = sanitizeDesignHtml(params.rawHtml);
-    const trimmedSandboxCode =
-      typeof params.sandboxCode === "string" && params.sandboxCode.trim().length > 0
-        ? params.sandboxCode
-        : null;
-    if (trimmedSandboxCode) {
-      if (
-        design.uiStyle !== "custom" ||
-        design.tokensOverride?.sandboxMode !== "open_sandbox"
-      ) {
+    const isOpenSandboxEnabled =
+      design.uiStyle === "custom" &&
+      design.tokensOverride?.sandboxMode === "open_sandbox";
+    const explicitSandboxCode =
+      params.sandboxCode === undefined
+        ? undefined
+        : typeof params.sandboxCode === "string" &&
+            params.sandboxCode.trim().length > 0
+          ? params.sandboxCode
+          : null;
+    if (explicitSandboxCode) {
+      if (!isOpenSandboxEnabled) {
         return {
           ok: false as const,
           code: "SANDBOX_VALIDATION_FAILED" as const,
@@ -109,7 +113,7 @@ export async function saveDesignPageTx(params: {
         };
       }
       const sandboxCompiled =
-        validateAndCompileOpenSandboxCode(trimmedSandboxCode);
+        validateAndCompileOpenSandboxCode(explicitSandboxCode);
       if (!sandboxCompiled.ok) {
         return {
           ok: false as const,
@@ -118,6 +122,12 @@ export async function saveDesignPageTx(params: {
         };
       }
     }
+    const resolvedSandboxCode =
+      explicitSandboxCode !== undefined
+        ? explicitSandboxCode
+        : isOpenSandboxEnabled
+          ? (page.sandbox_code ?? null)
+          : null;
     const pageSurfaceMode = resolvePageSurfaceMode({
       pageKey: page.key,
       explicitModes: design.tokensOverride?.pageSurfaceModes,
@@ -135,6 +145,7 @@ export async function saveDesignPageTx(params: {
       : [];
     const lint = lintDesignPage({
       html: clean.html,
+      rawHtmlBytes: Buffer.byteLength(params.rawHtml, "utf8"),
       cssText: clean.cssText,
       sharedCss: design.tokensOverride?.sharedCss ?? null,
       visibleText: clean.visibleText,
@@ -174,7 +185,7 @@ export async function saveDesignPageTx(params: {
       pageId: page.id,
       version: nextVersion,
       html: clean.html,
-      sandboxCode: trimmedSandboxCode,
+      sandboxCode: resolvedSandboxCode,
       summary: params.summary,
       lint,
     });
@@ -200,7 +211,7 @@ export async function saveDesignPageTx(params: {
       .update(designPages)
       .set({
         html: clean.html,
-        sandboxCode: trimmedSandboxCode,
+        sandboxCode: resolvedSandboxCode,
         version: nextVersion,
         lint,
         status: nextPageStatus,
@@ -326,7 +337,9 @@ export async function getDesignPageWithVersions(
     return null;
   }
 
-  const fallbackSandboxCode = targetVersion?.sandboxCode ?? page.sandboxCode ?? null;
+  const fallbackSandboxCode = targetVersion
+    ? (targetVersion.sandboxCode ?? null)
+    : (page.sandboxCode ?? null);
   return {
     page,
     html: targetVersion?.html ?? page.html ?? "",

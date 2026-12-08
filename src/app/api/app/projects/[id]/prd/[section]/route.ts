@@ -57,6 +57,9 @@ export async function PUT(
   });
 
   if (!saved.ok) {
+    if (saved.code === "FORBIDDEN_STAGE") {
+      return apiError("FORBIDDEN_STAGE", saved.message, 409);
+    }
     if (saved.code === "CONFLICT") {
       return apiError(
         "CONFLICT",

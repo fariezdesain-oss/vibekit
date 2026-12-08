@@ -21,6 +21,7 @@ const {
   mockListAttachments,
   mockClaimWork,
   mockSaveDesignPageTx,
+  mockGetDesignPageWithVersions,
 } = vi.hoisted(() => ({
   mockGetSummary: vi.fn(),
   mockResolveFoundation: vi.fn(),
@@ -30,6 +31,7 @@ const {
   mockListAttachments: vi.fn(),
   mockClaimWork: vi.fn(),
   mockSaveDesignPageTx: vi.fn(),
+  mockGetDesignPageWithVersions: vi.fn(),
 }));
 
 vi.mock("@/db/repositories/design-projects-repo", () => ({
@@ -65,12 +67,13 @@ vi.mock("@/db/repositories/design-media-repo", () => ({
 vi.mock("@/db/repositories/design-pages-repo", () => ({
   claimNextDesignWorkTx: mockClaimWork,
   saveDesignPageTx: mockSaveDesignPageTx,
-  getDesignPageWithVersions: vi.fn(),
+  getDesignPageWithVersions: mockGetDesignPageWithVersions,
 }));
 
 import { createCombinedMcpServer } from "@/mcp/combined-server";
 import { readDesignKitResource } from "@/mcp/designkit/resources";
 import { getDesignContextTool } from "@/mcp/designkit/tools/get-design-context";
+import { getDesignPageTool } from "@/mcp/designkit/tools/get-design-page";
 import { getNextDesignWorkTool } from "@/mcp/designkit/tools/get-next-design-work";
 import { saveDesignPageTool } from "@/mcp/designkit/tools/save-design-page";
 import type { McpToolExecutionContext } from "@/mcp/types";
@@ -423,5 +426,45 @@ describe("DesignKit Craft Guides MCP, Tool Contracts, & Impeccable Revision Pres
     ]) {
       expect(resourceText).toContain(token);
     }
+  });
+
+  it("exposes has_sandbox_code and sandbox_code in get_design_page", async () => {
+    const sampleTsx =
+      'export default function Demo(){ return <main><h1>Demo</h1></main>; }';
+    mockGetSummary.mockResolvedValueOnce({
+      project: { id: PROJECT_ID, title: "Demo", language: "id" },
+      design: { status: "building", platform: "web" },
+      pages: [],
+    });
+    mockGetDesignPageWithVersions.mockResolvedValueOnce({
+      page: {
+        key: "beranda",
+        title: "Beranda",
+        purpose: "Halaman utama",
+        route: "/",
+        platform: "web",
+        status: "drafted",
+        sections: ["Hero"],
+        states: [],
+      },
+      html: "<main><h1>Demo</h1></main>",
+      sandboxCode: sampleTsx,
+      hasSandboxCode: true,
+      version: 1,
+      lint: null,
+    });
+
+    const res = await getDesignPageTool.execute(
+      { project_id: PROJECT_ID, page_key: "beranda" },
+      makeCtx(),
+    );
+    expect(res.isError).not.toBe(true);
+    const data = (
+      res.structuredContent as {
+        data?: { has_sandbox_code?: boolean; sandbox_code?: string };
+      }
+    )?.data;
+    expect(data?.has_sandbox_code).toBe(true);
+    expect(data?.sandbox_code).toBe(sampleTsx);
   });
 });

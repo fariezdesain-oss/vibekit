@@ -51,9 +51,6 @@ const SYSTEM_FONT_FAMILIES = new Set([
   "SF Pro Display",
   "SF Pro Text",
   "SF Pro Rounded",
-  "Baloo 2",
-  "Archivo Black",
-  "Quicksand",
   "Menlo",
   "Consolas",
 ]);

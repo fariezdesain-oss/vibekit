@@ -43,6 +43,7 @@ export function CloudConnectorCard({
   const [loadingConnections, setLoadingConnections] = useState(true);
   const [revokingId, setRevokingId] = useState<string | null>(null);
   const [revokeError, setRevokeError] = useState<string | null>(null);
+  const [loadError, setLoadError] = useState<string | null>(null);
   const copyTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   useEffect(() => {
@@ -55,16 +56,30 @@ export function CloudConnectorCard({
     let cancelled = false;
     fetchAppApi("/api/app/oauth-connections", {}, DEFAULT_POLL_TIMEOUT_MS)
       .then(async (res) => {
-        if (!res.ok) return;
+        if (!res.ok) {
+          if (!cancelled) {
+            setLoadError(
+              res.status === 401
+                ? "Sesi login Anda telah berakhir. Muat ulang halaman untuk masuk kembali."
+                : "Gagal memuat daftar koneksi OAuth. Muat ulang halaman untuk mencoba lagi.",
+            );
+          }
+          return;
+        }
         const data = (await res.json()) as {
           connections?: OAuthConnectionItem[];
         };
         if (!cancelled) {
+          setLoadError(null);
           setConnections(data.connections ?? []);
         }
       })
       .catch(() => {
-        // ignore transient network errors
+        if (!cancelled) {
+          setLoadError(
+            "Gagal memuat daftar koneksi OAuth. Periksa koneksi jaringan Anda.",
+          );
+        }
       })
       .finally(() => {
         if (!cancelled) {
@@ -291,6 +306,14 @@ export function CloudConnectorCard({
             className="rounded-[8px] border border-danger/40 bg-danger/10 px-2.5 py-2 text-[11px] sm:text-xs text-danger"
           >
             {revokeError}
+          </p>
+        )}
+        {loadError && !loadingConnections && (
+          <p
+            role="alert"
+            className="rounded-[8px] border border-danger/40 bg-danger/10 px-2.5 py-2 text-[11px] sm:text-xs text-danger"
+          >
+            {loadError}
           </p>
         )}
         {loadingConnections ? (

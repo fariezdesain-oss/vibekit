@@ -92,7 +92,10 @@ export const BANNED_BUZZWORDS = [
 ] as const;
 
 export const BANNED_TRUST_CLAIMS_RE =
-  /(?:\b(?:\d[\d.,]*[KkMm]\+|\d{1,3}(?:[.,]\d{3})+\+)\s*(?:pengguna|pelanggan|tim|perusahaan|klien|unduhan|users|customers|teams)\b|\b99[.,]9%\s*(?:uptime|tersedia)?|\bdipercaya oleh\b|\btrusted by\b|\bSOC\s*2\b|\bISO\s*27001\b|\bHIPAA\b|\bGDPR\s+compliant\b|(?:^|[\s(])#1(?=$|[\s.,!?):-]))/i;
+  /(?:\b(?:\d[\d.,]*[KkMm]\+|\d{1,3}(?:[.,]\d{3})+\+)\s*(?:pengguna|pelanggan|tim|perusahaan|klien|unduhan|users|customers|teams)\b|\b99[.,]9%\s*(?:uptime|tersedia)?|\bdipercaya oleh\b|\btrusted by\b|(?:^|[\s(])#1\s+(?:platform|app|choice|rated|aplikasi|pilihan|terbaik)\b)/i;
+
+export const BANNED_COMPLIANCE_CLAIMS_RE =
+  /\b(?:SOC\s*2|ISO\s*27001|HIPAA|GDPR\s+compliant)\b/i;
 
 export const BANNED_MARKETING_METRIC_CLAIMS_RE =
   /(?:\b\d[\d.,]*\s*\+?\s*(?:pengguna|pelanggan|tim|perusahaan|klien|unduhan|bintang|rating|users|customers|teams)\b|\b4[.,]\d\s*\/\s*5\b)/i;
@@ -181,7 +184,10 @@ export function checkShowcaseConformance(
   ) {
     violations.push("Terdapat karakter emoji yang dilarang.");
   }
-  if (BANNED_TRUST_CLAIMS_RE.test(input.visibleText)) {
+  if (
+    BANNED_TRUST_CLAIMS_RE.test(input.visibleText) ||
+    BANNED_COMPLIANCE_CLAIMS_RE.test(input.visibleText)
+  ) {
     violations.push(
       "Terdapat klaim metrik atau testimoni palsu pada teks showcase.",
     );

@@ -12,7 +12,7 @@ export async function GET(
   request: Request,
   context: { params: Promise<{ id: string }> },
 ) {
-  const session = await requireSession();
+  const session = await requireSession({ disableCookieCache: true });
   if (!session) {
     return apiError("UNAUTHORIZED", "Silakan masuk terlebih dahulu.", 401);
   }

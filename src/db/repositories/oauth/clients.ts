@@ -71,13 +71,11 @@ type DnsAddressEntry = { address: string; family: number };
 async function fetchCimdDocumentPinned(
   parsedClientUrl: URL,
   validAddresses: readonly DnsAddressEntry[],
+  fetcher?: typeof fetch,
 ): Promise<{ ok: true; text: string } | { ok: false; definitive: boolean }> {
-  const isCustomFetchMock =
-    typeof globalThis.fetch === "function" && globalThis.fetch.name !== "fetch";
-
-  if (isCustomFetchMock) {
+  if (fetcher) {
     try {
-      const res = await globalThis.fetch(parsedClientUrl.toString(), {
+      const res = await fetcher(parsedClientUrl.toString(), {
         method: "GET",
         headers: { Accept: "application/json" },
         redirect: "error",
@@ -271,7 +269,7 @@ export async function registerDcrClient(params: {
 
 export async function resolveOAuthClient(
   clientId: string,
-  options?: { dnsLookup?: DnsLookupFn },
+  options?: { dnsLookup?: DnsLookupFn; fetcher?: typeof fetch },
 ): Promise<OAuthClientRecord | null> {
   const trimmed = clientId.trim();
   if (!trimmed) return null;
@@ -320,7 +318,11 @@ export async function resolveOAuthClient(
       return null;
     }
 
-    const fetched = await fetchCimdDocumentPinned(parsedClientUrl, addresses);
+    const fetched = await fetchCimdDocumentPinned(
+      parsedClientUrl,
+      addresses,
+      options?.fetcher,
+    );
     if (!fetched.ok) {
       return fetched.definitive ? null : staleFallback;
     }

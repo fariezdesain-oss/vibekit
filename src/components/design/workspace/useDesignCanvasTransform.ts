@@ -32,6 +32,7 @@ export function useDesignCanvasTransform(params: {
   setupEditorOpen: boolean;
   styleRefOpen: boolean;
   patternEditorOpen: boolean;
+  hasBlockingModal?: boolean;
   onClosePatternEditor: () => void;
   onSetPlatformFilterAll: () => void;
   onClearCommentAndDummyOnToolChange: (nextTool: CanvasTool) => void;
@@ -47,6 +48,7 @@ export function useDesignCanvasTransform(params: {
     setupEditorOpen,
     styleRefOpen,
     patternEditorOpen,
+    hasBlockingModal = false,
     onClosePatternEditor,
     onSetPlatformFilterAll,
     onClearCommentAndDummyOnToolChange,
@@ -276,7 +278,13 @@ export function useDesignCanvasTransform(params: {
 
   const handleIframeKeydown = useCallback(
     (payload: IframeKeydownPayload) => {
-      if (!canvasActive || focusedPageKey || setupEditorOpen || styleRefOpen) {
+      if (
+        !canvasActive ||
+        focusedPageKey ||
+        setupEditorOpen ||
+        styleRefOpen ||
+        hasBlockingModal
+      ) {
         return;
       }
       if (patternEditorOpen) {
@@ -308,6 +316,7 @@ export function useDesignCanvasTransform(params: {
       setupEditorOpen,
       styleRefOpen,
       patternEditorOpen,
+      hasBlockingModal,
       onClosePatternEditor,
       handleSelectTool,
       handleFitAll,
@@ -329,7 +338,8 @@ export function useDesignCanvasTransform(params: {
       !focusedPageKey &&
       !setupEditorOpen &&
       !styleRefOpen &&
-      !patternEditorOpen,
+      !patternEditorOpen &&
+      !hasBlockingModal,
     onSelectTool: handleSelectTool,
     onFitAll: handleFitAll,
     onZoomToSelected: handleZoomToSelected,

@@ -524,6 +524,8 @@ export function QuestionForm({
           ) : undefined
         }
         isDisconnected={isDisconnected}
+        connectionState={connectionState}
+        onRetryNow={retryNow}
       />
 
       <div className="flex flex-wrap items-end justify-between gap-2 sm:gap-3">
@@ -734,6 +736,11 @@ export function QuestionForm({
                     <div className="flex flex-wrap items-center gap-2">
                       <Input
                         aria-label={`Jawaban lainnya untuk ${q.text}`}
+                        maxLength={
+                          q.type === "multi_select"
+                            ? 300
+                            : QUESTION_TEXT_ANSWER_MAX_LENGTH
+                        }
                         placeholder={
                           q.type === "multi_select"
                             ? "Ketik ide/fitur tambahan lalu tekan Enter..."

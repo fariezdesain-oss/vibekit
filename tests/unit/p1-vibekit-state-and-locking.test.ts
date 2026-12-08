@@ -41,6 +41,7 @@ vi.mock("@/db/client", async () => {
   };
 });
 
+import { replaceProjectStructureTx } from "@/db/repositories/features-repo";
 import { upsertPrdSectionTx } from "@/db/repositories/prd-repo";
 import {
   approveProjectGateTx,
@@ -292,7 +293,7 @@ describe("P1-6 / P1-7 / P1-8: VibeKit row locks, gate prerequisites, PRD stage t
             return {
               limit: () => ({
                 for: async () => [
-                  { id: "proj-1", userId: "u-1", stage: "structure" },
+                  { id: "proj-1", userId: "u-1", stage: "prd" },
                 ],
               }),
             };
@@ -334,7 +335,7 @@ describe("P1-6 / P1-7 / P1-8: VibeKit row locks, gate prerequisites, PRD stage t
             return {
               limit: () => ({
                 for: async () => [
-                  { id: "proj-1", userId: "u-1", stage: "structure" },
+                  { id: "proj-1", userId: "u-1", stage: "prd" },
                 ],
               }),
             };
@@ -485,6 +486,74 @@ describe("P1-6 / P1-7 / P1-8: VibeKit row locks, gate prerequisites, PRD stage t
       featureKey: SYSTEM_FOUNDATION_FEATURE_KEY,
       subFeatureKey: null,
     });
+  });
+
+  it("enforces minimum stage preconditions on createManualTaskTx, user upsertPrdSectionTx, and user replaceProjectStructureTx", async () => {
+    mockSelect.mockImplementation(() => ({
+      from: (table: unknown) => ({
+        where: () => {
+          if (table === projects) {
+            return {
+              limit: () => ({
+                for: async () => [
+                  {
+                    id: "proj-1",
+                    userId: "u-1",
+                    stage: "questions",
+                    answersSubmittedAt: null,
+                  },
+                ],
+              }),
+            };
+          }
+          return Promise.resolve([]);
+        },
+      }),
+    }));
+
+    const earlyTask = await createManualTaskTx({
+      userId: "u-1",
+      projectId: "proj-1",
+      item: {
+        title: "Task terlalu awal",
+        description: "Deskripsi minimal sepuluh karakter.",
+        feature_key: SYSTEM_FOUNDATION_FEATURE_KEY,
+        phase: 1,
+        priority: "high",
+        acceptance_criteria: ["Kriteria valid"],
+        out_of_scope: [],
+        depends_on: [],
+      },
+    });
+    expect(earlyTask).toMatchObject({ ok: false, code: "FORBIDDEN_STAGE" });
+
+    const earlyPrd = await upsertPrdSectionTx({
+      userId: "u-1",
+      projectId: "proj-1",
+      section: "overview",
+      content: "Konten PRD minimal sepuluh karakter.",
+      updatedBy: "user",
+    });
+    expect(earlyPrd).toMatchObject({ ok: false, code: "FORBIDDEN_STAGE" });
+
+    const earlyStructure = await replaceProjectStructureTx({
+      userId: "u-1",
+      projectId: "proj-1",
+      source: "user",
+      features: [
+        {
+          key: "kasir",
+          title: "Kasir",
+          description: "Fitur kasir utama.",
+          phase: 1,
+          priority: "high",
+          constraints: [],
+          non_goals: [],
+          sub_features: [],
+        },
+      ],
+    });
+    expect(earlyStructure).toMatchObject({ ok: false, code: "FORBIDDEN_STAGE" });
   });
 });
 

@@ -1,4 +1,5 @@
 import type { Server } from "@modelcontextprotocol/sdk/server/index.js";
+import { BETTER_AUTH_GUIDE_URI } from "@/core/auth-blueprint";
 import { getVibeKitPrompt, listVibeKitPrompts } from "@/mcp/prompts";
 import {
   listVibeKitResourceTemplates,
@@ -62,28 +63,35 @@ export function createVibeKitMcpServer(ctx: McpToolExecutionContext): Server {
         const visibleProjects = scopedId
           ? projects.filter((p) => p.id.toLowerCase() === scopedId)
           : projects;
-        return visibleProjects.flatMap((p) => [
+        return [
+          ...visibleProjects.flatMap((p) => [
+            {
+              uri: `vibekit://project/${p.id}/prd`,
+              name: `${p.title} - PRD`,
+              mimeType: "text/markdown",
+            },
+            {
+              uri: `vibekit://project/${p.id}/structure`,
+              name: `${p.title} - Struktur Fitur`,
+              mimeType: "application/json",
+            },
+            {
+              uri: `vibekit://project/${p.id}/tasks`,
+              name: `${p.title} - Daftar Task`,
+              mimeType: "application/json",
+            },
+            {
+              uri: `vibekit://project/${p.id}/attachments`,
+              name: `${p.title} - Lampiran Ide`,
+              mimeType: "application/json",
+            },
+          ]),
           {
-            uri: `vibekit://project/${p.id}/prd`,
-            name: `${p.title} - PRD`,
+            uri: BETTER_AUTH_GUIDE_URI,
+            name: "Better Auth Official Blueprint",
             mimeType: "text/markdown",
           },
-          {
-            uri: `vibekit://project/${p.id}/structure`,
-            name: `${p.title} - Struktur Fitur`,
-            mimeType: "application/json",
-          },
-          {
-            uri: `vibekit://project/${p.id}/tasks`,
-            name: `${p.title} - Daftar Task`,
-            mimeType: "application/json",
-          },
-          {
-            uri: `vibekit://project/${p.id}/attachments`,
-            name: `${p.title} - Lampiran Ide`,
-            mimeType: "application/json",
-          },
-        ]);
+        ];
       },
       listResourceTemplates: listVibeKitResourceTemplates,
       readResource: readVibeKitResource,

@@ -779,4 +779,157 @@ describe("P1-1 / P1-2 / P1-3: OAuth 2.1 reuse detection, resource validation, co
       'error="invalid_token"',
     );
   });
+
+  it("DCR rejects empty response_types and grant_types without authorization_code", async () => {
+    const { POST: postRegister } = await import("@/app/api/oauth/register/route");
+
+    const emptyRespTypes = await postRegister(
+      new Request("https://vibekit.app/api/oauth/register", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          redirect_uris: ["https://claude.ai/api/mcp/auth_callback"],
+          response_types: [],
+        }),
+      }),
+    );
+    expect(emptyRespTypes.status).toBe(400);
+
+    const refreshOnly = await postRegister(
+      new Request("https://vibekit.app/api/oauth/register", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          redirect_uris: ["https://claude.ai/api/mcp/auth_callback"],
+          grant_types: ["refresh_token"],
+        }),
+      }),
+    );
+    expect(refreshOnly.status).toBe(400);
+  });
+
+  it("revokeOAuthTokenByValue returns ok without leaking or revoking when clientId is omitted on confidential client token", async () => {
+    vi.resetModules();
+    const { oauthClients, oauthTokens } = await import("@/db/schema");
+    const { hashOAuthValue } = await import("@/core/oauth");
+    const updateSpy = vi.fn();
+
+    vi.doMock("@/db/client", () => {
+      const dbMock = {
+        select: () => ({
+          from: (table: unknown) => ({
+            where: () => ({
+              limit: async () => {
+                if (table === oauthTokens) {
+                  return [
+                    {
+                      id: "tok-1",
+                      familyId: "fam-1",
+                      clientId: "vkcl_conf_owner",
+                      revokedAt: null,
+                    },
+                  ];
+                }
+                if (table === oauthClients) {
+                  return [
+                    {
+                      id: "c-conf",
+                      clientId: "vkcl_conf_owner",
+                      registrationType: "dcr",
+                      clientName: "Conf",
+                      clientSecretHash: hashOAuthValue("vkcl_real_secret"),
+                      redirectUris: ["https://claude.ai/api/mcp/auth_callback"],
+                      grantTypes: ["authorization_code", "refresh_token"],
+                      tokenEndpointAuthMethod: "client_secret_post",
+                      metadataFetchedAt: null,
+                      createdAt: new Date(),
+                    },
+                  ];
+                }
+                return [];
+              },
+            }),
+          }),
+        }),
+        update: () => {
+          updateSpy();
+          return { set: () => ({ where: async () => [] }) };
+        },
+      };
+      return {
+        getDb: () => dbMock,
+        withTransaction: async (fn: (tx: unknown) => Promise<unknown>) => fn(dbMock),
+      };
+    });
+
+    try {
+      const { revokeOAuthTokenByValue } = await import("@/db/repositories/oauth/connections");
+      const res = await revokeOAuthTokenByValue({
+        token: "vko_secret_token_owned_by_confidential_client",
+      });
+      expect(res).toEqual({ ok: true });
+      expect(updateSpy).not.toHaveBeenCalled();
+    } finally {
+      vi.doUnmock("@/db/client");
+    }
+  });
+
+  it("exchangeAuthorizationCodeTx authenticates DCR client before querying oauth_auth_codes", async () => {
+    vi.resetModules();
+    const { oauthClients } = await import("@/db/schema");
+    const { hashOAuthValue } = await import("@/core/oauth");
+    const executeSpy = vi.fn();
+
+    vi.doMock("@/db/client", () => {
+      const dbMock = {
+        execute: async (...args: unknown[]) => {
+          executeSpy(...args);
+          return { rows: [] };
+        },
+        select: () => ({
+          from: (table: unknown) => ({
+            where: () => ({
+              limit: async () =>
+                table === oauthClients
+                  ? [
+                      {
+                        id: "c-conf",
+                        clientId: "vkcl_conf",
+                        registrationType: "dcr",
+                        clientName: "Conf",
+                        clientSecretHash: hashOAuthValue("vkcl_real_secret"),
+                        redirectUris: ["https://claude.ai/api/mcp/auth_callback"],
+                        grantTypes: ["authorization_code", "refresh_token"],
+                        tokenEndpointAuthMethod: "client_secret_post",
+                        metadataFetchedAt: null,
+                        createdAt: new Date(),
+                      },
+                    ]
+                  : [],
+            }),
+          }),
+        }),
+      };
+      return {
+        getDb: () => dbMock,
+        withTransaction: async (fn: (tx: unknown) => Promise<unknown>) => fn(dbMock),
+      };
+    });
+
+    try {
+      const { exchangeAuthorizationCodeTx } = await import("@/db/repositories/oauth/tokens");
+      const res = await exchangeAuthorizationCodeTx({
+        code: "vkc_probe_code_012345678901234567890123",
+        clientId: "vkcl_conf",
+        clientSecret: "vkcl_wrong_secret",
+        authMethodUsed: "post",
+        redirectUri: "https://claude.ai/api/mcp/auth_callback",
+        codeVerifier: "verifier_long_enough_for_pkce_check_01234567890",
+      });
+      expect(res).toMatchObject({ ok: false, error: "invalid_client" });
+      expect(executeSpy).not.toHaveBeenCalled();
+    } finally {
+      vi.doUnmock("@/db/client");
+    }
+  });
 });

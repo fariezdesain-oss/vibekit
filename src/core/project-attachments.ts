@@ -1,4 +1,4 @@
-import { unzipSync } from "fflate";
+import { Unzip, UnzipInflate } from "fflate";
 import { extractText } from "unpdf";
 import {
   ACCEPT_PROJECT_ATTACHMENT_ATTR,
@@ -53,7 +53,7 @@ const MIME_SPEC_MAP = new Map<string, AllowedAttachmentSpec>([
   ["application/x-yaml", { mimeType: "text/yaml", kind: "text", family: "text" }],
   ["application/yaml", { mimeType: "text/yaml", kind: "text", family: "text" }],
   ["application/sql", { mimeType: "application/sql", kind: "text", family: "text" }],
-  ["text/x-sql", { mimeType: "text/x-sql", kind: "text", family: "text" }],
+  ["text/x-sql", { mimeType: "application/sql", kind: "text", family: "text" }],
   ["text/html", { mimeType: "text/html", kind: "text", family: "text" }],
   ["text/css", { mimeType: "text/css", kind: "text", family: "text" }],
   ["image/svg+xml", { mimeType: "image/svg+xml", kind: "text", family: "text" }],
@@ -205,48 +205,82 @@ const MAX_OFFICE_UNZIP_ENTRIES = 500;
 function unzipOfficeDocument(
   bytes: Uint8Array,
 ): { ok: true; files: Record<string, Uint8Array> } | { ok: false; message: string } {
-  let files: Record<string, Uint8Array>;
+  const files: Record<string, Uint8Array> = {};
   let entryCount = 0;
   let declaredTotal = 0;
-  try {
-    files = unzipSync(bytes, {
-      filter(file) {
-        entryCount += 1;
-        if (entryCount > MAX_OFFICE_UNZIP_ENTRIES) {
-          throw new Error("OOXML entry limit exceeded");
-        }
-        declaredTotal += file.originalSize;
-        if (declaredTotal > MAX_OFFICE_UNZIPPED_BYTES) {
-          throw new Error("OOXML decompressed size limit exceeded");
-        }
-        return true;
-      },
-    });
-  } catch (err) {
-    if (
-      err instanceof Error &&
-      err.message.includes("decompressed size limit exceeded")
-    ) {
-      return {
-        ok: false,
-        message: "Ukuran isi dokumen Office setelah diekstrak melebihi batas aman 10 MB.",
-      };
+  let actualTotal = 0;
+  let bombError = false;
+  let parseError = false;
+
+  const unzipper = new Unzip((file) => {
+    if (bombError || parseError) return;
+    entryCount += 1;
+    if (entryCount > MAX_OFFICE_UNZIP_ENTRIES) {
+      parseError = true;
+      return;
     }
+    if (typeof file.originalSize === "number" && file.originalSize > 0) {
+      declaredTotal += file.originalSize;
+      if (declaredTotal > MAX_OFFICE_UNZIPPED_BYTES) {
+        bombError = true;
+        return;
+      }
+    }
+
+    const chunks: Uint8Array[] = [];
+    let fileBytes = 0;
+    file.ondata = (err, data, final) => {
+      if (bombError || parseError) return;
+      if (err) {
+        parseError = true;
+        return;
+      }
+      if (data && data.byteLength > 0) {
+        actualTotal += data.byteLength;
+        if (actualTotal > MAX_OFFICE_UNZIPPED_BYTES) {
+          bombError = true;
+          chunks.length = 0;
+          return;
+        }
+        chunks.push(data);
+        fileBytes += data.byteLength;
+      }
+      if (final) {
+        const merged = new Uint8Array(fileBytes);
+        let offset = 0;
+        for (const chunk of chunks) {
+          merged.set(chunk, offset);
+          offset += chunk.byteLength;
+        }
+        files[file.name] = merged;
+      }
+    };
+    file.start();
+  });
+  unzipper.register(UnzipInflate);
+
+  try {
+    const SLICE_SIZE = 65_536;
+    for (let pos = 0; pos < bytes.byteLength; pos += SLICE_SIZE) {
+      if (bombError || parseError) break;
+      const end = Math.min(pos + SLICE_SIZE, bytes.byteLength);
+      unzipper.push(bytes.subarray(pos, end), end >= bytes.byteLength);
+    }
+  } catch {
+    parseError = true;
+  }
+
+  if (bombError) {
+    return {
+      ok: false,
+      message: "Ukuran isi dokumen Office setelah diekstrak melebihi batas aman 10 MB.",
+    };
+  }
+  if (parseError || entryCount === 0) {
     return {
       ok: false,
       message: "Arsip dokumen Office rusak atau tidak dapat dibuka.",
     };
-  }
-
-  let totalUnzipped = 0;
-  for (const data of Object.values(files)) {
-    totalUnzipped += data.byteLength;
-    if (totalUnzipped > MAX_OFFICE_UNZIPPED_BYTES) {
-      return {
-        ok: false,
-        message: "Ukuran isi dokumen Office setelah diekstrak melebihi batas aman 10 MB.",
-      };
-    }
   }
 
   return { ok: true, files };

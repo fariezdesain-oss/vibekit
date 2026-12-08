@@ -55,6 +55,14 @@ export const startProjectTool: McpToolDefinition<typeof startProjectSchema> = {
     });
 
     if (!result.ok) {
+      if (result.code === "CONFLICT") {
+        return formatMcpError({
+          code: "CONFLICT",
+          problem:
+            "Terjadi konflik data saat membuat project baru (duplikasi slug atau data unik).",
+          fix: "Coba ulangi dengan judul atau ide yang sedikit berbeda.",
+        });
+      }
       return formatMcpError({
         code: "CONFLICT",
         problem: "Batas maksimal 10 project per akun telah tercapai.",

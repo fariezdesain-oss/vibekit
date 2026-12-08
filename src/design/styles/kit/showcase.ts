@@ -69,8 +69,8 @@ const SHOWCASE_BRIDGE_SCRIPT = `(function(){
     }
     var blocks = [];
     var blockRe = allowBridgeSelectors
-      ? /(:root(?:\\s*,\\s*\\[data-theme="dark"\\])?|\\[data-theme="dark"\\](?:\\s+body)?|body(?:\\s+\\.(?:nb|cl|gl|mx|nm)-(?:btn--(?:primary|white)|card))?|(?:html\\[data-theme="(?:light|dark)"\\]\\s+)?body\\[data-vk-pattern="[a-z0-9-]+"\\](?:\\[data-vk-pattern-tone="(?:neutral|colored)"\\])?)\\s*\\{([^{}]*)\\}/gi
-      : /(:root|\\[data-theme="dark"\\]|(?:html\\[data-theme="(?:light|dark)"\\]\\s+)?body\\[data-vk-pattern="[a-z0-9-]+"\\](?:\\[data-vk-pattern-tone="(?:neutral|colored)"\\])?)\\s*\\{([^{}]*)\\}/gi;
+      ? /(:root(?:\\s*,\\s*\\[data-theme="dark"\\])?|\\[data-theme="dark"\\](?:\\s+body)?|body(?:\\.vk-style-[a-z0-9-]+)?(?::not\\(\\[data-vk-pattern\\]\\))?(?:\\s+\\.(?:nb|cl|gl|mx|nm)-(?:btn--(?:primary|white)|card))?|(?:html\\[data-theme="(?:light|dark)"\\]\\s+)?body\\[data-vk-pattern="[a-z0-9-]+"\\](?:\\[data-vk-pattern-tone="(?:neutral|colored)"\\])?)\\s*\\{([^{}]*)\\}/gi
+      : /(:root|\\[data-theme="dark"\\]|body(?:\\.vk-style-[a-z0-9-]+)?:not\\(\\[data-vk-pattern\\]\\)|(?:html\\[data-theme="(?:light|dark)"\\]\\s+)?body\\[data-vk-pattern="[a-z0-9-]+"\\](?:\\[data-vk-pattern-tone="(?:neutral|colored)"\\])?)\\s*\\{([^{}]*)\\}/gi;
     var match;
     while ((match = blockRe.exec(rawCss)) !== null) {
       var sel = match[1];

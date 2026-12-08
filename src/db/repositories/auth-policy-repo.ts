@@ -35,7 +35,9 @@ export function serializeAnswerValueToText(value: unknown): string {
 async function resolveAuthPolicyWithReader(
   reader: Pick<DbTransaction, "select"> | null | undefined,
   project: ProjectAuthPolicySource,
+  options?: { swallowErrors?: boolean },
 ): Promise<ProjectAuthPolicy> {
+  const swallowErrors = options?.swallowErrors ?? false;
   let answerRowsRaw: Array<{ value: unknown }> = [];
   let featureRowsRaw: Array<{
     key: string;
@@ -44,35 +46,33 @@ async function resolveAuthPolicyWithReader(
   }> = [];
 
   if (reader && typeof reader.select === "function") {
-    try {
-      const [ans, feat] = await Promise.all([
-        Promise.resolve()
-          .then(() =>
-            reader
-              .select({ value: answers.value })
-              .from(answers)
-              .innerJoin(questions, eq(answers.questionId, questions.id))
-              .where(eq(questions.projectId, project.id)),
-          )
-          .catch(() => []),
-        Promise.resolve()
-          .then(() =>
-            reader
-              .select({
-                key: features.key,
-                title: features.title,
-                description: features.description,
-              })
-              .from(features)
-              .where(eq(features.projectId, project.id)),
-          )
-          .catch(() => []),
-      ]);
+    const runQueries = async () => {
+      const ans = await reader
+        .select({ value: answers.value })
+        .from(answers)
+        .innerJoin(questions, eq(answers.questionId, questions.id))
+        .where(eq(questions.projectId, project.id));
+      const feat = await reader
+        .select({
+          key: features.key,
+          title: features.title,
+          description: features.description,
+        })
+        .from(features)
+        .where(eq(features.projectId, project.id));
       answerRowsRaw = Array.isArray(ans) ? ans : [];
       featureRowsRaw = Array.isArray(feat) ? feat : [];
-    } catch {
-      answerRowsRaw = [];
-      featureRowsRaw = [];
+    };
+
+    if (swallowErrors) {
+      try {
+        await runQueries();
+      } catch {
+        answerRowsRaw = [];
+        featureRowsRaw = [];
+      }
+    } else {
+      await runQueries();
     }
   }
 
@@ -94,7 +94,7 @@ export async function resolveProjectAuthPolicyTx(
   tx: DbTransaction,
   project: ProjectAuthPolicySource,
 ): Promise<ProjectAuthPolicy> {
-  return resolveAuthPolicyWithReader(tx, project);
+  return resolveAuthPolicyWithReader(tx, project, { swallowErrors: false });
 }
 
 export async function resolveProjectAuthPolicyFromProject(
@@ -106,7 +106,7 @@ export async function resolveProjectAuthPolicyFromProject(
   } catch {
     reader = null;
   }
-  return resolveAuthPolicyWithReader(reader, project);
+  return resolveAuthPolicyWithReader(reader, project, { swallowErrors: true });
 }
 
 export async function resolveProjectAuthPolicyForProject(

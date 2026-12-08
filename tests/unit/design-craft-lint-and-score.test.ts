@@ -274,5 +274,43 @@ describe("DesignKit Craft Contract — Surface Modes, L33–L38, Hard Gate, & Cr
     expect(opRes.warnings.some((w) => w.rule === "L22")).toBe(false);
     expect(opRes.warnings.some((w) => w.rule === "L18")).toBe(false);
     expect(opRes.warnings.some((w) => w.rule === "L25")).toBe(false);
+
+    const highScoreWithP0 = computeCraftScore({
+      errors: [
+        { rule: "L18", message: "fake btn", count: 1, hint: "fix", priority: "P0" },
+      ],
+      warnings: [],
+      surfaceMode: "persuade",
+    });
+    expect(highScoreWithP0.score).toBe(75);
+    expect(highScoreWithP0.grade).toBe("D");
+
+    const orderClean = sanitizeDesignHtml(`
+      <main>
+        <h1>Daftar Order #1 dan Batch #1</h1>
+        <p>Audit catatan kepatuhan HIPAA dan SOC 2 untuk rekam operasional internal.</p>
+        <div class="btn-group">
+          <button type="button" class="nb-btn">Simpan Order</button>
+        </div>
+        <label class="nb-check"><input type="checkbox" /> Tandai selesai</label>
+        <div data-state="empty">Belum ada data baru.</div>
+      </main>
+    `);
+    const orderRes = lintDesignPage({
+      html: orderClean.html,
+      cssText: orderClean.cssText,
+      sharedCss: `
+        .nb-btn:hover { opacity: 0.9; }
+        @media (prefers-reduced-motion: reduce) { * { animation: none; } }
+      `,
+      visibleText: orderClean.visibleText,
+      plannedStates: ["empty"],
+      platform: "web",
+      uiStyle: "neo-brutalism",
+      surfaceMode: "operate",
+      sanitized: orderClean.sanitized,
+    });
+    expect(orderRes.errors).toEqual([]);
+    expect(orderRes.warnings.some((w) => w.rule === "L22")).toBe(false);
   });
 });

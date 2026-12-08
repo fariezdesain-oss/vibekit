@@ -19,7 +19,6 @@ import { useDesignCommentAnchor } from "@/components/design/workspace/useDesignC
 import { useDesignIncrementalSync } from "@/components/design/workspace/useDesignIncrementalSync";
 import { useDesignSetupDraft } from "@/components/design/workspace/useDesignSetupDraft";
 import { useDesignWorkspaceActions } from "@/components/design/workspace/useDesignWorkspaceActions";
-import { SessionExpiredModal } from "@/components/layout/SessionExpiredModal";
 import { WaitingAgentBanner } from "@/components/layout/WaitingAgentBanner";
 import { Button } from "@/components/ui/button";
 import {
@@ -41,10 +40,18 @@ import type { DesignFoundationSeed } from "@/design/foundations/catalog";
 import type { DummyActionPayload } from "@/design/inspector-helpers";
 import {
   CUSTOM_DESIGN_UI_STYLE_SLUG,
+  isCustomDesignUiStyle,
   type DesignUiStyleSelection,
 } from "@/design/styles/catalog";
 import { serializeProjectToTemplatePack } from "@/design/templates/packs";
 import type { DesignPageViewItem } from "@/design/types";
+import {
+  AppFetchError,
+  DEFAULT_MUTATION_TIMEOUT_MS,
+  fetchAppApi,
+  readApiErrorMessage,
+  subscribeSessionRecovered,
+} from "@/lib/http-client";
 import type {
   DesignPlatform,
   DesignProjectStatus,
@@ -197,6 +204,14 @@ export function DesignWorkspace({
     onActionError: setActionError,
   });
 
+  useEffect(() => {
+    const syncRef = sync;
+    return subscribeSessionRecovered(() => {
+      syncRef.retryNow();
+      router.refresh();
+    });
+  }, [router, sync]);
+
   const setup = useDesignSetupDraft({
     projectId,
     foundationSlug: foundationSlug ?? null,
@@ -290,6 +305,7 @@ export function DesignWorkspace({
     setupEditorOpen: setup.setupEditorOpen,
     styleRefOpen,
     patternEditorOpen: setup.patternEditorOpen,
+    hasBlockingModal: reopenModalOpen || mediaEditorOpen || templateEditorOpen,
     onClosePatternEditor: () => setup.setPatternEditorOpen(false),
     onSetPlatformFilterAll: handleSetPlatformFilterAll,
     onClearCommentAndDummyOnToolChange: handleClearOnToolChange,
@@ -383,10 +399,20 @@ export function DesignWorkspace({
 
   async function handleApplyWorkspaceTemplatePack(
     pack: DesignTemplatePackPayload,
-  ) {
+  ): Promise<boolean> {
     setBusy(true);
     setActionError(null);
     try {
+      const targetIsCustom = canEditSetup
+        ? isCustomDesignUiStyle(pack.uiStyle ?? "custom")
+        : isCustomDesignUiStyle(uiStyle);
+      const effectiveSandboxMode = targetIsCustom
+        ? (pack.sandboxMode ?? "standard")
+        : "standard";
+      const effectiveSandboxDeps =
+        targetIsCustom && pack.sandboxDependencies
+          ? pack.sandboxDependencies
+          : undefined;
       const nextOverride: DesignTokensOverride = {
         ...(tokensOverride ?? {}),
         enabledPlugins: pack.enabledPlugins ?? [],
@@ -396,8 +422,8 @@ export function DesignWorkspace({
         typography: pack.typography ?? undefined,
         sharedCss: pack.sharedCss ?? undefined,
         templatePackId: pack.slug ?? undefined,
-        sandboxMode: pack.sandboxMode ?? "standard",
-        sandboxDependencies: pack.sandboxDependencies ?? undefined,
+        sandboxMode: effectiveSandboxMode,
+        sandboxDependencies: effectiveSandboxDeps,
         ...(!pack.foundationSlug && pack.customPalette
           ? { customPalette: pack.customPalette }
           : {}),
@@ -408,7 +434,7 @@ export function DesignWorkspace({
           customPalette: Boolean(pack.foundationSlug) || !pack.customPalette,
           typography: !pack.typography,
           sharedCss: !pack.sharedCss,
-          sandboxDependencies: !pack.sandboxDependencies,
+          sandboxDependencies: !effectiveSandboxDeps,
         },
       };
       if (canEditSetup) {
@@ -418,64 +444,82 @@ export function DesignWorkspace({
           payload.user_brief = pack.userBrief;
         }
       }
-      const res = await fetch(`/api/designkit/projects/${projectId}`, {
-        method: "PATCH",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(payload),
-      });
+      const res = await fetchAppApi(
+        `/api/designkit/projects/${projectId}`,
+        {
+          method: "PATCH",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(payload),
+        },
+        DEFAULT_MUTATION_TIMEOUT_MS,
+      );
       if (!res.ok) {
-        const json = (await res.json().catch(() => null)) as {
-          error?: { message?: string };
-        } | null;
         setActionError(
-          json?.error?.message ?? "Gagal menerapkan Template Pack ke proyek.",
+          res.status === 401
+            ? "Sesi login Anda telah berakhir. Silakan masuk kembali."
+            : await readApiErrorMessage(res, "Gagal menerapkan Template Pack ke proyek."),
         );
-        return;
+        return false;
       }
       setTemplateEditorOpen(false);
       router.refresh();
-    } catch {
-      setActionError("Koneksi terganggu saat menerapkan Template Pack.");
+      return true;
+    } catch (err) {
+      setActionError(
+        err instanceof AppFetchError && err.kind === "timeout"
+          ? "Permintaan ke server melebihi batas waktu. Coba lagi."
+          : "Koneksi terganggu saat menerapkan Template Pack.",
+      );
+      return false;
     } finally {
       setBusy(false);
     }
   }
 
-  async function handleDetachWorkspaceTemplatePack() {
+  async function handleDetachWorkspaceTemplatePack(): Promise<boolean> {
     setBusy(true);
     setActionError(null);
     try {
-      const res = await fetch(`/api/designkit/projects/${projectId}`, {
-        method: "PATCH",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          tokens_override: {
-            enabledPlugins: [],
-            sandboxMode: "standard",
-          },
-          clear_tokens: {
-            templatePackId: true,
-            customPalette: true,
-            typography: true,
-            sharedCss: true,
-            enabledPlugins: true,
-            sandboxDependencies: true,
-          },
-        }),
-      });
+      const res = await fetchAppApi(
+        `/api/designkit/projects/${projectId}`,
+        {
+          method: "PATCH",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            tokens_override: {
+              enabledPlugins: [],
+              sandboxMode: "standard",
+            },
+            clear_tokens: {
+              templatePackId: true,
+              customPalette: true,
+              typography: true,
+              sharedCss: true,
+              enabledPlugins: true,
+              sandboxDependencies: true,
+            },
+          }),
+        },
+        DEFAULT_MUTATION_TIMEOUT_MS,
+      );
       if (!res.ok) {
-        const json = (await res.json().catch(() => null)) as {
-          error?: { message?: string };
-        } | null;
         setActionError(
-          json?.error?.message ?? "Gagal mencopot Template Pack dari proyek.",
+          res.status === 401
+            ? "Sesi login Anda telah berakhir. Silakan masuk kembali."
+            : await readApiErrorMessage(res, "Gagal mencopot Template Pack dari proyek."),
         );
-        return;
+        return false;
       }
       setTemplateEditorOpen(false);
       router.refresh();
-    } catch {
-      setActionError("Koneksi terganggu saat mencopot Template Pack.");
+      return true;
+    } catch (err) {
+      setActionError(
+        err instanceof AppFetchError && err.kind === "timeout"
+          ? "Permintaan ke server melebihi batas waktu. Coba lagi."
+          : "Koneksi terganggu saat mencopot Template Pack.",
+      );
+      return false;
     } finally {
       setBusy(false);
     }
@@ -483,16 +527,6 @@ export function DesignWorkspace({
 
   return (
     <main className="mx-auto flex w-full max-w-7xl flex-1 flex-col gap-3 sm:gap-5 px-2.5 py-2.5 sm:px-4 sm:py-5">
-      {!canvasFullscreen && (
-        <SessionExpiredModal
-          open={sync.connectionState === "session_expired"}
-          currentPath={`/designkit/p/${projectId}`}
-          onRecovered={() => {
-            sync.retryNow();
-            router.refresh();
-          }}
-        />
-      )}
       <WaitingAgentBanner
         projectId={projectId}
         status={sync.turnState.bannerStatus}
@@ -657,8 +691,8 @@ export function DesignWorkspace({
             activePackSlug={tokensOverride?.templatePackId ?? null}
             disabled={busy}
             canExportCurrent
-            onApplyPack={(pack) => void handleApplyWorkspaceTemplatePack(pack)}
-            onDetachPack={() => void handleDetachWorkspaceTemplatePack()}
+            onApplyPack={(pack) => handleApplyWorkspaceTemplatePack(pack)}
+            onDetachPack={() => handleDetachWorkspaceTemplatePack()}
             onBuildCurrentPackPayload={(name) =>
               serializeProjectToTemplatePack({
                 name,

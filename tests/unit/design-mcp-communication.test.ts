@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import {
+  designCommentAttachments,
   designComments,
   designPages,
   designProjects,
@@ -735,5 +736,122 @@ describe("DesignKit MCP communication fixes (Option A)", () => {
     expect(workBriefRefs?.find((r) => r.filename === "catatan-kasir.md")?.text_content).toBe(
       "# Aturan\nTombol bayar wajib di atas.",
     );
+  });
+
+  it("exposes has_sandbox_code and sandbox_code in get_next_design_work revise payload", async () => {
+    const sampleTsx =
+      'import React from "react";\nexport default function Studio(){ return <main><h1>Studio</h1></main>; }';
+    const ctx: McpToolExecutionContext = {
+      auth: { tokenId: "t1", userId: "user-1", scopedProjectId: null },
+      appBaseUrl: "http://localhost:3000",
+      deps: { authenticate: vi.fn(), listProjects: vi.fn() },
+    };
+
+    mockResolveFoundation.mockResolvedValueOnce(null);
+    mockGetStructure.mockResolvedValueOnce({ features: [] });
+    mockListPrd.mockResolvedValueOnce({ sections: [] });
+    mockGetSummary.mockResolvedValueOnce({
+      project: { id: "11111111-1111-4111-8111-111111111111", title: "Studio 3D", language: "id" },
+      design: {
+        status: "building",
+        platform: "web",
+        foundationSlug: null,
+        uiStyle: "custom",
+        tokensOverride: { sandboxMode: "open_sandbox" },
+      },
+      pages: [
+        {
+          id: "page-1",
+          key: "studio",
+          title: "Studio",
+          route: "/studio",
+          platform: "web",
+          status: "revising",
+          hasSandboxCode: true,
+        },
+      ],
+    });
+    mockSelect.mockImplementation((cols?: Record<string, unknown>) => ({
+      from: (table: unknown) => ({
+        where: () => {
+          if (table === projects) {
+            return { limit: async () => [{ id: "11111111-1111-4111-8111-111111111111", title: "Studio 3D", language: "id" }] };
+          }
+          if (table === designProjects) {
+            return { limit: async () => [{ id: "dp-1", status: "building" }] };
+          }
+          if (table === designCommentAttachments) {
+            return {
+              orderBy: async () => [],
+            };
+          }
+          if (table === designComments && cols && "batchId" in cols) {
+            return Promise.resolve([]);
+          }
+          if (table === designComments) {
+            return {
+              orderBy: async () => [
+                {
+                  id: "c-1",
+                  pageId: "page-1",
+                  batchId: null,
+                  vkId: "sb1",
+                  tag: "button",
+                  textSnippet: "Klik",
+                  text: "Ubah warna tombol",
+                  fromVersion: 1,
+                },
+              ],
+            };
+          }
+          return Promise.resolve([]);
+        },
+      }),
+    }));
+    mockExecute.mockResolvedValueOnce({ rows: [{ id: "page-1", work_type: "revise" }] });
+    mockUpdate.mockImplementation(() => ({
+      set: () => ({
+        where: () => ({
+          returning: async () => [
+            {
+              id: "page-1",
+              key: "studio",
+              title: "Studio",
+              purpose: "Halaman utama",
+              route: "/studio",
+              featureKeys: [],
+              sections: ["Hero"],
+              states: [],
+              notes: null,
+              version: 1,
+              html: "<main><h1>Studio</h1></main>",
+              sandboxCode: sampleTsx,
+            },
+          ],
+        }),
+      }),
+    }));
+    mockInsert.mockImplementation(() => ({
+      values: () => ({ returning: async () => [{ id: "ev-1" }] }),
+    }));
+
+    const res = await getNextDesignWorkTool.execute(
+      { project_id: "11111111-1111-4111-8111-111111111111" },
+      ctx,
+    );
+    expect(res.isError).not.toBe(true);
+    const pagePayload = (
+      res.structuredContent as {
+        data?: {
+          work?: {
+            type?: string;
+            page?: { has_sandbox_code?: boolean; sandbox_code?: string };
+          };
+        };
+      }
+    )?.data?.work;
+    expect(pagePayload?.type).toBe("revise");
+    expect(pagePayload?.page?.has_sandbox_code).toBe(true);
+    expect(pagePayload?.page?.sandbox_code).toBe(sampleTsx);
   });
 });

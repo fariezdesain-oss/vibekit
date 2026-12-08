@@ -7,7 +7,7 @@ import { requireSession } from "@/lib/auth";
 const formatSchema = z.enum(["agents", "claude", "gemini"]).default("agents");
 
 export async function GET(request: Request) {
-  const session = await requireSession();
+  const session = await requireSession({ disableCookieCache: true });
   if (!session) {
     return apiError("UNAUTHORIZED", "Silakan masuk terlebih dahulu.", 401);
   }

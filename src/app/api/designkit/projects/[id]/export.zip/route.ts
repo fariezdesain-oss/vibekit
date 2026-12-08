@@ -18,7 +18,7 @@ export async function GET(
   _request: Request,
   context: { params: Promise<{ id: string }> },
 ) {
-  const session = await requireSession();
+  const session = await requireSession({ disableCookieCache: true });
   if (!session) return apiError("UNAUTHORIZED", "Silakan masuk terlebih dahulu.", 401);
 
   const rate = await checkRateLimit(`designkit-export:${session.user.id}`, {
@@ -41,7 +41,9 @@ export async function GET(
   const { id } = await context.params;
   if (!isValidUuid(id)) return apiError("VALIDATION_FAILED", "ID project tidak valid.", 400);
 
-  const summary = await getDesignProjectSummaryForUser(session.user.id, id);
+  const summary = await getDesignProjectSummaryForUser(session.user.id, id, {
+    includeSandboxCode: true,
+  });
   if (!summary || !summary.design) {
     return apiError("NOT_FOUND", "Desain tidak ditemukan.", 404);
   }
@@ -110,6 +112,10 @@ export async function GET(
       summary.design.tokensOverride?.backgroundPatternCombo,
     pageBackgroundPatterns:
       summary.design.tokensOverride?.pageBackgroundPatterns,
+    pageSurfaceModes: summary.design.tokensOverride?.pageSurfaceModes,
+    designRead: summary.design.tokensOverride?.designRead,
+    sandboxMode: summary.design.tokensOverride?.sandboxMode,
+    sandboxDependencies: summary.design.tokensOverride?.sandboxDependencies,
     hasPrimaryOverride: Boolean(summary.design.tokensOverride?.primary),
     sharedCss: summary.design.tokensOverride?.sharedCss ?? null,
     enabledPlugins,

@@ -177,10 +177,11 @@ export async function addDesignMediaAssetTx(params: {
       ).map((r) => r.slug),
     );
 
+    const slugBase = params.slug.slice(0, 42).replace(/-+$/, "") || "media";
     let uniqueSlug = params.slug;
     let suffix = 2;
     while (existingSlugs.has(uniqueSlug)) {
-      uniqueSlug = `${params.slug.slice(0, 42)}-${suffix}`;
+      uniqueSlug = `${slugBase}-${suffix}`;
       suffix += 1;
     }
 

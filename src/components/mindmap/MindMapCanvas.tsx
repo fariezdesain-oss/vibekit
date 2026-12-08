@@ -10,7 +10,7 @@ import {
 import "@xyflow/react/dist/style.css";
 import { ArrowRight, CheckSquare, List, Plus, Save } from "lucide-react";
 import { useRouter } from "next/navigation";
-import { useCallback, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { KanbanTaskItem } from "@/components/kanban/TaskCard";
 import { WaitingAgentBanner } from "@/components/layout/WaitingAgentBanner";
 import { Button } from "@/components/ui/button";
@@ -143,6 +143,13 @@ export function MindMapCanvas({
   const [saving, setSaving] = useState(false);
   const [saveMessage, setSaveMessage] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const navTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (navTimerRef.current) clearTimeout(navTimerRef.current);
+    };
+  }, []);
   const [prevInitialStructureUpdated, setPrevInitialStructureUpdated] = useState(
     initialStructureUpdated,
   );
@@ -446,6 +453,11 @@ export function MindMapCanvas({
         }
         setStructureApprovedLocal(true);
         navigating = true;
+        if (navTimerRef.current) clearTimeout(navTimerRef.current);
+        navTimerRef.current = setTimeout(() => {
+          navTimerRef.current = null;
+          setApprovingPrd(false);
+        }, 10_000);
         startNavigation(targetPath);
         router.push(targetPath);
         router.refresh();
@@ -464,6 +476,11 @@ export function MindMapCanvas({
       return;
     }
     setApprovingPrd(true);
+    if (navTimerRef.current) clearTimeout(navTimerRef.current);
+    navTimerRef.current = setTimeout(() => {
+      navTimerRef.current = null;
+      setApprovingPrd(false);
+    }, 10_000);
     startNavigation(targetPath);
     router.push(targetPath);
     router.refresh();
@@ -666,6 +683,7 @@ export function MindMapCanvas({
 
       {selectedFeature && selectedIndex >= 0 && (
         <FeatureEditDrawer
+          key={selectedFeature.key}
           feature={selectedFeature}
           index={selectedIndex}
           totalFeatures={features.length}

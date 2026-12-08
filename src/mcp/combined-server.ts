@@ -1,4 +1,5 @@
 import type { Server } from "@modelcontextprotocol/sdk/server/index.js";
+import { BETTER_AUTH_GUIDE_URI } from "@/core/auth-blueprint";
 import {
   listDesignKitResourceTemplates,
   readDesignKitResource,
@@ -53,38 +54,45 @@ export function createCombinedMcpServer(ctx: McpToolExecutionContext): Server {
         const visibleProjects = scopedId
           ? projects.filter((p) => p.id.toLowerCase() === scopedId)
           : projects;
-        return visibleProjects.flatMap((p) => {
-          const entries = [
-            {
-              uri: `vibekit://project/${p.id}/prd`,
-              name: `${p.title} - PRD`,
-              mimeType: "text/markdown",
-            },
-            {
-              uri: `vibekit://project/${p.id}/structure`,
-              name: `${p.title} - Struktur Fitur`,
-              mimeType: "application/json",
-            },
-            {
-              uri: `vibekit://project/${p.id}/tasks`,
-              name: `${p.title} - Daftar Task`,
-              mimeType: "application/json",
-            },
-            {
-              uri: `vibekit://project/${p.id}/attachments`,
-              name: `${p.title} - Lampiran Ide`,
-              mimeType: "application/json",
-            },
-          ];
-          if (!designProjectIds || designProjectIds.has(p.id.toLowerCase())) {
-            entries.push({
-              uri: `vibekit://project/${p.id}/design-md`,
-              name: `${p.title} - DESIGN.md`,
-              mimeType: "text/markdown",
-            });
-          }
-          return entries;
-        });
+        return [
+          ...visibleProjects.flatMap((p) => {
+            const entries = [
+              {
+                uri: `vibekit://project/${p.id}/prd`,
+                name: `${p.title} - PRD`,
+                mimeType: "text/markdown",
+              },
+              {
+                uri: `vibekit://project/${p.id}/structure`,
+                name: `${p.title} - Struktur Fitur`,
+                mimeType: "application/json",
+              },
+              {
+                uri: `vibekit://project/${p.id}/tasks`,
+                name: `${p.title} - Daftar Task`,
+                mimeType: "application/json",
+              },
+              {
+                uri: `vibekit://project/${p.id}/attachments`,
+                name: `${p.title} - Lampiran Ide`,
+                mimeType: "application/json",
+              },
+            ];
+            if (!designProjectIds || designProjectIds.has(p.id.toLowerCase())) {
+              entries.push({
+                uri: `vibekit://project/${p.id}/design-md`,
+                name: `${p.title} - DESIGN.md`,
+                mimeType: "text/markdown",
+              });
+            }
+            return entries;
+          }),
+          {
+            uri: BETTER_AUTH_GUIDE_URI,
+            name: "Better Auth Official Blueprint",
+            mimeType: "text/markdown",
+          },
+        ];
       },
       listResourceTemplates: () => {
         const merged = [

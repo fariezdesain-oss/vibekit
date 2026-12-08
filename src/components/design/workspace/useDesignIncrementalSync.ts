@@ -230,6 +230,7 @@ export function useDesignIncrementalSync(params: {
                 position: number;
                 status: DesignPageViewItem["status"];
                 version: number;
+                hasSandboxCode?: boolean;
                 lint: DesignPageViewItem["lint"];
                 claimedAt?: string | null;
                 updatedAt?: string | null;
@@ -299,6 +300,7 @@ export function useDesignIncrementalSync(params: {
               position: fetched.page.position,
               status: fetched.page.status,
               version: fetched.page.version,
+              hasSandboxCode: fetched.page.hasSandboxCode ?? p.hasSandboxCode,
               lint: fetched.page.lint,
               openComments:
                 typeof fetched.openComments === "number"

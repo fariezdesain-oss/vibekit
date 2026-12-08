@@ -283,24 +283,32 @@ export function buildTaskUiImplementationRules(params: {
   const isWeb =
     params.designPlatform !== "mobile" &&
     (params.platforms.length === 0 || platformsIncludesWeb(params.platforms));
+  const isMobile =
+    params.designPlatform === "mobile" ||
+    params.designPlatform === "both" ||
+    params.platforms.some((p) => p.toLowerCase().includes("mobile"));
 
   if (isWeb) {
     const primitivesList = REQUIRED_MOTION_PRIMITIVES.join(", ");
+    const pkgs =
+      params.motionPackages.length > 0
+        ? params.motionPackages.join(" + ")
+        : "gsap + motion + lenis";
     if (params.isCustomStyle) {
       rules.push(
         isEn
-          ? `Web UI & Motion Standard (Mode Bebas / Figma-grade, effect_level="${params.effectLevel}"): build with React Functional Components + TypeScript, Tailwind CSS, 'lucide-react' icons, and shadcn/ui-style components faithfully matching DESIGN.md. Wire gsap + motion + lenis via ${primitivesList} per ${MOTION_BLUEPRINT_RESOURCE_URI} (GSAP + ScrollTrigger word-by-word heading reveals, motion/react whileInView + whileHover on every card/component including micro-hover in calm mode, Lenis smooth scroll when enabled, respecting prefers-reduced-motion; never rely on static data-vk-* attributes alone or root document.querySelectorAll).`
-          : `Standar Implementasi UI & Motion Web (Mode Bebas / Setara Figma, effect_level="${params.effectLevel}"): gunakan React Functional Components + TypeScript, Tailwind CSS, ikon 'lucide-react', dan komponen bersih bergaya shadcn/ui yang setia pada DESIGN.md. Pasang stack terpadu gsap + motion + lenis lewat primitif ${primitivesList} sesuai blueprint ${MOTION_BLUEPRINT_RESOURCE_URI} (GSAP + ScrollTrigger judul per kata, motion/react whileInView + whileHover pada setiap card/komponen termasuk micro-hover pada mode calm, Lenis smooth scroll bila aktif, hormati prefers-reduced-motion; jangan hanya menempel atribut data-vk-* statis atau document.querySelectorAll satu kali).`,
+          ? `Web UI & Motion Standard (Mode Bebas / Figma-grade, effect_level="${params.effectLevel}"): build with React Functional Components + TypeScript, Tailwind CSS, 'lucide-react' icons, and shadcn/ui-style components faithfully matching DESIGN.md. Wire ${pkgs} via ${primitivesList} per ${MOTION_BLUEPRINT_RESOURCE_URI} (GSAP + ScrollTrigger word-by-word heading reveals, motion/react whileInView + whileHover on every card/component including micro-hover in calm mode, Lenis smooth scroll when enabled, respecting prefers-reduced-motion; never rely on static data-vk-* attributes alone or root document.querySelectorAll).`
+          : `Standar Implementasi UI & Motion Web (Mode Bebas / Setara Figma, effect_level="${params.effectLevel}"): gunakan React Functional Components + TypeScript, Tailwind CSS, ikon 'lucide-react', dan komponen bersih bergaya shadcn/ui yang setia pada DESIGN.md. Pasang stack terpadu ${pkgs} lewat primitif ${primitivesList} sesuai blueprint ${MOTION_BLUEPRINT_RESOURCE_URI} (GSAP + ScrollTrigger judul per kata, motion/react whileInView + whileHover pada setiap card/komponen termasuk micro-hover pada mode calm, Lenis smooth scroll bila aktif, hormati prefers-reduced-motion; jangan hanya menempel atribut data-vk-* statis atau document.querySelectorAll satu kali).`,
       );
     } else {
-      const pkgs = params.motionPackages.join(" + ");
       rules.push(
         isEn
           ? `Web UI & Motion Standard (${params.styleName} Style Kit, effect_level="${params.effectLevel}"): install and wire ${pkgs} via ${primitivesList} per ${MOTION_BLUEPRINT_RESOURCE_URI} according to context.design.motion_stack.profile (scroll words reveal with GSAP ScrollTrigger, card/button whileInView & hover/press with Motion including micro-hover in calm mode, smooth scroll with Lenis when enabled, respecting prefers-reduced-motion). Preserve authentic ${params.styleName} Style DNA (borders, hard/soft shadows, radius, typography, pattern_css, motion_css) at Figma-grade production quality — do NOT replace Style Kit aesthetics with default shadcn/ui rounded styling.`
           : `Standar UI & Motion Web (Gaya ${params.styleName}, effect_level="${params.effectLevel}"): pasang dan aktifkan ${pkgs} lewat primitif ${primitivesList} sesuai blueprint ${MOTION_BLUEPRINT_RESOURCE_URI} dan parameter context.design.motion_stack.profile (reveal judul per kata GSAP ScrollTrigger, whileInView & hover/press setiap card/komponen Motion termasuk micro-hover pada mode calm, smooth scroll Lenis bila aktif, hormati prefers-reduced-motion). Pertahankan Style DNA asli ${params.styleName} (border, shadow khas, radius, typography, pattern_css, motion_css) setara kualitas Figma — JANGAN menimpa estetika kit dengan styling bawaan shadcn/ui.`,
       );
     }
-  } else if (params.designPlatform === "mobile") {
+  }
+  if (isMobile) {
     rules.push(
       isEn
         ? "Mobile UI & Motion Standard: translate --vk-* tokens, typography, section order, and style motion timing into React Native / Expo components and native transitions (e.g. Reanimated / Animated, respecting reduced motion)."

@@ -21,6 +21,7 @@ export const getDesignPageTool: McpToolDefinition<typeof getDesignPageSchema> = 
     const summary = await getDesignProjectSummaryForUser(
       ctx.auth.userId,
       input.project_id,
+      { includeHtml: false },
     );
     if (!summary) {
       return formatMcpError({
@@ -87,6 +88,8 @@ export const getDesignPageTool: McpToolDefinition<typeof getDesignPageSchema> = 
           states: data.page.states,
         },
         html: data.html,
+        has_sandbox_code: Boolean(data.sandboxCode),
+        ...(data.sandboxCode ? { sandbox_code: data.sandboxCode } : {}),
         version: data.version,
         lint: data.lint,
       },

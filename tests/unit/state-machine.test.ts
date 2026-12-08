@@ -180,6 +180,10 @@ describe("Project state machine", () => {
   });
 
   it("fails closed for unknown tool names in assertAllowedStageForTool", () => {
+    expect(assertAllowedStageForTool("prd", "create_tasks").allowed).toBe(false);
+    expect(assertAllowedStageForTool("tasks", "get_next_task").allowed).toBe(false);
+    expect(assertAllowedStageForTool("tasks", "complete_task").allowed).toBe(false);
+    expect(assertAllowedStageForTool("tasks", "fail_task").allowed).toBe(false);
     const res = assertAllowedStageForTool("implementation", "unknown_tool_xyz");
     expect(res.allowed).toBe(false);
     if (!res.allowed) {

@@ -21,6 +21,7 @@ export const saveDesignNotesTool: McpToolDefinition<
     const summary = await getDesignProjectSummaryForUser(
       ctx.auth.userId,
       input.project_id,
+      { includeHtml: false },
     );
     if (!summary) {
       return formatMcpError({

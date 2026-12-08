@@ -2,11 +2,17 @@
 
 import { LogOut, Trash2 } from "lucide-react";
 import { useRouter } from "next/navigation";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { authClient } from "@/lib/auth-client";
+import {
+  AppFetchError,
+  DEFAULT_MUTATION_TIMEOUT_MS,
+  fetchAppApi,
+  readApiErrorMessage,
+} from "@/lib/http-client";
 import { startNavigation } from "@/lib/navigation-progress";
 
 interface SettingsPanelProps {
@@ -20,6 +26,13 @@ export function SettingsPanel({ name, email }: SettingsPanelProps) {
   const [signingOut, setSigningOut] = useState(false);
   const [deleting, setDeleting] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const navTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (navTimerRef.current) clearTimeout(navTimerRef.current);
+    };
+  }, []);
 
   async function handleSignOut() {
     if (signingOut || deleting) {
@@ -35,6 +48,11 @@ export function SettingsPanel({ name, email }: SettingsPanelProps) {
         return;
       }
       navigating = true;
+      if (navTimerRef.current) clearTimeout(navTimerRef.current);
+      navTimerRef.current = setTimeout(() => {
+        navTimerRef.current = null;
+        setSigningOut(false);
+      }, 10_000);
       startNavigation("/login");
       router.push("/login");
       router.refresh();
@@ -48,6 +66,9 @@ export function SettingsPanel({ name, email }: SettingsPanelProps) {
   }
 
   async function handleDeleteAccount() {
+    if (signingOut || deleting) {
+      return;
+    }
     if (confirmText !== "HAPUS") {
       setError('Ketik "HAPUS" untuk mengonfirmasi penghapusan akun.');
       return;
@@ -57,9 +78,17 @@ export function SettingsPanel({ name, email }: SettingsPanelProps) {
     setError(null);
     let navigating = false;
     try {
-      const res = await fetch("/api/app/account", { method: "DELETE" });
+      const res = await fetchAppApi(
+        "/api/app/account",
+        { method: "DELETE" },
+        DEFAULT_MUTATION_TIMEOUT_MS,
+      );
       if (!res.ok) {
-        setError("Gagal menghapus akun. Silakan coba lagi.");
+        setError(
+          res.status === 401
+            ? "Sesi login Anda telah berakhir. Silakan masuk kembali."
+            : await readApiErrorMessage(res, "Gagal menghapus akun. Silakan coba lagi."),
+        );
         return;
       }
       try {
@@ -68,11 +97,20 @@ export function SettingsPanel({ name, email }: SettingsPanelProps) {
         // Akun dan sesi sudah dihapus di server; lanjutkan redirect.
       }
       navigating = true;
+      if (navTimerRef.current) clearTimeout(navTimerRef.current);
+      navTimerRef.current = setTimeout(() => {
+        navTimerRef.current = null;
+        setDeleting(false);
+      }, 10_000);
       startNavigation("/");
       router.push("/");
       router.refresh();
-    } catch {
-      setError("Terjadi kesalahan jaringan saat menghapus akun.");
+    } catch (err) {
+      setError(
+        err instanceof AppFetchError && err.kind === "timeout"
+          ? "Permintaan ke server melebihi batas waktu. Coba lagi."
+          : "Terjadi kesalahan jaringan saat menghapus akun.",
+      );
     } finally {
       if (!navigating) {
         setDeleting(false);

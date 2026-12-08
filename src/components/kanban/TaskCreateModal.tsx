@@ -1,12 +1,16 @@
 "use client";
 
 import { X } from "lucide-react";
-import { useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { parseBoundaryLines } from "@/core/structure-validator";
+import {
+  getDialogFocusableElements,
+  trapDialogTabKey,
+} from "@/design/focus-helpers";
 import {
   AppFetchError,
   DEFAULT_MUTATION_TIMEOUT_MS,
@@ -47,6 +51,40 @@ export function TaskCreateModal({
   const [outOfScopeText, setOutOfScopeText] = useState("");
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const dialogRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    const prevFocus =
+      document.activeElement instanceof HTMLElement
+        ? document.activeElement
+        : null;
+    const rafId = window.requestAnimationFrame(() => {
+      const el = dialogRef.current;
+      if (!el) return;
+      const focusables = getDialogFocusableElements(el);
+      if (focusables.length > 0) {
+        focusables[0]!.focus();
+      } else {
+        el.focus();
+      }
+    });
+
+    function onKeyDown(e: KeyboardEvent) {
+      if (e.key === "Tab") {
+        trapDialogTabKey(dialogRef.current, e);
+        return;
+      }
+      if (e.key === "Escape") {
+        onClose();
+      }
+    }
+    window.addEventListener("keydown", onKeyDown);
+    return () => {
+      window.cancelAnimationFrame(rafId);
+      window.removeEventListener("keydown", onKeyDown);
+      prevFocus?.focus();
+    };
+  }, [onClose]);
 
   async function handleSubmit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
@@ -96,10 +134,19 @@ export function TaskCreateModal({
   }
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4">
+    <div
+      ref={dialogRef}
+      tabIndex={-1}
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="task-create-modal-title"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4"
+    >
       <Card className="w-full max-w-lg p-5">
         <div className="mb-4 flex items-center justify-between">
-          <h2 className="text-base font-semibold">Tambah Task Manual</h2>
+          <h2 id="task-create-modal-title" className="text-base font-semibold">
+            Tambah Task Manual
+          </h2>
           <button
             type="button"
             onClick={onClose}
@@ -253,7 +300,7 @@ export function TaskCreateModal({
           {error && <p className="text-xs text-danger">{error}</p>}
 
           <div className="flex justify-end gap-2 pt-2">
-            <Button variant="ghost" onClick={onClose}>
+            <Button type="button" variant="ghost" onClick={onClose}>
               Batal
             </Button>
             <Button

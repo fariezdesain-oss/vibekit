@@ -326,6 +326,9 @@ export function useDesignSetupDraft(params: {
         foundation_slug: draftFoundationSlug,
         ui_style: draftUiStyle,
         tokens_override: nextOverride,
+        ...( !isCustomDesignUiStyle(draftUiStyle) || !parsedDeps
+          ? { clear_tokens: { sandboxDependencies: true } }
+          : {} ),
       },
       "Gagal memperbarui Palet Warna, Gaya UI/UX, dan Pola Latar.",
     );
@@ -373,10 +376,21 @@ export function useDesignSetupDraft(params: {
           }
         : {}),
     };
+    const clearPatterns = Boolean(tokensOverride?.pageBackgroundPatterns);
     const ok = await patchDesignSetup(
       {
         foundation_slug: draftFoundationSlug,
         tokens_override: nextOverride,
+        ...( (isCustomDesignUiStyle(uiStyle) && !parsedDeps) || clearPatterns
+          ? {
+              clear_tokens: {
+                ...(isCustomDesignUiStyle(uiStyle) && !parsedDeps
+                  ? { sandboxDependencies: true }
+                  : {}),
+                ...(clearPatterns ? { pageBackgroundPatterns: true } : {}),
+              },
+            }
+          : {} ),
       },
       "Gagal memperbarui Palet Warna dan Tema proyek.",
     );

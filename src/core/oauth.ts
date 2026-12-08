@@ -359,6 +359,7 @@ export function isValidCimdClientId(rawClientId: string): boolean {
     !host ||
     !host.includes(".") ||
     host.includes(":") ||
+    /^\d{1,3}(?:\.\d{1,3}){3}$/.test(host) ||
     isLoopbackHostname(host) ||
     host.endsWith(".local") ||
     host.endsWith(".internal") ||
@@ -402,6 +403,20 @@ function getTrustedOAuthHosts(): Set<string> {
       .map((item) => item.trim().toLowerCase())
       .filter(Boolean),
   );
+}
+
+export function resolveConfiguredProductionOrigin(
+  fallbackOrigin?: string,
+): URL | null {
+  const configuredOrigin = parseOriginUrl(
+    fallbackOrigin ??
+      process.env.NEXT_PUBLIC_APP_URL ??
+      process.env.BETTER_AUTH_URL,
+  );
+  if (configuredOrigin && !isLoopbackHostname(configuredOrigin.hostname)) {
+    return configuredOrigin;
+  }
+  return null;
 }
 
 /**
@@ -454,6 +469,12 @@ export function resolveCanonicalOrigin(
             isLocalTunnelHost(candidateHostname)));
 
       if (isHostAllowed) {
+        if (
+          hasProductionConfiguredOrigin &&
+          candidateLower === configuredOrigin.host.toLowerCase()
+        ) {
+          return configuredOrigin.origin;
+        }
         const protoParts =
           forwardedProtoRaw
             ?.split(",")
@@ -695,7 +716,7 @@ export function resolveRequestedOAuthScopes(params: {
     }
   }
 
-  if (allowsRefresh) {
+  if (allowsRefresh && !hasAppScope) {
     unique.add("offline_access");
   }
   return [...unique];

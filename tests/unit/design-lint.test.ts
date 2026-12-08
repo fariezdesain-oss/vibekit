@@ -227,5 +227,44 @@ describe("DesignKit lint rules (L01-L21)", () => {
     expect(l16).toBeDefined();
     expect(l16!.count).toBe(1);
   });
+
+  it("avoids false positives on btn-group, .modal-body line-height, transition:border-top-color, em/calc font-size, and sharedCss reduced-motion", () => {
+    const clean = sanitizeDesignHtml(`
+      <style>
+        .modal-body { line-height: 1.2; }
+        .tab { transition: border-top-color 150ms ease, border-left-color 150ms ease; }
+        .badge-em { font-size: 0.7em; }
+        .fluid-title { font-size: calc(0.5rem + 1vw); }
+        @keyframes fadeUp { from { opacity: 0; } to { opacity: 1; } }
+      </style>
+      <main>
+        <h1>Ringkasan Operasional Batch #1</h1>
+        <p>Semua rincian pesanan dan kontrol form tersedia pada panel utama aplikasi kasir.</p>
+        <div class="btn-group">
+          <button type="button" class="btn">Simpan</button>
+        </div>
+      </main>
+    `);
+    const res = lintDesignPage({
+      html: clean.html,
+      cssText: clean.cssText,
+      sharedCss: `
+        .btn:hover, .btn:active, .btn:focus-visible { opacity: 0.9; }
+        @media (prefers-reduced-motion: reduce) { * { animation: none; } }
+      `,
+      visibleText: clean.visibleText,
+      plannedStates: [],
+      platform: "web",
+      uiStyle: "custom",
+      sanitized: clean.sanitized,
+    });
+    expect(res.errors).toEqual([]);
+    const warnRules = new Set(res.warnings.map((w) => w.rule));
+    expect(warnRules.has("L14")).toBe(false);
+    expect(warnRules.has("L18")).toBe(false);
+    expect(warnRules.has("L23")).toBe(false);
+    expect(warnRules.has("L28")).toBe(false);
+    expect(warnRules.has("L29")).toBe(false);
+  });
 });
 

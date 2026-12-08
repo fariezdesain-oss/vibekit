@@ -354,6 +354,21 @@ describe("DesignKit Style Showcase (6 Official Kit Assets)", () => {
     });
     expect(bodyAttrs.has("data-vk-pattern")).toBe(false);
     expect(patternStyleEl.textContent).toBe("");
+
+    listener!({
+      source: parentWindow,
+      data: {
+        type: "vk-set-pattern",
+        pattern: "none",
+        css: renderBackgroundPatternCss({
+          uiStyle: "maximalism",
+          patternId: "none",
+        }),
+      },
+    });
+    expect(patternStyleEl.textContent).toContain(
+      "body.vk-style-maximalism:not([data-vk-pattern])",
+    );
   });
 
   it("ensures claymorphism switch slides horizontally and all 6 kits preserve clean dark-mode button/badge contrast", () => {

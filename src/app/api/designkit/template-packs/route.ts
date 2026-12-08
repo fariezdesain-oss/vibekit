@@ -5,7 +5,7 @@ import {
 } from "@/db/repositories/design-template-packs-repo";
 import { listBuiltInTemplatePacks } from "@/design/templates/catalog";
 import { parseAndSanitizeTemplatePackJson } from "@/design/templates/packs";
-import { apiError } from "@/lib/api-response";
+import { apiError, parseJsonBody } from "@/lib/api-response";
 import { requireSession } from "@/lib/auth";
 import { verifySameOriginMutation } from "@/lib/csrf";
 import { buildRateLimitHeaders, checkRateLimit } from "@/lib/ratelimit";
@@ -54,12 +54,9 @@ export async function POST(request: Request) {
     );
   }
 
-  let body: unknown;
-  try {
-    body = await request.json();
-  } catch {
-    return apiError("VALIDATION_FAILED", "Body JSON tidak valid.", 400);
-  }
+  const bodyResult = await parseJsonBody(request);
+  if (!bodyResult.ok) return bodyResult.response;
+  const body = bodyResult.data;
 
   const wrapped = createDesignTemplatePackSchema.safeParse(body);
   const rawPack = wrapped.success ? wrapped.data.pack : body;

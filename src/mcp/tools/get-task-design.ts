@@ -1,6 +1,7 @@
 import { buildMcpReferencePayload } from "@/core/design-references";
 import { resolveDesignPagePlatform } from "@/core/design-state";
 import { resolveDesignFoundationBySlug } from "@/db/repositories/design-foundations-repo";
+import { getDesignPageWithVersions } from "@/db/repositories/design-pages-repo";
 import { getDesignProjectSummaryForUser } from "@/db/repositories/design-projects-repo";
 import { listDesignReferencesForProject } from "@/db/repositories/design-references-repo";
 import { getProjectStructure } from "@/db/repositories/features-repo";
@@ -102,6 +103,25 @@ export const getTaskDesignTool: McpToolDefinition<typeof getTaskDesignSchema> =
         });
       }
 
+      const targetPageHasSandbox = Boolean(
+        targetPage?.hasSandboxCode ?? targetPage?.sandboxCode,
+      );
+      let resolvedTargetSandboxCode: string | null =
+        targetPage?.sandboxCode ?? null;
+      if (
+        targetPage &&
+        include.has("html") &&
+        resolvedTargetSandboxCode === null &&
+        targetPageHasSandbox
+      ) {
+        const pageDetail = await getDesignPageWithVersions(
+          ctx.auth.userId,
+          summary.project.id,
+          targetPage.key,
+        );
+        resolvedTargetSandboxCode = pageDetail?.sandboxCode ?? null;
+      }
+
       const motionContract = include.has("motion")
         ? buildDesignMotionContractForTask({
             uiStyle: uiStyleSelection,
@@ -145,6 +165,9 @@ export const getTaskDesignTool: McpToolDefinition<typeof getTaskDesignSchema> =
             language: summary.project.language,
           })
         : undefined;
+      const refPayload = include.has("references")
+        ? buildMcpReferencePayload(references)
+        : null;
 
       return formatMcpSuccess({
         summary: targetPage
@@ -221,7 +244,7 @@ export const getTaskDesignTool: McpToolDefinition<typeof getTaskDesignSchema> =
               states: p.states,
               status: p.status,
               version: p.version,
-              has_sandbox_code: Boolean(p.sandboxCode),
+              has_sandbox_code: Boolean(p.hasSandboxCode ?? p.sandboxCode),
               background_pattern: {
                 id: pPat.pattern.id,
                 label: pPat.pattern.label,
@@ -243,9 +266,7 @@ export const getTaskDesignTool: McpToolDefinition<typeof getTaskDesignSchema> =
               }
             : {}),
           ...(include.has("kit_css") ? { kit_css: kitCssBundle ?? null } : {}),
-          ...(include.has("references")
-            ? { references: buildMcpReferencePayload(references).items }
-            : {}),
+          ...(refPayload ? { references: refPayload.items } : {}),
           ...(targetPage && targetPageHandoff
             ? {
                 craft_checklist: targetPageHandoff.craft_checklist,
@@ -263,12 +284,14 @@ export const getTaskDesignTool: McpToolDefinition<typeof getTaskDesignSchema> =
                   states: targetPage.states,
                   status: targetPage.status,
                   version: targetPage.version,
-                  has_sandbox_code: Boolean(targetPage.sandboxCode),
+                  has_sandbox_code: Boolean(
+                    resolvedTargetSandboxCode ?? targetPageHasSandbox,
+                  ),
                   ...(include.has("html")
                     ? {
                         html: targetPage.html ?? "",
-                        ...(targetPage.sandboxCode
-                          ? { sandbox_code: targetPage.sandboxCode }
+                        ...(resolvedTargetSandboxCode
+                          ? { sandbox_code: resolvedTargetSandboxCode }
                           : {}),
                       }
                     : {}),
@@ -277,10 +300,15 @@ export const getTaskDesignTool: McpToolDefinition<typeof getTaskDesignSchema> =
             : {}),
         },
         nextSteps: [
-          isCustomStyle
-            ? "Gunakan DESIGN.md, token --vk-*, shared_css, motion_stack (gsap + motion + lenis + lucide-react), dan struktur HTML di atas sebagai acuan implementasi UI atau pembuatan task dengan design_page_key. Untuk Web React Mode Bebas (kecuali PRD/template menetapkan stack lain), bangun komponen bergaya shadcn/ui setara kualitas Figma dan baca vibekit://designkit/craft-guides/motion untuk memasang primitif MotionProvider, SplitWordsHeading, RevealCard, serta RevealSection."
-            : `Gunakan DESIGN.md, token --vk-*, shared_css, pattern_css, motion_stack (${motionContract?.packages.join(" + ") ?? "gsap + motion + lenis"} + motion_css), serta sections/states/HTML di atas sebagai acuan task & implementasi. Pertahankan Style DNA ${formatDesignUiStyleDisplayName(uiStyleSelection)} setara kualitas Figma dan baca vibekit://designkit/craft-guides/motion untuk memasang primitif MotionProvider, SplitWordsHeading, RevealCard, serta RevealSection.`,
+          summary.design.platform === "mobile"
+            ? `Gunakan DESIGN.md, token --vk-*, sections/states, serta struktur layar di atas untuk menerjemahkan UI ke komponen native React Native / Expo (mis. lucide-react-native & react-native-reanimated yang menghormati reduced-motion) alih-alih menyalin HTML mentah; pertahankan Style DNA ${formatDesignUiStyleDisplayName(uiStyleSelection)}.`
+            : isCustomStyle
+              ? "Gunakan DESIGN.md, token --vk-*, shared_css, motion_stack (gsap + motion + lenis + lucide-react), dan struktur HTML di atas sebagai acuan implementasi UI atau pembuatan task dengan design_page_key. Untuk Web React Mode Bebas (kecuali PRD/template menetapkan stack lain), bangun komponen bergaya shadcn/ui setara kualitas Figma dan baca vibekit://designkit/craft-guides/motion untuk memasang primitif MotionProvider, SplitWordsHeading, RevealCard, serta RevealSection."
+              : `Gunakan DESIGN.md, token --vk-*, shared_css, pattern_css, motion_stack (${motionContract?.packages.join(" + ") ?? "gsap + motion + lenis"} + motion_css), serta sections/states/HTML di atas sebagai acuan task & implementasi. Pertahankan Style DNA ${formatDesignUiStyleDisplayName(uiStyleSelection)} setara kualitas Figma dan baca vibekit://designkit/craft-guides/motion untuk memasang primitif MotionProvider, SplitWordsHeading, RevealCard, serta RevealSection.`,
         ],
+        ...(refPayload && refPayload.imageBlocks.length > 0
+          ? { extraContent: refPayload.imageBlocks }
+          : {}),
       });
     },
   };

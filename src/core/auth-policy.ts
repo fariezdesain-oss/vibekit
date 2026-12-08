@@ -385,7 +385,7 @@ export function inspectPrdAuthCompliance(
 }
 
 const AUTH_TASK_KEYWORDS_RE =
-  /\b(?:auth|autentikasi|login|register|registrasi|signup|signin|akun|session|sesi|password|sandi|role|rbac|permission|izin|middleware|proxy|oauth)\b/i;
+  /\b(?:auth|autentikasi|login|log[- ]?in|register|registrasi|signup|sign[- ]?up|signin|sign[- ]?in|akun|session|sesi|password|sandi|role|rbac|permission|izin|middleware|proxy|oauth)\b/i;
 
 /**
  * Returns true if a task belongs to initial foundation setup or touches authentication,

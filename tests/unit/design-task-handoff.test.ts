@@ -349,5 +349,18 @@ describe("DesignKit -> Task handoff domain contract", () => {
     expect(foundationRules).toContain(kitUri);
     expect(foundationRules).toContain('include=["kit_css"]');
     expect(foundationRules).toContain('include=["references"]');
+
+    const bothCustomRules = buildTaskUiImplementationRules({
+      language: "en",
+      platforms: ["web", "mobile"],
+      designPlatform: "both",
+      isCustomStyle: true,
+      styleName: "Bebas (Arahan & Referensi)",
+      effectLevel: "balanced",
+      motionPackages: ["gsap", "motion", "lenis", "embla-carousel", "lucide-react"],
+    }).join("\n");
+    expect(bothCustomRules).toContain("embla-carousel");
+    expect(bothCustomRules).toContain("SplitWordsHeading");
+    expect(bothCustomRules).toContain("React Native / Expo");
   });
 });

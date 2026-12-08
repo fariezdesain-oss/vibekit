@@ -83,7 +83,7 @@ describe("Events auto-pruning & PRD revision cleanup", () => {
       from: (table: unknown) => ({
         where: () => {
           if (table === projects) {
-            return { limit: async () => [{ id: "proj-1", userId: "u-1" }] };
+            return { limit: async () => [{ id: "proj-1", userId: "u-1", stage: "prd" }] };
           }
           if (table === prdSections) {
             return Object.assign(

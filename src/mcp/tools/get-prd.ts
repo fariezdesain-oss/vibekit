@@ -1,5 +1,7 @@
 import { assertAllowedStageForTool, stageAtLeast } from "@/core/state-machine";
+import { resolveProjectAuthPolicyFromProject } from "@/db/repositories/auth-policy-repo";
 import { listPrdForProject } from "@/db/repositories/prd-repo";
+import { listProjectAttachmentMetaForProject } from "@/db/repositories/project-attachments-repo";
 import { getPrdSchema } from "@/lib/schemas/prd";
 import { formatMcpError, formatMcpSuccess } from "@/mcp/format";
 import { getPrdSectionNextSteps } from "@/mcp/instructions";
@@ -35,6 +37,14 @@ export const getPrdTool: McpToolDefinition<typeof getPrdSchema> = {
       ? data.sections.filter((s) => s.section === input.section)
       : data.sections;
 
+    const [attachmentMeta, authPolicy] =
+      data.completeness.missing.length > 0
+        ? await Promise.all([
+            listProjectAttachmentMetaForProject(ctx.auth.userId, data.project.id),
+            resolveProjectAuthPolicyFromProject(data.project),
+          ])
+        : [[], null];
+
     return formatMcpSuccess({
       summary: `Mengambil ${filtered.length} bagian PRD untuk "${data.project.title}".`,
       data: {
@@ -56,6 +66,8 @@ export const getPrdTool: McpToolDefinition<typeof getPrdSchema> = {
           prdApproved:
             Boolean(data.project.prdApprovedAt) ||
             stageAtLeast(data.project.stage, "tasks"),
+          hasAttachments: attachmentMeta.length > 0,
+          authEnforced: Boolean(authPolicy?.enforced),
         },
       ),
     });

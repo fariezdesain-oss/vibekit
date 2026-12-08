@@ -1,4 +1,5 @@
 import type { DesignPluginId } from "@/design/plugins/registry";
+import { escapeInlineScriptCode } from "@/design/render";
 
 /**
  * Safely injects enabled local DesignKit plugin runtimes into a rendered
@@ -22,7 +23,7 @@ export function injectPluginRuntimesIntoSrcDoc(
   const tags: string[] = [];
   for (const [pluginId, rawCode] of entries) {
     if (renderedSrcDoc.includes(`data-vk-plugin="${pluginId}"`)) continue;
-    const safeCode = rawCode.replace(/<\/script/gi, "<\\/script");
+    const safeCode = escapeInlineScriptCode(rawCode);
     tags.push(
       `<script nonce="${nonce}" data-vk-plugin="${pluginId}">${safeCode}</script>`,
     );

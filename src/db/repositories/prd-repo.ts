@@ -109,6 +109,15 @@ export async function upsertPrdSectionTx(params: {
       return { ok: false as const, code: "NOT_FOUND" as const };
     }
 
+    if (params.updatedBy === "user" && !stageAtLeast(project.stage, "structure")) {
+      return {
+        ok: false as const,
+        code: "FORBIDDEN_STAGE" as const,
+        message:
+          "PRD hanya dapat disunting setelah project memasuki tahap struktur fitur.",
+      };
+    }
+
     const [existing] = await tx
       .select()
       .from(prdSections)
@@ -214,7 +223,11 @@ export async function upsertPrdSectionTx(params: {
 
     return {
       ok: true as const,
-      project,
+      project: {
+        ...project,
+        ...(nextStage ? { stage: nextStage } : {}),
+        updatedAt: now,
+      },
       section: params.section,
       version,
       done: completeness.done,

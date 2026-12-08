@@ -71,23 +71,41 @@ export async function cleanupDeletedTaskReferencesTx(
   await deleteTaskEventsInTx(tx, projectId, deletedTaskKeys);
 }
 
-export async function loadValidFeatureMapTx(tx: DbTransaction, projectId: string) {
+export interface FeatureBoundariesEntry {
+  constraints: string[];
+  nonGoals: string[];
+}
+
+export async function loadFeatureMapAndBoundariesTx(
+  tx: DbTransaction,
+  projectId: string,
+): Promise<{
+  validFeatures: Map<string, Set<string>>;
+  featureBoundariesMap: Map<string, FeatureBoundariesEntry>;
+}> {
   const featureRows = await tx
     .select({
       id: features.id,
       parentId: features.parentId,
       key: features.key,
+      constraints: features.constraints,
+      nonGoals: features.nonGoals,
     })
     .from(features)
     .where(eq(features.projectId, projectId));
 
   const parentKeyById = new Map<string, string>();
   const validFeatures = new Map<string, Set<string>>();
+  const featureBoundariesMap = new Map<string, FeatureBoundariesEntry>();
 
   for (const row of featureRows) {
     if (row.parentId === null) {
       parentKeyById.set(row.id, row.key);
       validFeatures.set(row.key, new Set<string>());
+      featureBoundariesMap.set(row.key, {
+        constraints: row.constraints ?? [],
+        nonGoals: row.nonGoals ?? [],
+      });
     }
   }
   for (const row of featureRows) {
@@ -99,36 +117,18 @@ export async function loadValidFeatureMapTx(tx: DbTransaction, projectId: string
     }
   }
 
-  return validFeatures;
+  return { validFeatures, featureBoundariesMap };
 }
 
-export interface FeatureBoundariesEntry {
-  constraints: string[];
-  nonGoals: string[];
+export async function loadValidFeatureMapTx(tx: DbTransaction, projectId: string) {
+  const { validFeatures } = await loadFeatureMapAndBoundariesTx(tx, projectId);
+  return validFeatures;
 }
 
 export async function loadFeatureBoundariesMapTx(
   tx: DbTransaction,
   projectId: string,
 ): Promise<Map<string, FeatureBoundariesEntry>> {
-  const rows = await tx
-    .select({
-      parentId: features.parentId,
-      key: features.key,
-      constraints: features.constraints,
-      nonGoals: features.nonGoals,
-    })
-    .from(features)
-    .where(eq(features.projectId, projectId));
-
-  const boundaries = new Map<string, FeatureBoundariesEntry>();
-  for (const row of rows) {
-    if (row.parentId === null) {
-      boundaries.set(row.key, {
-        constraints: row.constraints ?? [],
-        nonGoals: row.nonGoals ?? [],
-      });
-    }
-  }
-  return boundaries;
+  const { featureBoundariesMap } = await loadFeatureMapAndBoundariesTx(tx, projectId);
+  return featureBoundariesMap;
 }

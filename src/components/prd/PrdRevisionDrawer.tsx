@@ -1,9 +1,13 @@
 "use client";
 
 import { History, Trash2, X } from "lucide-react";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import {
+  getDialogFocusableElements,
+  trapDialogTabKey,
+} from "@/design/focus-helpers";
 import { formatDateTimeId } from "@/lib/format-date";
 
 export interface PrdRevisionItem {
@@ -35,6 +39,40 @@ export function PrdRevisionDrawer({
   const [deletingId, setDeletingId] = useState<string | null>(null);
   const [clearingAll, setClearingAll] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const dialogRef = useRef<HTMLElement | null>(null);
+
+  useEffect(() => {
+    const prevFocus =
+      document.activeElement instanceof HTMLElement
+        ? document.activeElement
+        : null;
+    const rafId = window.requestAnimationFrame(() => {
+      const el = dialogRef.current;
+      if (!el) return;
+      const focusables = getDialogFocusableElements(el);
+      if (focusables.length > 0) {
+        focusables[0]!.focus();
+      } else {
+        el.focus();
+      }
+    });
+
+    function handleKeyDown(e: KeyboardEvent) {
+      if (e.key === "Tab") {
+        trapDialogTabKey(dialogRef.current, e);
+        return;
+      }
+      if (e.key === "Escape") {
+        onClose();
+      }
+    }
+    window.addEventListener("keydown", handleKeyDown);
+    return () => {
+      window.cancelAnimationFrame(rafId);
+      window.removeEventListener("keydown", handleKeyDown);
+      prevFocus?.focus();
+    };
+  }, [onClose]);
 
   async function handleDeleteOne(revisionId: string) {
     if (!onDeleteRevision) return;
@@ -67,6 +105,10 @@ export function PrdRevisionDrawer({
 
   return (
     <aside
+      ref={dialogRef}
+      tabIndex={-1}
+      role="dialog"
+      aria-modal="true"
       aria-label="Riwayat revisi PRD"
       className="fixed inset-y-0 right-0 z-40 w-full max-w-md border-l border-border bg-surface shadow-2xl flex flex-col"
     >

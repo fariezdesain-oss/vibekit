@@ -39,6 +39,7 @@ export const saveDesignPageTool: McpToolDefinition<
     const summary = await getDesignProjectSummaryForUser(
       ctx.auth.userId,
       input.project_id,
+      { includeHtml: false },
     );
     if (!summary) {
       return formatMcpError({
@@ -151,7 +152,11 @@ export const saveDesignPageTool: McpToolDefinition<
       data: {
         page_key: input.page_key,
         version: saved.version,
-        has_sandbox_code: Boolean(input.sandbox_code),
+        has_sandbox_code: Boolean(
+          saved.page?.sandboxCode ??
+            (typeof input.sandbox_code === "string" &&
+              input.sandbox_code.trim().length > 0),
+        ),
         craft_score: craftScore ?? null,
         lint: saved.lint,
         sanitized: saved.sanitized,

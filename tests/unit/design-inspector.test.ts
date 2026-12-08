@@ -768,4 +768,221 @@ describe("DesignKit Stitch area inspector & dummy action helpers", () => {
     expect(overCap.limitReached).toBe(true);
     expect(overCap.next?.elements.length).toBe(MAX_MULTI_SELECT_AREAS);
   });
+
+  it("bypasses capture-phase click/submit interception for Open Sandbox and interactive plugin controls when not in commentMode", () => {
+    const script = getFrameInspectorScript();
+
+    class MockNode {
+      _tagName: string;
+      attrs: Record<string, string> = {};
+      parentElement: MockNode | null = null;
+      children: MockNode[] = [];
+      textContent = "";
+      style: Record<string, string> = {};
+      classList = {
+        tokens: new Set<string>(),
+        contains: (c: string) => this.classList.tokens.has(c),
+        add: (c: string) => {
+          this.classList.tokens.add(c);
+        },
+        remove: (c: string) => {
+          this.classList.tokens.delete(c);
+        },
+      };
+      constructor(tag: string) {
+        this._tagName = tag.toUpperCase();
+      }
+      get tagName() {
+        return this._tagName;
+      }
+      getAttribute(name: string) {
+        return this.attrs[name] ?? null;
+      }
+      setAttribute(name: string, val: string) {
+        this.attrs[name] = val;
+      }
+      removeAttribute(name: string) {
+        delete this.attrs[name];
+      }
+      getBoundingClientRect() {
+        return { left: 10, top: 20, width: 120, height: 36 };
+      }
+      querySelector() {
+        return null;
+      }
+      querySelectorAll() {
+        return [];
+      }
+      closest(selector: string): MockNode | null {
+        const parts = selector.split(",").map((s) => s.trim());
+        const findMatch = (start: MockNode | null): MockNode | null => {
+          let cur = start;
+          while (cur) {
+            for (const part of parts) {
+              if (part === "button" && cur._tagName === "BUTTON") return cur;
+              const attrMatch = /^\[([a-z0-9-]+)\]$/i.exec(part);
+              if (attrMatch && cur.attrs[attrMatch[1]!] !== undefined) {
+                return cur;
+              }
+              if (part === '[data-vk-chart] button' && cur._tagName === "BUTTON") {
+                let anc = cur.parentElement;
+                while (anc) {
+                  if (anc.attrs["data-vk-chart"] !== undefined) return cur;
+                  anc = anc.parentElement;
+                }
+              }
+            }
+            cur = cur.parentElement;
+          }
+          return null;
+        };
+        return findMatch(this);
+      }
+    }
+
+    function setupHarness(sandboxMode?: string) {
+      const docEl = new MockNode("html");
+      (docEl as unknown as { appendChild: (c: MockNode) => void }).appendChild = () => {};
+      const bodyEl = new MockNode("body");
+      if (sandboxMode) {
+        bodyEl.attrs["data-vk-sandbox-mode"] = sandboxMode;
+      }
+      const docListeners: Record<string, Array<(ev: unknown) => void>> = {};
+      const winListeners: Record<string, Array<(ev: unknown) => void>> = {};
+      const posted: Array<Record<string, unknown>> = [];
+      const parentWin = {
+        postMessage: (msg: Record<string, unknown>) => posted.push(msg),
+      };
+
+      vm.runInNewContext(script, {
+        Element: MockNode,
+        Document: function FakeDoc() {},
+        setTimeout,
+        clearTimeout,
+        window: {
+          parent: parentWin,
+          innerWidth: 1200,
+          innerHeight: 800,
+          addEventListener: (type: string, cb: (ev: unknown) => void) => {
+            winListeners[type] = winListeners[type] ?? [];
+            winListeners[type].push(cb);
+          },
+        },
+        document: {
+          documentElement: docEl,
+          body: bodyEl,
+          getElementById: () => null,
+          querySelector: () => null,
+          querySelectorAll: () => [],
+          createElement: (tag: string) => new MockNode(tag),
+          addEventListener: (type: string, cb: (ev: unknown) => void) => {
+            docListeners[type] = docListeners[type] ?? [];
+            docListeners[type].push(cb);
+          },
+        },
+      });
+
+      return {
+        bodyEl,
+        posted,
+        emitMsg: (data: unknown) => {
+          for (const fn of winListeners.message ?? []) {
+            fn({ source: parentWin, data });
+          }
+        },
+        emitDoc: (type: string, ev: unknown) => {
+          for (const fn of docListeners[type] ?? []) {
+            fn(ev);
+          }
+        },
+      };
+    }
+
+    // 1. Standard mode: plugin controls bypass click interception when !commentMode
+    const std = setupHarness();
+    const carouselNextBtn = new MockNode("button");
+    carouselNextBtn.attrs["data-vk-carousel-next"] = "";
+    carouselNextBtn.attrs["data-vk-id"] = "v10";
+
+    const chartRoot = new MockNode("div");
+    chartRoot.attrs["data-vk-chart"] = "";
+    const chartLegendBtn = new MockNode("button");
+    chartLegendBtn.parentElement = chartRoot;
+    chartLegendBtn.attrs["data-vk-id"] = "v11";
+
+    for (const target of [carouselNextBtn, chartLegendBtn]) {
+      const preventDefault = vi.fn();
+      const stopPropagation = vi.fn();
+      std.emitDoc("click", { target, preventDefault, stopPropagation });
+      expect(preventDefault).not.toHaveBeenCalled();
+      expect(stopPropagation).not.toHaveBeenCalled();
+    }
+
+    // Regular non-plugin button still triggers dummy action
+    const regularBtn = new MockNode("button");
+    regularBtn.attrs["data-vk-id"] = "v12";
+    const regPrevent = vi.fn();
+    const regStop = vi.fn();
+    std.emitDoc("click", {
+      target: regularBtn,
+      preventDefault: regPrevent,
+      stopPropagation: regStop,
+    });
+    expect(regPrevent).toHaveBeenCalled();
+    expect(regStop).toHaveBeenCalled();
+    expect(std.posted.some((m) => m.type === "vk-action")).toBe(true);
+
+    // When commentMode=true, plugin controls ARE intercepted for commenting
+    std.emitMsg({ type: "vk-set-mode", enabled: true });
+    const cPrevent = vi.fn();
+    const cStop = vi.fn();
+    std.emitDoc("click", {
+      target: carouselNextBtn,
+      preventDefault: cPrevent,
+      stopPropagation: cStop,
+    });
+    expect(cPrevent).toHaveBeenCalled();
+    expect(cStop).toHaveBeenCalled();
+    expect(std.posted.some((m) => m.type === "vk-select" && m.vk_id === "v10")).toBe(true);
+
+    // 2. Open Sandbox mode: click & submit pass through to React when !commentMode
+    const sb = setupHarness("open_sandbox");
+    const sbBtn = new MockNode("button");
+    sbBtn.attrs["data-vk-id"] = "sb1";
+    const sbForm = new MockNode("form");
+    sbForm.attrs["data-vk-id"] = "sb2";
+
+    const sbClickPrevent = vi.fn();
+    const sbClickStop = vi.fn();
+    sb.emitDoc("click", {
+      target: sbBtn,
+      preventDefault: sbClickPrevent,
+      stopPropagation: sbClickStop,
+    });
+    expect(sbClickPrevent).not.toHaveBeenCalled();
+    expect(sbClickStop).not.toHaveBeenCalled();
+
+    const sbSubmitPrevent = vi.fn();
+    const sbSubmitStop = vi.fn();
+    sb.emitDoc("submit", {
+      target: sbForm,
+      preventDefault: sbSubmitPrevent,
+      stopPropagation: sbSubmitStop,
+    });
+    expect(sbSubmitPrevent).not.toHaveBeenCalled();
+    expect(sbSubmitStop).not.toHaveBeenCalled();
+
+    // When commentMode=true in Open Sandbox, click IS intercepted for commenting
+    sb.emitMsg({ type: "vk-set-mode", enabled: true });
+    const sbCommentPrevent = vi.fn();
+    const sbCommentStop = vi.fn();
+    sb.emitDoc("click", {
+      target: sbBtn,
+      preventDefault: sbCommentPrevent,
+      stopPropagation: sbCommentStop,
+    });
+    expect(sbCommentPrevent).toHaveBeenCalled();
+    expect(sbCommentStop).toHaveBeenCalled();
+    expect(sb.posted.some((m) => m.type === "vk-select" && m.vk_id === "sb1")).toBe(true);
+  });
 });

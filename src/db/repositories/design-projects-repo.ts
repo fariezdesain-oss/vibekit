@@ -80,7 +80,7 @@ function assembleDesignProjectSummary(params: {
 export async function getDesignProjectSummaryForUser(
   userId: string,
   projectId: string,
-  options?: { includeHtml?: boolean },
+  options?: { includeHtml?: boolean; includeSandboxCode?: boolean },
 ) {
   const [project] = await getDb()
     .select()
@@ -91,6 +91,7 @@ export async function getDesignProjectSummaryForUser(
   if (!project) return null;
 
   const includeHtml = options?.includeHtml ?? true;
+  const includeSandboxCode = options?.includeSandboxCode ?? false;
 
   const [[design], pages, openCommentRows, prdCompleteness, syncEvents, parentFeatures] =
     await Promise.all([
@@ -121,6 +122,9 @@ export async function getDesignProjectSummaryForUser(
           hasSandboxCode: sql<boolean>`${designPages.sandboxCode} IS NOT NULL`.as(
             "has_sandbox_code",
           ),
+          sandboxCode: includeSandboxCode
+            ? designPages.sandboxCode
+            : sql<string | null>`NULL`.as("sandbox_code"),
           lint: designPages.lint,
           claimedAt: designPages.claimedAt,
           createdAt: designPages.createdAt,
@@ -554,6 +558,7 @@ export interface DesignTokenClearFlags {
   enabledPlugins?: boolean;
   templatePackId?: boolean;
   sandboxDependencies?: boolean;
+  pageBackgroundPatterns?: boolean;
 }
 
 function mergeDefinedTokensOverride(
@@ -897,6 +902,9 @@ export async function updateDesignSetupTx(params: {
       if (params.clearTokens.sandboxDependencies) {
         delete restOverride.sandboxDependencies;
       }
+      if (params.clearTokens.pageBackgroundPatterns) {
+        delete restOverride.pageBackgroundPatterns;
+      }
       nextTokensOverride =
         Object.keys(restOverride).length > 0 ? restOverride : null;
     }
@@ -912,6 +920,21 @@ export async function updateDesignSetupTx(params: {
         Object.keys(restOverride).length > 0 ? restOverride : null;
     }
 
+    if (
+      targetUiStyle !== CUSTOM_DESIGN_UI_STYLE_SLUG &&
+      nextTokensOverride &&
+      (nextTokensOverride.sandboxMode === "open_sandbox" ||
+        nextTokensOverride.sandboxDependencies)
+    ) {
+      const restOverride = { ...nextTokensOverride };
+      if (restOverride.sandboxMode === "open_sandbox") {
+        restOverride.sandboxMode = "standard";
+      }
+      delete restOverride.sandboxDependencies;
+      nextTokensOverride =
+        Object.keys(restOverride).length > 0 ? restOverride : null;
+    }
+
     if (params.pageBackgroundPatternPatch) {
       const patch = params.pageBackgroundPatternPatch;
       const pageExists = pages.some((p) => p.key === patch.page_key);
@@ -923,7 +946,9 @@ export async function updateDesignSetupTx(params: {
         };
       }
       const merged = mergePageBackgroundPatternOverride(
-        nextTokensOverride ?? design.tokensOverride,
+        nextTokensOverride !== undefined
+          ? nextTokensOverride
+          : design.tokensOverride,
         patch.page_key,
         patch.entry,
       );

@@ -1,4 +1,7 @@
-import { resolveCanonicalOrigin } from "@/core/oauth";
+import {
+  resolveCanonicalOrigin,
+  resolveConfiguredProductionOrigin,
+} from "@/core/oauth";
 
 /**
  * Verifies same-origin guarantees on cookie-authenticated mutation routes
@@ -28,7 +31,13 @@ export function verifySameOriginMutation(
   }
 
   const host = reqHeaders.get("host");
-  const proto = reqHeaders.get("x-forwarded-proto")?.split(",")[0]?.trim() || "https";
+  const proto =
+    reqHeaders
+      .get("x-forwarded-proto")
+      ?.split(",")
+      .map((p) => p.trim())
+      .filter(Boolean)
+      .at(-1) || "https";
   const targetRequest =
     request ??
     new Request(host ? `${proto}://${host}/` : "http://localhost:3000/", {
@@ -39,7 +48,7 @@ export function verifySameOriginMutation(
     return true;
   }
 
-  if (request) {
+  if (request && !resolveConfiguredProductionOrigin()) {
     try {
       if (parsedOrigin === new URL(request.url).origin) {
         return true;

@@ -21,6 +21,7 @@ const {
   mockResolveDesignFoundationBySlug,
   mockGetProjectStructure,
   mockListDesignReferencesForProject,
+  mockGetDesignPageWithVersions,
 } = vi.hoisted(() => ({
   mockTxSelect: vi.fn(),
   mockTxExecute: vi.fn(),
@@ -31,6 +32,7 @@ const {
   mockResolveDesignFoundationBySlug: vi.fn(),
   mockGetProjectStructure: vi.fn(),
   mockListDesignReferencesForProject: vi.fn(),
+  mockGetDesignPageWithVersions: vi.fn(),
 }));
 
 vi.mock("@/db/client", () => ({
@@ -62,6 +64,10 @@ vi.mock("@/db/repositories/features-repo", () => ({
 
 vi.mock("@/db/repositories/design-references-repo", () => ({
   listDesignReferencesForProject: mockListDesignReferencesForProject,
+}));
+
+vi.mock("@/db/repositories/design-pages-repo", () => ({
+  getDesignPageWithVersions: mockGetDesignPageWithVersions,
 }));
 
 import type { McpToolExecutionContext } from "@/mcp/types";
@@ -793,5 +799,146 @@ describe("DesignKit -> Task MCP end-to-end handoff", () => {
     expect(nextStepsJoined).toContain("React Native / Expo");
     expect(nextStepsJoined).not.toContain("SplitWordsHeading");
     expect(nextStepsJoined).not.toContain("RevealCard");
+  });
+
+  it("propagates sandbox_code, has_sandbox_code, sandbox_mode, sandbox_dependencies, and enabled_plugins across get_next_task and get_task_design", async () => {
+    const sampleTsx =
+      'import React from "react";\nexport default function StudioApp(){ return <main><h1>Studio</h1></main>; }';
+    setupClaimMocks({
+      designProject: {
+        id: "dp-sb",
+        projectId: PROJECT_ID,
+        platform: "web",
+        foundationSlug: null,
+        uiStyle: "custom",
+        tokensOverride: {
+          sandboxMode: "open_sandbox",
+          sandboxDependencies: { three: "0.170.0" },
+          enabledPlugins: ["carousel"],
+        },
+        userBrief: "Interactive 3D Studio",
+        designNotes: null,
+      },
+      designPagesRows: [
+        {
+          id: "p-sb",
+          key: "studio",
+          title: "3D Studio",
+          route: "/studio",
+          purpose: "Pratinjau 3D interaktif",
+          platform: "web",
+          sections: ["Canvas"],
+          states: ["empty", "loading"],
+          status: "approved",
+          version: 1,
+          html: "<main><h1>Studio</h1></main>",
+          sandboxCode: sampleTsx,
+          position: 0,
+        },
+      ],
+      claimedTaskRow: {
+        id: "t-sb",
+        key: "T-003",
+        title: "Bangun UI Studio 3D",
+        description: "Implementasi halaman studio interaktif.",
+        feature_key: "kasir",
+        sub_feature_key: null,
+        phase: 1,
+        priority: "high",
+        acceptance_criteria: ["Canvas tampil"],
+        depends_on: [],
+        status: "todo",
+        attempts: 0,
+        position: 0,
+        design_page_key: "studio",
+      },
+    });
+
+    const nextRes = await getNextTaskTool.execute(
+      { project_id: PROJECT_ID },
+      CTX,
+    );
+    const nextDesign = (
+      nextRes.structuredContent as {
+        data?: {
+          context?: {
+            design?: {
+              sandbox_mode?: string;
+              sandbox_dependencies?: Record<string, string> | null;
+              enabled_plugins?: string[];
+              page?: {
+                has_sandbox_code?: boolean;
+                sandbox_code?: string;
+              };
+            };
+          };
+        };
+      }
+    )?.data?.context?.design;
+    expect(nextDesign?.sandbox_mode).toBe("open_sandbox");
+    expect(nextDesign?.sandbox_dependencies).toEqual({ three: "0.170.0" });
+    expect(nextDesign?.enabled_plugins).toEqual(["carousel"]);
+    expect(nextDesign?.page?.has_sandbox_code).toBe(true);
+    expect(nextDesign?.page?.sandbox_code).toBe(sampleTsx);
+
+    mockGetDesignProjectSummaryForUser.mockResolvedValueOnce({
+      project: { id: PROJECT_ID, title: "Kasir Toko", language: "id" },
+      design: {
+        platform: "web",
+        foundationSlug: null,
+        uiStyle: "custom",
+        tokensOverride: {
+          sandboxMode: "open_sandbox",
+          sandboxDependencies: { three: "0.170.0" },
+        },
+        userBrief: "Interactive 3D Studio",
+        designNotes: null,
+        status: "done",
+      },
+      pages: [
+        {
+          key: "studio",
+          title: "3D Studio",
+          route: "/studio",
+          purpose: "Pratinjau 3D interaktif",
+          platform: "web",
+          sections: ["Canvas"],
+          states: ["empty", "loading"],
+          status: "approved",
+          version: 1,
+          html: "<main><h1>Studio</h1></main>",
+          hasSandboxCode: true,
+          lint: null,
+        },
+      ],
+    });
+    mockGetDesignPageWithVersions.mockResolvedValueOnce({
+      sandboxCode: sampleTsx,
+    });
+
+    const taskDesignRes = await getTaskDesignTool.execute(
+      {
+        project_id: PROJECT_ID,
+        page_key: "studio",
+        include: ["html"],
+      },
+      CTX,
+    );
+    const taskDesignData = (
+      taskDesignRes.structuredContent as {
+        data?: {
+          pages?: Array<{ key: string; has_sandbox_code?: boolean }>;
+          page?: { has_sandbox_code?: boolean; sandbox_code?: string };
+        };
+      }
+    )?.data;
+    expect(taskDesignData?.pages?.[0]?.has_sandbox_code).toBe(true);
+    expect(taskDesignData?.page?.has_sandbox_code).toBe(true);
+    expect(taskDesignData?.page?.sandbox_code).toBe(sampleTsx);
+    expect(mockGetDesignPageWithVersions).toHaveBeenCalledWith(
+      "u-1",
+      PROJECT_ID,
+      "studio",
+    );
   });
 });

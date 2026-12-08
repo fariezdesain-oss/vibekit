@@ -9,7 +9,9 @@ const insertValuesMock = vi.fn(() => ({ returning: insertReturningMock }));
 const insertMock = vi.fn(() => ({ values: insertValuesMock }));
 
 const selectLimitMock = vi.fn();
-const selectWhereMock = vi.fn(() => ({ limit: selectLimitMock }));
+const selectWhereMock = vi.fn<
+  () => Promise<unknown[]> & { limit: typeof selectLimitMock }
+>(() => Object.assign(Promise.resolve([] as unknown[]), { limit: selectLimitMock }));
 const selectFromMock = vi.fn(() => ({ where: selectWhereMock }));
 const selectMock = vi.fn(() => ({ from: selectFromMock }));
 
@@ -20,12 +22,15 @@ const updateMock = vi.fn(() => ({ set: updateSetMock }));
 
 const requireSessionMock = vi.fn();
 
+const txDbMock = {
+  insert: insertMock,
+  select: selectMock,
+  update: updateMock,
+};
+
 vi.mock("@/db/client", () => ({
-  getDb: () => ({
-    insert: insertMock,
-    select: selectMock,
-    update: updateMock,
-  }),
+  getDb: () => txDbMock,
+  withTransaction: async (fn: (tx: typeof txDbMock) => Promise<unknown>) => fn(txDbMock),
 }));
 
 vi.mock("@/lib/auth", () => ({
@@ -38,7 +43,12 @@ describe("Token encrypted storage, reveal, and rotate", () => {
     process.env.BETTER_AUTH_SECRET = TEST_SECRET;
   });
 
-  it("encrypts created token and returns canReveal=true in createTokenForUser", async () => {
+  it("encrypts created token and returns canReveal=true in createTokenForUserTx", async () => {
+    selectLimitMock.mockResolvedValueOnce([{ id: "user-1" }]);
+    selectWhereMock
+      .mockImplementationOnce(() => Object.assign(Promise.resolve([]), { limit: selectLimitMock }))
+      .mockImplementationOnce(() => Object.assign(Promise.resolve([{ total: 0 }]), { limit: selectLimitMock }));
+
     insertReturningMock.mockImplementation(async () => {
       const inserted = (insertValuesMock.mock.calls[0] as unknown[])?.[0] as {
         prefix: string;
@@ -62,11 +72,14 @@ describe("Token encrypted storage, reveal, and rotate", () => {
       ];
     });
 
-    const { createTokenForUser } = await import("@/db/repositories/tokens-repo");
-    const result = await createTokenForUser("user-1", "Laptop", undefined, [
-      "vibekit",
-      "designkit",
-    ]);
+    const { createTokenForUserTx } = await import("@/db/repositories/tokens-repo");
+    const result = await createTokenForUserTx({
+      userId: "user-1",
+      name: "Laptop",
+      scopes: ["vibekit", "designkit"],
+    });
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
 
     const inserted = (insertValuesMock.mock.calls[0] as unknown[])?.[0] as {
       encryptedToken: string;

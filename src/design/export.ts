@@ -33,6 +33,8 @@ import type {
   DesignPagePlatform,
   DesignPlatform,
   DesignRadiusPreset,
+  DesignSandboxMode,
+  DesignSurfaceMode,
 } from "@/lib/schemas/design";
 
 export interface ExportDesignPageInput {
@@ -44,6 +46,7 @@ export interface ExportDesignPageInput {
   status: string;
   version: number;
   html: string | null;
+  sandboxCode?: string | null;
 }
 
 function escapeHtml(input: string): string {
@@ -76,6 +79,7 @@ export function renderStandalonePageHtml(params: {
   hasPrimaryOverride?: boolean;
   sharedCss?: string | null;
   mediaAssets?: Readonly<Record<string, string>>;
+  allowSelfImages?: boolean;
   language?: string;
 }): string {
   return renderFrameHtml({
@@ -91,6 +95,7 @@ export function renderStandalonePageHtml(params: {
     hasPrimaryOverride: params.hasPrimaryOverride,
     sharedCss: params.sharedCss,
     mediaAssets: params.mediaAssets,
+    allowSelfImages: params.allowSelfImages,
     language: params.language,
     includeInspector: false,
   }).html;
@@ -110,6 +115,10 @@ export function buildDesignExportZip(params: {
   backgroundPatternTone?: DesignBackgroundPatternTone | null;
   backgroundPatternCombo?: readonly DesignPagePatternEntry[] | null;
   pageBackgroundPatterns?: Readonly<Record<string, DesignPagePatternEntry>> | null;
+  pageSurfaceModes?: Readonly<Record<string, DesignSurfaceMode>> | null;
+  designRead?: string | null;
+  sandboxMode?: DesignSandboxMode | null;
+  sandboxDependencies?: Readonly<Record<string, string>> | null;
   hasPrimaryOverride?: boolean;
   sharedCss?: string | null;
   enabledPlugins?: readonly string[] | null;
@@ -145,6 +154,14 @@ export function buildDesignExportZip(params: {
       : {}),
     ...(params.pageBackgroundPatterns
       ? { pageBackgroundPatterns: { ...params.pageBackgroundPatterns } }
+      : {}),
+    ...(params.pageSurfaceModes
+      ? { pageSurfaceModes: { ...params.pageSurfaceModes } }
+      : {}),
+    ...(params.designRead ? { designRead: params.designRead } : {}),
+    ...(params.sandboxMode ? { sandboxMode: params.sandboxMode } : {}),
+    ...(params.sandboxDependencies
+      ? { sandboxDependencies: { ...params.sandboxDependencies } }
       : {}),
   };
 
@@ -290,6 +307,7 @@ export function buildDesignExportZip(params: {
             hasPrimaryOverride: params.hasPrimaryOverride,
             sharedCss: params.sharedCss,
             mediaAssets: mediaRelativeUrlMap,
+            allowSelfImages: true,
             language: params.language,
           })
         : standalone;
@@ -299,6 +317,11 @@ export function buildDesignExportZip(params: {
       route: page.route,
       platform: pagePlatform,
       file: `pages/${safeKey}.html`,
+      sandboxFile:
+        typeof page.sandboxCode === "string" && page.sandboxCode.trim().length > 0
+          ? `sandbox/${safeKey}.tsx`
+          : null,
+      sandboxCode: page.sandboxCode ?? null,
       standaloneHtml: standalone,
       standaloneRelativeHtml: standaloneRelative,
     };
@@ -358,6 +381,9 @@ export function buildDesignExportZip(params: {
 
   for (const pageEntry of renderedStandalonePages) {
     files[pageEntry.file] = strToU8(pageEntry.standaloneRelativeHtml);
+    if (pageEntry.sandboxFile && pageEntry.sandboxCode) {
+      files[pageEntry.sandboxFile] = strToU8(pageEntry.sandboxCode);
+    }
   }
 
   return zipSync(files);

@@ -284,5 +284,107 @@ describe("DesignKit tokens, renderer, and ZIP export", () => {
     expect(figma.typography.fontFamily.mono.$value).toBe("Geist Mono");
     expect(viewerHtml).toContain("Studio Mewah - Interactive Prototype");
   });
+
+  it("allows img-src 'self' data: in exported pages/*.html when relative media assets exist while keeping canvas strict", () => {
+    const tokens = resolveDesignTokens(foundation, null);
+    const pngBase64 =
+      "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==";
+    const zipBytes = buildDesignExportZip({
+      projectTitle: "Toko Aset",
+      platform: "web",
+      foundation,
+      tokens,
+      mediaAssets: [
+        {
+          id: "media-1",
+          slug: "logo-toko",
+          filename: "logo.png",
+          altText: "Logo Toko",
+          mimeType: "image/png",
+          width: 1,
+          height: 1,
+          sizeBytes: 68,
+          dataBase64: pngBase64,
+          createdAt: "2026-12-08T00:00:00.000Z",
+        },
+      ],
+      pages: [
+        {
+          key: "beranda",
+          title: "Beranda",
+          route: "/",
+          purpose: "Halaman utama toko.",
+          status: "approved",
+          version: 1,
+          html: '<main><img src="vk-asset://logo-toko" alt="Logo Toko" width="40" height="40"></main>',
+        },
+      ],
+    });
+
+    const files = unzipSync(zipBytes);
+    const pageHtml = strFromU8(files["pages/beranda.html"]!);
+    expect(pageHtml).toContain('src="../assets/logo-toko.png"');
+    expect(pageHtml).toContain("img-src 'self' data:;");
+
+    const viewerHtml = strFromU8(files["index.html"]!);
+    expect(viewerHtml).toContain("data:image/png;base64,");
+    expect(viewerHtml).not.toContain("img-src 'self' data:;");
+
+    const canvasFrame = renderFrameHtml({
+      sanitizedHtml: '<main><img src="vk-asset://logo-toko" alt="Logo"></main>',
+      tokens,
+      platform: "web",
+      mediaAssets: { "logo-toko": `data:image/png;base64,${pngBase64}` },
+    });
+    expect(canvasFrame.html).toContain("img-src data:;");
+    expect(canvasFrame.html).not.toContain("img-src 'self'");
+  });
+
+  it("exports sandbox/*.tsx and DESIGN.md Open Sandbox / surface metadata, avoids placeholder collision, and guards openModalByHash", () => {
+    const tokens = resolveDesignTokens(foundation, {
+      typography: {
+        display: "Archivo Black",
+        body: "Inter",
+        mono: "JetBrains Mono",
+      },
+    });
+    const zipBytes = buildDesignExportZip({
+      projectTitle: "Sandbox Export",
+      platform: "web",
+      foundation,
+      uiStyle: "custom",
+      tokens,
+      sandboxMode: "open_sandbox",
+      sandboxDependencies: { three: "0.170.0" },
+      designRead: "Modular interactive scene with high contrast cards.",
+      pageSurfaceModes: { beranda: "persuade" },
+      pages: [
+        {
+          key: "beranda",
+          title: "Beranda",
+          route: "/",
+          purpose: "Hero interaktif",
+          status: "approved",
+          version: 2,
+          html: '<main><section id="fitur"><h2>/*VK_SHARED_KIT_CSS*/</h2></section><a href="#fitur">Ke Fitur</a></main>',
+          sandboxCode:
+            'import React from "react";\nexport default function Hero() { return <main>Sandbox TSX</main>; }',
+        },
+      ],
+    });
+
+    const files = unzipSync(zipBytes);
+    expect(files["sandbox/beranda.tsx"]).toBeDefined();
+    expect(strFromU8(files["sandbox/beranda.tsx"]!)).toContain("Sandbox TSX");
+    const designMd = strFromU8(files["DESIGN.md"]!);
+    expect(designMd).toContain("Open Sandbox");
+    expect(designMd).toContain("three@0.170.0");
+    expect(designMd).toContain("Modular interactive scene");
+
+    const viewerHtml = strFromU8(files["index.html"]!);
+    expect(viewerHtml).toContain("target.classList.contains('vk-modal')");
+    expect(viewerHtml).toContain("target.getAttribute('role') === 'dialog'");
+    expect(viewerHtml).not.toContain('<style id=\\"vk-kit\\">"');
+  });
 });
 

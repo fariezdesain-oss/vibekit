@@ -77,6 +77,7 @@ describe("MCP OAuth 2.1 core domain", () => {
       false,
     );
     expect(isValidCimdClientId("https://10.0.0.5/client.json")).toBe(false);
+    expect(isValidCimdClientId("https://8.8.8.8/meta.json")).toBe(false);
     expect(isValidCimdClientId("https://internal.local/client.json")).toBe(
       false,
     );
@@ -175,6 +176,12 @@ describe("MCP OAuth 2.1 core domain", () => {
       resolveRequestedOAuthScopes({
         rawScope: "vibekit offline_access",
         grantTypes: ["authorization_code"],
+      }),
+    ).toEqual(["vibekit"]);
+    expect(
+      resolveRequestedOAuthScopes({
+        rawScope: "vibekit",
+        grantTypes: ["authorization_code", "refresh_token"],
       }),
     ).toEqual(["vibekit"]);
     expect(hasHttpBasicAuthorization("Basic invalid!!!")).toBe(true);

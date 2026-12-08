@@ -22,12 +22,21 @@ export type UuidMutationGuardResult =
   | { ok: true; userId: string; id: string }
   | { ok: false; response: NextResponse };
 
+export interface SameOriginSessionRateLimitOptions {
+  keyPrefix?: string;
+  prefix?: string;
+  limit?: number;
+  window?: Duration;
+  rateLimitMessage?: string;
+}
+
 /**
- * Enforces same-origin CSRF and fresh session auth (`disableCookieCache: true`)
- * for cookie-authenticated mutation routes.
+ * Enforces same-origin CSRF, fresh session auth (`disableCookieCache: true`),
+ * and optional per-user rate limiting (enabled by default) for cookie-authenticated mutation routes.
  */
 export async function guardSameOriginSession(
   request: Request,
+  options?: { rateLimit?: false | SameOriginSessionRateLimitOptions },
 ): Promise<SameOriginSessionGuardResult> {
   if (!verifySameOriginMutation(request.headers, request)) {
     return {
@@ -44,6 +53,34 @@ export async function guardSameOriginSession(
     };
   }
 
+  if (options?.rateLimit !== false) {
+    const rl = options?.rateLimit;
+    const rate = await checkRateLimit(
+      `${rl?.keyPrefix ?? "app-mutation"}:${session.user.id}`,
+      {
+        limit: rl?.limit ?? 60,
+        window: rl?.window ?? "1 m",
+        prefix: rl?.prefix ?? "vibekit:app:mutation",
+      },
+    );
+    if (!rate.allowed) {
+      return {
+        ok: false,
+        response: NextResponse.json(
+          {
+            error: {
+              code: "RATE_LIMITED",
+              message:
+                rl?.rateLimitMessage ??
+                "Terlalu banyak permintaan. Coba lagi dalam beberapa saat.",
+            },
+          },
+          { status: 429, headers: buildRateLimitHeaders(rate.resetAt) },
+        ),
+      };
+    }
+  }
+
   return { ok: true, userId: session.user.id };
 }
 
@@ -56,7 +93,9 @@ export async function guardUuidMutation(
   context: { params: Promise<{ id: string }> },
   options: UuidMutationGuardOptions,
 ): Promise<UuidMutationGuardResult> {
-  const sessionGuard = await guardSameOriginSession(request);
+  const sessionGuard = await guardSameOriginSession(request, {
+    rateLimit: false,
+  });
   if (!sessionGuard.ok) {
     return sessionGuard;
   }

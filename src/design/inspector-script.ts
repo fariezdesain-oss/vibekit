@@ -997,7 +997,22 @@ export function getFrameInspectorScript(): string {
     paintBox(outlineBox, outlineLabel, null);
   });
 
+  function isOpenSandboxFrame() {
+    return Boolean(document.body && getAttr(document.body, 'data-vk-sandbox-mode') === 'open_sandbox');
+  }
+
+  function isPluginInteractiveControl(target) {
+    var el = target && target.nodeType === 3 ? target.parentElement : target;
+    if (!el || typeof el.closest !== 'function') return false;
+    return Boolean(
+      el.closest(
+        '[data-vk-carousel-prev], [data-vk-carousel-next], [data-vk-carousel-dots], [data-vk-carousel-pause], [data-vk-filter-trigger], [data-vk-lightbox-trigger], [data-vk-lightbox], [data-vk-tabs] [role="tab"], [data-vk-accordion-trigger], [data-vk-chart] button, [data-vk-chart] [role="button"]'
+      )
+    );
+  }
+
   document.addEventListener('submit', function(ev) {
+    if (!commentMode && isOpenSandboxFrame()) return;
     ev.preventDefault();
     ev.stopPropagation();
     if (commentMode) return;
@@ -1035,6 +1050,10 @@ export function getFrameInspectorScript(): string {
       suppressNextClick = false;
       ev.preventDefault();
       ev.stopPropagation();
+      return;
+    }
+
+    if (!commentMode && (isOpenSandboxFrame() || isPluginInteractiveControl(ev.target))) {
       return;
     }
 

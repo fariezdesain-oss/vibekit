@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { unzipSync } from "fflate";
 import {
   buildMediaAssetDataUriMap,
@@ -113,5 +113,81 @@ describe("design media asset helpers", () => {
     const homeHtml = Buffer.from(unzipped["pages/home.html"]).toString("utf8");
     expect(homeHtml).toContain("../assets/brand-logo.png");
     expect(homeHtml).not.toContain("vk-asset://brand-logo");
+  });
+
+  it("ignores prototype keys like vk-asset://constructor and avoids double hyphens on 42-char slug collision", async () => {
+    const plainObjMap = {
+      "brand-logo": "data:image/png;base64,AAAA",
+    };
+    expect(
+      resolveVkAssetUrisInHtml(
+        '<img src="vk-asset://constructor"><img src="vk-asset://tostring"><img src="vk-asset://brand-logo">',
+        plainObjMap,
+      ),
+    ).toBe(
+      '<img src="vk-asset://constructor"><img src="vk-asset://tostring"><img src="data:image/png;base64,AAAA">',
+    );
+
+    const slug42WithTrailingHyphen = `${"a".repeat(41)}-bcdef`;
+    let insertedSlug = "";
+    vi.resetModules();
+    vi.doMock("@/db/client", () => ({
+      withTransaction: async (fn: (tx: unknown) => Promise<unknown>) => {
+        let selectIdx = 0;
+        return fn({
+          select: () => ({
+            from: () => ({
+              where: () => {
+                selectIdx += 1;
+                if (selectIdx === 1) {
+                  return { limit: async () => [{ id: "proj-1" }] };
+                }
+                if (selectIdx === 2) {
+                  return Promise.resolve([{ total: 1 }]);
+                }
+                return Promise.resolve([{ slug: slug42WithTrailingHyphen }]);
+              },
+            }),
+          }),
+          insert: () => ({
+            values: (vals: { slug?: string }) => {
+              if (vals.slug) insertedSlug = vals.slug;
+              return {
+                returning: async () => [
+                  {
+                    ...vals,
+                    id: "media-2",
+                    createdAt: new Date("2026-12-08T00:00:00Z"),
+                  },
+                ],
+              };
+            },
+          }),
+        });
+      },
+    }));
+
+    try {
+      const { addDesignMediaAssetTx } = await import(
+        "@/db/repositories/design-media-repo"
+      );
+      const res = await addDesignMediaAssetTx({
+        userId: "u-1",
+        projectId: "proj-1",
+        slug: slug42WithTrailingHyphen,
+        filename: "test.png",
+        altText: "Test",
+        mimeType: "image/png",
+        width: 1,
+        height: 1,
+        sizeBytes: 68,
+        dataBase64: Buffer.from(TINY_PNG_BYTES).toString("base64"),
+      });
+      expect(res.ok).toBe(true);
+      expect(insertedSlug).toBe(`${"a".repeat(41)}-2`);
+      expect(insertedSlug).not.toContain("--");
+    } finally {
+      vi.doUnmock("@/db/client");
+    }
   });
 });

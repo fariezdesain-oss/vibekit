@@ -230,6 +230,38 @@ describe("Project Idea Attachments — Core Validation & Extractors", () => {
     if (selfClosingRes.ok) {
       expect(selfClosingRes.textContent).toContain("Nasi Goreng");
     }
+
+    // Forged ZIP header (originalSize overwritten to 0) must still abort streaming inflate > 10 MB
+    const forgedBomb = new Uint8Array(zipBombBytes);
+    // Zero out local file header originalSize (offset 22..25) and central directory originalSize
+    for (let i = 0; i <= forgedBomb.length - 4; i += 1) {
+      if (
+        forgedBomb[i] === 0x50 &&
+        forgedBomb[i + 1] === 0x4b &&
+        forgedBomb[i + 2] === 0x03 &&
+        forgedBomb[i + 3] === 0x04
+      ) {
+        forgedBomb.fill(0, i + 22, i + 26);
+      }
+      if (
+        forgedBomb[i] === 0x50 &&
+        forgedBomb[i + 1] === 0x4b &&
+        forgedBomb[i + 2] === 0x01 &&
+        forgedBomb[i + 3] === 0x02
+      ) {
+        forgedBomb.fill(0, i + 24, i + 28);
+      }
+    }
+    const forgedBombRes = await validateAndExtractProjectAttachment({
+      filename: "forged-bomb.docx",
+      mimeType:
+        "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+      bytes: forgedBomb,
+    });
+    expect(forgedBombRes.ok).toBe(false);
+    if (!forgedBombRes.ok) {
+      expect(forgedBombRes.message).toContain("10 MB");
+    }
   });
 
   it("extracts text from real PDF via unpdf and fails closed on empty/scanned PDF", async () => {
@@ -331,5 +363,17 @@ describe("Project Idea Attachments — Core Validation & Extractors", () => {
       }).ok,
     ).toBe(false);
     expect(formatAttachmentExtensionLabel("schema.sql")).toBe("SQL");
+  });
+
+  it("normalizes text/x-sql to application/sql for .sql files", async () => {
+    const sqlRes = await validateAndExtractProjectAttachment({
+      filename: "schema.sql",
+      mimeType: "text/x-sql",
+      bytes: strToU8("CREATE TABLE users (id UUID PRIMARY KEY);"),
+    });
+    expect(sqlRes.ok).toBe(true);
+    if (sqlRes.ok) {
+      expect(sqlRes.mimeType).toBe("application/sql");
+    }
   });
 });

@@ -26,6 +26,19 @@ const FALLBACK_COLORS = [
   "var(--vk-color-success, #15803D)",
   "var(--vk-color-warning, #B45309)",
 ];
+const SAFE_HEX_COLOR_SRC = "#(?:[0-9a-f]{3,4}|[0-9a-f]{6}|[0-9a-f]{8})";
+const SAFE_CHART_COLOR_RE = new RegExp(
+  `^(?:${SAFE_HEX_COLOR_SRC}|(?:rgb|hsl)a?\\(\\s*[0-9.%\\s,/-]+\\)|var\\(--vk-[a-z0-9-]+(?:\\s*,\\s*${SAFE_HEX_COLOR_SRC})?\\))$`,
+  "i",
+);
+
+function resolveSeriesColor(raw: string | undefined, idx: number): string {
+  const trimmed = typeof raw === "string" ? raw.trim() : "";
+  if (trimmed && SAFE_CHART_COLOR_RE.test(trimmed)) {
+    return trimmed;
+  }
+  return FALLBACK_COLORS[idx % FALLBACK_COLORS.length]!;
+}
 
 function svgEl<K extends keyof SVGElementTagNameMap>(
   tag: K,
@@ -172,7 +185,7 @@ function renderChartWidget(container: HTMLElement): void {
         const activeIdx = series
           .slice(0, sIdx)
           .filter((_, i) => !hiddenSeries.has(i)).length;
-        const color = s.color || FALLBACK_COLORS[sIdx % FALLBACK_COLORS.length]!;
+        const color = resolveSeriesColor(s.color, sIdx);
         s.data.forEach((rawVal, i) => {
           const val = Math.max(0, Number(rawVal) || 0);
           const h = (val / maxVal) * innerH;
@@ -201,7 +214,7 @@ function renderChartWidget(container: HTMLElement): void {
     } else {
       series.forEach((s, sIdx) => {
         if (hiddenSeries.has(sIdx)) return;
-        const color = s.color || FALLBACK_COLORS[sIdx % FALLBACK_COLORS.length]!;
+        const color = resolveSeriesColor(s.color, sIdx);
         const pts: Array<{ x: number; y: number; val: number; lbl: string }> = [];
         s.data.forEach((rawVal, i) => {
           const val = Math.max(0, Number(rawVal) || 0);

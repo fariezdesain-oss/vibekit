@@ -1,3 +1,5 @@
+import { escapeInlineScriptCode } from "@/design/render";
+
 /**
  * Safely injects the locally bundled motion runtime source into a rendered
  * frame `srcDoc` HTML string using the frame's CSP script nonce.
@@ -14,7 +16,7 @@ export function injectMotionRuntimeIntoSrcDoc(
   const nonceMatch = /script-src\s+'nonce-([^']+)'/.exec(renderedSrcDoc);
   if (!nonceMatch) return renderedSrcDoc;
   const nonce = nonceMatch[1]!;
-  const safeCode = motionRuntimeCode.replace(/<\/script/gi, "<\\/script");
+  const safeCode = escapeInlineScriptCode(motionRuntimeCode);
   const closeIdx = renderedSrcDoc.lastIndexOf("</body>");
   if (closeIdx === -1) return renderedSrcDoc;
   return `${renderedSrcDoc.slice(0, closeIdx)}<script nonce="${nonce}" id="vk-motion-runtime">${safeCode}</script>\n${renderedSrcDoc.slice(closeIdx)}`;

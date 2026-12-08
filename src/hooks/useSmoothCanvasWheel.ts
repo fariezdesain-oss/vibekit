@@ -259,7 +259,7 @@ export function useSmoothCanvasWheel(
     processWheelRef.current = processWheelInput;
 
     const handleNativeWheel = (event: WheelEvent) => {
-      const targetEl = event.target instanceof HTMLElement ? event.target : null;
+      const targetEl = event.target instanceof Element ? event.target : null;
       if (
         targetEl?.closest(
           '[data-canvas-overlay], [role="toolbar"], textarea, input, select',

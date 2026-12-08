@@ -1,7 +1,7 @@
 "use client";
 
 import { Box, Check, Filter, X } from "lucide-react";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import {
@@ -13,6 +13,10 @@ import {
   type TargetPlatform,
 } from "@/core/templates";
 import type { StarterTemplateItem } from "@/db/repositories/templates-repo";
+import {
+  getDialogFocusableElements,
+  trapDialogTabKey,
+} from "@/design/focus-helpers";
 import { cn } from "@/lib/utils";
 
 interface TemplatePickerModalProps {
@@ -96,13 +100,37 @@ export function TemplatePickerModal({
   onClose,
 }: TemplatePickerModalProps) {
   const [showAll, setShowAll] = useState(false);
+  const dialogRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
+    const prevFocus =
+      document.activeElement instanceof HTMLElement
+        ? document.activeElement
+        : null;
+    const rafId = window.requestAnimationFrame(() => {
+      const el = dialogRef.current;
+      if (!el) return;
+      const focusables = getDialogFocusableElements(el);
+      if (focusables.length > 0) {
+        focusables[0]!.focus();
+      } else {
+        el.focus();
+      }
+    });
+
     function handleKeyDown(e: KeyboardEvent) {
+      if (e.key === "Tab") {
+        trapDialogTabKey(dialogRef.current, e);
+        return;
+      }
       if (e.key === "Escape") onClose();
     }
     window.addEventListener("keydown", handleKeyDown);
-    return () => window.removeEventListener("keydown", handleKeyDown);
+    return () => {
+      window.cancelAnimationFrame(rafId);
+      window.removeEventListener("keydown", handleKeyDown);
+      prevFocus?.focus();
+    };
   }, [onClose]);
 
   const { recommended, perPlatform, others, isFiltered } =
@@ -120,6 +148,8 @@ export function TemplatePickerModal({
 
   return (
     <div
+      ref={dialogRef}
+      tabIndex={-1}
       role="dialog"
       aria-modal="true"
       aria-label="Pilih template starter"

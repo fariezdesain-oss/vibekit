@@ -5,7 +5,13 @@ import { readRequestTextWithLimit } from "@/mcp/http-body";
 export const DEFAULT_JSON_BODY_MAX_BYTES = 262_144; // 256 KB
 
 export function apiError(code: string, message: string, status: number) {
-  return NextResponse.json({ error: { code, message } }, { status });
+  return NextResponse.json(
+    { error: { code, message } },
+    {
+      status,
+      headers: { "Cache-Control": "private, no-store" },
+    },
+  );
 }
 
 export function isValidUuid(value: string): boolean {

@@ -17,6 +17,9 @@ export interface CuratedFontEntry {
 export const CURATED_GOOGLE_FONTS: readonly CuratedFontEntry[] = [
   // Existing Style Kit & Foundation fonts
   { name: "Archivo Black", weights: "400", category: "display", fallback: "sans-serif" },
+  { name: "Baloo 2", weights: "400;500;600;700", category: "display", fallback: "sans-serif" },
+  { name: "Quicksand", weights: "400;500;600;700", category: "sans", fallback: "sans-serif" },
+  { name: "Libre Baskerville", weights: "400;700", category: "serif", fallback: "serif" },
   { name: "DM Serif Display", weights: "400", category: "serif", fallback: "serif" },
   { name: "Hedvig Letters Serif", weights: "400", category: "serif", fallback: "serif" },
   { name: "Cal Sans", weights: "400", category: "display", fallback: "sans-serif" },

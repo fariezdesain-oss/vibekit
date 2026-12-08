@@ -394,9 +394,9 @@ export async function listActiveTemplates(): Promise<StarterTemplateItem[]> {
         isFree: templates.isFree,
         version: templates.version,
         sortOrder: templates.sortOrder,
+        active: templates.active,
       })
       .from(templates)
-      .where(eq(templates.active, true))
       .orderBy(asc(templates.sortOrder));
 
     if (rows.length === 0) {
@@ -404,11 +404,16 @@ export async function listActiveTemplates(): Promise<StarterTemplateItem[]> {
     }
 
     const mergedMap = new Map<string, StarterTemplateItem>();
+    const inactiveSlugs = new Set<string>();
     for (const row of rows) {
-      mergedMap.set(row.slug, enrichTemplateItem(row));
+      if (row.active) {
+        mergedMap.set(row.slug, enrichTemplateItem(row));
+      } else {
+        inactiveSlugs.add(row.slug);
+      }
     }
     for (const def of DEFAULT_STARTER_TEMPLATES) {
-      if (!mergedMap.has(def.slug)) {
+      if (!mergedMap.has(def.slug) && !inactiveSlugs.has(def.slug)) {
         mergedMap.set(def.slug, def);
       }
     }
@@ -432,12 +437,15 @@ export async function getTemplateBySlug(
         isFree: templates.isFree,
         version: templates.version,
         sortOrder: templates.sortOrder,
+        active: templates.active,
       })
       .from(templates)
       .where(eq(templates.slug, slug))
       .limit(1);
 
-    if (row) return enrichTemplateItem(row);
+    if (row) {
+      return row.active ? enrichTemplateItem(row) : null;
+    }
   } catch {
     // Fallback to static defaults when DB is unavailable
   }

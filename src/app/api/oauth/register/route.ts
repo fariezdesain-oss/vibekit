@@ -82,14 +82,11 @@ export async function POST(request: Request) {
       status: 400,
     });
   }
-  if (
-    responseTypes.includes("code") &&
-    !grantTypes.includes("authorization_code")
-  ) {
+  if (!grantTypes.includes("authorization_code")) {
     return oauthErrorResponse({
       error: "invalid_client_metadata",
       description:
-        'grant_types wajib menyertakan "authorization_code" saat menggunakan response_type "code".',
+        'grant_types wajib menyertakan "authorization_code" untuk aliran OAuth 2.1.',
       status: 400,
     });
   }

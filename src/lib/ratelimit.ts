@@ -73,18 +73,18 @@ export function extractClientIp(requestOrHeaders: Request | Headers): string {
       .map((part) => part.trim())
       .filter(Boolean)
       .at(-1);
-    if (explicit) {
-      return explicit;
-    }
+    return explicit || "unknown";
   }
 
   const directIp =
-    hdrs
-      .get("x-vercel-forwarded-for")
-      ?.split(",")
-      .map((part) => part.trim())
-      .filter(Boolean)
-      .at(-1) || hdrs.get("x-real-ip")?.trim();
+    (process.env.VERCEL === "1"
+      ? hdrs
+          .get("x-vercel-forwarded-for")
+          ?.split(",")
+          .map((part) => part.trim())
+          .filter(Boolean)
+          .at(-1)
+      : undefined) || hdrs.get("x-real-ip")?.trim();
 
   if (directIp) {
     return directIp;

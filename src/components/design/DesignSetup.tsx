@@ -37,7 +37,6 @@ import {
 } from "@/components/design/OpenSandboxToggleCard";
 import { PluginPicker } from "@/components/design/PluginPicker";
 import { resolveStylePreviewClasses } from "@/components/design/style-stage-helpers";
-import { SessionExpiredModal } from "@/components/layout/SessionExpiredModal";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Textarea } from "@/components/ui/textarea";
@@ -72,6 +71,7 @@ import {
   fetchAppApi,
   readApiErrorMessage,
   readJsonSafe,
+  subscribeSessionRecovered,
 } from "@/lib/http-client";
 import { serializeProjectToTemplatePack } from "@/design/templates/packs";
 import type {
@@ -181,6 +181,12 @@ export function DesignSetup({
 
   const isCustomStyle = isCustomDesignUiStyle(uiStyle);
 
+  useEffect(() => {
+    return subscribeSessionRecovered(() => {
+      router.refresh();
+    });
+  }, [router]);
+
   const activeStyle = useMemo(
     () => resolveDesignUiStyleBySlug(uiStyle),
     [uiStyle],
@@ -212,7 +218,7 @@ export function DesignSetup({
     }
   }
 
-  function handleApplyTemplatePack(pack: DesignTemplatePackPayload) {
+  function handleApplyTemplatePack(pack: DesignTemplatePackPayload): boolean {
     if (!appliedTemplateSlug) {
       prePackSnapshotRef.current = {
         uiStyle,
@@ -247,9 +253,10 @@ export function DesignSetup({
     setSharedCssOverride(pack.sharedCss ?? null);
     setSandboxMode(pack.sandboxMode ?? "standard");
     setSandboxDepsText(formatSandboxDepsInput(pack.sandboxDependencies));
+    return true;
   }
 
-  function handleDetachTemplatePack() {
+  function handleDetachTemplatePack(): boolean {
     const snapshot = prePackSnapshotRef.current;
     const appliedBrief = (lastAppliedPackBriefRef.current ?? "").trim();
     setAppliedTemplateSlug(null);
@@ -284,6 +291,7 @@ export function DesignSetup({
     }
     prePackSnapshotRef.current = null;
     lastAppliedPackBriefRef.current = null;
+    return true;
   }
 
   function handleSelectStyle(nextStyle: DesignUiStyleSelection) {
@@ -654,7 +662,6 @@ export function DesignSetup({
 
   return (
     <div className="mx-auto flex w-full max-w-3xl flex-1 flex-col justify-center gap-4 px-3 py-5 sm:px-4 sm:py-10">
-      <SessionExpiredModal currentPath={`/designkit/p/${projectId}`} />
       {!isCustomStyle && <link rel="stylesheet" href={catalogFontsHref} />}
       {scopedPreviewCss && <style>{scopedPreviewCss}</style>}
 
@@ -1050,6 +1057,29 @@ export function DesignSetup({
         </div>
       ) : (
         <>
+          {appliedTemplateSlug && (
+            <div className="flex flex-wrap items-center justify-between gap-2 rounded-[10px] border border-accent/40 bg-surface px-3.5 py-2.5 text-xs">
+              <div className="min-w-0">
+                <p className="font-semibold text-foreground">
+                  Template Pack aktif:{" "}
+                  <code className="font-mono text-accent">{appliedTemplateSlug}</code>
+                </p>
+                <p className="text-[11px] text-muted">
+                  Pack diterapkan ke proyek gaya resmi; Anda dapat mencopotnya kapan saja sebelum memulai desain.
+                </p>
+              </div>
+              <Button
+                type="button"
+                variant="secondary"
+                size="sm"
+                disabled={submitting}
+                onClick={handleDetachTemplatePack}
+                className="min-h-[44px] sm:min-h-[32px] shrink-0"
+              >
+                Copot Pack Aktif
+              </Button>
+            </div>
+          )}
           <BackgroundPatternPicker
             uiStyle={uiStyle}
             value={activePattern.id}

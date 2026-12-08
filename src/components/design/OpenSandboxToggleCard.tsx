@@ -1,11 +1,16 @@
 "use client";
 
 import { useId } from "react";
-import type { DesignSandboxMode } from "@/lib/schemas/design";
+import {
+  MAX_SANDBOX_DEPENDENCIES,
+  type DesignSandboxMode,
+} from "@/lib/schemas/design";
 import { cn } from "@/lib/utils";
 
-const SAFE_PKG_NAME_RE = /^(@[a-z0-9._-]+\/)?[a-z0-9._-]+$/i;
-const SAFE_PKG_VER_RE = /^[a-z0-9._^~-]+$/i;
+const SAFE_PKG_NAME_RE =
+  /^(?:@[a-z0-9-~][a-z0-9-._~]*\/)?[a-z0-9-~][a-z0-9-._~]*$/;
+const SAFE_PKG_VER_RE = /^[0-9A-Za-z.^~*-]{1,32}$/;
+const FORBIDDEN_DEP_KEYS = new Set(["__proto__", "constructor", "prototype"]);
 
 export function formatSandboxDepsInput(
   deps?: Readonly<Record<string, string>> | null,
@@ -16,16 +21,18 @@ export function formatSandboxDepsInput(
     .join(", ");
 }
 
-export function parseSandboxDepsInput(
-  raw: string,
-): Record<string, string> | undefined {
+export function validateSandboxDepsInput(raw: string): {
+  deps?: Record<string, string>;
+  errors: string[];
+} {
   const entries = raw
     .split(/[,\n]/)
     .map((s) => s.trim())
     .filter(Boolean);
-  if (entries.length === 0) return undefined;
+  if (entries.length === 0) return { errors: [] };
 
   const out: Record<string, string> = {};
+  const errors: string[] = [];
   for (const token of entries) {
     const atIdx = token.lastIndexOf("@");
     let pkg = token;
@@ -34,12 +41,33 @@ export function parseSandboxDepsInput(
       pkg = token.slice(0, atIdx).trim();
       ver = token.slice(atIdx + 1).trim() || "latest";
     }
-    if (!SAFE_PKG_NAME_RE.test(pkg) || !SAFE_PKG_VER_RE.test(ver)) {
+    if (
+      pkg.length > 100 ||
+      pkg.includes("..") ||
+      ver.includes("..") ||
+      FORBIDDEN_DEP_KEYS.has(pkg) ||
+      !SAFE_PKG_NAME_RE.test(pkg) ||
+      !SAFE_PKG_VER_RE.test(ver)
+    ) {
+      errors.push(`Paket "${token}" tidak valid (gunakan huruf kecil, mis. three@0.170.0).`);
       continue;
+    }
+    if (!Object.hasOwn(out, pkg) && Object.keys(out).length >= MAX_SANDBOX_DEPENDENCIES) {
+      errors.push(`Maksimal ${MAX_SANDBOX_DEPENDENCIES} paket dependensi Open Sandbox.`);
+      break;
     }
     out[pkg] = ver;
   }
-  return Object.keys(out).length > 0 ? out : undefined;
+  return {
+    deps: Object.keys(out).length > 0 ? out : undefined,
+    errors,
+  };
+}
+
+export function parseSandboxDepsInput(
+  raw: string,
+): Record<string, string> | undefined {
+  return validateSandboxDepsInput(raw).deps;
 }
 
 interface OpenSandboxToggleCardProps {
@@ -59,6 +87,7 @@ export function OpenSandboxToggleCard({
 }: OpenSandboxToggleCardProps) {
   const depsInputId = useId();
   const isEnabled = mode === "open_sandbox";
+  const depValidation = validateSandboxDepsInput(depsText);
 
   return (
     <div className="rounded-[12px] border border-border bg-surface p-3.5 sm:p-4 space-y-3">
@@ -127,6 +156,11 @@ export function OpenSandboxToggleCard({
             Paket <code className="font-mono">react</code>, <code className="font-mono">react-dom</code>, dan{" "}
             <code className="font-mono">lucide-react</code> selalu terpasang otomatis.
           </p>
+          {depValidation.errors.length > 0 && (
+            <p role="alert" className="text-[11px] font-medium text-danger">
+              {depValidation.errors[0]}
+            </p>
+          )}
         </div>
       )}
     </div>

@@ -78,4 +78,45 @@ describe("Open Sandbox mode compilation, security & rendering", () => {
       designCommentTargetSchema.safeParse({ vk_id: "sb12", tag: "section" }).success,
     ).toBe(true);
   });
+
+  it("hardens Import Map react-dom/, validates nonce, blocks .. / __proto__ deps, escapes <!--, and ignores commented export default", () => {
+    const map = buildOpenSandboxImportMap({
+      three: "0.170.0",
+      "foo..bar": "1.0.0",
+      __proto__: "1.0.0",
+      constructor: "1.0.0",
+      recharts: "2.15.0",
+    });
+    expect(map.imports["react-dom/"]).toMatch(/^https:\/\/esm\.sh\/react-dom@[^/]+\/$/);
+    expect(map.imports["react-dom/"]).not.toContain("?deps=");
+    expect(map.imports["foo..bar"]).toBeUndefined();
+    expect(Object.hasOwn(map.imports, "__proto__")).toBe(false);
+    expect(Object.hasOwn(map.imports, "constructor")).toBe(false);
+
+    const commentedTsx = `
+      // export default function FakeInComment() { return null; }
+      /* export default class AlsoFake {} */
+      export default function RealComponent() {
+        const htmlHint = "<!-- not closing script";
+        return <div data-hint={htmlHint}>OK</div>;
+      }
+    `;
+    const compiled = validateAndCompileOpenSandboxCode(commentedTsx);
+    expect(compiled.ok).toBe(true);
+    if (!compiled.ok) return;
+
+    const tokens = resolveDesignTokens(null, null, "custom");
+    const rendered = renderOpenSandboxFrameHtml({
+      compiledJs: compiled.compiledJs,
+      tokens,
+      platform: "web",
+      nonce: 'bad"<script>',
+    });
+
+    expect(rendered.nonce).not.toContain("<");
+    expect(rendered.html).toContain(`'nonce-${rendered.nonce}'`);
+    expect(rendered.html).toContain("<\\!-- not closing script");
+    expect(rendered.html).toContain("const __VK_SANDBOX_APP__ = RealComponent;");
+    expect(rendered.html).not.toContain("const __VK_SANDBOX_APP__ = FakeInComment;");
+  });
 });

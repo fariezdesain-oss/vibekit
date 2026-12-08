@@ -297,9 +297,13 @@ describe("Cross-user authorization isolation", () => {
       result?: { resources?: Array<{ uri: string }> };
     };
     const uris = json.result?.resources?.map((r) => r.uri) ?? [];
-    expect(uris.length).toBe(4);
-    expect(uris.every((uri) => uri.includes(PROJECT_A_ID))).toBe(true);
+    const projectUris = uris.filter((uri) =>
+      uri.startsWith("vibekit://project/"),
+    );
+    expect(projectUris.length).toBe(4);
+    expect(projectUris.every((uri) => uri.includes(PROJECT_A_ID))).toBe(true);
     expect(uris.some((uri) => uri.includes(PROJECT_B_ID))).toBe(false);
+    expect(uris).toContain("vibekit://guides/better-auth");
   });
 });
 

@@ -301,6 +301,7 @@ describe("DesignKit API CSRF, validation, export headers, and Zod limits", () =>
       { params: Promise.resolve({ id: VALID_ID, key: "beranda" }) },
     );
     expect(okGet.status).toBe(200);
+    expect(requireSessionMock).toHaveBeenCalledWith({ disableCookieCache: true });
     expect(okGet.headers.get("Cache-Control")).toBe("private, no-store");
     expect(okGet.headers.get("X-Content-Type-Options")).toBe("nosniff");
 
@@ -312,6 +313,62 @@ describe("DesignKit API CSRF, validation, export headers, and Zod limits", () =>
         },
       }).success,
     ).toBe(true);
+  });
+
+  it("aborts chunked multipart upload without Content-Length when stream exceeds limit (413)", async () => {
+    getProjectForUserMock.mockResolvedValue({ id: VALID_ID, userId: "u-1" });
+    const mediaRoute = await import("@/app/api/designkit/projects/[id]/media/route");
+
+    let chunksPulled = 0;
+    const hugeStream = new ReadableStream<Uint8Array>({
+      pull(controller) {
+        chunksPulled += 1;
+        if (chunksPulled > 20) {
+          controller.close();
+          return;
+        }
+        controller.enqueue(new Uint8Array(128 * 1024).fill(65));
+      },
+    });
+
+    const chunkedReq = new Request(
+      `http://localhost/api/designkit/projects/${VALID_ID}/media`,
+      {
+        method: "POST",
+        headers: {
+          "Sec-Fetch-Site": "same-origin",
+          "Content-Type": "multipart/form-data; boundary=----vkbound",
+        },
+        body: hugeStream,
+        duplex: "half",
+      } as RequestInit,
+    );
+
+    const res = await mediaRoute.POST(chunkedReq, {
+      params: Promise.resolve({ id: VALID_ID }),
+    });
+    expect(res.status).toBe(413);
+    expect(chunksPulled).toBeLessThanOrEqual(8);
+  });
+
+  it("rejects oversized JSON body (> 256 KB) on POST /api/designkit/template-packs with 413", async () => {
+    const tplRoute = await import("@/app/api/designkit/template-packs/route");
+    const bigPayload = JSON.stringify({
+      name: "Oversized Pack",
+      description: "x".repeat(300 * 1024),
+    });
+
+    const req = new Request("http://localhost/api/designkit/template-packs", {
+      method: "POST",
+      headers: {
+        "Sec-Fetch-Site": "same-origin",
+        "Content-Type": "application/json",
+      },
+      body: bigPayload,
+    });
+
+    const res = await tplRoute.POST(req);
+    expect(res.status).toBe(413);
   });
 });
 

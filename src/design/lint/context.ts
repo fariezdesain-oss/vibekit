@@ -30,6 +30,7 @@ import type {
 
 export interface LintPageParams {
   html: string;
+  rawHtmlBytes?: number;
   cssText: string;
   sharedCss?: string | null;
   visibleText: string;
@@ -175,6 +176,11 @@ export function collectLintContext(params: LintPageParams): LintAnalysisContext 
   const KIT_FIELD_CTRL_CLASS_RE = new RegExp(
     `\\b(?:vk-(?:input|select|textarea|check|radio|switch|range|tab-input)|${kitPrefixPattern}-(?:input|select|textarea|check|radio|switch|range))\\b`,
   );
+  const FAKE_BTN_TOKEN_RE =
+    /^(?:(?:vk|nb|cl|gl|mx|nm)-)?(?:btn|button)(?:--[a-z0-9-]+)?$/i;
+  const KIT_LABEL_CHECK_ANCESTOR_RE = new RegExp(
+    `^(?:vk|${kitPrefixPattern})-(?:check|radio|switch)$`,
+  );
   const KIT_CARD_SAFE_CLASS_RE = new RegExp(
     `\\b(?:vk-(?:card|showcase|chart|state|alert|toast|dialog-preview|accordion|tab-panel|sidebar|table-wrap|sig-)|${kitPrefixPattern}-(?:card|stat|alert|toast|accordion|sidebar|bento|split|section|panel))\\b`,
   );
@@ -311,7 +317,14 @@ export function collectLintContext(params: LintPageParams): LintAnalysisContext 
             }
           }
         } else if (type !== "hidden" && !isHidden) {
-          if (hasAnyClassPrefix(cls, KIT_FIELD_CTRL_CLASS_RE)) {
+          const isCheckOrRadioWrappedInKitLabel =
+            insideLabel &&
+            (type === "checkbox" || type === "radio") &&
+            [...ancestorClasses].some((t) => KIT_LABEL_CHECK_ANCESTOR_RE.test(t));
+          if (
+            hasAnyClassPrefix(cls, KIT_FIELD_CTRL_CLASS_RE) ||
+            isCheckOrRadioWrappedInKitLabel
+          ) {
             kitStyledFieldCount += 1;
           } else {
             kitControlViolations += 1;
@@ -415,7 +428,14 @@ export function collectLintContext(params: LintPageParams): LintAnalysisContext 
         const cls = getAttr(node, "class") ?? "";
         const role = getAttr(node, "role")?.toLowerCase();
         const styleAttr = getAttr(node, "style") ?? "";
-        if (tag !== "i" && /\b(?:btn|button)\b/i.test(cls) && role !== "button") {
+        if (
+          tag !== "i" &&
+          role !== "button" &&
+          cls
+            .split(/\s+/)
+            .filter(Boolean)
+            .some((token) => FAKE_BTN_TOKEN_RE.test(token))
+        ) {
           nonSemanticFakeButtons += 1;
         }
         const isTinyDotNode = getTextContent(node).trim().length <= 1;
@@ -666,6 +686,99 @@ export function collectLintContext(params: LintPageParams): LintAnalysisContext 
     requiredIds: string[];
   }> = [];
 
+  const recordSizedImgRule = (selectors: readonly string[]) => {
+    for (const sel of selectors) {
+      const trimmedSel = sel.trim();
+      const isGlobalImg =
+        /^(?:(?:html|body|main)\s*[>\s]+)*img(?:\s*:(?:not|is|where)\([^)]*\))?$/i.test(
+          trimmedSel,
+        );
+      if (isGlobalImg) {
+        globalImgSized = true;
+      } else {
+        const targetsImgTag = /(?:^|[\s,+>~])img(?=$|[:.\[#\s,+>~])/i.test(
+          trimmedSel,
+        );
+        const requiredClasses = [
+          ...trimmedSel.matchAll(/\.([A-Za-z_-][A-Za-z0-9_-]*)/g),
+        ].map((m) => m[1]!);
+        const requiredIds = [
+          ...trimmedSel.matchAll(/#([A-Za-z_-][A-Za-z0-9_-]*)/g),
+        ].map((m) => m[1]!);
+        if (
+          targetsImgTag ||
+          requiredClasses.length > 0 ||
+          requiredIds.length > 0
+        ) {
+          sizedImgSelectors.push({
+            targetsImgTag,
+            requiredClasses,
+            requiredIds,
+          });
+        }
+      }
+    }
+  };
+
+  if (params.sharedCss && params.sharedCss.trim()) {
+    try {
+      const sharedAst = csstree.parse(params.sharedCss);
+      csstree.walk(sharedAst, {
+        visit: "Atrule",
+        enter(node) {
+          if (
+            node.name.toLowerCase() === "media" &&
+            node.prelude &&
+            csstree
+              .generate(node.prelude)
+              .includes("prefers-reduced-motion:reduce")
+          ) {
+            hasReducedMotionQuery = true;
+          }
+        },
+      });
+      csstree.walk(sharedAst, {
+        visit: "Rule",
+        enter(rule) {
+          if (rule.prelude.type !== "SelectorList") return;
+          const selectors: string[] = [];
+          for (const sel of rule.prelude.children) {
+            const text = csstree.generate(sel);
+            selectors.push(text);
+            if (
+              INTERACTIVE_PSEUDO_RE.test(text) &&
+              INTERACTIVE_SELECTOR_RE.test(text)
+            ) {
+              hasInteractiveButtonPseudo = true;
+            }
+          }
+          let ruleHasAspectRatio = false;
+          let ruleHasWidth = false;
+          let ruleHasHeight = false;
+          for (const declNode of rule.block.children) {
+            if (declNode.type !== "Declaration") continue;
+            const p = declNode.property.toLowerCase();
+            const v = csstree.generate(declNode.value).trim();
+            if (p === "aspect-ratio" && v.toLowerCase() !== "auto") {
+              ruleHasAspectRatio = true;
+            }
+            if (p === "width" && v.toLowerCase() !== "auto") {
+              ruleHasWidth = true;
+            }
+            if (p === "height" && v.toLowerCase() !== "auto") {
+              ruleHasHeight = true;
+            }
+          }
+          if (ruleHasAspectRatio || (ruleHasWidth && ruleHasHeight)) {
+            recordSizedImgRule(selectors);
+          }
+        },
+      });
+    } catch {
+      // Abaikan sharedCss tidak valid agar linter tidak gagal keras.
+    }
+  }
+
   try {
     const ast = csstree.parse(params.cssText);
     csstree.walk(ast, {
@@ -792,37 +905,7 @@ export function collectLintContext(params: LintPageParams): LintAnalysisContext 
           opaqueShellBackgroundCount += 1;
         }
         if (ruleHasAspectRatio || (ruleHasWidth && ruleHasHeight)) {
-          for (const sel of selectors) {
-            const trimmedSel = sel.trim();
-            const isGlobalImg =
-              /^(?:(?:html|body|main)\s*[>\s]+)*img(?:\s*:(?:not|is|where)\([^)]*\))?$/i.test(
-                trimmedSel,
-              );
-            if (isGlobalImg) {
-              globalImgSized = true;
-            } else {
-              const targetsImgTag = /(?:^|[\s,+>~])img(?=$|[:.\[#\s,+>~])/i.test(
-                trimmedSel,
-              );
-              const requiredClasses = [
-                ...trimmedSel.matchAll(/\.([A-Za-z_-][A-Za-z0-9_-]*)/g),
-              ].map((m) => m[1]!);
-              const requiredIds = [
-                ...trimmedSel.matchAll(/#([A-Za-z_-][A-Za-z0-9_-]*)/g),
-              ].map((m) => m[1]!);
-              if (
-                targetsImgTag ||
-                requiredClasses.length > 0 ||
-                requiredIds.length > 0
-              ) {
-                sizedImgSelectors.push({
-                  targetsImgTag,
-                  requiredClasses,
-                  requiredIds,
-                });
-              }
-            }
-          }
+          recordSizedImgRule(selectors);
         }
 
         csstree.walk(rule.block, {
@@ -916,7 +999,8 @@ export function collectLintContext(params: LintPageParams): LintAnalysisContext 
       if (node.type === "Rule" && node.prelude.type === "SelectorList") {
         const selText = csstree.generate(node.prelude);
         const isHoverSel = /:hover\b/i.test(selText);
-        const isBodyOrParaSel = /\b(body|p|article)\b/i.test(selText);
+        const isBodyOrParaSel =
+          /(?:^|[\s,+>~])(?:body|p|article)(?=$|[:.\[#\s,+>~])/i.test(selText);
         csstree.walk(node.block, {
           visit: "Declaration",
           enter(decl) {
@@ -937,7 +1021,7 @@ export function collectLintContext(params: LintPageParams): LintAnalysisContext 
             }
             if (prop === "transition" || prop === "transition-property") {
               if (
-                /\b(width|height|letter-spacing|margin|margin-top|margin-left|top|left)\b/i.test(
+                /(?:^|[\s,])(?:width|height|letter-spacing|margin(?:-(?:top|left))?|top|left)(?=$|[\s,;])/i.test(
                   val,
                 )
               ) {
@@ -1006,9 +1090,9 @@ export function collectLintContext(params: LintPageParams): LintAnalysisContext 
           }
         }
 
-        if (prop === "font-size") {
+        if (prop === "font-size" && !/\bcalc\s*\(/i.test(val)) {
           const pxMatch = /(\d+(?:\.\d+)?)px/i.exec(val);
-          const remMatch = /(\d+(?:\.\d+)?)(rem|em)\b/i.exec(val);
+          const remMatch = /(\d+(?:\.\d+)?)rem\b/i.exec(val);
           if (
             (pxMatch && Number(pxMatch[1]) < 12) ||
             (remMatch && Number(remMatch[1]) * 16 < 12)

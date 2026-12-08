@@ -708,8 +708,8 @@ function escapeHtmlAttr(value: string): string {
     .replaceAll(">", "&gt;");
 }
 
-function escapeInlineScriptCode(code: string): string {
-  return code.replace(/<\/script/gi, "<\\/script");
+export function escapeInlineScriptCode(code: string): string {
+  return code.replace(/<\/script/gi, "<\\/script").replace(/<!--/g, "<\\!--");
 }
 
 export function renderFrameHtml(params: {
@@ -728,6 +728,7 @@ export function renderFrameHtml(params: {
   includeInspector?: boolean;
   motionRuntimeCode?: string | null;
   mediaAssets?: Readonly<Record<string, string>>;
+  allowSelfImages?: boolean;
   canvasMode?: boolean;
   nonce?: string;
 }): { html: string; nonce: string } {
@@ -797,7 +798,10 @@ export function renderFrameHtml(params: {
   const scriptSrcDirective = hasAnyScript
     ? `script-src 'nonce-${nonce}'`
     : "script-src 'none'";
-  const csp = `default-src 'none'; base-uri 'none'; form-action 'none'; style-src 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src data:; ${scriptSrcDirective}`;
+  const imgSrcDirective = params.allowSelfImages
+    ? "img-src 'self' data:;"
+    : "img-src data:;";
+  const csp = `default-src 'none'; base-uri 'none'; form-action 'none'; style-src 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; ${imgSrcDirective} ${scriptSrcDirective}`;
 
   const baseCss = `
 *, *::before, *::after { box-sizing: border-box; }

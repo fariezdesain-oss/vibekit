@@ -48,14 +48,14 @@ export type ScopedTokenAuthResult =
   | { ok: true; context: AuthenticatedTokenContext }
   | { ok: false; status: 401 | 403; code: "UNAUTHORIZED" | "FORBIDDEN_SCOPE" };
 
-function normalizeScopes(scopes?: readonly string[]): TokenScope[] {
-  if (!scopes || scopes.length === 0) {
+function normalizeScopes(scopes?: readonly string[] | null): TokenScope[] {
+  if (scopes == null) {
     return ["vibekit"];
   }
   const valid = scopes.filter(
     (s): s is TokenScope => s === "vibekit" || s === "designkit",
   );
-  return valid.length > 0 ? [...new Set(valid)] : ["vibekit"];
+  return [...new Set(valid)];
 }
 
 export function shouldUpdateLastUsedAt(
@@ -289,7 +289,17 @@ export async function createTokenForUserTx(params: {
 
     const generated = generateApiToken();
     const encryptedToken = encryptApiToken(generated.plaintext);
-    const normalizedScopes = normalizeScopes(params.scopes);
+    const normalizedScopes =
+      params.scopes === undefined
+        ? (["vibekit"] as TokenScope[])
+        : normalizeScopes(params.scopes);
+    if (normalizedScopes.length === 0) {
+      return {
+        ok: false as const,
+        code: "VALIDATION_FAILED" as const,
+        message: "Minimal satu scope token yang valid wajib dipilih.",
+      };
+    }
     const [created] = await tx
       .insert(apiTokens)
       .values({
@@ -309,34 +319,6 @@ export async function createTokenForUserTx(params: {
       plaintext: generated.plaintext,
     };
   });
-}
-
-export async function createTokenForUser(
-  userId: string,
-  name: string,
-  projectId?: string,
-  scopes: TokenScope[] = ["vibekit"],
-) {
-  const generated = generateApiToken();
-  const encryptedToken = encryptApiToken(generated.plaintext);
-  const normalizedScopes = normalizeScopes(scopes);
-  const [created] = await getDb()
-    .insert(apiTokens)
-    .values({
-      userId,
-      name,
-      prefix: generated.prefix,
-      tokenHash: generated.tokenHash,
-      encryptedToken,
-      projectId: projectId ?? null,
-      scopes: normalizedScopes,
-    })
-    .returning(publicTokenColumns);
-
-  return {
-    token: created,
-    plaintext: generated.plaintext,
-  };
 }
 
 export async function listUserTokens(userId: string) {
@@ -431,6 +413,9 @@ export async function updateTokenScopesForUser(
   scopes: TokenScope[],
 ) {
   const normalizedScopes = normalizeScopes(scopes);
+  if (normalizedScopes.length === 0) {
+    return null;
+  }
   const [updated] = await getDb()
     .update(apiTokens)
     .set({ scopes: normalizedScopes })

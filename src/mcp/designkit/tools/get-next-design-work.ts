@@ -420,6 +420,8 @@ export const getNextDesignWorkTool: McpToolDefinition<
               notes: page.notes,
               version: page.version,
               html: page.html ?? "",
+              has_sandbox_code: Boolean(page.sandboxCode),
+              ...(page.sandboxCode ? { sandbox_code: page.sandboxCode } : {}),
               background_pattern: pagePatternPayload,
             },
             comments: comments.map((c) => ({

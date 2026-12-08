@@ -129,5 +129,40 @@ describe("guardUuidMutation", () => {
     );
     expect(ok).toEqual({ ok: true, userId: "user-1", id: VALID_UUID });
   });
+
+  it("applies default per-user rate limit on guardSameOriginSession and verifies rightmost x-forwarded-proto in CSRF", async () => {
+    const { guardSameOriginSession } = await import("@/lib/mutation-guard");
+    const { verifySameOriginMutation } = await import("@/lib/csrf");
+
+    requireSessionMock.mockResolvedValue({ user: { id: "user-2" } });
+    checkRateLimitMock.mockResolvedValueOnce({
+      allowed: false,
+      resetAt: 1700000000000,
+    });
+    const limited = await guardSameOriginSession(
+      new Request("http://localhost:3000/api/app/projects", {
+        method: "POST",
+        headers: {
+          "sec-fetch-site": "same-origin",
+          origin: "http://localhost:3000",
+          host: "localhost:3000",
+        },
+      }),
+    );
+    expect(limited.ok).toBe(false);
+    if (!limited.ok) {
+      expect(limited.response.status).toBe(429);
+    }
+
+    const req = new Request("http://localhost:3000/api/app/projects", {
+      method: "POST",
+      headers: {
+        origin: "https://localhost:3000",
+        host: "localhost:3000",
+        "x-forwarded-proto": "http, https",
+      },
+    });
+    expect(verifySameOriginMutation(req.headers, req)).toBe(true);
+  });
 });
 

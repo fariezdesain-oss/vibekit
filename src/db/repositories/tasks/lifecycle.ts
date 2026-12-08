@@ -16,7 +16,7 @@ import {
 } from "@/core/task-picker";
 import { validateTasksBatch } from "@/core/task-validator";
 import { withTransaction } from "@/db/client";
-import { resolveProjectAuthPolicyTx } from "@/db/repositories/auth-policy-repo";
+import { resolveProjectAuthPolicyFromProject } from "@/db/repositories/auth-policy-repo";
 import { resolveDesignFoundationBySlug } from "@/db/repositories/design-foundations-repo";
 import {
   deleteTaskEventsInTx,
@@ -24,7 +24,7 @@ import {
 } from "@/db/repositories/events-repo";
 import {
   loadFeatureBoundariesMapTx,
-  loadValidFeatureMapTx,
+  loadFeatureMapAndBoundariesTx,
   MAX_TASKS_PER_PROJECT,
   syncProjectStageFromTasksTx,
 } from "@/db/repositories/tasks/shared";
@@ -96,21 +96,19 @@ async function loadDesignArtifactsForClaimTx(params: {
     return { missingFoundation: true as const };
   }
 
-  const [featureRows, refRows] = await Promise.all([
-    params.tx
-      .select({ title: features.title })
-      .from(features)
-      .where(eq(features.projectId, params.projectId)),
-    params.tx
-      .select({
-        filename: designReferences.filename,
-        kind: designReferences.kind,
-        mimeType: designReferences.mimeType,
-        sizeBytes: designReferences.sizeBytes,
-      })
-      .from(designReferences)
-      .where(eq(designReferences.projectId, params.projectId)),
-  ]);
+  const featureRows = await params.tx
+    .select({ title: features.title })
+    .from(features)
+    .where(eq(features.projectId, params.projectId));
+  const refRows = await params.tx
+    .select({
+      filename: designReferences.filename,
+      kind: designReferences.kind,
+      mimeType: designReferences.mimeType,
+      sizeBytes: designReferences.sizeBytes,
+    })
+    .from(designReferences)
+    .where(eq(designReferences.projectId, params.projectId));
 
   const artifacts = buildResolvedDesignArtifacts({
     projectTitle: params.projectTitle,
@@ -180,10 +178,8 @@ export async function createTasksTx(params: {
       return { ok: false as const, code: "NOT_FOUND" as const };
     }
 
-    const [validFeatures, featureBoundariesMap] = await Promise.all([
-      loadValidFeatureMapTx(tx, params.projectId),
-      loadFeatureBoundariesMapTx(tx, params.projectId),
-    ]);
+    const { validFeatures, featureBoundariesMap } =
+      await loadFeatureMapAndBoundariesTx(tx, params.projectId);
 
     const existingRows = await tx
       .select({
@@ -332,18 +328,21 @@ export async function createTasksTx(params: {
     }
 
     const now = new Date();
+    let nextStage = project.stage;
     if (!stageAtLeast(project.stage, "tasks")) {
+      nextStage = "tasks";
       await tx
         .update(projects)
         .set({ stage: "tasks", updatedAt: now })
         .where(eq(projects.id, params.projectId));
     } else {
-      await syncProjectStageFromTasksTx(
+      const synced = await syncProjectStageFromTasksTx(
         tx,
         params.projectId,
         project.stage,
         now,
       );
+      nextStage = synced.nextStage;
     }
 
     await recordEventInTx(tx, params.projectId, "tasks.created", {
@@ -371,7 +370,11 @@ export async function createTasksTx(params: {
 
     return {
       ok: true as const,
-      project,
+      project: {
+        ...project,
+        stage: nextStage,
+        updatedAt: now,
+      },
       tasks: inserted,
       unlinkedDesignPages,
     };
@@ -379,7 +382,7 @@ export async function createTasksTx(params: {
 }
 
 export async function claimNextTaskTx(userId: string, projectId: string) {
-  return withTransaction(async (tx) => {
+  const txResult = await withTransaction(async (tx) => {
     const [project] = await awaitForUpdate(
       tx
         .select()
@@ -450,28 +453,26 @@ export async function claimNextTaskTx(userId: string, projectId: string) {
     const claimedRow = lockedResult.rows[0];
 
     if (!claimedRow) {
-      const [allRows, pageStatusRows] = await Promise.all([
-        tx
-          .select({
-            id: tasks.id,
-            key: tasks.key,
-            phase: tasks.phase,
-            priority: tasks.priority,
-            position: tasks.position,
-            status: tasks.status,
-            dependsOn: tasks.dependsOn,
-            claimedAt: tasks.claimedAt,
-            retryable: tasks.retryable,
-            attempts: tasks.attempts,
-            designPageKey: tasks.designPageKey,
-          })
-          .from(tasks)
-          .where(eq(tasks.projectId, projectId)),
-        tx
-          .select({ key: designPages.key, status: designPages.status })
-          .from(designPages)
-          .where(eq(designPages.projectId, projectId)),
-      ]);
+      const allRows = await tx
+        .select({
+          id: tasks.id,
+          key: tasks.key,
+          phase: tasks.phase,
+          priority: tasks.priority,
+          position: tasks.position,
+          status: tasks.status,
+          dependsOn: tasks.dependsOn,
+          claimedAt: tasks.claimedAt,
+          retryable: tasks.retryable,
+          attempts: tasks.attempts,
+          designPageKey: tasks.designPageKey,
+        })
+        .from(tasks)
+        .where(eq(tasks.projectId, projectId));
+      const pageStatusRows = await tx
+        .select({ key: designPages.key, status: designPages.status })
+        .from(designPages)
+        .where(eq(designPages.projectId, projectId));
 
       const pageStatusMap = new Map(pageStatusRows.map((p) => [p.key, p.status]));
       const picked = pickNextEligibleTask(
@@ -516,6 +517,9 @@ export async function claimNextTaskTx(userId: string, projectId: string) {
           css_variables: string;
           motion_stack: DesignTaskMotionContract;
           pattern_css: string | null;
+          enabled_plugins: string[];
+          sandbox_mode: "standard" | "open_sandbox";
+          sandbox_dependencies: Record<string, string> | null;
           page: {
             key: string;
             title: string;
@@ -525,6 +529,9 @@ export async function claimNextTaskTx(userId: string, projectId: string) {
             sections: string[];
             states: string[];
             version: number;
+            has_sandbox_code: boolean;
+            sandbox_code?: string;
+            sandbox_code_omitted?: boolean;
             html?: string;
             html_omitted?: boolean;
           };
@@ -561,6 +568,11 @@ export async function claimNextTaskTx(userId: string, projectId: string) {
         const rawHtml = matchedPage.html ?? "";
         const htmlBytes = Buffer.byteLength(rawHtml, "utf8");
         const omitHtml = htmlBytes > 40_960;
+        const rawSandboxCode = matchedPage.sandboxCode ?? null;
+        const sandboxBytes = rawSandboxCode
+          ? Buffer.byteLength(rawSandboxCode, "utf8")
+          : 0;
+        const omitSandbox = sandboxBytes > 40_960;
         const craftHandoff = buildTaskCraftHandoff({
           uiStyle: loaded.designProj.uiStyle,
           tokensOverride: loaded.tokensOverride,
@@ -602,6 +614,14 @@ export async function claimNextTaskTx(userId: string, projectId: string) {
             tokensOverride: loaded.designProj.tokensOverride,
             pageKey: matchedPage.key,
           }),
+          enabled_plugins: loaded.tokensOverride?.enabledPlugins ?? [],
+          sandbox_mode:
+            loaded.artifacts.isCustomStyle &&
+            loaded.tokensOverride?.sandboxMode === "open_sandbox"
+              ? "open_sandbox"
+              : "standard",
+          sandbox_dependencies:
+            loaded.tokensOverride?.sandboxDependencies ?? null,
           page: {
             key: matchedPage.key,
             title: matchedPage.title,
@@ -611,6 +631,12 @@ export async function claimNextTaskTx(userId: string, projectId: string) {
             sections: matchedPage.sections,
             states: matchedPage.states,
             version: matchedPage.version,
+            has_sandbox_code: Boolean(rawSandboxCode),
+            ...(rawSandboxCode
+              ? omitSandbox
+                ? { sandbox_code_omitted: true }
+                : { sandbox_code: rawSandboxCode }
+              : {}),
             ...(omitHtml ? { html_omitted: true } : { html: rawHtml }),
           },
         };
@@ -698,6 +724,9 @@ export async function claimNextTaskTx(userId: string, projectId: string) {
           design_md: string;
           motion_stack: DesignTaskMotionContract;
           pattern_css: string | null;
+          enabled_plugins: string[];
+          sandbox_mode: "standard" | "open_sandbox";
+          sandbox_dependencies: Record<string, string> | null;
         }
       | undefined;
 
@@ -744,6 +773,14 @@ export async function claimNextTaskTx(userId: string, projectId: string) {
             uiStyle: loaded.designProj.uiStyle,
             tokensOverride: loaded.designProj.tokensOverride,
           }),
+          enabled_plugins: loaded.tokensOverride?.enabledPlugins ?? [],
+          sandbox_mode:
+            loaded.artifacts.isCustomStyle &&
+            loaded.tokensOverride?.sandboxMode === "open_sandbox"
+              ? "open_sandbox"
+              : "standard",
+          sandbox_dependencies:
+            loaded.tokensOverride?.sandboxDependencies ?? null,
         };
       }
     }
@@ -791,22 +828,20 @@ export async function claimNextTaskTx(userId: string, projectId: string) {
       }
     }
 
-    const authPolicy = await resolveProjectAuthPolicyTx(tx, project);
-    const authContract =
-      authPolicy.enforced &&
-      isAuthRelatedTask({
+    return {
+      ok: true as const,
+      project: {
+        ...project,
+        stage: nextStage,
+        updatedAt: now,
+      },
+      task: updatedTask,
+      isFirstTask,
+      claimedMeta: {
         featureKey: claimedRow.feature_key,
         title: claimedRow.title,
         description: claimedRow.description,
-      })
-        ? buildTaskAuthContract(authPolicy)
-        : null;
-
-    return {
-      ok: true as const,
-      project,
-      task: updatedTask,
-      isFirstTask,
+      },
       context: {
         techStack: prdMap.get("tech_stack") ?? "",
         requirements: (prdMap.get("requirements") ?? "").slice(0, 2000),
@@ -822,10 +857,36 @@ export async function claimNextTaskTx(userId: string, projectId: string) {
         deletedDesignPageWarning,
         projectAttachments: projectAttachmentMetas,
         featureBoundaries,
-        authContract,
+        authContract: null as ReturnType<typeof buildTaskAuthContract> | null,
       },
     };
   });
+
+  if (!txResult.ok || !txResult.task) {
+    return txResult;
+  }
+
+  const authPolicy = await resolveProjectAuthPolicyFromProject(txResult.project);
+  const authContract =
+    authPolicy.enforced &&
+    isAuthRelatedTask({
+      featureKey: txResult.claimedMeta.featureKey,
+      title: txResult.claimedMeta.title,
+      description: txResult.claimedMeta.description,
+    })
+      ? buildTaskAuthContract(authPolicy)
+      : null;
+
+  return {
+    ok: true as const,
+    project: txResult.project,
+    task: txResult.task,
+    isFirstTask: txResult.isFirstTask,
+    context: {
+      ...txResult.context,
+      authContract,
+    },
+  };
 }
 
 export async function completeTaskTx(params: {
@@ -921,7 +982,7 @@ export async function completeTaskTx(params: {
       return { ok: false as const, code: "NOT_FOUND" as const };
     }
 
-    const { allDone } = await syncProjectStageFromTasksTx(
+    const { allDone, nextStage } = await syncProjectStageFromTasksTx(
       tx,
       params.projectId,
       project.stage,
@@ -933,7 +994,16 @@ export async function completeTaskTx(params: {
       allDone,
     });
 
-    return { ok: true as const, project, task: updated, allDone };
+    return {
+      ok: true as const,
+      project: {
+        ...project,
+        stage: nextStage,
+        updatedAt: now,
+      },
+      task: updated,
+      allDone,
+    };
   });
 }
 
@@ -1008,7 +1078,7 @@ export async function failTaskTx(params: {
       return { ok: false as const, code: "NOT_FOUND" as const };
     }
 
-    await syncProjectStageFromTasksTx(
+    const { nextStage } = await syncProjectStageFromTasksTx(
       tx,
       params.projectId,
       project.stage,
@@ -1020,6 +1090,14 @@ export async function failTaskTx(params: {
       retryable: params.retryable,
     });
 
-    return { ok: true as const, project, task: updated };
+    return {
+      ok: true as const,
+      project: {
+        ...project,
+        stage: nextStage,
+        updatedAt: now,
+      },
+      task: updated,
+    };
   });
 }

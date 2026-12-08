@@ -167,6 +167,19 @@ export async function replaceProjectStructureTx(params: {
       return { ok: false as const, code: "NOT_FOUND" as const };
     }
 
+    if (
+      params.source === "user" &&
+      (project.stage === "idea" ||
+        (project.stage === "questions" && !project.answersSubmittedAt))
+    ) {
+      return {
+        ok: false as const,
+        code: "FORBIDDEN_STAGE" as const,
+        message:
+          "Struktur fitur hanya dapat disimpan setelah pertanyaan klarifikasi dijawab.",
+      };
+    }
+
     if (params.source === "mcp") {
       const [taskCountRow] = await tx
         .select({ total: count() })

@@ -12,7 +12,7 @@ import {
 } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 import { WaitingAgentBanner } from "@/components/layout/WaitingAgentBanner";
@@ -142,6 +142,13 @@ export function PrdViewer({
     () => new Map(sections.map((s) => [s.section, s])),
     [sections],
   );
+  const navTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (navTimerRef.current) clearTimeout(navTimerRef.current);
+    };
+  }, []);
   const doneSet = useMemo(
     () => new Set(sections.map((s) => s.section)),
     [sections],
@@ -200,7 +207,20 @@ export function PrdViewer({
     }
   }
 
+  function hasUnsavedEdit(): boolean {
+    return isEditing && draftContent !== (currentRecord?.content ?? "");
+  }
+
   function handleSelectSection(section: PrdSectionName) {
+    if (
+      section !== activeSection &&
+      hasUnsavedEdit() &&
+      !window.confirm(
+        "Perubahan yang sedang Anda tulis belum disimpan. Yakin ingin pindah bagian?",
+      )
+    ) {
+      return;
+    }
     setActiveSection(section);
     setIsEditing(false);
     setError(null);
@@ -317,6 +337,11 @@ export function PrdViewer({
         }
         setPrdApprovedLocal(true);
         navigating = true;
+        if (navTimerRef.current) clearTimeout(navTimerRef.current);
+        navTimerRef.current = setTimeout(() => {
+          navTimerRef.current = null;
+          setApprovingTasks(false);
+        }, 10_000);
         startNavigation(targetPath);
         router.push(targetPath);
         router.refresh();
@@ -335,6 +360,11 @@ export function PrdViewer({
       return;
     }
     setApprovingTasks(true);
+    if (navTimerRef.current) clearTimeout(navTimerRef.current);
+    navTimerRef.current = setTimeout(() => {
+      navTimerRef.current = null;
+      setApprovingTasks(false);
+    }, 10_000);
     startNavigation(targetPath);
     router.push(targetPath);
     router.refresh();
@@ -475,7 +505,17 @@ export function PrdViewer({
                 <Button
                   variant="ghost"
                   size="sm"
-                  onClick={() => setIsEditing(false)}
+                  onClick={() => {
+                    if (
+                      hasUnsavedEdit() &&
+                      !window.confirm(
+                        "Buang perubahan yang belum disimpan pada bagian PRD ini?",
+                      )
+                    ) {
+                      return;
+                    }
+                    setIsEditing(false);
+                  }}
                 >
                   <X className="h-3 w-3 sm:h-3.5 sm:w-3.5" />
                   Batal

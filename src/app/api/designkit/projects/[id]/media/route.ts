@@ -11,6 +11,7 @@ import { getProjectForUser } from "@/db/repositories/projects-repo";
 import { apiError, isValidUuid } from "@/lib/api-response";
 import { requireSession } from "@/lib/auth";
 import { verifySameOriginMutation } from "@/lib/csrf";
+import { readFormDataWithLimit } from "@/lib/multipart-limit";
 import { buildRateLimitHeaders, checkRateLimit } from "@/lib/ratelimit";
 
 export const runtime = "nodejs";
@@ -98,16 +99,22 @@ export async function POST(
     return apiError("NOT_FOUND", "Project tidak ditemukan.", 404);
   }
 
-  let formData: FormData;
-  try {
-    formData = await request.formData();
-  } catch {
+  const formResult = await readFormDataWithLimit(request, maxBodyBytes);
+  if (!formResult.ok) {
+    if (formResult.reason === "too_large") {
+      return apiError(
+        "VALIDATION_FAILED",
+        "Ukuran file melebihi batas maksimal 512 KB.",
+        413,
+      );
+    }
     return apiError(
       "VALIDATION_FAILED",
       "Body unggahan harus berupa multipart/form-data.",
       400,
     );
   }
+  const formData = formResult.formData;
 
   const file = formData.get("file");
   if (!(file instanceof File)) {

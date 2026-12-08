@@ -3,7 +3,7 @@
 import { AlertTriangle } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useState, type FormEvent } from "react";
+import { useEffect, useState, type FormEvent } from "react";
 import {
   AuthSubmitButton,
   type AuthSubmitPhase,
@@ -28,6 +28,19 @@ export function LoginForm({
   const [password, setPassword] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [phase, setPhase] = useState<AuthSubmitPhase>("idle");
+  const safeNext = sanitizePostLoginRedirect(nextUrl);
+
+  useEffect(() => {
+    if (phase !== "redirecting") return;
+    const timer = window.setTimeout(() => {
+      setPhase("idle");
+    }, 10_000);
+    return () => window.clearTimeout(timer);
+  }, [phase]);
+  const registerHref =
+    safeNext && safeNext !== "/app"
+      ? `/register?next=${encodeURIComponent(safeNext)}`
+      : "/register";
 
   async function handleSubmit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
@@ -144,7 +157,7 @@ export function LoginForm({
 
       <p className="mt-4 sm:mt-5 text-center text-xs sm:text-sm text-muted">
         Belum punya akun?{" "}
-        <Link href="/register" className="text-accent hover:underline">
+        <Link href={registerHref} className="text-accent hover:underline">
           Daftar sekarang
         </Link>
       </p>

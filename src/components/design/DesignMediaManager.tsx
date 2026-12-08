@@ -9,6 +9,14 @@ import {
   VK_ASSET_URI_PREFIX,
   type DesignMediaAssetMeta,
 } from "@/core/design-media";
+import {
+  AppFetchError,
+  DEFAULT_MUTATION_TIMEOUT_MS,
+  DEFAULT_POLL_TIMEOUT_MS,
+  fetchAppApi,
+  readApiErrorMessage,
+  readJsonSafe,
+} from "@/lib/http-client";
 
 interface DesignMediaManagerProps {
   projectId: string;
@@ -35,24 +43,32 @@ export function DesignMediaManager({
   useEffect(() => {
     if (initialAssets) return;
     let active = true;
-    void fetch(`/api/designkit/projects/${projectId}/media`, {
-      cache: "no-store",
-    })
+    void fetchAppApi(
+      `/api/designkit/projects/${projectId}/media`,
+      { cache: "no-store" },
+      DEFAULT_POLL_TIMEOUT_MS,
+    )
       .then(async (res) => {
-        const json = (await res.json()) as {
-          assets?: DesignMediaAssetMeta[];
-          error?: { message?: string };
-        };
         if (!active) return;
         if (!res.ok) {
-          setError(json.error?.message ?? "Gagal memuat daftar aset media.");
+          setError(
+            res.status === 401
+              ? "Sesi login Anda telah berakhir. Silakan masuk kembali."
+              : await readApiErrorMessage(res, "Gagal memuat daftar aset media."),
+          );
           return;
         }
-        setAssets(json.assets ?? []);
-      })
-      .catch(() => {
+        const json = await readJsonSafe<{ assets?: DesignMediaAssetMeta[] }>(res);
         if (!active) return;
-        setError("Koneksi terganggu saat memuat aset media.");
+        setAssets(json?.assets ?? []);
+      })
+      .catch((err: unknown) => {
+        if (!active) return;
+        setError(
+          err instanceof AppFetchError && err.kind === "timeout"
+            ? "Permintaan ke server melebihi batas waktu saat memuat media."
+            : "Koneksi terganggu saat memuat aset media.",
+        );
       })
       .finally(() => {
         if (active) {
@@ -78,24 +94,37 @@ export function DesignMediaManager({
         if (altInput.trim() && files.length === 1) {
           formData.append("altText", altInput.trim());
         }
-        const res = await fetch(`/api/designkit/projects/${projectId}/media`, {
-          method: "POST",
-          body: formData,
-        });
-        const json = (await res.json()) as {
-          asset?: DesignMediaAssetMeta;
-          error?: { message?: string };
-        };
-        if (!res.ok || !json.asset) {
-          setError(json.error?.message ?? `Gagal mengunggah ${file.name}.`);
+        const res = await fetchAppApi(
+          `/api/designkit/projects/${projectId}/media`,
+          {
+            method: "POST",
+            body: formData,
+          },
+          DEFAULT_MUTATION_TIMEOUT_MS,
+        );
+        if (!res.ok) {
+          setError(
+            res.status === 401
+              ? "Sesi login Anda telah berakhir. Silakan masuk kembali."
+              : await readApiErrorMessage(res, `Gagal mengunggah ${file.name}.`),
+          );
+          break;
+        }
+        const json = await readJsonSafe<{ asset?: DesignMediaAssetMeta }>(res);
+        if (!json?.asset) {
+          setError(`Respons unggahan ${file.name} tidak valid.`);
           break;
         }
         setAssets((prev) => [...prev, json.asset!]);
       }
       setSlugInput("");
       setAltInput("");
-    } catch {
-      setError("Koneksi terganggu saat mengunggah media.");
+    } catch (err) {
+      setError(
+        err instanceof AppFetchError && err.kind === "timeout"
+          ? "Unggahan media melebihi batas waktu."
+          : "Koneksi terganggu saat mengunggah media.",
+      );
     } finally {
       setUploading(false);
     }
@@ -105,20 +134,26 @@ export function DesignMediaManager({
     setError(null);
     setDeletingId(mediaId);
     try {
-      const res = await fetch(
+      const res = await fetchAppApi(
         `/api/designkit/projects/${projectId}/media/${mediaId}`,
         { method: "DELETE" },
+        DEFAULT_MUTATION_TIMEOUT_MS,
       );
       if (!res.ok) {
-        const json = (await res.json().catch(() => null)) as {
-          error?: { message?: string };
-        } | null;
-        setError(json?.error?.message ?? "Gagal menghapus aset media.");
+        setError(
+          res.status === 401
+            ? "Sesi login Anda telah berakhir. Silakan masuk kembali."
+            : await readApiErrorMessage(res, "Gagal menghapus aset media."),
+        );
         return;
       }
       setAssets((prev) => prev.filter((item) => item.id !== mediaId));
-    } catch {
-      setError("Koneksi terganggu saat menghapus aset media.");
+    } catch (err) {
+      setError(
+        err instanceof AppFetchError && err.kind === "timeout"
+          ? "Permintaan ke server melebihi batas waktu saat menghapus aset."
+          : "Koneksi terganggu saat menghapus aset media.",
+      );
     } finally {
       setDeletingId(null);
     }

@@ -4,6 +4,7 @@ import {
   generateOAuthSecret,
   hashOAuthValue,
   isOAuthResourceAllowedForEndpoint,
+  isValidCimdClientId,
   isValidVibeKitResourceForOrigin,
   normalizeOAuthResourceUri,
   OAUTH_ACCESS_PREFIX,
@@ -86,6 +87,27 @@ export async function exchangeAuthorizationCodeTx(params: {
     };
   }
 
+  const isCimdClient = isValidCimdClientId(params.clientId);
+  let client = isCimdClient ? null : await resolveOAuthClient(params.clientId);
+
+  if (!isCimdClient) {
+    if (
+      !client ||
+      !client.grantTypes.includes("authorization_code") ||
+      !validateClientSecretIfRequired({
+        client,
+        providedClientSecret: params.clientSecret,
+        authMethodUsed: params.authMethodUsed,
+      })
+    ) {
+      return {
+        ok: false,
+        error: "invalid_client",
+        description: "Kredensial klien OAuth tidak valid.",
+      };
+    }
+  }
+
   const codeHash = hashOAuthValue(params.code);
   const preCodeLookup = await getDb().execute<{ client_id: string }>(sql`
     SELECT client_id
@@ -101,22 +123,33 @@ export async function exchangeAuthorizationCodeTx(params: {
     };
   }
 
-  const client = await resolveOAuthClient(params.clientId);
-  if (
-    !client ||
-    !client.grantTypes.includes("authorization_code") ||
-    !validateClientSecretIfRequired({
-      client,
-      providedClientSecret: params.clientSecret,
-      authMethodUsed: params.authMethodUsed,
-    })
-  ) {
+  if (isCimdClient) {
+    client = await resolveOAuthClient(params.clientId);
+    if (
+      !client ||
+      !client.grantTypes.includes("authorization_code") ||
+      !validateClientSecretIfRequired({
+        client,
+        providedClientSecret: params.clientSecret,
+        authMethodUsed: params.authMethodUsed,
+      })
+    ) {
+      return {
+        ok: false,
+        error: "invalid_client",
+        description: "Kredensial klien OAuth tidak valid.",
+      };
+    }
+  }
+
+  if (!client) {
     return {
       ok: false,
       error: "invalid_client",
       description: "Kredensial klien OAuth tidak valid.",
     };
   }
+  const resolvedClient = client;
 
   const now = new Date();
 
@@ -238,7 +271,7 @@ export async function exchangeAuthorizationCodeTx(params: {
     const accessPair = generateOAuthSecret(OAUTH_ACCESS_PREFIX, 32);
     const shouldIssueRefresh =
       row.scopes.includes("offline_access") &&
-      client.grantTypes.includes("refresh_token");
+      resolvedClient.grantTypes.includes("refresh_token");
     const refreshPair = shouldIssueRefresh
       ? generateOAuthSecret(OAUTH_REFRESH_PREFIX, 32)
       : null;
@@ -252,8 +285,8 @@ export async function exchangeAuthorizationCodeTx(params: {
 
     await tx.insert(oauthTokens).values({
       familyId,
-      clientId: client.clientId,
-      clientName: client.clientName,
+      clientId: resolvedClient.clientId,
+      clientName: resolvedClient.clientName,
       userId: row.user_id,
       accessTokenHash: accessPair.hash,
       refreshTokenHash: refreshPair?.hash ?? null,
@@ -283,6 +316,7 @@ export async function refreshOAuthTokenTx(params: {
   resource?: string | null;
   scope?: string | null;
   expectedOrigin?: string;
+  clientResolveOptions?: Parameters<typeof resolveOAuthClient>[1];
 }): Promise<
   | {
       ok: true;
@@ -320,7 +354,7 @@ export async function refreshOAuthTokenTx(params: {
   const preClientId = preLookup.rows[0]?.client_id;
   const preFamilyId = preLookup.rows[0]?.family_id ?? null;
   const preResolvedClient = preClientId
-    ? await resolveOAuthClient(preClientId)
+    ? await resolveOAuthClient(preClientId, params.clientResolveOptions)
     : null;
 
   const result = await withTransaction(async (tx) => {
@@ -463,6 +497,16 @@ export async function refreshOAuthTokenTx(params: {
           description: "Parameter resource tidak valid.",
         };
       }
+      if (
+        params.expectedOrigin &&
+        !isValidVibeKitResourceForOrigin(normalizedReqResource, params.expectedOrigin)
+      ) {
+        return {
+          ok: false as const,
+          error: "invalid_target" as const,
+          description: "Parameter resource tidak diizinkan.",
+        };
+      }
       if (row.resource) {
         if (
           !isOAuthResourceAllowedForEndpoint({
@@ -476,15 +520,6 @@ export async function refreshOAuthTokenTx(params: {
             description: "Parameter resource tidak sesuai dengan refresh_token.",
           };
         }
-      } else if (
-        params.expectedOrigin &&
-        !isValidVibeKitResourceForOrigin(normalizedReqResource, params.expectedOrigin)
-      ) {
-        return {
-          ok: false as const,
-          error: "invalid_target" as const,
-          description: "Parameter resource tidak diizinkan.",
-        };
       }
       nextResource = normalizedReqResource;
     }

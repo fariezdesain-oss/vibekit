@@ -1,6 +1,7 @@
 import type { LintAnalysisContext, LintBuckets } from "@/design/lint/context";
 import {
   BANNED_BUZZWORDS,
+  BANNED_COMPLIANCE_CLAIMS_RE,
   BANNED_CTAS,
   BANNED_EM_DASH,
   BANNED_EMOJI_RE,
@@ -72,7 +73,11 @@ export function applyKitAndMotionRules(
   if (params.visibleText.includes(BANNED_EM_DASH)) {
     hardAntiSlopHits += 1;
   }
-  if (BANNED_TRUST_CLAIMS_RE.test(params.visibleText)) {
+  if (
+    BANNED_TRUST_CLAIMS_RE.test(params.visibleText) ||
+    (params.surfaceMode !== "operate" &&
+      BANNED_COMPLIANCE_CLAIMS_RE.test(params.visibleText))
+  ) {
     hardAntiSlopHits += 1;
   }
   if (

@@ -199,5 +199,34 @@ describe("Dashboard /api/app/projects/[id]/tasks routes", () => {
       },
     });
   });
+
+  it("returns 409 FORBIDDEN_STAGE when creating task before prd stage", async () => {
+    requireSessionMock.mockResolvedValue({ user: { id: "u-1" } });
+    createManualTaskTxMock.mockResolvedValue({
+      ok: false,
+      code: "FORBIDDEN_STAGE",
+      message: "Task baru hanya dapat dibuat setelah project memasuki tahap PRD.",
+    });
+
+    const { POST } = await import("@/app/api/app/projects/[id]/tasks/route");
+    const res = await POST(
+      new Request(`http://localhost/api/app/projects/${PROJECT_ID}/tasks`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          title: "Task terlalu awal",
+          description: "Deskripsi minimal sepuluh karakter.",
+          feature_key: "layar-kasir",
+          phase: 1,
+          priority: "high",
+          acceptance_criteria: ["Kriteria penerimaan valid"],
+        }),
+      }),
+      { params: Promise.resolve({ id: PROJECT_ID }) },
+    );
+    expect(res.status).toBe(409);
+    const json = (await res.json()) as { error?: { code?: string } };
+    expect(json.error?.code).toBe("FORBIDDEN_STAGE");
+  });
 });
 

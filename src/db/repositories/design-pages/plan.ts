@@ -141,6 +141,19 @@ export async function saveDesignPlanTx(params: {
       }
     }
 
+    if (
+      params.sandboxMode === "open_sandbox" &&
+      design.uiStyle !== "custom"
+    ) {
+      return {
+        ok: false as const,
+        code: "VALIDATION_FAILED" as const,
+        errors: [
+          'Mode "Open Sandbox" hanya dapat diaktifkan pada Mode Gaya Bebas ("custom").',
+        ],
+      };
+    }
+
     await tx
       .delete(designPages)
       .where(eq(designPages.projectId, params.projectId));
@@ -238,7 +251,14 @@ export async function saveDesignPlanTx(params: {
     }
 
     let customPaletteSaved = false;
-    if (params.customPalette && design.foundationSlug === null) {
+    if (params.customPalette === null) {
+      if (design.foundationSlug === null && nextTokensOverride?.customPalette) {
+        shouldUpdateTokensOverride = true;
+        const rest = { ...(nextTokensOverride ?? {}) };
+        delete rest.customPalette;
+        nextTokensOverride = Object.keys(rest).length > 0 ? rest : null;
+      }
+    } else if (params.customPalette && design.foundationSlug === null) {
       customPaletteSaved = true;
       shouldUpdateTokensOverride = true;
       nextTokensOverride = {
@@ -251,7 +271,14 @@ export async function saveDesignPlanTx(params: {
     }
 
     let typographySaved = false;
-    if (params.typography) {
+    if (params.typography === null) {
+      if (nextTokensOverride?.typography) {
+        shouldUpdateTokensOverride = true;
+        const rest = { ...(nextTokensOverride ?? {}) };
+        delete rest.typography;
+        nextTokensOverride = Object.keys(rest).length > 0 ? rest : null;
+      }
+    } else if (params.typography) {
       typographySaved = true;
       shouldUpdateTokensOverride = true;
       nextTokensOverride = {
@@ -335,18 +362,6 @@ export async function saveDesignPlanTx(params: {
     }
 
     if (params.sandboxMode !== undefined) {
-      if (
-        params.sandboxMode === "open_sandbox" &&
-        design.uiStyle !== "custom"
-      ) {
-        return {
-          ok: false as const,
-          code: "VALIDATION_FAILED" as const,
-          errors: [
-            'Mode "Open Sandbox" hanya dapat diaktifkan pada Mode Gaya Bebas ("custom").',
-          ],
-        };
-      }
       shouldUpdateTokensOverride = true;
       nextTokensOverride = {
         ...(nextTokensOverride ?? {}),

@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { designPages, designProjects, projects, tasks } from "@/db/schema";
+import { designPages, designProjects, features, projects, tasks } from "@/db/schema";
 
 const {
   mockSelect,
@@ -723,5 +723,206 @@ describe("DesignKit setup IDOR & plan edit guards", () => {
     if (!doneRejectedRes.ok) {
       expect(doneRejectedRes.code).toBe("FORBIDDEN_STAGE");
     }
+  });
+
+  it("rejects sandboxMode='open_sandbox' on preset uiStyle BEFORE any DB delete/insert/update in saveDesignPlanTx", async () => {
+    mockSelect.mockImplementation(() => ({
+      from: (table: unknown) => ({
+        where: () => {
+          if (table === projects) {
+            return { limit: async () => [{ id: "proj-1" }] };
+          }
+          if (table === designProjects) {
+            return {
+              limit: async () => [
+                {
+                  id: "dp-1",
+                  projectId: "proj-1",
+                  platform: "web",
+                  uiStyle: "neo-brutalism",
+                  status: "planning",
+                  tokensOverride: null,
+                },
+              ],
+            };
+          }
+          if (table === designPages) {
+            return Promise.resolve([{ key: "old-page", status: "planned" }]);
+          }
+          if (table === features) {
+            return Promise.resolve([
+              {
+                key: "layar-kasir",
+                title: "Layar Kasir",
+                phase: 1,
+                parentId: null,
+              },
+            ]);
+          }
+          return Promise.resolve([]);
+        },
+      }),
+    }));
+
+    const res = await saveDesignPlanTx({
+      userId: "user-1",
+      projectId: "proj-1",
+      pages: VALID_PAGES,
+      source: "mcp",
+      sandboxMode: "open_sandbox",
+    });
+
+    expect(res.ok).toBe(false);
+    expect(res.code).toBe("VALIDATION_FAILED");
+    expect(mockDelete).not.toHaveBeenCalled();
+    expect(mockInsert).not.toHaveBeenCalled();
+    expect(mockUpdate).not.toHaveBeenCalled();
+  });
+
+  it("supports clearing pageBackgroundPatterns via clearTokens and validates Open Sandbox deps input cleanly", async () => {
+    const existingDesign = {
+      id: "dp-1",
+      projectId: "proj-1",
+      platform: "web" as const,
+      foundationSlug: null,
+      uiStyle: "neo-brutalism" as const,
+      tokensOverride: {
+        colorMode: "light" as const,
+        pageBackgroundPatterns: {
+          beranda: { pattern: "grid", tone: "neutral" as const },
+        },
+      },
+      userBrief: null,
+      status: "building" as const,
+    };
+
+    let updatedOverride = null as Record<string, unknown> | null;
+    mockSelect.mockImplementation(() => ({
+      from: (table: unknown) => ({
+        where: () => {
+          if (table === projects) {
+            return { limit: async () => [{ id: "proj-1" }] };
+          }
+          if (table === designProjects) {
+            return { limit: async () => [existingDesign] };
+          }
+          if (table === designPages) {
+            return Promise.resolve([{ status: "drafted" }]);
+          }
+          return Promise.resolve([]);
+        },
+      }),
+    }));
+
+    mockUpdate.mockImplementation((table: unknown) => ({
+      set: (values: Record<string, unknown>) => {
+        if (table === designProjects) {
+          updatedOverride = (values.tokensOverride as Record<string, unknown> | null) ?? null;
+        }
+        return {
+          where: () => ({
+            returning: async () => [{ ...existingDesign, ...values }],
+          }),
+        };
+      },
+    }));
+
+    const res = await updateDesignSetupTx({
+      userId: "user-1",
+      projectId: "proj-1",
+      clearTokens: { pageBackgroundPatterns: true },
+    });
+    expect(res.ok).toBe(true);
+    expect(updatedOverride?.pageBackgroundPatterns).toBeUndefined();
+
+    const { validateSandboxDepsInput } = await import(
+      "@/components/design/OpenSandboxToggleCard"
+    );
+    const depCheck = validateSandboxDepsInput("three@0.170.0, BadUpper, __proto__@1.0.0");
+    expect(depCheck.deps).toEqual({ three: "0.170.0" });
+    expect(depCheck.errors.length).toBeGreaterThanOrEqual(1);
+  });
+
+  it("rejects reopenDesignSchema note without page_keys and clears customPalette/typography on null in saveDesignPlanTx", async () => {
+    const { reopenDesignSchema } = await import("@/lib/schemas/design");
+    expect(reopenDesignSchema.safeParse({ note: "Perbaiki CTA" }).success).toBe(false);
+    expect(
+      reopenDesignSchema.safeParse({
+        page_keys: ["kasir"],
+        note: "Perbaiki CTA",
+      }).success,
+    ).toBe(true);
+
+    const existingDesign = {
+      id: "dp-1",
+      projectId: "proj-1",
+      platform: "web" as const,
+      foundationSlug: null,
+      uiStyle: "clean-saas" as const,
+      tokensOverride: {
+        colorMode: "light" as const,
+      customPalette: { primary: "#FF0000" },
+      typography: { heading: "Inter", body: "Inter" },
+      },
+      userBrief: null,
+      status: "plan_ready" as const,
+    };
+    const captured: { override: Record<string, unknown> | null } = {
+      override: null,
+    };
+    mockSelect.mockImplementation(() => ({
+      from: (table: unknown) => ({
+        where: () => {
+          if (table === projects) {
+            return { limit: async () => [{ id: "proj-1" }] };
+          }
+          if (table === designProjects) {
+            return { limit: async () => [existingDesign] };
+          }
+          if (table === designPages) {
+            return Promise.resolve([]);
+          }
+          if (table === features) {
+            return Promise.resolve([
+              { key: "layar-kasir", title: "Layar Kasir", phase: 1, parentId: null },
+            ]);
+          }
+          return Promise.resolve([]);
+        },
+      }),
+    }));
+    mockDelete.mockImplementation(() => ({
+      where: () => Promise.resolve([]),
+    }));
+    mockInsert.mockImplementation(() => ({
+      values: (rows: unknown) => ({
+        returning: async () => (Array.isArray(rows) ? rows : [rows]),
+      }),
+    }));
+    mockUpdate.mockImplementation((table: unknown) => ({
+      set: (values: Record<string, unknown>) => {
+        if (table === designProjects && values.tokensOverride) {
+          captured.override = values.tokensOverride as Record<string, unknown>;
+        }
+        return {
+          where: () => ({
+            returning: async () => [{ ...existingDesign, ...values }],
+          }),
+        };
+      },
+    }));
+
+    const res = await saveDesignPlanTx({
+      userId: "user-1",
+      projectId: "proj-1",
+      source: "mcp",
+      pages: VALID_PAGES,
+      customPalette: null,
+      typography: null,
+    });
+    expect(res.ok).toBe(true);
+    expect(captured.override).not.toBeNull();
+    expect(captured.override?.customPalette).toBeUndefined();
+    expect(captured.override?.typography).toBeUndefined();
   });
 });

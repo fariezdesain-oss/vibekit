@@ -25,14 +25,46 @@ describe("P0-4: Rate-limit hardening, Upstash error resilience, and OAuth refres
     expect(extractClientIp(spoofedCfReq)).toBe("198.51.100.42");
 
     const prevTrusted = process.env.TRUSTED_PROXY_HEADER;
+    const prevVercel = process.env.VERCEL;
     process.env.TRUSTED_PROXY_HEADER = "cf-connecting-ip";
     try {
       expect(extractClientIp(spoofedCfReq)).toBe("203.0.113.9");
+      const missingTrustedReq = new Request("https://vibekit.app/api/oauth/register", {
+        headers: {
+          "x-forwarded-for": "1.2.3.4, 198.51.100.42",
+          "x-real-ip": "198.51.100.42",
+        },
+      });
+      expect(extractClientIp(missingTrustedReq)).toBe("unknown");
     } finally {
       if (prevTrusted === undefined) {
         delete process.env.TRUSTED_PROXY_HEADER;
       } else {
         process.env.TRUSTED_PROXY_HEADER = prevTrusted;
+      }
+      if (prevVercel === undefined) {
+        delete process.env.VERCEL;
+      } else {
+        process.env.VERCEL = prevVercel;
+      }
+    }
+
+    delete process.env.VERCEL;
+    const spoofedVercelHeader = new Request("https://vibekit.app/api/oauth/register", {
+      headers: {
+        "x-vercel-forwarded-for": "203.0.113.77",
+        "x-forwarded-for": "198.51.100.55",
+      },
+    });
+    expect(extractClientIp(spoofedVercelHeader)).toBe("198.51.100.55");
+    process.env.VERCEL = "1";
+    try {
+      expect(extractClientIp(spoofedVercelHeader)).toBe("203.0.113.77");
+    } finally {
+      if (prevVercel === undefined) {
+        delete process.env.VERCEL;
+      } else {
+        process.env.VERCEL = prevVercel;
       }
     }
   });

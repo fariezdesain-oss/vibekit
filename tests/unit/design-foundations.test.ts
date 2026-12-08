@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { contrastRatio, mixHex, pickReadableContrast } from "@/design/contrast";
 import { DEFAULT_DESIGN_FOUNDATIONS } from "@/design/foundations/catalog";
+import { buildGoogleFontsHref, resolveDesignTokens } from "@/design/tokens";
 
 describe("DesignKit foundations (19 brand + 6 classic) & WCAG contrast", () => {
   it("seeds all 19 brand foundations and 6 classic foundations with valid metadata, rules, and >= 4.5:1 contrast", () => {
@@ -85,5 +86,30 @@ describe("DesignKit foundations (19 brand + 6 classic) & WCAG contrast", () => {
     expect(mixHex("#FFF", "#000000", 0.5)).toBe("#808080");
     expect(mixHex("var(--vk-color-bg)", "#000000", 0.5)).not.toContain("NAN");
     expect(mixHex("#2563EB", "#FFFFFF", Number.NaN)).toBe("#2563EB");
+  });
+
+  it("includes Archivo Black (wght@400) and Libre Baskerville (wght@400;700) in Google Fonts URLs", () => {
+    const baseFoundation = DEFAULT_DESIGN_FOUNDATIONS[0]!;
+    const tokensArchivo = resolveDesignTokens(baseFoundation, {
+      typography: {
+        display: "Archivo Black",
+        body: "Baloo 2",
+        mono: "JetBrains Mono",
+      },
+    });
+    const hrefArchivo = buildGoogleFontsHref(tokensArchivo);
+    expect(hrefArchivo).toContain("Archivo%20Black:wght@400");
+    expect(hrefArchivo).toContain("Baloo%202:wght@400;500;600;700");
+
+    const tokensLibre = resolveDesignTokens(baseFoundation, {
+      typography: {
+        display: "Libre Baskerville",
+        body: "Quicksand",
+        mono: "JetBrains Mono",
+      },
+    });
+    const hrefLibre = buildGoogleFontsHref(tokensLibre);
+    expect(hrefLibre).toContain("Libre%20Baskerville:wght@400;700");
+    expect(hrefLibre).toContain("Quicksand:wght@400;500;600;700");
   });
 });

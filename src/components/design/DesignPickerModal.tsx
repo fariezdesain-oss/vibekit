@@ -1,7 +1,7 @@
 "use client";
 
 import { Layers, Moon, Palette, Search, SlidersHorizontal, Sun, X } from "lucide-react";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { BackgroundPatternPicker } from "@/components/design/BackgroundPatternPicker";
 import { FoundationCard } from "@/components/design/FoundationCard";
 import { StyleShowcaseStage } from "@/components/design/StyleShowcaseStage";
@@ -9,6 +9,10 @@ import { UiStylePicker } from "@/components/design/UiStylePicker";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
+import {
+  getDialogFocusableElements,
+  trapDialogTabKey,
+} from "@/design/focus-helpers";
 import type {
   DesignFoundationSeed,
   DesignTokens,
@@ -140,15 +144,39 @@ export function DesignPickerModal({
       : "brand",
   );
   const [foundationQuery, setFoundationQuery] = useState("");
+  const dialogRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
+    const prevFocus =
+      document.activeElement instanceof HTMLElement
+        ? document.activeElement
+        : null;
+    const rafId = window.requestAnimationFrame(() => {
+      const el = dialogRef.current;
+      if (!el) return;
+      const focusables = getDialogFocusableElements(el);
+      if (focusables.length > 0) {
+        focusables[0]!.focus();
+      } else {
+        el.focus();
+      }
+    });
+
     function handleKeyDown(e: KeyboardEvent) {
+      if (e.key === "Tab") {
+        trapDialogTabKey(dialogRef.current, e);
+        return;
+      }
       if (e.key === "Escape") {
         onClose();
       }
     }
     window.addEventListener("keydown", handleKeyDown);
-    return () => window.removeEventListener("keydown", handleKeyDown);
+    return () => {
+      window.cancelAnimationFrame(rafId);
+      window.removeEventListener("keydown", handleKeyDown);
+      prevFocus?.focus();
+    };
   }, [onClose]);
 
   const visibleFoundations = useMemo(() => {
@@ -198,6 +226,8 @@ export function DesignPickerModal({
 
   return (
     <div
+      ref={dialogRef}
+      tabIndex={-1}
       role="dialog"
       aria-modal="true"
       aria-labelledby="design-picker-modal-title"

@@ -3,13 +3,19 @@
 import { CheckCircle2, KeyRound, ShieldCheck, XCircle } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore, type FormEvent } from "react";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { PasswordInput } from "@/components/ui/password-input";
 import { authClient } from "@/lib/auth-client";
-import { readApiErrorMessage } from "@/lib/http-client";
+import {
+  AppFetchError,
+  DEFAULT_MUTATION_TIMEOUT_MS,
+  fetchAppApi,
+  readApiErrorMessage,
+  readJsonSafe,
+} from "@/lib/http-client";
 import type { OAuthScope } from "@/lib/schemas/oauth";
 import { loginSchema } from "@/lib/schemas/auth";
 
@@ -56,10 +62,25 @@ export function OAuthConsentClient({
   scopes,
 }: OAuthConsentClientProps) {
   const router = useRouter();
+  const currentAuthorizePath = useSyncExternalStore(
+    () => () => {},
+    () => `${window.location.pathname}${window.location.search}`,
+    () => "",
+  );
+  const registerHref = currentAuthorizePath
+    ? `/register?next=${encodeURIComponent(currentAuthorizePath)}`
+    : "/register";
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
+  const navTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (navTimerRef.current) clearTimeout(navTimerRef.current);
+    };
+  }, []);
 
   async function handleInlineLogin(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
@@ -91,38 +112,57 @@ export function OAuthConsentClient({
   async function handleDecision(decision: "approve" | "deny") {
     setError(null);
     setLoading(true);
+    let redirecting = false;
     try {
-      const res = await fetch("/api/oauth/authorize/decision", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          decision,
-          consent_token: consentToken ?? "",
-          client_id: clientId,
-          redirect_uri: redirectUri,
-          code_challenge: codeChallenge,
-          code_challenge_method: "S256",
-          ...(state !== undefined ? { state } : {}),
-          ...(resource ? { resource } : {}),
-          scopes,
-        }),
-      });
+      const res = await fetchAppApi(
+        "/api/oauth/authorize/decision",
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            decision,
+            consent_token: consentToken ?? "",
+            client_id: clientId,
+            redirect_uri: redirectUri,
+            code_challenge: codeChallenge,
+            code_challenge_method: "S256",
+            ...(state !== undefined ? { state } : {}),
+            ...(resource ? { resource } : {}),
+            scopes,
+          }),
+        },
+        DEFAULT_MUTATION_TIMEOUT_MS,
+      );
       if (!res.ok) {
         setError(
-          await readApiErrorMessage(res, "Gagal memproses otorisasi OAuth."),
+          res.status === 401
+            ? "Sesi login Anda telah berakhir. Silakan masuk kembali."
+            : await readApiErrorMessage(res, "Gagal memproses otorisasi OAuth."),
         );
         return;
       }
-      const data = (await res.json()) as { redirectTo?: string };
-      if (!data.redirectTo) {
+      const data = await readJsonSafe<{ redirectTo?: string }>(res);
+      if (!data?.redirectTo) {
         setError("Server tidak mengembalikan URL redirect.");
         return;
       }
+      redirecting = true;
+      if (navTimerRef.current) clearTimeout(navTimerRef.current);
+      navTimerRef.current = setTimeout(() => {
+        navTimerRef.current = null;
+        setLoading(false);
+      }, 10_000);
       window.location.assign(data.redirectTo);
-    } catch {
-      setError("Gagal terhubung ke server.");
+    } catch (err) {
+      setError(
+        err instanceof AppFetchError && err.kind === "timeout"
+          ? "Permintaan ke server melebihi batas waktu. Coba lagi."
+          : "Gagal terhubung ke server.",
+      );
     } finally {
-      setLoading(false);
+      if (!redirecting) {
+        setLoading(false);
+      }
     }
   }
 
@@ -189,7 +229,7 @@ export function OAuthConsentClient({
 
         <p className="text-center text-[11px] sm:text-xs text-muted">
           Belum punya akun?{" "}
-          <Link href="/register" className="text-accent hover:underline">
+          <Link href={registerHref} className="text-accent hover:underline">
             Daftar akun VibeKit
           </Link>
         </p>

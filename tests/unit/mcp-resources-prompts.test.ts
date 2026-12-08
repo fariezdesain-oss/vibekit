@@ -19,6 +19,7 @@ describe("MCP resources and prompts", () => {
     expect(uris).toContain("vibekit://project/{project_id}/attachments");
     expect(uris).toContain("vibekit://project/{project_id}/design/kit-css");
     expect(uris).toContain("vibekit://designkit/craft-guides/{topic}");
+    expect(uris).toContain("vibekit://guides/better-auth");
   });
 
   it("allows reading craft-guides and enforces scopedProjectId isolation on design/kit-css in readVibeKitResource", async () => {

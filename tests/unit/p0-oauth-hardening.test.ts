@@ -44,6 +44,14 @@ describe("P0-2: resolveCanonicalOrigin host/header hardening", () => {
     });
 
     expect(resolveCanonicalOrigin(req)).toBe("https://vibekit.app");
+
+    const downgradeReq = new Request("https://vibekit.app/.well-known/oauth-authorization-server", {
+      headers: {
+        "x-forwarded-host": "vibekit.app",
+        "x-forwarded-proto": "http",
+      },
+    });
+    expect(resolveCanonicalOrigin(downgradeReq)).toBe("https://vibekit.app");
   });
 
   it("rejects untrusted X-Forwarded-Host even when env origin is unset or loopback", () => {
@@ -99,8 +107,9 @@ describe("P0-3: CIMD SSRF DNS & streaming byte-cap protection", () => {
 
   it("fails closed on expired CIMD refresh when target returns 404 or resolves to private IP", async () => {
     vi.resetModules();
-    const originalFetch = globalThis.fetch;
-    globalThis.fetch = vi.fn(async () => new Response("Not Found", { status: 404 })) as typeof fetch;
+    const mockFetch = vi.fn(
+      async () => new Response("Not Found", { status: 404 }),
+    ) as unknown as typeof fetch;
 
     const expiredCachedRow = {
       id: "cimd-1",
@@ -132,15 +141,16 @@ describe("P0-3: CIMD SSRF DNS & streaming byte-cap protection", () => {
       const { resolveOAuthClient } = await import("@/db/repositories/oauth-repo");
       const notFoundClient = await resolveOAuthClient("https://stale.example/meta.json", {
         dnsLookup: async () => [{ address: "93.184.216.34", family: 4 }],
+        fetcher: mockFetch,
       });
       expect(notFoundClient).toBeNull();
 
       const ssrfClient = await resolveOAuthClient("https://stale.example/meta.json", {
         dnsLookup: async () => [{ address: "169.254.169.254", family: 4 }],
+        fetcher: mockFetch,
       });
       expect(ssrfClient).toBeNull();
     } finally {
-      globalThis.fetch = originalFetch;
       vi.doUnmock("@/db/client");
     }
   });
@@ -148,8 +158,6 @@ describe("P0-3: CIMD SSRF DNS & streaming byte-cap protection", () => {
   it("blocks CIMD fetch when DNS resolves to a private/loopback IP", async () => {
     vi.resetModules();
     const fetchSpy = vi.fn();
-    const originalFetch = globalThis.fetch;
-    globalThis.fetch = fetchSpy as typeof fetch;
 
     vi.doMock("@/db/client", () => ({
       getDb: () => ({
@@ -168,19 +176,18 @@ describe("P0-3: CIMD SSRF DNS & streaming byte-cap protection", () => {
       const { resolveOAuthClient } = await import("@/db/repositories/oauth-repo");
       const client = await resolveOAuthClient("https://rebind.attacker.example/meta.json", {
         dnsLookup: async () => [{ address: "127.0.0.1", family: 4 }],
+        fetcher: fetchSpy as unknown as typeof fetch,
       });
 
       expect(client).toBeNull();
       expect(fetchSpy).not.toHaveBeenCalled();
     } finally {
-      globalThis.fetch = originalFetch;
       vi.doUnmock("@/db/client");
     }
   });
 
   it("aborts streaming CIMD response without buffering entire payload when > 32 KB chunked", async () => {
     vi.resetModules();
-    const originalFetch = globalThis.fetch;
     let chunksPulled = 0;
 
     const hugeStream = new ReadableStream<Uint8Array>({
@@ -194,13 +201,13 @@ describe("P0-3: CIMD SSRF DNS & streaming byte-cap protection", () => {
       },
     });
 
-    globalThis.fetch = vi.fn(
+    const mockFetch = vi.fn(
       async () =>
         new Response(hugeStream, {
           status: 200,
           headers: { "Content-Type": "application/json" },
         }),
-    ) as typeof fetch;
+    ) as unknown as typeof fetch;
 
     vi.doMock("@/db/client", () => ({
       getDb: () => ({
@@ -219,12 +226,12 @@ describe("P0-3: CIMD SSRF DNS & streaming byte-cap protection", () => {
       const { resolveOAuthClient } = await import("@/db/repositories/oauth-repo");
       const client = await resolveOAuthClient("https://huge.attacker.example/meta.json", {
         dnsLookup: async () => [{ address: "93.184.216.34", family: 4 }],
+        fetcher: mockFetch,
       });
 
       expect(client).toBeNull();
       expect(chunksPulled).toBeLessThanOrEqual(4);
     } finally {
-      globalThis.fetch = originalFetch;
       vi.doUnmock("@/db/client");
     }
   });
