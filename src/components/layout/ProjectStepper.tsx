@@ -62,7 +62,7 @@ export function ProjectStepper({
   ];
 
   return (
-    <nav aria-label="Tahapan proyek" className="flex items-center gap-1 sm:gap-1.5 overflow-x-auto no-scrollbar">
+    <nav aria-label="Tahapan proyek" className="mx-auto flex items-center gap-0.5 sm:gap-1">
       {steps.map((step, index) => {
         const isCurrent = step.id === activeStep;
         const isReached = STEP_INDEX[step.id] <= unlockedRank;
@@ -70,21 +70,21 @@ export function ProjectStepper({
           Boolean(step.href) && (isReached || isCurrent || step.id === "idea");
 
         return (
-          <div key={step.id} className="flex items-center gap-1 sm:gap-1.5 shrink-0">
+          <div key={step.id} className="flex items-center gap-0.5 sm:gap-1 shrink-0">
             {index > 0 && (
-              <span className="h-px w-2 sm:w-3 xl:w-4 bg-border" aria-hidden="true" />
+              <span className="h-px w-1.5 sm:w-2 xl:w-2.5 bg-border" aria-hidden="true" />
             )}
             {step.id === "tasks" && projectId && unlockedRank >= 3 && (
               <>
                 <Link
                   href={`/designkit/p/${projectId}`}
                   title="Opsional: rancang tampilan UI di DesignKit sebelum atau sambil mengerjakan task"
-                  className="inline-flex items-center gap-1 whitespace-nowrap rounded-full border border-dashed border-accent/40 bg-accent/5 px-2 py-0.5 text-[10.5px] sm:text-[11px] font-medium text-accent hover:bg-accent/15 transition-colors"
+                  className="inline-flex items-center gap-1 whitespace-nowrap rounded-full border border-dashed border-accent/40 bg-accent/5 px-2 py-1 text-[11.5px] sm:px-2.5 sm:py-1.5 sm:text-xs font-medium text-accent hover:bg-accent/15 transition-colors"
                 >
                   DesignKit
-                  <span className="hidden xl:inline text-[9px] uppercase opacity-75">opsional</span>
+                  <span className="hidden 2xl:inline text-[10px] uppercase opacity-75">opsional</span>
                 </Link>
-                <span className="h-px w-2 sm:w-3 bg-border" aria-hidden="true" />
+                <span className="h-px w-1.5 sm:w-2 xl:w-2.5 bg-border" aria-hidden="true" />
               </>
             )}
             {canNavigate && step.href ? (
@@ -92,7 +92,7 @@ export function ProjectStepper({
                 href={step.href}
                 aria-current={isCurrent ? "step" : undefined}
                 className={cn(
-                  "inline-flex items-center gap-1 sm:gap-1.5 whitespace-nowrap rounded-full px-2 py-0.5 text-[11px] sm:px-2.5 sm:py-1 sm:text-xs font-medium transition-colors",
+                  "inline-flex items-center gap-1.5 whitespace-nowrap rounded-full px-2 py-1 text-xs sm:px-2.5 sm:py-1.5 sm:text-[13px] font-medium transition-colors",
                   isCurrent
                     ? "bg-accent/15 text-accent border border-accent/40"
                     : "text-foreground/80 hover:text-foreground hover:bg-surface-elevated",
@@ -100,7 +100,7 @@ export function ProjectStepper({
               >
                 <span
                   className={cn(
-                    "h-1.5 w-1.5 rounded-full",
+                    "h-1.5 w-1.5 sm:h-2 sm:w-2 rounded-full",
                     isCurrent ? "bg-accent" : "bg-muted",
                   )}
                 />
@@ -110,9 +110,9 @@ export function ProjectStepper({
               <span
                 title="Tahap ini belum tercapai"
                 aria-disabled="true"
-                className="inline-flex items-center gap-1 sm:gap-1.5 whitespace-nowrap rounded-full px-2 py-0.5 text-[11px] sm:px-2.5 sm:py-1 sm:text-xs text-muted/60 cursor-not-allowed"
+                className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-full px-2 py-1 text-xs sm:px-2.5 sm:py-1.5 sm:text-[13px] text-muted/60 cursor-not-allowed"
               >
-                <span className="h-1.5 w-1.5 rounded-full bg-muted/40" />
+                <span className="h-1.5 w-1.5 sm:h-2 sm:w-2 rounded-full bg-muted/40" />
                 {step.label}
               </span>
             )}

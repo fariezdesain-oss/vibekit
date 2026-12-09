@@ -1,5 +1,6 @@
 import type { Metadata, Viewport } from "next";
 import { Inter, JetBrains_Mono } from "next/font/google";
+import { MobileBottomNav } from "@/components/layout/MobileBottomNav";
 import { ThemeScript } from "@/components/layout/ThemeScript";
 import { NavigationProgressProvider } from "@/components/navigation/NavigationProgressProvider";
 import { PwaRegistrar } from "@/components/pwa/PwaRegistrar";
@@ -16,6 +17,7 @@ const jetbrainsMono = JetBrains_Mono({
 });
 
 export const viewport: Viewport = {
+  viewportFit: "cover",
   themeColor: [
     { media: "(prefers-color-scheme: light)", color: "#f6f8fc" },
     { media: "(prefers-color-scheme: dark)", color: "#0b1020" },
@@ -50,6 +52,7 @@ export default function RootLayout({
         <NavigationProgressProvider />
         <PwaRegistrar />
         {children}
+        <MobileBottomNav />
       </body>
     </html>
   );

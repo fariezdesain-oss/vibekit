@@ -28,7 +28,9 @@ export default async function AppLayout({
   return (
     <QueryProvider>
       <SessionExpiredModal />
-      <div className="min-h-screen flex flex-col bg-background">{children}</div>
+      <div className="min-h-screen flex flex-col bg-background pb-[calc(4.5rem+env(safe-area-inset-bottom))] md:pb-0">
+        {children}
+      </div>
     </QueryProvider>
   );
 }

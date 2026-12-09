@@ -16,16 +16,20 @@ export default async function SettingsPage() {
 
   return (
     <div className="min-h-screen flex flex-col bg-background">
-      <header className="border-b border-border bg-background/80 backdrop-blur">
-        <div className="mx-auto flex h-12 sm:h-14 max-w-4xl items-center justify-between px-3 sm:px-4">
+      <header className="sticky top-0 z-30 hidden md:block border-b border-border bg-background/90 backdrop-blur">
+        <div className="mx-auto flex min-h-14 sm:min-h-16 max-w-4xl items-center justify-between gap-2 px-3 py-2 sm:px-4 sm:py-2.5">
           <BrandLogo href="/app" />
-          <div className="flex items-center gap-1.5 sm:gap-2">
+          <div className="flex items-center gap-2">
             <ThemeToggle />
             <Link
               href="/app"
-              className={buttonVariants({ variant: "ghost", size: "compact" })}
+              className={buttonVariants({
+                variant: "ghost",
+                size: "sm",
+                className: "h-9 rounded-[9px] px-2.5 sm:px-3 text-xs sm:text-[13px]",
+              })}
             >
-              <ArrowLeft className="h-3.5 w-3.5" />
+              <ArrowLeft className="h-4 w-4" aria-hidden="true" />
               <span className="hidden sm:inline">Kembali ke Dashboard</span>
               <span className="sm:hidden">Dashboard</span>
             </Link>
@@ -34,7 +38,20 @@ export default async function SettingsPage() {
       </header>
 
       <main className="mx-auto w-full max-w-4xl px-3 py-4 sm:px-4 sm:py-8">
-        <h1 className="mb-4 sm:mb-6 text-lg sm:text-2xl font-bold">Pengaturan Akun</h1>
+        <div className="mb-4 sm:mb-6 flex items-center justify-between gap-2">
+          <h1 className="text-lg sm:text-2xl font-bold">Pengaturan Akun</h1>
+          <Link
+            href="/app"
+            className={buttonVariants({
+              variant: "ghost",
+              size: "sm",
+              className: "md:hidden h-9 rounded-[9px] px-2.5 text-xs",
+            })}
+          >
+            <ArrowLeft className="h-4 w-4" aria-hidden="true" />
+            <span>Dashboard</span>
+          </Link>
+        </div>
         <SettingsPanel
           name={session.user.name}
           email={session.user.email}

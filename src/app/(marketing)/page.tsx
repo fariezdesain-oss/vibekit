@@ -44,21 +44,32 @@ const STEPS: readonly MarketingStep[] = [
 
 export default function MarketingLandingPage() {
   return (
-    <div className="min-h-screen flex flex-col bg-background text-foreground">
-      <header className="border-b border-border bg-background/80 backdrop-blur">
-        <div className="mx-auto flex h-12 sm:h-16 max-w-6xl items-center justify-between px-3 sm:px-6">
+    <div
+      id="top"
+      className="min-h-screen flex flex-col bg-background text-foreground pb-[calc(4.5rem+env(safe-area-inset-bottom))] md:pb-0"
+    >
+      <header className="sticky top-0 z-30 hidden md:block border-b border-border bg-background/90 backdrop-blur">
+        <div className="mx-auto flex min-h-14 sm:min-h-[68px] max-w-6xl items-center justify-between gap-2 px-3.5 py-2 sm:px-6 sm:py-2.5">
           <BrandLogo href="/" />
-          <nav className="flex items-center gap-1.5 sm:gap-3">
+          <nav className="flex items-center gap-2 sm:gap-2.5">
             <ThemeToggle />
             <Link
               href="/login"
-              className={buttonVariants({ variant: "ghost", size: "sm" })}
+              className={buttonVariants({
+                variant: "ghost",
+                size: "sm",
+                className: "h-9 rounded-[9px] px-3 text-xs sm:text-[13px]",
+              })}
             >
               Masuk
             </Link>
             <Link
               href="/register"
-              className={buttonVariants({ variant: "primary", size: "sm" })}
+              className={buttonVariants({
+                variant: "primary",
+                size: "sm",
+                className: "h-9 rounded-[9px] px-3.5 text-xs sm:text-[13px]",
+              })}
             >
               Daftar Gratis
             </Link>
@@ -111,7 +122,10 @@ export default function MarketingLandingPage() {
           </div>
         </section>
 
-        <section className="mx-auto w-full max-w-6xl px-3 pt-2 pb-12 sm:px-6 sm:pt-4 sm:pb-16">
+        <section
+          id="alur"
+          className="mx-auto w-full max-w-6xl scroll-mt-4 px-3 pt-2 pb-12 sm:px-6 sm:pt-4 sm:pb-16"
+        >
           <StepCards steps={STEPS} />
         </section>
       </main>

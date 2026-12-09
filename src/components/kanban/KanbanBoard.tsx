@@ -803,7 +803,11 @@ export function KanbanBoard({
         </div>
       )}
 
-      <DndContext sensors={sensors} onDragEnd={handleDragEnd}>
+      <DndContext
+        id={`kanban-dnd-${projectId}`}
+        sensors={sensors}
+        onDragEnd={handleDragEnd}
+      >
         <div className="grid gap-2.5 sm:gap-4 md:grid-cols-2 xl:grid-cols-4">
           {COLUMNS.map((col) => (
             <KanbanColumn

@@ -62,7 +62,7 @@ export default async function DesignKitProjectPage({
 
   if (!summary.prdComplete) {
     return (
-      <div className="min-h-screen flex flex-col bg-background">
+      <div className="min-h-screen flex flex-col bg-background pb-[calc(4.5rem+env(safe-area-inset-bottom))] md:pb-0">
         <DesignHeader
           projectId={summary.project.id}
           projectTitle={summary.project.title}
@@ -93,7 +93,7 @@ export default async function DesignKitProjectPage({
 
   if (!summary.design) {
     return (
-      <div className="min-h-screen flex flex-col bg-background">
+      <div className="min-h-screen flex flex-col bg-background pb-[calc(4.5rem+env(safe-area-inset-bottom))] md:pb-0">
         <DesignHeader
           projectId={summary.project.id}
           projectTitle={summary.project.title}
@@ -193,7 +193,7 @@ export default async function DesignKitProjectPage({
         : "Warna Asli Gaya";
 
   return (
-    <div className="min-h-screen flex flex-col bg-background">
+    <div className="min-h-screen flex flex-col bg-background pb-[calc(4.5rem+env(safe-area-inset-bottom))] md:pb-0">
       <DesignHeader
         projectId={summary.project.id}
         projectTitle={summary.project.title}

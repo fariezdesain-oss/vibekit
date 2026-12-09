@@ -1,0 +1,327 @@
+"use client";
+
+import {
+  FolderKanban,
+  Home,
+  Layers,
+  LogIn,
+  Palette,
+  Plug,
+  Settings,
+  UserPlus,
+} from "lucide-react";
+import Link from "next/link";
+import { usePathname } from "next/navigation";
+import { useEffect, useState, useSyncExternalStore } from "react";
+import { BrandMark } from "@/components/layout/BrandLogo";
+import { useThemeToggle } from "@/components/layout/ThemeToggle";
+import {
+  getMobileNavMemoryServerSnapshot,
+  getMobileNavMemorySnapshot,
+  recordMobileNavVisit,
+  resolveMobileNavTargets,
+  subscribeMobileNavMemory,
+  syncMobileNavProjects,
+} from "@/lib/mobile-nav-memory";
+import { cn } from "@/lib/utils";
+
+type NavSlotIndex = 0 | 1 | 3 | 4;
+
+const ITEM_BASE_CLASS =
+  "relative z-10 flex min-h-[48px] min-w-[44px] flex-col items-center justify-center gap-0.5 rounded-[10px] px-1 py-1 text-[11px] font-medium transition-colors active:scale-[0.97] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent";
+
+function subscribeWindowSearch(callback: () => void) {
+  if (typeof window === "undefined") return () => {};
+  window.addEventListener("popstate", callback);
+  return () => window.removeEventListener("popstate", callback);
+}
+
+function getWindowSearchSnapshot(): string {
+  return typeof window === "undefined" ? "" : window.location.search;
+}
+
+function getWindowSearchServerSnapshot(): string {
+  return "";
+}
+
+function renderActivePill(activeIndex: NavSlotIndex | null) {
+  if (activeIndex === null) return null;
+  return (
+    <div
+      className="pointer-events-none absolute inset-y-1.5 inset-x-1.5 grid grid-cols-5"
+      aria-hidden="true"
+    >
+      <div
+        className="h-full rounded-[10px] bg-accent/12 border border-accent/20 transition-transform duration-200 ease-out"
+        style={{ transform: `translateX(${activeIndex * 100}%)` }}
+      />
+    </div>
+  );
+}
+
+export function MobileNavProjectSync({
+  projectIds,
+}: {
+  projectIds: string[];
+}) {
+  useEffect(() => {
+    syncMobileNavProjects(projectIds);
+  }, [projectIds]);
+
+  return null;
+}
+
+export function MobileBottomNav() {
+  const pathname = usePathname() ?? "";
+  const isMarketing = pathname === "/";
+  const isAppOrDesignKit =
+    pathname === "/app" ||
+    pathname.startsWith("/app/") ||
+    pathname === "/designkit" ||
+    pathname.startsWith("/designkit/");
+
+  const { isDark, toggleTheme } = useThemeToggle();
+  const navMemory = useSyncExternalStore(
+    subscribeMobileNavMemory,
+    getMobileNavMemorySnapshot,
+    getMobileNavMemoryServerSnapshot,
+  );
+  const currentSearch = useSyncExternalStore(
+    subscribeWindowSearch,
+    getWindowSearchSnapshot,
+    getWindowSearchServerSnapshot,
+  );
+  const [pending, setPending] = useState<{
+    fromPath: string;
+    slot: NavSlotIndex;
+  } | null>(null);
+  const [marketingSlot, setMarketingSlot] = useState<NavSlotIndex>(0);
+
+  useEffect(() => {
+    if (!isAppOrDesignKit || typeof window === "undefined") return;
+    recordMobileNavVisit(pathname, window.location.search);
+  }, [isAppOrDesignKit, pathname]);
+
+  if (!isMarketing && !isAppOrDesignKit) {
+    return null;
+  }
+
+  const themeLabel = isDark ? "Ubah ke tema terang" : "Ubah ke tema gelap";
+
+  const centerLogoThemeButton = (
+    <button
+      type="button"
+      onClick={toggleTheme}
+      aria-label={themeLabel}
+      title={themeLabel}
+      className="relative z-10 mx-auto flex min-h-[48px] min-w-[48px] items-center justify-center rounded-[13px] transition-transform active:scale-95 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent cursor-pointer"
+    >
+      <BrandMark
+        className="h-12 w-12 rounded-[13px] shadow-sm"
+        svgClassName="h-8 w-8"
+      />
+    </button>
+  );
+
+  if (isMarketing) {
+    return (
+      <nav
+        aria-label="Navigasi utama mobile"
+        className="fixed inset-x-0 bottom-0 z-40 transform-gpu md:hidden border-t border-border bg-background/95 backdrop-blur pb-[env(safe-area-inset-bottom)]"
+      >
+        <div className="relative mx-auto grid h-16 max-w-lg grid-cols-5 items-center px-1.5">
+          {renderActivePill(marketingSlot)}
+
+          <a
+            href="#top"
+            onClick={() => setMarketingSlot(0)}
+            aria-current={marketingSlot === 0 ? "page" : undefined}
+            className={cn(
+              ITEM_BASE_CLASS,
+              marketingSlot === 0
+                ? "text-accent font-semibold"
+                : "text-muted hover:text-foreground",
+            )}
+          >
+            <Home className="h-[19px] w-[19px] shrink-0" aria-hidden="true" />
+            <span>Beranda</span>
+          </a>
+
+          <a
+            href="#alur"
+            onClick={() => setMarketingSlot(1)}
+            aria-current={marketingSlot === 1 ? "page" : undefined}
+            className={cn(
+              ITEM_BASE_CLASS,
+              marketingSlot === 1
+                ? "text-accent font-semibold"
+                : "text-muted hover:text-foreground",
+            )}
+          >
+            <Layers className="h-[19px] w-[19px] shrink-0" aria-hidden="true" />
+            <span>Alur</span>
+          </a>
+
+          {centerLogoThemeButton}
+
+          <Link
+            href="/login"
+            onClick={() => setMarketingSlot(3)}
+            aria-current={marketingSlot === 3 ? "page" : undefined}
+            className={cn(
+              ITEM_BASE_CLASS,
+              marketingSlot === 3
+                ? "text-accent font-semibold"
+                : "text-muted hover:text-foreground",
+            )}
+          >
+            <LogIn className="h-[19px] w-[19px] shrink-0" aria-hidden="true" />
+            <span>Masuk</span>
+          </Link>
+
+          <Link
+            href="/register"
+            onClick={() => setMarketingSlot(4)}
+            aria-current={marketingSlot === 4 ? "page" : undefined}
+            className={cn(
+              ITEM_BASE_CLASS,
+              marketingSlot === 4
+                ? "text-accent font-semibold"
+                : "text-accent/90 font-semibold hover:text-accent",
+            )}
+          >
+            <UserPlus className="h-[19px] w-[19px] shrink-0" aria-hidden="true" />
+            <span>Daftar</span>
+          </Link>
+        </div>
+      </nav>
+    );
+  }
+
+  const { activeWorkspace, isOnWorkspaceSlot, switcherHref, connectHref } =
+    resolveMobileNavTargets({
+      pathname,
+      search: currentSearch,
+      memory: navMemory,
+    });
+
+  const slotOneAriaLabel = isOnWorkspaceSlot
+    ? activeWorkspace === "designkit"
+      ? "DesignKit aktif, ketuk untuk pindah ke VibeKit"
+      : "VibeKit aktif, ketuk untuk pindah ke DesignKit"
+    : activeWorkspace === "designkit"
+      ? "Buka DesignKit"
+      : "Buka VibeKit";
+
+  const routeActiveIndex: NavSlotIndex | null =
+    pathname === "/app"
+      ? 0
+      : pathname.startsWith("/app/p/") ||
+          pathname === "/designkit" ||
+          pathname.startsWith("/designkit/p/")
+        ? 1
+        : pathname === "/app/connect" || pathname === "/designkit/connect"
+          ? 3
+          : pathname === "/app/settings"
+            ? 4
+            : null;
+
+  const activeIndex: NavSlotIndex | null =
+    (pending && pending.fromPath === pathname ? pending.slot : null) ??
+    routeActiveIndex;
+
+  return (
+    <nav
+      aria-label="Navigasi utama mobile"
+      className="fixed inset-x-0 bottom-0 z-40 transform-gpu md:hidden border-t border-border bg-background/95 backdrop-blur pb-[env(safe-area-inset-bottom)]"
+    >
+      <div className="relative mx-auto grid h-16 max-w-lg grid-cols-5 items-center px-1.5">
+        {renderActivePill(activeIndex)}
+
+        <Link
+          href="/app"
+          onClick={() => setPending({ fromPath: pathname, slot: 0 })}
+          aria-current={activeIndex === 0 ? "page" : undefined}
+          className={cn(
+            ITEM_BASE_CLASS,
+            activeIndex === 0
+              ? "text-accent font-semibold"
+              : "text-muted hover:text-foreground",
+          )}
+        >
+          <FolderKanban
+            className="h-[19px] w-[19px] shrink-0"
+            aria-hidden="true"
+          />
+          <span>Ide</span>
+        </Link>
+
+        <Link
+          href={switcherHref}
+          onClick={() => setPending({ fromPath: pathname, slot: 1 })}
+          aria-current={activeIndex === 1 ? "page" : undefined}
+          aria-label={slotOneAriaLabel}
+          className={cn(
+            ITEM_BASE_CLASS,
+            activeIndex === 1
+              ? "text-accent font-semibold"
+              : "text-muted hover:text-foreground",
+          )}
+        >
+          {activeWorkspace === "designkit" ? (
+            <>
+              <Palette
+                className="h-[19px] w-[19px] shrink-0"
+                aria-hidden="true"
+              />
+              <span>DesignKit</span>
+            </>
+          ) : (
+            <>
+              <Layers
+                className="h-[19px] w-[19px] shrink-0"
+                aria-hidden="true"
+              />
+              <span>VibeKit</span>
+            </>
+          )}
+        </Link>
+
+        {centerLogoThemeButton}
+
+        <Link
+          href={connectHref}
+          onClick={() => setPending({ fromPath: pathname, slot: 3 })}
+          aria-current={activeIndex === 3 ? "page" : undefined}
+          className={cn(
+            ITEM_BASE_CLASS,
+            activeIndex === 3
+              ? "text-accent font-semibold"
+              : "text-muted hover:text-foreground",
+          )}
+        >
+          <Plug className="h-[19px] w-[19px] shrink-0" aria-hidden="true" />
+          <span>Koneksi</span>
+        </Link>
+
+        <Link
+          href="/app/settings"
+          onClick={() => setPending({ fromPath: pathname, slot: 4 })}
+          aria-current={activeIndex === 4 ? "page" : undefined}
+          className={cn(
+            ITEM_BASE_CLASS,
+            activeIndex === 4
+              ? "text-accent font-semibold"
+              : "text-muted hover:text-foreground",
+          )}
+        >
+          <Settings
+            className="h-[19px] w-[19px] shrink-0"
+            aria-hidden="true"
+          />
+          <span>Pengaturan</span>
+        </Link>
+      </div>
+    </nav>
+  );
+}

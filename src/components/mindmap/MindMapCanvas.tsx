@@ -10,7 +10,14 @@ import {
 import "@xyflow/react/dist/style.css";
 import { ArrowRight, CheckSquare, List, Plus, Save } from "lucide-react";
 import { useRouter } from "next/navigation";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import {
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from "react";
 import type { KanbanTaskItem } from "@/components/kanban/TaskCard";
 import { WaitingAgentBanner } from "@/components/layout/WaitingAgentBanner";
 import { Button } from "@/components/ui/button";
@@ -43,6 +50,41 @@ import { RootNode } from "./RootNode";
 import { SubFeaturePanel } from "./SubFeaturePanel";
 import { TaskPanel } from "./TaskPanel";
 import { TaskPreviewDrawer } from "./TaskPreviewDrawer";
+
+const MOBILE_MEDIA_QUERY = "(max-width: 767px)";
+const MOBILE_MIN_ZOOM = 0.12;
+
+interface MindMapFlowInstance {
+  fitView: (options?: { padding?: number; minZoom?: number }) => Promise<boolean>;
+}
+
+function subscribeMobileViewport(callback: () => void) {
+  if (typeof window === "undefined" || typeof window.matchMedia !== "function") {
+    return () => {};
+  }
+  const mq = window.matchMedia(MOBILE_MEDIA_QUERY);
+  mq.addEventListener("change", callback);
+  return () => mq.removeEventListener("change", callback);
+}
+
+function getMobileViewportSnapshot(): boolean {
+  if (typeof window === "undefined" || typeof window.matchMedia !== "function") {
+    return false;
+  }
+  return window.matchMedia(MOBILE_MEDIA_QUERY).matches;
+}
+
+function getMobileViewportServerSnapshot(): boolean {
+  return false;
+}
+
+function useIsMobileViewport(): boolean {
+  return useSyncExternalStore(
+    subscribeMobileViewport,
+    getMobileViewportSnapshot,
+    getMobileViewportServerSnapshot,
+  );
+}
 
 const NODE_TYPES: NodeTypes = {
   rootNode: RootNode,
@@ -163,6 +205,26 @@ export function MindMapCanvas({
   const [createModalOpen, setCreateModalOpen] = useState(false);
   const [desktopListOpen, setDesktopListOpen] = useState(true);
   const [mobileListOpen, setMobileListOpen] = useState(false);
+  const isMobile = useIsMobileViewport();
+  const rfInstanceRef = useRef<MindMapFlowInstance | null>(null);
+  const canvasMinZoom = isMobile ? MOBILE_MIN_ZOOM : 0.5;
+  const canvasFitViewOptions = useMemo(
+    () =>
+      isMobile
+        ? { padding: 0.08, minZoom: MOBILE_MIN_ZOOM }
+        : { padding: 0.2 },
+    [isMobile],
+  );
+
+  useEffect(() => {
+    if (isMobile && rfInstanceRef.current) {
+      void rfInstanceRef.current.fitView({
+        padding: 0.08,
+        minZoom: MOBILE_MIN_ZOOM,
+      });
+    }
+  }, [isMobile]);
+
   const [recentlyAddedKeys, setRecentlyAddedKeys] = useState<Set<string>>(
     () => new Set(),
   );
@@ -650,8 +712,18 @@ export function MindMapCanvas({
               nodes={graph.nodes}
               edges={graph.edges}
               nodeTypes={NODE_TYPES}
+              minZoom={canvasMinZoom}
               fitView
-              fitViewOptions={{ padding: 0.2 }}
+              fitViewOptions={canvasFitViewOptions}
+              onInit={(instance) => {
+                rfInstanceRef.current = instance;
+                if (isMobile) {
+                  void instance.fitView({
+                    padding: 0.08,
+                    minZoom: MOBILE_MIN_ZOOM,
+                  });
+                }
+              }}
               proOptions={{ hideAttribution: true }}
               style={{ background: "transparent" }}
             >
@@ -664,6 +736,7 @@ export function MindMapCanvas({
               />
               <Controls
                 showInteractive={false}
+                fitViewOptions={canvasFitViewOptions}
                 className="!bg-surface !border-border !rounded-[10px] [&_button]:!bg-surface [&_button]:!border-border [&_button]:!text-foreground hover:[&_button]:!bg-surface-elevated"
               />
             </ReactFlow>

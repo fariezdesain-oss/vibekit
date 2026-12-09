@@ -11,8 +11,8 @@ export default async function RegisterPage({
 
   return (
     <div className="min-h-screen flex flex-col items-center justify-center bg-background px-4 py-12">
-      <div className="mb-6">
-        <BrandLogo href="/" />
+      <div className="mb-5 sm:mb-6">
+        <BrandLogo href="/" size="lg" />
       </div>
       <RegisterForm nextUrl={nextUrl} />
     </div>

@@ -43,7 +43,7 @@ export default async function ProjectPrdPage({
   });
 
   return (
-    <div className="min-h-screen flex flex-col bg-background">
+    <div className="min-h-screen flex flex-col bg-background pb-12 md:pb-0">
       <AppHeader
         projectId={data.project.id}
         projectTitle={data.project.title}

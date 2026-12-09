@@ -75,7 +75,7 @@ export default async function ProjectTasksPage({
   }));
 
   return (
-    <div className="min-h-screen flex flex-col bg-background">
+    <div className="min-h-screen flex flex-col bg-background pb-12 md:pb-0">
       <AppHeader
         projectId={tasksData.project.id}
         projectTitle={tasksData.project.title}

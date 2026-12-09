@@ -9,6 +9,7 @@
   --vk-text-muted: #52607a;
   --vk-accent: #065f4b;
   --vk-accent-foreground: #ffffff;
+  --vk-logo-leg: #dc2626;
   --vk-warning: #92400e;
   --vk-danger: #991b1b;
   --vk-success: #146331;
@@ -25,6 +26,7 @@
   --vk-text-muted: #8b95b3;
   --vk-accent: #22d3a6;
   --vk-accent-foreground: #06211a;
+  --vk-logo-leg: var(--vk-accent);
   --vk-warning: #f59e0b;
   --vk-danger: #fca5a5;
   --vk-success: #22c55e;
@@ -41,6 +43,7 @@
   --color-muted: var(--vk-text-muted);
   --color-accent: var(--vk-accent);
   --color-accent-foreground: var(--vk-accent-foreground);
+  --color-logo-leg: var(--vk-logo-leg);
   --color-warning: var(--vk-warning);
   --color-danger: var(--vk-danger);
   --color-success: var(--vk-success);

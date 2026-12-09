@@ -58,6 +58,7 @@ import {
   readJsonSafe,
 } from "@/lib/http-client";
 import { reconcileProjectsOnRefresh } from "@/lib/live-sync";
+import { syncMobileNavProjects } from "@/lib/mobile-nav-memory";
 import { IDEA_MIN_LENGTH } from "@/lib/schemas/project";
 import { cn } from "@/lib/utils";
 
@@ -132,6 +133,9 @@ export function IdeaHomeClient({
     setPrevInitialProjects(initialProjects);
     setProjects(reconcileProjectsOnRefresh(projects, initialProjects));
   }
+  useEffect(() => {
+    syncMobileNavProjects(projects.map((p) => p.id));
+  }, [projects]);
   const [idea, setIdea] = useState("");
   const [debouncedIdea, setDebouncedIdea] = useState("");
   const [dismissedSuggestionKeys, setDismissedSuggestionKeys] = useState<
