@@ -82,7 +82,7 @@ export function RouteLoadingView({
       >
         {variant === "designkit-workspace" ? (
           <div className="flex flex-1 flex-col">
-            <div className="border-b border-border bg-background/90 px-3 py-2.5 sm:px-5">
+            <div className="hidden md:block border-b border-border bg-background/90 px-3 py-2.5 sm:px-5">
               <div className="mx-auto flex max-w-7xl items-center justify-between gap-3">
                 <div className="flex items-center gap-2.5">
                   <div className="h-7 w-24 rounded-[8px] vk-shimmer" />
@@ -117,7 +117,7 @@ export function RouteLoadingView({
           </div>
         ) : variant === "designkit-home" ? (
           <div className="flex flex-1 flex-col">
-            <div className="border-b border-border bg-background/90 px-3 py-2.5 sm:px-5">
+            <div className="hidden md:block border-b border-border bg-background/90 px-3 py-2.5 sm:px-5">
               <div className="mx-auto flex max-w-7xl items-center justify-between gap-3">
                 <div className="h-7 w-28 rounded-[8px] vk-shimmer" />
                 <div className="flex items-center gap-2">
@@ -151,7 +151,7 @@ export function RouteLoadingView({
           </div>
         ) : variant === "project" ? (
           <div className="flex flex-1 flex-col">
-            <div className="border-b border-border bg-background/90 px-3 py-2.5 sm:px-5">
+            <div className="hidden md:block border-b border-border bg-background/90 px-3 py-2.5 sm:px-5">
               <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-3">
                 <div className="h-7 w-32 rounded-[8px] vk-shimmer" />
                 <div className="flex items-center gap-2">

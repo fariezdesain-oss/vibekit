@@ -274,7 +274,7 @@ export function NavigationProgressProvider() {
               damping: 28,
               mass: 0.75,
             }}
-            className="pointer-events-none fixed inset-x-4 bottom-4 z-50 flex justify-center sm:inset-x-auto sm:bottom-5 sm:right-5"
+            className="pointer-events-none fixed inset-x-4 bottom-[calc(7.25rem+env(safe-area-inset-bottom))] z-50 flex justify-center md:inset-x-auto md:bottom-5 md:right-5"
           >
             <div className="flex items-center gap-2.5 rounded-full border border-accent/35 bg-surface/95 px-3.5 py-2 text-xs font-medium text-foreground shadow-[0_12px_32px_-12px_rgba(15,23,42,0.22)] backdrop-blur-md dark:shadow-[0_14px_34px_-12px_rgba(0,0,0,0.55)]">
               <OrbitalSpinner />
