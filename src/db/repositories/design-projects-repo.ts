@@ -80,77 +80,99 @@ function assembleDesignProjectSummary(params: {
 export async function getDesignProjectSummaryForUser(
   userId: string,
   projectId: string,
-  options?: { includeHtml?: boolean; includeSandboxCode?: boolean },
+  options?: {
+    includeHtml?: boolean;
+    includeSandboxCode?: boolean;
+    preloaded?: {
+      project?: typeof projects.$inferSelect;
+      prdCompleteness?: Awaited<ReturnType<typeof getPrdCompletenessForProject>>;
+      syncEvents?: Awaited<ReturnType<typeof getLatestSyncEventIds>>;
+    };
+  },
 ) {
-  const [project] = await getDb()
-    .select()
-    .from(projects)
-    .where(and(eq(projects.id, projectId), eq(projects.userId, userId)))
-    .limit(1);
+  const project =
+    options?.preloaded?.project ??
+    (
+      await getDb()
+        .select()
+        .from(projects)
+        .where(and(eq(projects.id, projectId), eq(projects.userId, userId)))
+        .limit(1)
+    )[0];
 
   if (!project) return null;
 
   const includeHtml = options?.includeHtml ?? true;
   const includeSandboxCode = options?.includeSandboxCode ?? false;
 
-  const [[design], pages, openCommentRows, prdCompleteness, syncEvents, parentFeatures] =
-    await Promise.all([
-      getDb()
-        .select()
-        .from(designProjects)
-        .where(eq(designProjects.projectId, projectId))
-        .limit(1),
-      getDb()
-        .select({
-          id: designPages.id,
-          projectId: designPages.projectId,
-          key: designPages.key,
-          title: designPages.title,
-          purpose: designPages.purpose,
-          route: designPages.route,
-          platform: designPages.platform,
-          featureKeys: designPages.featureKeys,
-          sections: designPages.sections,
-          states: designPages.states,
-          notes: designPages.notes,
-          position: designPages.position,
-          status: designPages.status,
-          version: designPages.version,
-          html: includeHtml
-            ? designPages.html
-            : sql<string | null>`NULL`.as("html"),
-          hasSandboxCode: sql<boolean>`${designPages.sandboxCode} IS NOT NULL`.as(
-            "has_sandbox_code",
-          ),
-          sandboxCode: includeSandboxCode
-            ? designPages.sandboxCode
-            : sql<string | null>`NULL`.as("sandbox_code"),
-          lint: designPages.lint,
-          claimedAt: designPages.claimedAt,
-          createdAt: designPages.createdAt,
-          updatedAt: designPages.updatedAt,
-        })
-        .from(designPages)
-        .where(eq(designPages.projectId, projectId))
-        .orderBy(asc(designPages.position)),
-      getDb()
-        .select({
-          pageId: designComments.pageId,
-          total: count(),
-        })
-        .from(designComments)
-        .innerJoin(designPages, eq(designComments.pageId, designPages.id))
-        .where(
-          and(
-            eq(designPages.projectId, projectId),
-            eq(designComments.status, "open"),
-          ),
-        )
-        .groupBy(designComments.pageId),
-      getPrdCompletenessForProject(projectId),
-      getLatestSyncEventIds(projectId),
-      listParentFeaturesWithMeta(projectId),
-    ]);
+  const [
+    [design],
+    pages,
+    openCommentRows,
+    prdCompleteness,
+    syncEvents,
+    parentFeatures,
+  ] = await Promise.all([
+    getDb()
+      .select()
+      .from(designProjects)
+      .where(eq(designProjects.projectId, projectId))
+      .limit(1),
+    getDb()
+      .select({
+        id: designPages.id,
+        projectId: designPages.projectId,
+        key: designPages.key,
+        title: designPages.title,
+        purpose: designPages.purpose,
+        route: designPages.route,
+        platform: designPages.platform,
+        featureKeys: designPages.featureKeys,
+        sections: designPages.sections,
+        states: designPages.states,
+        notes: designPages.notes,
+        position: designPages.position,
+        status: designPages.status,
+        version: designPages.version,
+        html: includeHtml
+          ? designPages.html
+          : sql<string | null>`NULL`.as("html"),
+        hasSandboxCode: sql<boolean>`${designPages.sandboxCode} IS NOT NULL`.as(
+          "has_sandbox_code",
+        ),
+        sandboxCode: includeSandboxCode
+          ? designPages.sandboxCode
+          : sql<string | null>`NULL`.as("sandbox_code"),
+        lint: designPages.lint,
+        claimedAt: designPages.claimedAt,
+        createdAt: designPages.createdAt,
+        updatedAt: designPages.updatedAt,
+      })
+      .from(designPages)
+      .where(eq(designPages.projectId, projectId))
+      .orderBy(asc(designPages.position)),
+    getDb()
+      .select({
+        pageId: designComments.pageId,
+        total: count(),
+      })
+      .from(designComments)
+      .innerJoin(designPages, eq(designComments.pageId, designPages.id))
+      .where(
+        and(
+          eq(designPages.projectId, projectId),
+          eq(designComments.status, "open"),
+        ),
+      )
+      .groupBy(designComments.pageId),
+    options?.preloaded?.prdCompleteness
+      ? Promise.resolve(options.preloaded.prdCompleteness)
+      : getPrdCompletenessForProject(projectId),
+    options?.preloaded?.syncEvents
+      ? Promise.resolve(options.preloaded.syncEvents)
+      : getLatestSyncEventIds(projectId),
+    listParentFeaturesWithMeta(projectId),
+  ]);
 
   const openCommentsByPageId = new Map(
     openCommentRows.map((r) => [r.pageId, Number(r.total)]),
@@ -416,7 +438,8 @@ export async function startDesignProjectTx(params: {
     }
   }
 
-  return withTransaction(async (tx) => {
+  try {
+    return await withTransaction(async (tx) => {
     const [project] = await awaitForUpdate(
       tx
         .select()
@@ -489,31 +512,19 @@ export async function startDesignProjectTx(params: {
         Object.keys(restOverride).length > 0 ? restOverride : null;
     }
 
-    let created;
-    try {
-      const [insertedRow] = await tx
-        .insert(designProjects)
-        .values({
-          projectId: params.projectId,
-          platform: params.platform,
-          foundationSlug: normalizedFoundationSlug,
-          uiStyle,
-          tokensOverride: initialTokensOverride,
-          userBrief: normalizeUserBrief(params.userBrief),
-          status: "planning",
-        })
-        .returning();
-      created = insertedRow;
-    } catch (err) {
-      if (isPgUniqueViolation(err)) {
-        return {
-          ok: false as const,
-          code: "CONFLICT" as const,
-          message: "Desain untuk project ini sudah dimulai.",
-        };
-      }
-      throw err;
-    }
+    const [insertedRow] = await tx
+      .insert(designProjects)
+      .values({
+        projectId: params.projectId,
+        platform: params.platform,
+        foundationSlug: normalizedFoundationSlug,
+        uiStyle,
+        tokensOverride: initialTokensOverride,
+        userBrief: normalizeUserBrief(params.userBrief),
+        status: "planning",
+      })
+      .returning();
+    const created = insertedRow;
 
     await recordEventInTx(tx, params.projectId, "design.status_changed", {
       status: "planning",
@@ -523,7 +534,17 @@ export async function startDesignProjectTx(params: {
     });
 
     return { ok: true as const, design: created };
-  });
+    });
+  } catch (err) {
+    if (isPgUniqueViolation(err)) {
+      return {
+        ok: false as const,
+        code: "CONFLICT" as const,
+        message: "Desain untuk project ini sudah dimulai.",
+      };
+    }
+    throw err;
+  }
 }
 
 export async function getDesignRenderContextForUser(
@@ -809,6 +830,39 @@ export async function updateDesignSetupTx(params: {
       hasPageSurfaceModesChange ||
       hasDesignReadChange;
 
+    const hasBackgroundPatternChange =
+      Boolean(
+        params.clearTokens?.pageBackgroundPatterns &&
+          design.tokensOverride?.pageBackgroundPatterns &&
+          Object.keys(design.tokensOverride.pageBackgroundPatterns).length > 0,
+      ) ||
+      Boolean(params.pageBackgroundPatternPatch) ||
+      (params.tokensOverride !== undefined &&
+        (params.tokensOverride === null
+          ? Boolean(
+              design.tokensOverride?.backgroundPattern ||
+                design.tokensOverride?.backgroundPatternTone ||
+                (design.tokensOverride?.backgroundPatternCombo?.length ?? 0) > 0,
+            )
+          : (params.tokensOverride.backgroundPattern !== undefined &&
+              params.tokensOverride.backgroundPattern !==
+                (design.tokensOverride?.backgroundPattern ?? undefined)) ||
+            (params.tokensOverride.backgroundPatternTone !== undefined &&
+              params.tokensOverride.backgroundPatternTone !==
+                (design.tokensOverride?.backgroundPatternTone ?? undefined)) ||
+            (params.tokensOverride.backgroundPatternCombo !== undefined &&
+              JSON.stringify(params.tokensOverride.backgroundPatternCombo) !==
+                JSON.stringify(
+                  design.tokensOverride?.backgroundPatternCombo ?? [],
+                ))));
+    const hasSandboxModeChange =
+      params.tokensOverride !== undefined &&
+      (params.tokensOverride === null
+        ? Boolean(design.tokensOverride?.sandboxMode)
+        : params.tokensOverride.sandboxMode !== undefined &&
+          params.tokensOverride.sandboxMode !==
+            (design.tokensOverride?.sandboxMode ?? undefined));
+
     const hasVisualTokenChange =
       hasFoundationChange ||
       hasPrimaryChange ||
@@ -819,7 +873,9 @@ export async function updateDesignSetupTx(params: {
       hasTypographyChange ||
       hasSharedCssChange ||
       hasEnabledPluginsChange ||
-      hasSandboxDepsChange;
+      hasSandboxDepsChange ||
+      hasBackgroundPatternChange ||
+      hasSandboxModeChange;
 
     const draftedCount = pages.filter((p) => p.status !== "planned").length;
     if (isLockedStructuralUpdate && !canModifyDesignSetup(draftedCount)) {
@@ -1024,6 +1080,11 @@ export async function updateDesignSetupTx(params: {
         });
       }
     }
+
+    await tx
+      .update(projects)
+      .set({ updatedAt: new Date() })
+      .where(eq(projects.id, params.projectId));
 
     await recordEventInTx(tx, params.projectId, "design.setup_updated", {
       platform: updated.platform,

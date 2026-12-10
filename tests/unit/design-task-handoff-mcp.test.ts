@@ -36,7 +36,9 @@ const {
 }));
 
 vi.mock("@/db/client", () => ({
-  getDb: vi.fn(),
+  getDb: vi.fn(() => ({
+    select: mockTxSelect,
+  })),
   withTransaction: async (fn: (tx: unknown) => Promise<unknown>) =>
     fn({
       select: mockTxSelect,

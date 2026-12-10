@@ -15,7 +15,9 @@ const { mockSelect, mockExecute, mockUpdate, mockInsert } = vi.hoisted(() => ({
 }));
 
 vi.mock("@/db/client", () => ({
-  getDb: vi.fn(),
+  getDb: vi.fn(() => ({
+    select: mockSelect,
+  })),
   withTransaction: async (fn: (tx: unknown) => Promise<unknown>) =>
     fn({
       select: mockSelect,
@@ -229,6 +231,102 @@ describe("P0-5: completeTaskTx, failTaskTx, and claimNextTaskTx designStale & st
 
     expect(res.ok).toBe(true);
     expect(taskUpdates[0]).toMatchObject({
+      status: "done",
+      designStale: true,
+    });
+  });
+
+  it("completeTaskTx preserves designStale=true from global token updates on _foundation and unchanged-version pages", async () => {
+    const taskUpdates: Array<Record<string, unknown>> = [];
+
+    mockSelect.mockImplementation(() => ({
+      from: (table: unknown) => ({
+        where: () => {
+          if (table === projects) {
+            return {
+              limit: async () => [
+                { id: "proj-1", userId: "u-1", stage: "implementation" },
+              ],
+            };
+          }
+          if (table === designPages) {
+            return {
+              limit: async () => [{ version: 1 }],
+            };
+          }
+          if (table === tasks) {
+            return Promise.resolve([{ status: "done" }]);
+          }
+          return Promise.resolve([]);
+        },
+      }),
+    }));
+    mockUpdate.mockImplementation((table: unknown) => ({
+      set: (payload: Record<string, unknown>) => {
+        if (table === tasks) {
+          taskUpdates.push(payload);
+        }
+        return {
+          where: () => ({
+            returning: async () => [
+              { id: "t-1", key: "T-001", status: "done", designStale: true },
+            ],
+          }),
+        };
+      },
+    }));
+    mockInsert.mockImplementation(() => ({
+      values: () => ({
+        returning: async () => [{ id: "ev-1" }],
+      }),
+    }));
+
+    mockExecute.mockResolvedValueOnce({
+      rows: [
+        {
+          id: "t-1",
+          key: "T-001",
+          status: "in_progress",
+          design_page_key: null,
+          design_version: null,
+          design_stale: true,
+        },
+      ],
+    });
+    const foundationRes = await completeTaskTx({
+      userId: "u-1",
+      projectId: "proj-1",
+      taskKey: "T-001",
+      summary: "Setup tema global selesai.",
+      filesChanged: ["src/app/globals.css"],
+    });
+    expect(foundationRes.ok).toBe(true);
+    expect(taskUpdates[0]).toMatchObject({
+      status: "done",
+      designStale: true,
+    });
+
+    mockExecute.mockResolvedValueOnce({
+      rows: [
+        {
+          id: "t-2",
+          key: "T-002",
+          status: "in_progress",
+          design_page_key: "kasir",
+          design_version: 1,
+          design_stale: true,
+        },
+      ],
+    });
+    const linkedRes = await completeTaskTx({
+      userId: "u-1",
+      projectId: "proj-1",
+      taskKey: "T-002",
+      summary: "Halaman kasir selesai dengan token sebelumnya.",
+      filesChanged: ["src/app/kasir/page.tsx"],
+    });
+    expect(linkedRes.ok).toBe(true);
+    expect(taskUpdates[1]).toMatchObject({
       status: "done",
       designStale: true,
     });

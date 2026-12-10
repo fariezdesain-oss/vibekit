@@ -6,11 +6,8 @@ import { resolveStyleKit } from "@/design/styles/kit/registry";
 import type { DesignEffectLevel } from "@/lib/schemas/design";
 
 export type MotionStackTier =
-  | "instant"
-  | "calm-editorial"
   | "tactile-organic"
   | "expressive-graphic"
-  | "futuristic-pixel"
   | "cinematic-narrative"
   | "custom-modern";
 

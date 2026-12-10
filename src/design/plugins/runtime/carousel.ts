@@ -56,9 +56,11 @@ function bootCarouselPlugin(): void {
     nextBtn?.addEventListener("click", () => embla.scrollNext());
 
     const dotButtons: HTMLButtonElement[] = [];
-    if (dotsWrap) {
+    const rebuildDots = () => {
+      if (!dotsWrap) return;
       const snaps = embla.scrollSnapList();
       dotsWrap.textContent = "";
+      dotButtons.length = 0;
       snaps.forEach((_, idx) => {
         const dot = document.createElement("button");
         dot.type = "button";
@@ -69,7 +71,8 @@ function bootCarouselPlugin(): void {
         dotsWrap.appendChild(dot);
         dotButtons.push(dot);
       });
-    }
+    };
+    rebuildDots();
 
     const syncDots = () => {
       const selected = embla.selectedScrollSnap();
@@ -86,6 +89,7 @@ function bootCarouselPlugin(): void {
       syncDots();
     });
     embla.on("reInit", () => {
+      rebuildDots();
       syncButtons();
       syncDots();
     });
@@ -104,6 +108,7 @@ function bootCarouselPlugin(): void {
       const pauseBtn = document.createElement("button");
       pauseBtn.type = "button";
       pauseBtn.textContent = "Jeda";
+      pauseBtn.setAttribute("data-vk-carousel-pause", "true");
       pauseBtn.setAttribute("aria-label", "Jeda putar otomatis carousel");
       pauseBtn.style.cssText =
         "margin-top:8px;padding:4px 10px;font-size:12px;border-radius:6px;border:1px solid var(--vk-color-border, #cbd5e1);background:var(--vk-color-surface, #fff);color:var(--vk-color-text, #0f172a);cursor:pointer;";
@@ -124,7 +129,7 @@ function bootCarouselPlugin(): void {
       });
 
       window.setInterval(() => {
-        if (!paused) {
+        if (!paused && !document.hidden) {
           if (embla.canScrollNext()) embla.scrollNext();
           else if (loop) embla.scrollTo(0);
         }

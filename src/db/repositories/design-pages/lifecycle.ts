@@ -3,7 +3,7 @@ import {
   pickNextDesignWork,
   STALE_DESIGN_CLAIM_MS,
 } from "@/core/design-work-picker";
-import { withTransaction } from "@/db/client";
+import { getDb, withTransaction } from "@/db/client";
 import { recordEventInTx } from "@/db/repositories/events-repo";
 import {
   designCommentAttachments,
@@ -12,12 +12,12 @@ import {
   designProjects,
   projects,
 } from "@/db/schema";
-import { awaitForUpdate } from "@/db/tx-helpers";
+import { awaitForKeyShare, awaitForUpdate } from "@/db/tx-helpers";
 import { WHOLE_PAGE_COMMENT_VK_ID } from "@/design/comment-api";
 
 export async function claimNextDesignWorkTx(userId: string, projectId: string) {
-  return withTransaction(async (tx) => {
-    const [project] = await awaitForUpdate(
+  const txResult = await withTransaction(async (tx) => {
+    const [project] = await awaitForKeyShare(
       tx
         .select()
         .from(projects)
@@ -149,92 +149,116 @@ export async function claimNextDesignWorkTx(userId: string, projectId: string) {
       });
     }
 
-    const comments =
-      chosen.work_type === "revise"
-        ? await tx
-            .select()
-            .from(designComments)
-            .where(
-              and(
-                eq(designComments.pageId, claimedPage.id),
-                eq(designComments.status, "open"),
-              ),
-            )
-            .orderBy(asc(designComments.createdAt))
-        : [];
-
-    const commentIds = comments.map((c) => c.id);
-    const openCommentIdSet = new Set(commentIds);
-    const batchIds =
-      chosen.work_type === "revise"
-        ? Array.from(
-            new Set(
-              comments
-                .map((c) => c.batchId)
-                .filter((bid): bid is string => typeof bid === "string" && bid.length > 0),
-            ),
-          )
-        : [];
-    const batchSiblings =
-      batchIds.length > 0
-        ? await tx
-            .select({ id: designComments.id, batchId: designComments.batchId })
-            .from(designComments)
-            .where(inArray(designComments.batchId, batchIds))
-        : [];
-
-    const firstOpenByBatch = new Map<string, string>();
-    for (const c of comments) {
-      if (c.batchId && !firstOpenByBatch.has(c.batchId)) {
-        firstOpenByBatch.set(c.batchId, c.id);
-      }
-    }
-    const batchBySiblingId = new Map<string, string>();
-    for (const sib of batchSiblings) {
-      if (sib.batchId) batchBySiblingId.set(sib.id, sib.batchId);
-    }
-
-    const attachmentCommentIds = Array.from(
-      new Set([...commentIds, ...batchSiblings.map((s) => s.id)]),
-    );
-    const commentAttachments =
-      chosen.work_type === "revise" && attachmentCommentIds.length > 0
-        ? await tx
-            .select()
-            .from(designCommentAttachments)
-            .where(inArray(designCommentAttachments.commentId, attachmentCommentIds))
-            .orderBy(asc(designCommentAttachments.createdAt))
-        : [];
-
     return {
       ok: true as const,
       project,
-      work: {
-        type: chosen.work_type,
+      claimed: {
+        workType: chosen.work_type,
         page: claimedPage,
-        comments,
-        commentAttachments: commentAttachments.map((row) => {
-          const siblingBatchId = batchBySiblingId.get(row.commentId);
-          const resolvedCommentId =
-            !openCommentIdSet.has(row.commentId) && siblingBatchId
-              ? (firstOpenByBatch.get(siblingBatchId) ?? row.commentId)
-              : row.commentId;
-          return {
-            id: row.id,
-            commentId: resolvedCommentId,
-            projectId: row.projectId,
-            filename: row.filename,
-            mimeType: row.mimeType,
-            kind: row.kind,
-            sizeBytes: row.sizeBytes,
-            dataBase64: row.dataBase64,
-            textContent: row.textContent,
-            createdAt: row.createdAt.toISOString(),
-          };
-        }),
       },
     };
   });
+
+  if (!txResult.ok) {
+    return txResult;
+  }
+  if (!("claimed" in txResult) || !txResult.claimed) {
+    return {
+      ok: true as const,
+      project: txResult.project,
+      work: null,
+      reason: txResult.reason,
+    };
+  }
+
+  const { workType, page: claimedPage } = txResult.claimed;
+  const db = getDb();
+
+  const comments =
+    workType === "revise"
+      ? await db
+          .select()
+          .from(designComments)
+          .where(
+            and(
+              eq(designComments.pageId, claimedPage.id),
+              eq(designComments.status, "open"),
+            ),
+          )
+          .orderBy(asc(designComments.createdAt))
+      : [];
+
+  const commentIds = comments.map((c) => c.id);
+  const openCommentIdSet = new Set(commentIds);
+  const batchIds =
+    workType === "revise"
+      ? Array.from(
+          new Set(
+            comments
+              .map((c) => c.batchId)
+              .filter((bid): bid is string => typeof bid === "string" && bid.length > 0),
+          ),
+        )
+      : [];
+  const batchSiblings =
+    batchIds.length > 0
+      ? await db
+          .select({ id: designComments.id, batchId: designComments.batchId })
+          .from(designComments)
+          .where(inArray(designComments.batchId, batchIds))
+      : [];
+
+  const firstOpenByBatch = new Map<string, string>();
+  for (const c of comments) {
+    if (c.batchId && !firstOpenByBatch.has(c.batchId)) {
+      firstOpenByBatch.set(c.batchId, c.id);
+    }
+  }
+  const batchBySiblingId = new Map<string, string>();
+  for (const sib of batchSiblings) {
+    if (sib.batchId) batchBySiblingId.set(sib.id, sib.batchId);
+  }
+
+  const attachmentCommentIds = Array.from(
+    new Set([...commentIds, ...batchSiblings.map((s) => s.id)]),
+  );
+  const commentAttachments =
+    workType === "revise" && attachmentCommentIds.length > 0
+      ? await db
+          .select()
+          .from(designCommentAttachments)
+          .where(inArray(designCommentAttachments.commentId, attachmentCommentIds))
+          .orderBy(asc(designCommentAttachments.createdAt))
+      : [];
+
+  return {
+    ok: true as const,
+    project: txResult.project,
+    work: {
+      type: workType,
+      page: claimedPage,
+      comments,
+      commentAttachments: commentAttachments.map((row) => {
+        const siblingBatchId = batchBySiblingId.get(row.commentId);
+        const resolvedCommentId =
+          !openCommentIdSet.has(row.commentId) && siblingBatchId
+            ? (firstOpenByBatch.get(siblingBatchId) ?? row.commentId)
+            : row.commentId;
+        return {
+          id: row.id,
+          commentId: resolvedCommentId,
+          projectId: row.projectId,
+          filename: row.filename,
+          mimeType: row.mimeType,
+          kind: row.kind,
+          sizeBytes: row.sizeBytes,
+          dataBase64: row.dataBase64,
+          textContent: row.textContent,
+          createdAt: row.createdAt.toISOString(),
+        };
+      }),
+    },
+  };
 }
 
 export async function setDesignPageApprovalTx(params: {
@@ -599,22 +623,19 @@ export async function completeOrReopenDesignTx(params: {
             ),
           );
 
-        for (const page of targetPages) {
-          await recordEventInTx(
-            tx,
-            params.projectId,
-            "design.page_status_changed",
-            {
-              pageKey: page.key,
-              status: "revising",
-              source: "reopen_selection",
-            },
-          );
-        }
+        await recordEventInTx(
+          tx,
+          params.projectId,
+          "design.pages_reopened",
+          {
+            pageKeys: requestedKeys,
+            hasNote: trimmedNote.length >= 2,
+          },
+        );
 
         if (trimmedNote.length >= 2) {
-          for (const page of targetPages) {
-            await tx.insert(designComments).values({
+          await tx.insert(designComments).values(
+            targetPages.map((page) => ({
               pageId: page.id,
               vkId: WHOLE_PAGE_COMMENT_VK_ID,
               tag: "screen",
@@ -622,19 +643,10 @@ export async function completeOrReopenDesignTx(params: {
               rect: { x: 24, y: 24, width: 140, height: 56 },
               fromVersion: page.version,
               text: trimmedNote,
-              status: "open",
+              status: "open" as const,
               createdAt: now,
-            });
-            await recordEventInTx(
-              tx,
-              params.projectId,
-              "design.comment_added",
-              {
-                pageKey: page.key,
-                source: "reopen_selection",
-              },
-            );
-          }
+            })),
+          );
         }
       }
     }
@@ -645,6 +657,11 @@ export async function completeOrReopenDesignTx(params: {
       .set({ status: nextStatus, updatedAt: now })
       .where(eq(designProjects.id, design.id))
       .returning();
+
+    await tx
+      .update(projects)
+      .set({ updatedAt: now })
+      .where(eq(projects.id, params.projectId));
 
     await recordEventInTx(tx, params.projectId, "design.status_changed", {
       status: nextStatus,

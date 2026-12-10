@@ -188,7 +188,7 @@ export async function exchangeAuthorizationCodeTx(params: {
       // Only revoke the token family minted by this specific code when replayed by its owning client.
       if (row.client_id === params.clientId && row.family_id) {
         await tx.execute(
-          sql`SELECT pg_advisory_xact_lock(hashtext(${`oauth_family:${row.family_id}`}))`,
+          sql`SELECT pg_advisory_xact_lock(hashtextextended(${`oauth_family:${row.family_id}`}, 0))`,
         );
         await tx
           .update(oauthTokens)
@@ -360,7 +360,7 @@ export async function refreshOAuthTokenTx(params: {
   const result = await withTransaction(async (tx) => {
     if (preFamilyId && typeof tx.execute === "function") {
       await tx.execute(
-        sql`SELECT pg_advisory_xact_lock(hashtext(${`oauth_family:${preFamilyId}`}))`,
+        sql`SELECT pg_advisory_xact_lock(hashtextextended(${`oauth_family:${preFamilyId}`}, 0))`,
       );
     }
     const locked = await tx.execute<{

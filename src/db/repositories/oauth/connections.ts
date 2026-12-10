@@ -35,13 +35,15 @@ export async function revokeOAuthTokenByValue(params: {
         return { ok: false, error: "invalid_client" };
       }
     } else if (
-      !callerClient &&
-      (params.clientSecret ||
-        (params.authMethodUsed && params.authMethodUsed !== "none"))
+      params.clientSecret ||
+      (params.authMethodUsed && params.authMethodUsed !== "none")
     ) {
       return { ok: false, error: "invalid_client" };
     }
-  } else if (params.clientSecret) {
+  } else if (
+    params.clientSecret ||
+    (params.authMethodUsed && params.authMethodUsed !== "none")
+  ) {
     return { ok: false, error: "invalid_client" };
   }
 
@@ -85,7 +87,7 @@ export async function revokeOAuthTokenByValue(params: {
     await withTransaction(async (tx) => {
       if (typeof tx.execute === "function") {
         await tx.execute(
-          sql`SELECT pg_advisory_xact_lock(hashtext(${`oauth_family:${familyId}`}))`,
+          sql`SELECT pg_advisory_xact_lock(hashtextextended(${`oauth_family:${familyId}`}, 0))`,
         );
       }
       await tx
@@ -164,7 +166,7 @@ export async function revokeUserOAuthConnection(
     await withTransaction(async (tx) => {
       if (typeof tx.execute === "function") {
         await tx.execute(
-          sql`SELECT pg_advisory_xact_lock(hashtext(${`oauth_family:${familyId}`}))`,
+          sql`SELECT pg_advisory_xact_lock(hashtextextended(${`oauth_family:${familyId}`}, 0))`,
         );
       }
       await tx

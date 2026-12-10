@@ -147,8 +147,14 @@ describe("Project state machine", () => {
     expect(deriveStageAfterTaskChange("implementation", ["done", "done"])).toBe("done");
     expect(deriveStageAfterTaskChange("tasks", ["done"])).toBe("done");
     expect(deriveStageAfterTaskChange("done", ["done", "todo"])).toBe("implementation");
+    expect(
+      deriveStageAfterTaskChange("done", ["done", "todo"], {
+        executionApproved: false,
+      }),
+    ).toBe("tasks");
     expect(deriveStageAfterTaskChange("done", ["done", "failed"])).toBe("implementation");
     expect(deriveStageAfterTaskChange("done", [])).toBe("tasks");
+    expect(deriveStageAfterTaskChange("implementation", [])).toBe("tasks");
     expect(deriveStageAfterTaskChange("prd", [])).toBe("prd");
     expect(deriveStageAfterTaskChange("implementation", ["todo", "done"])).toBe(
       "implementation",

@@ -9,7 +9,7 @@ import {
   RotateCcw,
   ZoomIn,
 } from "lucide-react";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import type { DesignCommentViewItem } from "@/components/design/CommentSidebar";
 import type { DeviceViewportKey } from "@/components/design/DeviceToggle";
 import type { DesignPageViewItem } from "@/components/design/PlanEditor";
@@ -48,6 +48,26 @@ import type {
 import { cn } from "@/lib/utils";
 
 export type { SelectedElementPayload };
+
+function subscribeCoarsePointer(callback: () => void) {
+  if (typeof window === "undefined" || typeof window.matchMedia !== "function") {
+    return () => {};
+  }
+  const mq = window.matchMedia("(pointer: coarse)");
+  mq.addEventListener?.("change", callback);
+  return () => mq.removeEventListener?.("change", callback);
+}
+
+function getCoarsePointerSnapshot(): boolean {
+  if (typeof window === "undefined" || typeof window.matchMedia !== "function") {
+    return false;
+  }
+  return window.matchMedia("(pointer: coarse)").matches;
+}
+
+function getCoarsePointerServerSnapshot(): boolean {
+  return false;
+}
 
 export interface FramePatternPreviewPayload {
   patternId: string;
@@ -132,6 +152,11 @@ export function PageFrame({
   const [pageActionBusy, setPageActionBusy] = useState(false);
   const prevIframePanningRef = useRef(false);
   const iframePanningRef = useRef(iframePanning);
+  const isCoarsePointer = useSyncExternalStore(
+    subscribeCoarsePointer,
+    getCoarsePointerSnapshot,
+    getCoarsePointerServerSnapshot,
+  );
   const { code: motionRuntimeCode, ready: motionRuntimeReady } =
     useMotionRuntimeState();
   const { codeMap: pluginCodeMap, ready: pluginsReady } =
@@ -347,7 +372,8 @@ export function PageFrame({
   ]);
 
   const warnCount = page.lint?.warnings.length ?? 0;
-  const disableIframePointer = spacePanning || iframePanning;
+  const disableIframePointer =
+    spacePanning || iframePanning || (isCoarsePointer && !commentMode);
 
   async function runPageAction(kind: "approve" | "request-revision") {
     if (pageActionBusy) return;
@@ -654,6 +680,27 @@ export function PageFrame({
               }}
             />
           )}
+
+          {renderedSrcDoc &&
+            inView &&
+            isCoarsePointer &&
+            !commentMode &&
+            !spacePanning &&
+            !iframePanning && (
+              <button
+                type="button"
+                aria-label={`Pilih atau fokus layar ${page.title}`}
+                onClick={(e) => {
+                  e.stopPropagation();
+                  onSelectPage?.(page.key);
+                }}
+                onDoubleClick={(e) => {
+                  e.stopPropagation();
+                  onFocus(page.key);
+                }}
+                className="absolute inset-0 z-[5] bg-transparent cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
+              />
+            )}
 
           {renderedSrcDoc &&
             inView &&

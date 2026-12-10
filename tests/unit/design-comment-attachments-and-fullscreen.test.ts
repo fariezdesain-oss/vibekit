@@ -185,6 +185,40 @@ describe("DesignKit arbitrary comment attachments & canvas fullscreen", () => {
       bytes: new Uint8Array(MAX_COMMENT_ATTACHMENT_BYTES + 1),
     });
     expect(oversized.ok).toBe(false);
+
+    // Forged ZIP header (originalSize overwritten to 0) must still abort streaming inflate > 15 MB
+    const hugeXml = `<w:document><w:body><w:p><w:r><w:t>${"A".repeat(16 * 1024 * 1024)}</w:t></w:r></w:p></w:body></w:document>`;
+    const forgedBomb = new Uint8Array(
+      zipSync({ "word/document.xml": strToU8(hugeXml) }, { level: 9 }),
+    );
+    for (let i = 0; i <= forgedBomb.length - 4; i += 1) {
+      if (
+        forgedBomb[i] === 0x50 &&
+        forgedBomb[i + 1] === 0x4b &&
+        forgedBomb[i + 2] === 0x03 &&
+        forgedBomb[i + 3] === 0x04
+      ) {
+        forgedBomb.fill(0, i + 22, i + 26);
+      }
+      if (
+        forgedBomb[i] === 0x50 &&
+        forgedBomb[i + 1] === 0x4b &&
+        forgedBomb[i + 2] === 0x01 &&
+        forgedBomb[i + 3] === 0x02
+      ) {
+        forgedBomb.fill(0, i + 24, i + 28);
+      }
+    }
+    const forgedBombRes = validateAndExtractCommentAttachment({
+      filename: "bom-zip.docx",
+      mimeType:
+        "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+      bytes: forgedBomb,
+    });
+    expect(forgedBombRes.ok).toBe(true);
+    if (forgedBombRes.ok) {
+      expect(forgedBombRes.textContent).toBeNull();
+    }
   });
 
   it("handles multipart/form-data comment uploads and serves safe download headers per file kind", async () => {

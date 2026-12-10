@@ -1,26 +1,25 @@
 import { NextResponse } from "next/server";
 import { completeOrReopenDesignTx } from "@/db/repositories/design-pages-repo";
-import { apiError, isValidUuid } from "@/lib/api-response";
-import { requireSession } from "@/lib/auth";
-import { verifySameOriginMutation } from "@/lib/csrf";
+import { apiError } from "@/lib/api-response";
+import { guardUuidMutation } from "@/lib/mutation-guard";
 
 export async function POST(
   request: Request,
   context: { params: Promise<{ id: string }> },
 ) {
-  if (!verifySameOriginMutation(request.headers, request)) {
-    return apiError("FORBIDDEN", "Permintaan dari origin lain ditolak.", 403);
-  }
-
-  const session = await requireSession({ disableCookieCache: true });
-  if (!session) return apiError("UNAUTHORIZED", "Silakan masuk terlebih dahulu.", 401);
-
-  const { id } = await context.params;
-  if (!isValidUuid(id)) return apiError("VALIDATION_FAILED", "ID project tidak valid.", 400);
+  const guard = await guardUuidMutation(request, context, {
+    keyPrefix: "designkit-complete",
+    limit: 30,
+    prefix: "vibekit:design:complete",
+    rateLimitMessage:
+      "Terlalu banyak permintaan menyelesaikan DesignKit. Tunggu sebentar lalu coba lagi.",
+    invalidIdMessage: "ID project tidak valid.",
+  });
+  if (!guard.ok) return guard.response;
 
   const res = await completeOrReopenDesignTx({
-    userId: session.user.id,
-    projectId: id,
+    userId: guard.userId,
+    projectId: guard.id,
     action: "complete",
   });
   if (!res.ok) {

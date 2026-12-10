@@ -49,9 +49,6 @@ export function buildKitClassTable(
   ] as const;
 }
 
-export const STYLE_KIT_CLASS_TABLE: readonly StyleKitClassEntry[] =
-  buildKitClassTable("nb");
-
 export function resolveEffectiveEffectLevel(params: {
   explicitLevel?: DesignEffectLevel | null;
   featureNames?: readonly string[];

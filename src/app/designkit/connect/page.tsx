@@ -44,7 +44,7 @@ export default async function DesignKitConnectPage({
   });
 
   return (
-    <div className="min-h-screen flex flex-col bg-background pb-[calc(4.5rem+env(safe-area-inset-bottom))] md:pb-0">
+    <div className="flex flex-1 flex-col">
       <DesignHeader projectId={projectId} />
       <DesignConnectClient
         appOrigin={appOrigin}

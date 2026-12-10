@@ -59,6 +59,30 @@ export const questionItemSchema = z
         message: "max_select hanya berlaku untuk tipe multi_select.",
       });
     }
+    if (Array.isArray(item.options)) {
+      const seenOpts = new Set<string>();
+      for (let i = 0; i < item.options.length; i += 1) {
+        const norm = item.options[i]!.trim().toLowerCase();
+        if (seenOpts.has(norm)) {
+          ctx.addIssue({
+            code: z.ZodIssueCode.custom,
+            path: ["options", i],
+            message: `Opsi "${item.options[i]}" duplikat.`,
+          });
+        }
+        seenOpts.add(norm);
+      }
+      if (
+        item.max_select !== undefined &&
+        item.max_select > item.options.length
+      ) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          path: ["max_select"],
+          message: `max_select (${item.max_select}) tidak boleh melebihi jumlah opsi (${item.options.length}).`,
+        });
+      }
+    }
   });
 
 export const saveQuestionsSchema = z

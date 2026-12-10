@@ -1,4 +1,7 @@
+import { readFileSync } from "node:fs";
+import path from "node:path";
 import { describe, expect, it } from "vitest";
+import { getFrameInspectorScript } from "@/design/inspector-script";
 import { injectPluginRuntimesIntoSrcDoc } from "@/design/plugin-inject";
 import { renderFrameHtml } from "@/design/render";
 import { CUSTOM_STYLE_NATIVE_LIGHT_TOKENS } from "@/design/styles/catalog";
@@ -44,5 +47,23 @@ describe("injectPluginRuntimesIntoSrcDoc", () => {
     });
     expect(injected).not.toContain('var s = "</script>');
     expect(injected).toContain("<\\/script>");
+  });
+
+  it("marks carousel pause and portfolio lightbox controls and exempts [data-vk-tab] in inspector", () => {
+    const carouselSource = readFileSync(
+      path.join(process.cwd(), "src/design/plugins/runtime/carousel.ts"),
+      "utf8",
+    );
+    const portfolioSource = readFileSync(
+      path.join(process.cwd(), "src/design/plugins/runtime/portfolio.ts"),
+      "utf8",
+    );
+    expect(carouselSource).toContain("data-vk-carousel-pause");
+    expect(portfolioSource).toContain("data-vk-lightbox");
+
+    const inspectorScript = getFrameInspectorScript();
+    expect(inspectorScript).toContain("[data-vk-tab]");
+    expect(inspectorScript).toContain("[data-vk-carousel-pause]");
+    expect(inspectorScript).toContain("[data-vk-lightbox]");
   });
 });

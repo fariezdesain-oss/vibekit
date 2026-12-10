@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { toNextJsHandler } from "better-auth/next-js";
 import { apiError } from "@/lib/api-response";
 import { getAuth } from "@/lib/auth";
@@ -37,6 +38,50 @@ export async function POST(request: Request) {
     }
     return res;
   }
+
+  let pathname = "";
+  try {
+    pathname = new URL(request.url).pathname;
+  } catch {
+    pathname = "";
+  }
+  if (pathname.endsWith("/sign-in/email")) {
+    try {
+      const cloned = (await request.clone().json()) as { email?: unknown };
+      if (typeof cloned?.email === "string" && cloned.email.trim().length > 0) {
+        const emailHash = createHash("sha256")
+          .update(cloned.email.trim().toLowerCase(), "utf8")
+          .digest("hex");
+        const emailRate = await checkRateLimit(
+          `auth-email:${emailHash}`,
+          {
+            limit: 10,
+            window: "5 m",
+            prefix: "vibekit:auth:email",
+          },
+          { failClosedWhenConfigured: true },
+        );
+        if (!emailRate.allowed) {
+          const res = apiError(
+            emailRate.unavailable ? "INTERNAL_ERROR" : "RATE_LIMITED",
+            emailRate.unavailable
+              ? "Layanan pembatasan laju sedang tidak tersedia. Coba lagi sebentar."
+              : "Terlalu banyak percobaan masuk untuk akun ini. Tunggu sebentar lalu coba lagi.",
+            emailRate.unavailable ? 503 : 429,
+          );
+          for (const [k, v] of Object.entries(
+            buildRateLimitHeaders(emailRate.resetAt),
+          )) {
+            res.headers.set(k, v);
+          }
+          return res;
+        }
+      }
+    } catch {
+      // Malformed or non-JSON sign-in body will be rejected by Better Auth.
+    }
+  }
+
   return authHandler.POST(request);
 }
 

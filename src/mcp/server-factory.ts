@@ -125,9 +125,22 @@ export function createMcpServerFromRegistry(
     }
   });
 
-  server.setRequestHandler(ListResourcesRequestSchema, async () => ({
-    resources: await config.listResources(ctx),
-  }));
+  server.setRequestHandler(ListResourcesRequestSchema, async () => {
+    try {
+      return {
+        resources: await config.listResources(ctx),
+      };
+    } catch (err) {
+      console.error(`[${config.serverName}/mcp] resource list error`, {
+        userId: ctx.auth.userId,
+        message: err instanceof Error ? err.message : String(err),
+      });
+      throw new McpError(
+        ErrorCode.InternalError,
+        "Terjadi kesalahan internal saat mengambil daftar resource MCP.",
+      );
+    }
+  });
 
   server.setRequestHandler(ListResourceTemplatesRequestSchema, async () => ({
     resourceTemplates: config.listResourceTemplates(),

@@ -12,6 +12,7 @@ export interface UuidMutationGuardOptions {
   invalidIdMessage: string;
   limit?: number;
   window?: Duration;
+  failClosedWhenConfigured?: boolean;
 }
 
 export type SameOriginSessionGuardResult =
@@ -28,6 +29,7 @@ export interface SameOriginSessionRateLimitOptions {
   limit?: number;
   window?: Duration;
   rateLimitMessage?: string;
+  failClosedWhenConfigured?: boolean;
 }
 
 /**
@@ -62,6 +64,9 @@ export async function guardSameOriginSession(
         window: rl?.window ?? "1 m",
         prefix: rl?.prefix ?? "vibekit:app:mutation",
       },
+      rl?.failClosedWhenConfigured
+        ? { failClosedWhenConfigured: true }
+        : undefined,
     );
     if (!rate.allowed) {
       return {
@@ -69,13 +74,20 @@ export async function guardSameOriginSession(
         response: NextResponse.json(
           {
             error: {
-              code: "RATE_LIMITED",
-              message:
-                rl?.rateLimitMessage ??
-                "Terlalu banyak permintaan. Coba lagi dalam beberapa saat.",
+              code: rate.unavailable ? "INTERNAL_ERROR" : "RATE_LIMITED",
+              message: rate.unavailable
+                ? "Layanan pembatasan laju sedang tidak tersedia. Coba lagi sebentar."
+                : rl?.rateLimitMessage ??
+                  "Terlalu banyak permintaan. Coba lagi dalam beberapa saat.",
             },
           },
-          { status: 429, headers: buildRateLimitHeaders(rate.resetAt) },
+          {
+            status: rate.unavailable ? 503 : 429,
+            headers: {
+              "Cache-Control": "private, no-store",
+              ...buildRateLimitHeaders(rate.resetAt),
+            },
+          },
         ),
       };
     }
@@ -107,6 +119,9 @@ export async function guardUuidMutation(
       window: options.window ?? "1 m",
       prefix: options.prefix,
     },
+    options.failClosedWhenConfigured
+      ? { failClosedWhenConfigured: true }
+      : undefined,
   );
   if (!rate.allowed) {
     return {
@@ -114,11 +129,19 @@ export async function guardUuidMutation(
       response: NextResponse.json(
         {
           error: {
-            code: "RATE_LIMITED",
-            message: options.rateLimitMessage,
+            code: rate.unavailable ? "INTERNAL_ERROR" : "RATE_LIMITED",
+            message: rate.unavailable
+              ? "Layanan pembatasan laju sedang tidak tersedia. Coba lagi sebentar."
+              : options.rateLimitMessage,
           },
         },
-        { status: 429, headers: buildRateLimitHeaders(rate.resetAt) },
+        {
+          status: rate.unavailable ? 503 : 429,
+          headers: {
+            "Cache-Control": "private, no-store",
+            ...buildRateLimitHeaders(rate.resetAt),
+          },
+        },
       ),
     };
   }

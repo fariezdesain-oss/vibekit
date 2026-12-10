@@ -86,6 +86,11 @@ export async function linkTasksToDesignTx(params: {
     }
 
     if (linkedCount > 0) {
+      await tx
+        .update(projects)
+        .set({ updatedAt: new Date() })
+        .where(eq(projects.id, params.projectId));
+
       await recordEventInTx(tx, params.projectId, "tasks.design_linked", {
         linkedCount,
       });
@@ -100,7 +105,8 @@ export async function createManualTaskTx(params: {
   projectId: string;
   item: Omit<TaskItemInput, "key"> & { key?: string };
 }) {
-  return withTransaction(async (tx) => {
+  try {
+    return await withTransaction(async (tx) => {
     const [project] = await awaitForUpdate(
       tx
         .select()
@@ -245,44 +251,33 @@ export async function createManualTaskTx(params: {
     const nextPosition =
       existing.reduce((max, r) => Math.max(max, r.position), -1) + 1;
 
-    let created;
-    try {
-      const [insertedRow] = await tx
-        .insert(tasks)
-        .values({
-          projectId: params.projectId,
-          key: nextKey,
-          title: params.item.title,
-          description: params.item.description,
-          featureKey: params.item.feature_key,
-          subFeatureKey: params.item.sub_feature_key ?? null,
-          phase: params.item.phase,
-          priority: params.item.priority,
-          acceptanceCriteria: params.item.acceptance_criteria,
-          outOfScope: params.item.out_of_scope ?? [],
-          dependsOn: params.item.depends_on ?? [],
-          status: "todo",
-          position: nextPosition,
-          designPageKey: params.item.design_page_key ?? null,
-          designVersion,
-        })
-        .returning();
-      created = insertedRow;
-    } catch (err) {
-      if (isPgUniqueViolation(err)) {
-        return {
-          ok: false as const,
-          code: "CONFLICT" as const,
-          message: `Key task "${nextKey}" sudah digunakan.`,
-        };
-      }
-      throw err;
-    }
+    const [created] = await tx
+      .insert(tasks)
+      .values({
+        projectId: params.projectId,
+        key: nextKey,
+        title: params.item.title,
+        description: params.item.description,
+        featureKey: params.item.feature_key,
+        subFeatureKey: params.item.sub_feature_key ?? null,
+        phase: params.item.phase,
+        priority: params.item.priority,
+        acceptanceCriteria: params.item.acceptance_criteria,
+        outOfScope: params.item.out_of_scope ?? [],
+        dependsOn: params.item.depends_on ?? [],
+        status: "todo",
+        position: nextPosition,
+        designPageKey: params.item.design_page_key ?? null,
+        designVersion,
+      })
+      .returning();
 
     const now = new Date();
     const nextStage = !stageAtLeast(project.stage, "tasks")
       ? "tasks"
-      : deriveStageAfterTaskChange(project.stage, ["todo"]);
+      : deriveStageAfterTaskChange(project.stage, ["todo"], {
+          executionApproved: Boolean(project.executionApprovedAt),
+        });
     await tx
       .update(projects)
       .set({ stage: nextStage, updatedAt: now })
@@ -294,7 +289,19 @@ export async function createManualTaskTx(params: {
     });
 
     return { ok: true as const, task: created };
-  });
+    });
+  } catch (err) {
+    if (isPgUniqueViolation(err)) {
+      return {
+        ok: false as const,
+        code: "CONFLICT" as const,
+        message: params.item.key
+          ? `Key task "${params.item.key}" sudah digunakan.`
+          : "Terjadi konflik key task. Coba lagi.",
+      };
+    }
+    throw err;
+  }
 }
 
 export async function bulkUpdateTaskStatusTx(params: {
@@ -358,6 +365,7 @@ export async function bulkUpdateTaskStatusTx(params: {
         params.projectId,
         project.stage,
         now,
+        { executionApproved: Boolean(project.executionApprovedAt) },
       );
 
       await recordEventInTx(tx, params.projectId, "tasks.bulk_updated", {
@@ -376,7 +384,8 @@ export async function updateManualTaskTx(params: {
   taskKey: string;
   patch: ManualTaskPatchInput;
 }) {
-  return withTransaction(async (tx) => {
+  try {
+    return await withTransaction(async (tx) => {
     const [project] = await awaitForUpdate(
       tx
         .select()
@@ -526,29 +535,16 @@ export async function updateManualTaskTx(params: {
       };
     }
 
-    let updated;
-    try {
-      const [row] = await tx
-        .update(tasks)
-        .set(updateSet)
-        .where(
-          and(
-            eq(tasks.projectId, params.projectId),
-            eq(tasks.key, params.taskKey),
-          ),
-        )
-        .returning();
-      updated = row;
-    } catch (err) {
-      if (isPgUniqueViolation(err)) {
-        return {
-          ok: false as const,
-          code: "CONFLICT" as const,
-          message: "Terjadi konflik pembaruan task. Coba lagi.",
-        };
-      }
-      throw err;
-    }
+    const [updated] = await tx
+      .update(tasks)
+      .set(updateSet)
+      .where(
+        and(
+          eq(tasks.projectId, params.projectId),
+          eq(tasks.key, params.taskKey),
+        ),
+      )
+      .returning();
 
     if (!updated) {
       return { ok: false as const, code: "NOT_FOUND" as const };
@@ -559,6 +555,7 @@ export async function updateManualTaskTx(params: {
       params.projectId,
       project.stage,
       now,
+      { executionApproved: Boolean(project.executionApprovedAt) },
     );
 
     await recordEventInTx(tx, params.projectId, "task.updated", {
@@ -567,7 +564,17 @@ export async function updateManualTaskTx(params: {
     });
 
     return { ok: true as const, task: updated };
-  });
+    });
+  } catch (err) {
+    if (isPgUniqueViolation(err)) {
+      return {
+        ok: false as const,
+        code: "CONFLICT" as const,
+        message: "Terjadi konflik pembaruan task. Coba lagi.",
+      };
+    }
+    throw err;
+  }
 }
 
 export async function deleteManualTaskTx(
@@ -604,6 +611,7 @@ export async function deleteManualTaskTx(
       projectId,
       project.stage,
       new Date(),
+      { executionApproved: Boolean(project.executionApprovedAt) },
     );
 
     await recordEventInTx(tx, projectId, "task.deleted", { count: 1 });
@@ -650,6 +658,7 @@ export async function bulkDeleteTasksTx(params: {
         params.projectId,
         project.stage,
         new Date(),
+        { executionApproved: Boolean(project.executionApprovedAt) },
       );
 
       await recordEventInTx(tx, params.projectId, "tasks.bulk_deleted", {

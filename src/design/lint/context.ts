@@ -364,14 +364,68 @@ export function collectLintContext(params: LintPageParams): LintAnalysisContext 
           const strokeWidth = strokeWidthAttr ? Number(strokeWidthAttr) : NaN;
           let hasRectOnly = true;
           let hasAnyShape = false;
-          for (const child of node.childNodes) {
-            if (isElement(child)) {
+          let descendantShapeCount = 0;
+          let hasOpacityToneLayer = Boolean(getAttr(node, "opacity"));
+          let hasFilledLayer = Boolean(fillAttr && fillAttr !== "none");
+          let hasStrokeLayer = Boolean(getAttr(node, "stroke") && getAttr(node, "stroke") !== "none");
+          let hasGradientOrFilter =
+            Boolean(getAttr(node, "filter")) ||
+            (getAttr(node, "style") ?? "").toLowerCase().includes("drop-shadow");
+
+          const inspectSvgDescendant = (elNode: LintNode) => {
+            if (!isElement(elNode)) return;
+            const cTag = elNode.tagName.toLowerCase();
+            const isShape =
+              cTag === "path" ||
+              cTag === "circle" ||
+              cTag === "rect" ||
+              cTag === "ellipse" ||
+              cTag === "polygon" ||
+              cTag === "polyline" ||
+              cTag === "line";
+            if (isShape) {
               hasAnyShape = true;
-              if (child.tagName.toLowerCase() !== "rect") {
+              descendantShapeCount += 1;
+              if (cTag !== "rect") {
                 hasRectOnly = false;
               }
+            } else if (
+              cTag === "filter" ||
+              cTag === "lineargradient" ||
+              cTag === "radialgradient"
+            ) {
+              hasGradientOrFilter = true;
             }
+            if (
+              getAttr(elNode, "opacity") ||
+              getAttr(elNode, "fill-opacity") ||
+              getAttr(elNode, "stroke-opacity")
+            ) {
+              hasOpacityToneLayer = true;
+            }
+            const cFill = getAttr(elNode, "fill")?.toLowerCase();
+            if (cFill && cFill !== "none") {
+              hasFilledLayer = true;
+            }
+            const cStroke = getAttr(elNode, "stroke")?.toLowerCase();
+            if (cStroke && cStroke !== "none") {
+              hasStrokeLayer = true;
+            }
+            if (
+              getAttr(elNode, "filter") ||
+              (getAttr(elNode, "style") ?? "").toLowerCase().includes("drop-shadow")
+            ) {
+              hasGradientOrFilter = true;
+            }
+            for (const nested of elNode.childNodes) {
+              inspectSvgDescendant(nested);
+            }
+          };
+
+          for (const child of node.childNodes) {
+            inspectSvgDescendant(child);
           }
+
           if (viewBox === "0 0 12 12" && hasAnyShape && hasRectOnly) {
             seenIconModes.add("pixel");
           } else if (fillAttr === "currentcolor") {
@@ -379,6 +433,15 @@ export function collectLintContext(params: LintPageParams): LintAnalysisContext 
           } else if (fillAttr === "none" && !Number.isNaN(strokeWidth)) {
             seenIconModes.add(strokeWidth >= 2.0 ? "bold" : "fine");
           }
+
+          const hasEmbossCue =
+            hasGradientOrFilter ||
+            (hasOpacityToneLayer && descendantShapeCount >= 2) ||
+            (hasFilledLayer && hasStrokeLayer && descendantShapeCount >= 2);
+          const hasDuotoneCue =
+            hasGradientOrFilter ||
+            (hasOpacityToneLayer && descendantShapeCount >= 2) ||
+            (hasFilledLayer && descendantShapeCount >= 2);
 
           if (activeStyleKit) {
             if (activeStyleKit.iconDialect === "pixel") {
@@ -399,6 +462,14 @@ export function collectLintContext(params: LintPageParams): LintAnalysisContext 
                 !Number.isNaN(strokeWidth) &&
                 strokeWidth < 2.0
               ) {
+                svgDialectViolations += 1;
+              }
+            } else if (activeStyleKit.iconDialect === "emboss") {
+              if (fillAttr === "none" && !hasEmbossCue) {
+                svgDialectViolations += 1;
+              }
+            } else if (activeStyleKit.iconDialect === "duotone") {
+              if (hasAnyShape && !hasDuotoneCue) {
                 svgDialectViolations += 1;
               }
             }

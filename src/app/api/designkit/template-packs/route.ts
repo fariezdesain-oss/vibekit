@@ -7,8 +7,7 @@ import { listBuiltInTemplatePacks } from "@/design/templates/catalog";
 import { parseAndSanitizeTemplatePackJson } from "@/design/templates/packs";
 import { apiError, parseJsonBody } from "@/lib/api-response";
 import { requireSession } from "@/lib/auth";
-import { verifySameOriginMutation } from "@/lib/csrf";
-import { buildRateLimitHeaders, checkRateLimit } from "@/lib/ratelimit";
+import { guardSameOriginSession } from "@/lib/mutation-guard";
 import { createDesignTemplatePackSchema } from "@/lib/schemas/design";
 
 export async function GET() {
@@ -28,31 +27,15 @@ export async function GET() {
 }
 
 export async function POST(request: Request) {
-  if (!verifySameOriginMutation(request.headers, request)) {
-    return apiError("FORBIDDEN", "Permintaan dari origin lain ditolak.", 403);
-  }
-
-  const session = await requireSession({ disableCookieCache: true });
-  if (!session) {
-    return apiError("UNAUTHORIZED", "Silakan masuk terlebih dahulu.", 401);
-  }
-
-  const rate = await checkRateLimit(`designkit-tpl-pack:${session.user.id}`, {
-    limit: 30,
-    window: "1 m",
-    prefix: "vibekit:design:tplpack",
+  const guard = await guardSameOriginSession(request, {
+    rateLimit: {
+      keyPrefix: "designkit-tpl-pack",
+      limit: 30,
+      prefix: "vibekit:design:tplpack",
+      rateLimitMessage: "Terlalu banyak permintaan penyimpanan Template Pack.",
+    },
   });
-  if (!rate.allowed) {
-    return NextResponse.json(
-      {
-        error: {
-          code: "RATE_LIMITED",
-          message: "Terlalu banyak permintaan penyimpanan Template Pack.",
-        },
-      },
-      { status: 429, headers: buildRateLimitHeaders(rate.resetAt) },
-    );
-  }
+  if (!guard.ok) return guard.response;
 
   const bodyResult = await parseJsonBody(request);
   if (!bodyResult.ok) return bodyResult.response;
@@ -66,7 +49,7 @@ export async function POST(request: Request) {
   }
 
   const saved = await createDesignTemplatePackForUser({
-    userId: session.user.id,
+    userId: guard.userId,
     slug: sanitized.slug,
     payload: sanitized.payload,
   });

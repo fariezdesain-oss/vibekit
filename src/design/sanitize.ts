@@ -269,6 +269,21 @@ function isSafeAssetOrDataUri(val: string): boolean {
   return isSafeDataUri(val) || SAFE_VK_ASSET_URI_RE.test(val.trim());
 }
 
+const SAFE_CSS_FRAGMENT_PROPS = new Set([
+  "filter",
+  "clip-path",
+  "mask",
+  "-webkit-mask",
+  "mask-image",
+  "-webkit-mask-image",
+]);
+const SAFE_LOCAL_FRAGMENT_RE = /^#[A-Za-z_][A-Za-z0-9_-]{0,63}$/;
+
+function isSafeCssUrlTarget(val: string, allowLocalFragment: boolean): boolean {
+  if (isSafeAssetOrDataUri(val)) return true;
+  return allowLocalFragment && SAFE_LOCAL_FRAGMENT_RE.test(val.trim());
+}
+
 const ALLOWED_CSS_ATRULES = new Set([
   "media",
   "supports",
@@ -298,7 +313,10 @@ const IMAGE_SET_FUNCTIONS = new Set([
 ]);
 const DIRECT_URL_FUNCTIONS = new Set(["url", "src", "image"]);
 
-function extractSingleSafeUrlTarget(fnNode: csstree.FunctionNode): string | null {
+function extractSingleSafeUrlTarget(
+  fnNode: csstree.FunctionNode,
+  allowLocalFragment = false,
+): string | null {
   let target: string | null = null;
   for (const child of fnNode.children) {
     if (child.type === "WhiteSpace") {
@@ -313,7 +331,7 @@ function extractSingleSafeUrlTarget(fnNode: csstree.FunctionNode): string | null
     }
     return null;
   }
-  if (!target || !isSafeAssetOrDataUri(target)) {
+  if (!target || !isSafeCssUrlTarget(target, allowLocalFragment)) {
     return null;
   }
   return target;
@@ -381,6 +399,7 @@ function sanitizeOrRejectCssValue(
   counts: Map<string, number>,
   prefix: string,
   depth = 0,
+  allowLocalFragment = false,
 ): boolean {
   let unsafe = false;
   const checkWalk: csstree.WalkOptionsNoVisit = {
@@ -401,7 +420,7 @@ function sanitizeOrRejectCssValue(
           return csstree.walk.skip;
         }
         if (DIRECT_URL_FUNCTIONS.has(fnName)) {
-          if (!extractSingleSafeUrlTarget(valNode)) {
+          if (!extractSingleSafeUrlTarget(valNode, allowLocalFragment)) {
             recordRemoval(counts, `${prefix}external-url`);
             if (depth === 0 && fnName === "url" && valList && valItem) {
               valList.replace(
@@ -419,7 +438,7 @@ function sanitizeOrRejectCssValue(
 
       if (valNode.type === "Url") {
         const decodedUrl = decodeCssEscapes(valNode.value).trim();
-        if (!isSafeAssetOrDataUri(decodedUrl)) {
+        if (!isSafeCssUrlTarget(decodedUrl, allowLocalFragment)) {
           recordRemoval(counts, `${prefix}external-url`);
           if (depth === 0 && valList && valItem) {
             valList.replace(
@@ -513,7 +532,8 @@ function sanitizeCssAst(
           return csstree.walk.skip;
         }
 
-        if (sanitizeOrRejectCssValue(node.value, counts, prefix)) {
+        const allowLocalFragment = SAFE_CSS_FRAGMENT_PROPS.has(prop);
+        if (sanitizeOrRejectCssValue(node.value, counts, prefix, 0, allowLocalFragment)) {
           if (list && item) {
             list.remove(item);
           }

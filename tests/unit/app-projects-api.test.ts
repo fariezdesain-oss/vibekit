@@ -136,7 +136,7 @@ describe("Dashboard /api/app/projects routes", () => {
     const oversizedJson = (await oversizedRes.json()) as {
       error: { code: string };
     };
-    expect(oversizedJson.error.code).toBe("VALIDATION_FAILED");
+    expect(oversizedJson.error.code).toBe("PAYLOAD_TOO_LARGE");
     expect(createProjectTxMock).not.toHaveBeenCalled();
   });
 

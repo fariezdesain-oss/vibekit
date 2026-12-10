@@ -180,7 +180,10 @@ export const apiTokens = pgTable(
       .notNull()
       .defaultNow(),
   },
-  (table) => [index("api_tokens_user_id_idx").on(table.userId)],
+  (table) => [
+    index("api_tokens_user_id_idx").on(table.userId),
+    index("api_tokens_project_id_idx").on(table.projectId),
+  ],
 );
 
 export const questions = pgTable(
@@ -263,6 +266,7 @@ export const features = pgTable(
   (table) => [
     uniqueIndex("features_project_key_uq").on(table.projectId, table.key),
     index("features_project_parent_idx").on(table.projectId, table.parentId),
+    index("features_parent_id_idx").on(table.parentId),
   ],
 );
 
@@ -676,7 +680,10 @@ export const oauthAuthCodes = pgTable(
       .notNull()
       .defaultNow(),
   },
-  (table) => [index("oauth_auth_codes_expires_idx").on(table.expiresAt)],
+  (table) => [
+    index("oauth_auth_codes_expires_idx").on(table.expiresAt),
+    index("oauth_auth_codes_user_id_idx").on(table.userId),
+  ],
 );
 
 export const oauthTokens = pgTable(
@@ -706,5 +713,8 @@ export const oauthTokens = pgTable(
   (table) => [
     index("oauth_tokens_user_revoked_idx").on(table.userId, table.revokedAt),
     index("oauth_tokens_family_idx").on(table.familyId),
+    index("oauth_tokens_client_id_idx").on(table.clientId),
+    index("oauth_tokens_revoked_at_idx").on(table.revokedAt),
+    index("oauth_tokens_refresh_expires_idx").on(table.refreshExpiresAt),
   ],
 );

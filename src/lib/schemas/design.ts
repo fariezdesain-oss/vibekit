@@ -279,6 +279,19 @@ export const updateDesignSetupSchema = z
       v.user_brief !== undefined ||
       v.clear_tokens !== undefined,
     { message: "Minimal satu field perubahan setup desain wajib diisi." },
+  )
+  .refine(
+    (v) =>
+      !(
+        v.foundation_slug !== undefined &&
+        v.foundation_slug !== null &&
+        v.tokens_override?.customPalette !== undefined &&
+        v.tokens_override.customPalette !== null
+      ),
+    {
+      message:
+        'Tidak boleh mengirim "foundation_slug" sekaligus "tokens_override.customPalette". Pilih salah satu atau set salah satunya ke null.',
+    },
   );
 
 export const designPlanPageInputSchema = z.object({

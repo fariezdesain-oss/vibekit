@@ -63,7 +63,14 @@ describe("DesignKitLayout provider and session guard", () => {
           (c as { type: unknown }).type === SessionExpiredModal,
       ),
     ).toBe(true);
-    expect(childrenArr).toContain(marker);
+    const wrapperEl = childrenArr[1] as ReactElement<{
+      className?: string;
+      children?: unknown;
+    }>;
+    expect(wrapperEl.props.className).toContain(
+      "pb-[calc(4.5rem+env(safe-area-inset-bottom))]",
+    );
+    expect(wrapperEl.props.children).toBe(marker);
   });
 });
 

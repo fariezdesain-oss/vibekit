@@ -16,7 +16,9 @@ const { mockSelect, mockInsert, mockUpdate, mockExecute } = vi.hoisted(() => ({
 }));
 
 vi.mock("@/db/client", () => ({
-  getDb: vi.fn(),
+  getDb: vi.fn(() => ({
+    select: mockSelect,
+  })),
   withTransaction: async (fn: (tx: unknown) => Promise<unknown>) =>
     fn({
       select: mockSelect,

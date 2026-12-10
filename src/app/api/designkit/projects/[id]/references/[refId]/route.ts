@@ -6,7 +6,7 @@ import {
 } from "@/db/repositories/design-references-repo";
 import { apiError, isValidUuid } from "@/lib/api-response";
 import { requireSession } from "@/lib/auth";
-import { verifySameOriginMutation } from "@/lib/csrf";
+import { guardUuidMutation } from "@/lib/mutation-guard";
 
 export const runtime = "nodejs";
 
@@ -53,28 +53,28 @@ export async function DELETE(
   request: Request,
   context: { params: Promise<{ id: string; refId: string }> },
 ) {
-  if (!verifySameOriginMutation(request.headers, request)) {
-    return apiError(
-      "FORBIDDEN",
-      "Permintaan penghapusan dari origin lain ditolak.",
-      403,
-    );
-  }
+  const guard = await guardUuidMutation(request, context, {
+    keyPrefix: "designkit-ref-delete",
+    limit: 30,
+    prefix: "vibekit:design:references:delete",
+    rateLimitMessage:
+      "Terlalu banyak penghapusan referensi desain. Tunggu sebentar lalu coba lagi.",
+    invalidIdMessage: "Parameter ID tidak valid.",
+  });
+  if (!guard.ok) return guard.response;
 
-  const session = await requireSession({ disableCookieCache: true });
-  if (!session) {
-    return apiError("UNAUTHORIZED", "Silakan masuk terlebih dahulu.", 401);
-  }
-
-  const { id, refId } = await context.params;
-  if (!isValidUuid(id) || !isValidUuid(refId)) {
+  const { refId } = await context.params;
+  if (!isValidUuid(refId)) {
     return apiError("VALIDATION_FAILED", "Parameter ID tidak valid.", 400);
   }
 
-  const deleted = await deleteDesignReferenceTx(session.user.id, id, refId);
+  const deleted = await deleteDesignReferenceTx(guard.userId, guard.id, refId);
   if (!deleted) {
     return apiError("NOT_FOUND", "File referensi tidak ditemukan.", 404);
   }
 
-  return NextResponse.json({ deleted: true, id: deleted.id });
+  return NextResponse.json(
+    { deleted: true, id: deleted.id },
+    { headers: { "Cache-Control": "private, no-store" } },
+  );
 }

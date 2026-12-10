@@ -1,6 +1,7 @@
 import type { Server } from "@modelcontextprotocol/sdk/server/index.js";
 import { WebStandardStreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/webStandardStreamableHttp.js";
 import { NextResponse } from "next/server";
+import { resolveCanonicalOrigin } from "@/core/oauth";
 import { listDesignProjectsForMcp } from "@/db/repositories/design-projects-repo";
 import { listProjectsForUser } from "@/db/repositories/projects-repo";
 import { getTaskCountsMap } from "@/db/repositories/tasks-repo";
@@ -92,7 +93,7 @@ export async function handleScopedMcpHttpRequest(
           message: "Origin tidak diizinkan mengakses endpoint MCP.",
         },
       },
-      { status: 403 },
+      { status: 403, headers: { "Cache-Control": "no-store" } },
     );
   }
 
@@ -108,7 +109,13 @@ export async function handleScopedMcpHttpRequest(
           message: "Terlalu banyak permintaan ke endpoint MCP. Tunggu sebentar lalu coba lagi.",
         },
       },
-      { status: 429, headers: buildRateLimitHeaders(preAuthRate.resetAt) },
+      {
+        status: 429,
+        headers: {
+          "Cache-Control": "no-store",
+          ...buildRateLimitHeaders(preAuthRate.resetAt),
+        },
+      },
     );
   }
 
@@ -121,7 +128,7 @@ export async function handleScopedMcpHttpRequest(
           message: "Ukuran body request MCP melebihi batas 1 MB.",
         },
       },
-      { status: 413 },
+      { status: 413, headers: { "Cache-Control": "no-store" } },
     );
   }
 
@@ -138,7 +145,13 @@ export async function handleScopedMcpHttpRequest(
             message: "Token Bearer tidak valid atau sudah dicabut.",
           },
         },
-        { status: 401, headers: { "WWW-Authenticate": "Bearer" } },
+        {
+          status: 401,
+          headers: {
+            "WWW-Authenticate": "Bearer",
+            "Cache-Control": "no-store",
+          },
+        },
       );
     }
     if (
@@ -152,7 +165,7 @@ export async function handleScopedMcpHttpRequest(
             message: `Token ini tidak memiliki scope "${options.requiredScope}". Tambahkan scope di halaman Koneksi Agent.`,
           },
         },
-        { status: 403 },
+        { status: 403, headers: { "Cache-Control": "no-store" } },
       );
     }
     authContext = legacyAuth;
@@ -170,7 +183,7 @@ export async function handleScopedMcpHttpRequest(
               message: `Token ini tidak memiliki scope "${options.requiredScope}". Tambahkan scope di halaman Koneksi Agent.`,
             },
           },
-          { status: 403 },
+          { status: 403, headers: { "Cache-Control": "no-store" } },
         );
       }
       return NextResponse.json(
@@ -184,6 +197,7 @@ export async function handleScopedMcpHttpRequest(
           status: 401,
           headers: {
             "WWW-Authenticate": "Bearer",
+            "Cache-Control": "no-store",
           },
         },
       );
@@ -206,6 +220,7 @@ export async function handleScopedMcpHttpRequest(
         status: 405,
         headers: {
           Allow: "POST",
+          "Cache-Control": "no-store",
         },
       },
     );
@@ -220,7 +235,13 @@ export async function handleScopedMcpHttpRequest(
           message: "Batas 60 request per menit terlampaui. Tunggu sebentar lalu coba lagi.",
         },
       },
-      { status: 429, headers: buildRateLimitHeaders(rateLimit.resetAt) },
+      {
+        status: 429,
+        headers: {
+          "Cache-Control": "no-store",
+          ...buildRateLimitHeaders(rateLimit.resetAt),
+        },
+      },
     );
   }
 
@@ -235,7 +256,7 @@ export async function handleScopedMcpHttpRequest(
             message: "Ukuran body request MCP melebihi batas 1 MB.",
           },
         },
-        { status: 413 },
+        { status: 413, headers: { "Cache-Control": "no-store" } },
       );
     }
     try {
@@ -247,16 +268,13 @@ export async function handleScopedMcpHttpRequest(
           error: { code: -32700, message: "Parse error: JSON tidak valid." },
           id: null,
         },
-        { status: 400 },
+        { status: 400, headers: { "Cache-Control": "no-store" } },
       );
     }
   }
 
   const appBaseUrl = (
-    deps.appBaseUrl ??
-    process.env.NEXT_PUBLIC_APP_URL ??
-    process.env.BETTER_AUTH_URL ??
-    new URL(request.url).origin
+    deps.appBaseUrl ?? resolveCanonicalOrigin(request)
   ).replace(/\/+$/, "");
 
   const transport = new WebStandardStreamableHTTPServerTransport({

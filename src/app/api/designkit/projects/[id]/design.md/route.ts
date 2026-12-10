@@ -1,3 +1,4 @@
+import { NextResponse } from "next/server";
 import { resolveDesignFoundationBySlug } from "@/db/repositories/design-foundations-repo";
 import { getDesignProjectSummaryForUser } from "@/db/repositories/design-projects-repo";
 import { listDesignReferenceMetaForProject } from "@/db/repositories/design-references-repo";
@@ -5,6 +6,7 @@ import { getProjectStructure } from "@/db/repositories/features-repo";
 import { buildResolvedDesignArtifacts } from "@/design/resolved-artifacts";
 import { apiError, isValidUuid } from "@/lib/api-response";
 import { requireSession } from "@/lib/auth";
+import { buildRateLimitHeaders, checkRateLimit } from "@/lib/ratelimit";
 
 export async function GET(
   _request: Request,
@@ -12,6 +14,29 @@ export async function GET(
 ) {
   const session = await requireSession({ disableCookieCache: true });
   if (!session) return apiError("UNAUTHORIZED", "Silakan masuk terlebih dahulu.", 401);
+
+  const rate = await checkRateLimit(`designkit-design-md:${session.user.id}`, {
+    limit: 30,
+    window: "1 m",
+    prefix: "vibekit:design:design-md",
+  });
+  if (!rate.allowed) {
+    return NextResponse.json(
+      {
+        error: {
+          code: "RATE_LIMITED",
+          message: "Terlalu banyak permintaan ekspor DESIGN.md. Tunggu sebentar lalu coba lagi.",
+        },
+      },
+      {
+        status: 429,
+        headers: {
+          "Cache-Control": "private, no-store",
+          ...buildRateLimitHeaders(rate.resetAt),
+        },
+      },
+    );
+  }
 
   const { id } = await context.params;
   if (!isValidUuid(id)) return apiError("VALIDATION_FAILED", "ID project tidak valid.", 400);

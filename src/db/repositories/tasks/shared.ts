@@ -1,7 +1,7 @@
 import { eq } from "drizzle-orm";
 import { deriveStageAfterTaskChange, type ProjectStage } from "@/core/state-machine";
 import { removeDeletedKeysFromDependsOn } from "@/core/task-validator";
-import type { DbTransaction } from "@/db/client";
+import type { AppDatabase, DbTransaction } from "@/db/client";
 import { deleteTaskEventsInTx } from "@/db/repositories/events-repo";
 import { features, projects, tasks } from "@/db/schema";
 
@@ -19,6 +19,7 @@ export async function syncProjectStageFromTasksTx(
   projectId: string,
   currentStage: ProjectStage,
   now: Date,
+  options?: { executionApproved?: boolean },
 ): Promise<{ nextStage: ProjectStage; allDone: boolean }> {
   const remaining = await tx
     .select({ status: tasks.status })
@@ -30,6 +31,7 @@ export async function syncProjectStageFromTasksTx(
   const nextStage = deriveStageAfterTaskChange(
     currentStage,
     remaining.map((r) => r.status),
+    options,
   );
 
   await tx
@@ -77,7 +79,7 @@ export interface FeatureBoundariesEntry {
 }
 
 export async function loadFeatureMapAndBoundariesTx(
-  tx: DbTransaction,
+  tx: AppDatabase | DbTransaction,
   projectId: string,
 ): Promise<{
   validFeatures: Map<string, Set<string>>;
@@ -126,7 +128,7 @@ export async function loadValidFeatureMapTx(tx: DbTransaction, projectId: string
 }
 
 export async function loadFeatureBoundariesMapTx(
-  tx: DbTransaction,
+  tx: AppDatabase | DbTransaction,
   projectId: string,
 ): Promise<Map<string, FeatureBoundariesEntry>> {
   const { featureBoundariesMap } = await loadFeatureMapAndBoundariesTx(tx, projectId);

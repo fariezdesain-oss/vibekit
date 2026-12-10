@@ -10,7 +10,7 @@ import {
   projects,
   tasks,
 } from "@/db/schema";
-import { awaitForUpdate } from "@/db/tx-helpers";
+import { awaitForKeyShare, awaitForUpdate } from "@/db/tx-helpers";
 import { resolvePageSurfaceMode } from "@/design/craft-contract";
 import { lintDesignPage } from "@/design/lint";
 import { validateAndCompileOpenSandboxCode } from "@/design/sandbox/open-sandbox";
@@ -18,6 +18,36 @@ import { sanitizeDesignHtml } from "@/design/sanitize";
 import type { DesignPageState } from "@/lib/schemas/design";
 
 export const MAX_PAGE_VERSIONS = 5;
+
+function buildPageLintFingerprint(params: {
+  effectivePagePlatform: "web" | "mobile";
+  uiStyle: string;
+  radiusPreset?: string;
+  sandboxMode?: string;
+  pageSurfaceModes?: unknown;
+  customPalette?: unknown;
+  sharedCss?: string | null;
+  states: DesignPageState[];
+  key: string;
+  title: string;
+  route: string;
+  purpose: string;
+}): string {
+  return JSON.stringify({
+    p: params.effectivePagePlatform,
+    u: params.uiStyle,
+    r: params.radiusPreset ?? null,
+    s: params.sandboxMode ?? null,
+    m: params.pageSurfaceModes ?? null,
+    c: params.customPalette ?? null,
+    css: params.sharedCss ?? null,
+    st: params.states,
+    k: params.key,
+    t: params.title,
+    rt: params.route,
+    pp: params.purpose,
+  });
+}
 
 export async function saveDesignPageTx(params: {
   userId: string;
@@ -27,8 +57,123 @@ export async function saveDesignPageTx(params: {
   summary: string;
   sandboxCode?: string | null;
 }) {
+  // Run heavy HTML/CSS AST sanitization outside the database transaction.
+  const clean = sanitizeDesignHtml(params.rawHtml);
+  const rawHtmlBytes = Buffer.byteLength(params.rawHtml, "utf8");
+  const explicitSandboxCode =
+    params.sandboxCode === undefined
+      ? undefined
+      : typeof params.sandboxCode === "string" &&
+          params.sandboxCode.trim().length > 0
+        ? params.sandboxCode
+        : null;
+
+  // Non-locking pre-read to run sandbox compilation and linting outside the lock.
+  const db = getDb();
+  const [preDesign] = await db
+    .select()
+    .from(designProjects)
+    .where(eq(designProjects.projectId, params.projectId))
+    .limit(1);
+  const [prePage] =
+    preDesign?.status === "building"
+      ? await db
+          .select({
+            id: designPages.id,
+            key: designPages.key,
+            title: designPages.title,
+            route: designPages.route,
+            purpose: designPages.purpose,
+            status: designPages.status,
+            states: designPages.states,
+            platform: designPages.platform,
+          })
+          .from(designPages)
+          .where(
+            and(
+              eq(designPages.projectId, params.projectId),
+              eq(designPages.key, params.pageKey),
+            ),
+          )
+          .limit(1)
+      : [];
+
+  let preFingerprint: string | null = null;
+  let preSandboxError: string | null = null;
+  let preLint: ReturnType<typeof lintDesignPage> | null = null;
+
+  if (preDesign?.status === "building" && prePage && prePage.status !== "approved") {
+    const preOpenSandboxEnabled =
+      preDesign.uiStyle === "custom" &&
+      preDesign.tokensOverride?.sandboxMode === "open_sandbox";
+    if (explicitSandboxCode) {
+      if (!preOpenSandboxEnabled) {
+        preSandboxError =
+          'Parameter sandbox_code hanya dapat digunakan saat ui_style="custom" dan sandbox_mode="open_sandbox".';
+      } else {
+        const compiled = validateAndCompileOpenSandboxCode(explicitSandboxCode);
+        if (!compiled.ok) {
+          preSandboxError = compiled.message;
+        }
+      }
+    }
+
+    const preEffectivePlatform = resolveDesignPagePlatform(
+      prePage.platform === "web" || prePage.platform === "mobile"
+        ? prePage.platform
+        : null,
+      preDesign.platform,
+    );
+    preFingerprint = buildPageLintFingerprint({
+      effectivePagePlatform: preEffectivePlatform,
+      uiStyle: preDesign.uiStyle,
+      radiusPreset: preDesign.tokensOverride?.radiusPreset,
+      sandboxMode: preDesign.tokensOverride?.sandboxMode,
+      pageSurfaceModes: preDesign.tokensOverride?.pageSurfaceModes,
+      customPalette: preDesign.tokensOverride?.customPalette,
+      sharedCss: preDesign.tokensOverride?.sharedCss ?? null,
+      states: prePage.states,
+      key: prePage.key,
+      title: prePage.title,
+      route: prePage.route,
+      purpose: prePage.purpose,
+    });
+
+    if (!preSandboxError) {
+      const preSurfaceMode = resolvePageSurfaceMode({
+        pageKey: prePage.key,
+        explicitModes: preDesign.tokensOverride?.pageSurfaceModes,
+        page: {
+          key: prePage.key,
+          title: prePage.title,
+          route: prePage.route,
+          purpose: prePage.purpose,
+        },
+      });
+      const preCustomPaletteHexes = preDesign.tokensOverride?.customPalette
+        ? Object.values(preDesign.tokensOverride.customPalette).filter(
+            (val): val is string => typeof val === "string" && val.startsWith("#"),
+          )
+        : [];
+      preLint = lintDesignPage({
+        html: clean.html,
+        rawHtmlBytes,
+        cssText: clean.cssText,
+        sharedCss: preDesign.tokensOverride?.sharedCss ?? null,
+        visibleText: clean.visibleText,
+        plannedStates: prePage.states,
+        platform: preEffectivePlatform,
+        surfaceMode: preSurfaceMode,
+        allowedCustomHexes: preCustomPaletteHexes,
+        uiStyle: preDesign.uiStyle,
+        radiusPreset: preDesign.tokensOverride?.radiusPreset,
+        sanitized: clean.sanitized,
+      });
+    }
+  }
+
   return withTransaction(async (tx) => {
-    const [project] = await awaitForUpdate(
+    const [project] = await awaitForKeyShare(
       tx
         .select({ id: projects.id, title: projects.title })
         .from(projects)
@@ -92,34 +237,53 @@ export async function saveDesignPageTx(params: {
         : null,
       design.platform,
     );
-    const clean = sanitizeDesignHtml(params.rawHtml);
     const isOpenSandboxEnabled =
       design.uiStyle === "custom" &&
       design.tokensOverride?.sandboxMode === "open_sandbox";
-    const explicitSandboxCode =
-      params.sandboxCode === undefined
-        ? undefined
-        : typeof params.sandboxCode === "string" &&
-            params.sandboxCode.trim().length > 0
-          ? params.sandboxCode
-          : null;
+    const txFingerprint = buildPageLintFingerprint({
+      effectivePagePlatform,
+      uiStyle: design.uiStyle,
+      radiusPreset: design.tokensOverride?.radiusPreset,
+      sandboxMode: design.tokensOverride?.sandboxMode,
+      pageSurfaceModes: design.tokensOverride?.pageSurfaceModes,
+      customPalette: design.tokensOverride?.customPalette,
+      sharedCss: design.tokensOverride?.sharedCss ?? null,
+      states: page.states,
+      key: page.key,
+      title: page.title,
+      route: page.route,
+      purpose: page.purpose,
+    });
+    const canReusePrecomputed =
+      preFingerprint !== null && txFingerprint === preFingerprint;
+
     if (explicitSandboxCode) {
-      if (!isOpenSandboxEnabled) {
-        return {
-          ok: false as const,
-          code: "SANDBOX_VALIDATION_FAILED" as const,
-          message:
-            'Parameter sandbox_code hanya dapat digunakan saat ui_style="custom" dan sandbox_mode="open_sandbox".',
-        };
-      }
-      const sandboxCompiled =
-        validateAndCompileOpenSandboxCode(explicitSandboxCode);
-      if (!sandboxCompiled.ok) {
-        return {
-          ok: false as const,
-          code: "SANDBOX_VALIDATION_FAILED" as const,
-          message: sandboxCompiled.message,
-        };
+      if (canReusePrecomputed) {
+        if (preSandboxError) {
+          return {
+            ok: false as const,
+            code: "SANDBOX_VALIDATION_FAILED" as const,
+            message: preSandboxError,
+          };
+        }
+      } else {
+        if (!isOpenSandboxEnabled) {
+          return {
+            ok: false as const,
+            code: "SANDBOX_VALIDATION_FAILED" as const,
+            message:
+              'Parameter sandbox_code hanya dapat digunakan saat ui_style="custom" dan sandbox_mode="open_sandbox".',
+          };
+        }
+        const sandboxCompiled =
+          validateAndCompileOpenSandboxCode(explicitSandboxCode);
+        if (!sandboxCompiled.ok) {
+          return {
+            ok: false as const,
+            code: "SANDBOX_VALIDATION_FAILED" as const,
+            message: sandboxCompiled.message,
+          };
+        }
       }
     }
     const resolvedSandboxCode =
@@ -128,35 +292,41 @@ export async function saveDesignPageTx(params: {
         : isOpenSandboxEnabled
           ? (page.sandbox_code ?? null)
           : null;
-    const pageSurfaceMode = resolvePageSurfaceMode({
-      pageKey: page.key,
-      explicitModes: design.tokensOverride?.pageSurfaceModes,
-      page: {
-        key: page.key,
-        title: page.title,
-        route: page.route,
-        purpose: page.purpose,
-      },
-    });
-    const customPaletteHexes = design.tokensOverride?.customPalette
-      ? Object.values(design.tokensOverride.customPalette).filter(
-          (val): val is string => typeof val === "string" && val.startsWith("#"),
-        )
-      : [];
-    const lint = lintDesignPage({
-      html: clean.html,
-      rawHtmlBytes: Buffer.byteLength(params.rawHtml, "utf8"),
-      cssText: clean.cssText,
-      sharedCss: design.tokensOverride?.sharedCss ?? null,
-      visibleText: clean.visibleText,
-      plannedStates: page.states,
-      platform: effectivePagePlatform,
-      surfaceMode: pageSurfaceMode,
-      allowedCustomHexes: customPaletteHexes,
-      uiStyle: design.uiStyle,
-      radiusPreset: design.tokensOverride?.radiusPreset,
-      sanitized: clean.sanitized,
-    });
+
+    let lint: ReturnType<typeof lintDesignPage>;
+    if (canReusePrecomputed && preLint) {
+      lint = preLint;
+    } else {
+      const pageSurfaceMode = resolvePageSurfaceMode({
+        pageKey: page.key,
+        explicitModes: design.tokensOverride?.pageSurfaceModes,
+        page: {
+          key: page.key,
+          title: page.title,
+          route: page.route,
+          purpose: page.purpose,
+        },
+      });
+      const customPaletteHexes = design.tokensOverride?.customPalette
+        ? Object.values(design.tokensOverride.customPalette).filter(
+            (val): val is string => typeof val === "string" && val.startsWith("#"),
+          )
+        : [];
+      lint = lintDesignPage({
+        html: clean.html,
+        rawHtmlBytes,
+        cssText: clean.cssText,
+        sharedCss: design.tokensOverride?.sharedCss ?? null,
+        visibleText: clean.visibleText,
+        plannedStates: page.states,
+        platform: effectivePagePlatform,
+        surfaceMode: pageSurfaceMode,
+        allowedCustomHexes: customPaletteHexes,
+        uiStyle: design.uiStyle,
+        radiusPreset: design.tokensOverride?.radiusPreset,
+        sanitized: clean.sanitized,
+      });
+    }
 
     if (lint.errors.length > 0) {
       return {
@@ -221,6 +391,11 @@ export async function saveDesignPageTx(params: {
       })
       .where(eq(designPages.id, page.id))
       .returning();
+
+    await tx
+      .update(projects)
+      .set({ updatedAt: now })
+      .where(eq(projects.id, params.projectId));
 
     await recordEventInTx(tx, params.projectId, "design.page_saved", {
       pageKey: page.key,

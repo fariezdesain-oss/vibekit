@@ -204,13 +204,17 @@ export function DesignWorkspace({
     onActionError: setActionError,
   });
 
+  const retryNowRef = useRef(sync.retryNow);
   useEffect(() => {
-    const syncRef = sync;
+    retryNowRef.current = sync.retryNow;
+  }, [sync.retryNow]);
+
+  useEffect(() => {
     return subscribeSessionRecovered(() => {
-      syncRef.retryNow();
+      retryNowRef.current();
       router.refresh();
     });
-  }, [router, sync]);
+  }, [router]);
 
   const setup = useDesignSetupDraft({
     projectId,

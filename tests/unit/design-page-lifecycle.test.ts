@@ -251,6 +251,22 @@ describe("Design page lifecycle guards, row locking, and task designStale reset"
           if (table === designComments) {
             return Promise.resolve([]);
           }
+          if (table === designPages) {
+            return {
+              limit: async () => [
+                {
+                  id: "page-1",
+                  key: "kasir",
+                  title: "Kasir",
+                  route: "/kasir",
+                  purpose: "Kasir harian",
+                  status: "revising",
+                  states: [],
+                  platform: "web",
+                },
+              ],
+            };
+          }
           return {
             orderBy: () => ({
               offset: async () => [],
@@ -315,21 +331,34 @@ describe("Design page lifecycle guards, row locking, and task designStale reset"
     expect(updatedValues[0]?.sandboxCode).toBe(existingTsx);
   });
 
-  it("resets designStale to false when completeTaskTx marks a task done", async () => {
+  it("keeps designStale=false on matching version and preserves designStale=true when marked stale mid-task", async () => {
     const setPayloads: Array<Record<string, unknown>> = [];
 
-    mockExecute.mockResolvedValue({
-      rows: [
-        {
-          id: "t-1",
-          key: "T-001",
-          status: "in_progress",
-          design_page_key: "kasir",
-          design_version: 2,
-          design_stale: true,
-        },
-      ],
-    });
+    mockExecute
+      .mockResolvedValueOnce({
+        rows: [
+          {
+            id: "t-1",
+            key: "T-001",
+            status: "in_progress",
+            design_page_key: "kasir",
+            design_version: 2,
+            design_stale: false,
+          },
+        ],
+      })
+      .mockResolvedValueOnce({
+        rows: [
+          {
+            id: "t-2",
+            key: "T-002",
+            status: "in_progress",
+            design_page_key: "kasir",
+            design_version: 2,
+            design_stale: true,
+          },
+        ],
+      });
 
     mockSelect.mockImplementation(() => ({
       from: (table: unknown) => ({
@@ -354,13 +383,15 @@ describe("Design page lifecycle guards, row locking, and task designStale reset"
       }),
     }));
 
-    mockUpdate.mockImplementation(() => ({
+    mockUpdate.mockImplementation((table: unknown) => ({
       set: (payload: Record<string, unknown>) => {
-        setPayloads.push(payload);
+        if (table === tasks) {
+          setPayloads.push(payload);
+        }
         return {
           where: (/* ... */) => ({
             returning: async () => [
-              { id: "t-1", key: "T-001", status: "done", designStale: false },
+              { id: "t-1", key: "T-001", status: "done", designStale: Boolean(payload.designStale) },
             ],
           }),
         };
@@ -373,7 +404,7 @@ describe("Design page lifecycle guards, row locking, and task designStale reset"
       }),
     }));
 
-    const res = await completeTaskTx({
+    const freshRes = await completeTaskTx({
       userId: "u-1",
       projectId: "proj-1",
       taskKey: "T-001",
@@ -381,10 +412,24 @@ describe("Design page lifecycle guards, row locking, and task designStale reset"
       filesChanged: ["src/app/kasir/page.tsx"],
     });
 
-    expect(res.ok).toBe(true);
+    expect(freshRes.ok).toBe(true);
     expect(setPayloads[0]).toMatchObject({
       status: "done",
       designStale: false,
+    });
+
+    const staleMidTaskRes = await completeTaskTx({
+      userId: "u-1",
+      projectId: "proj-1",
+      taskKey: "T-002",
+      summary: "Selesai sebelum pembaruan token global ditinjau.",
+      filesChanged: ["src/app/kasir/page.tsx"],
+    });
+
+    expect(staleMidTaskRes.ok).toBe(true);
+    expect(setPayloads[1]).toMatchObject({
+      status: "done",
+      designStale: true,
     });
   });
 

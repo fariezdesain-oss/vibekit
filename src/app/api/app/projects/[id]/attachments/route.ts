@@ -12,9 +12,8 @@ import {
 import { getProjectForUser } from "@/db/repositories/projects-repo";
 import { apiError, isValidUuid } from "@/lib/api-response";
 import { requireSession } from "@/lib/auth";
-import { verifySameOriginMutation } from "@/lib/csrf";
 import { readFormDataWithLimit } from "@/lib/multipart-limit";
-import { buildRateLimitHeaders, checkRateLimit } from "@/lib/ratelimit";
+import { guardUuidMutation } from "@/lib/mutation-guard";
 
 export const runtime = "nodejs";
 
@@ -51,40 +50,19 @@ export async function POST(
   request: Request,
   context: { params: Promise<{ id: string }> },
 ) {
-  if (!verifySameOriginMutation(request.headers, request)) {
-    return apiError(
-      "FORBIDDEN",
-      "Permintaan unggah dari origin lain ditolak.",
-      403,
-    );
-  }
-
-  const session = await requireSession({ disableCookieCache: true });
-  if (!session) {
-    return apiError("UNAUTHORIZED", "Silakan masuk terlebih dahulu.", 401);
-  }
-
-  const rate = await checkRateLimit(`project-attachment:${session.user.id}`, {
+  const guard = await guardUuidMutation(request, context, {
+    keyPrefix: "project-attachment",
     limit: 30,
-    window: "1 m",
     prefix: "vibekit:project:attachments",
+    rateLimitMessage:
+      "Terlalu banyak unggahan lampiran. Tunggu sebentar lalu coba lagi.",
+    invalidIdMessage: "ID project tidak valid.",
+    failClosedWhenConfigured: true,
   });
-  if (!rate.allowed) {
-    return NextResponse.json(
-      {
-        error: {
-          code: "RATE_LIMITED",
-          message: "Terlalu banyak unggahan lampiran. Tunggu sebentar lalu coba lagi.",
-        },
-      },
-      { status: 429, headers: buildRateLimitHeaders(rate.resetAt) },
-    );
+  if (!guard.ok) {
+    return guard.response;
   }
-
-  const { id } = await context.params;
-  if (!isValidUuid(id)) {
-    return apiError("VALIDATION_FAILED", "ID project tidak valid.", 400);
-  }
+  const { userId, id } = guard;
 
   const maxRequestBytes =
     MAX_PROJECT_ATTACHMENTS * MAX_PROJECT_ATTACHMENT_BYTES + 2 * 1024 * 1024;
@@ -93,14 +71,14 @@ export async function POST(
     const contentLength = Number(contentLengthRaw);
     if (Number.isFinite(contentLength) && contentLength > maxRequestBytes) {
       return apiError(
-        "VALIDATION_FAILED",
+        "PAYLOAD_TOO_LARGE",
         `Ukuran total unggahan melebihi batas maksimal ${formatAttachmentBytes(maxRequestBytes)}.`,
         413,
       );
     }
   }
 
-  const project = await getProjectForUser(session.user.id, id);
+  const project = await getProjectForUser(userId, id);
   if (!project) {
     return apiError("NOT_FOUND", "Project tidak ditemukan.", 404);
   }
@@ -109,7 +87,7 @@ export async function POST(
   if (!formResult.ok) {
     if (formResult.reason === "too_large") {
       return apiError(
-        "VALIDATION_FAILED",
+        "PAYLOAD_TOO_LARGE",
         `Ukuran total unggahan melebihi batas maksimal ${formatAttachmentBytes(maxRequestBytes)}.`,
         413,
       );
@@ -165,7 +143,7 @@ export async function POST(
   }
 
   const added = await addProjectAttachmentsTx({
-    userId: session.user.id,
+    userId,
     projectId: id,
     files: parsedFiles.map((parsed) => ({
       filename: parsed.filename,

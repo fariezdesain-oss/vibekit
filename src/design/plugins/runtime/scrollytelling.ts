@@ -4,6 +4,10 @@ import { ScrollTrigger } from "gsap/ScrollTrigger";
 declare global {
   interface Window {
     __vkPluginsBooted?: Record<string, boolean>;
+    __vkGsap?: {
+      gsap: typeof gsap;
+      ScrollTrigger: typeof ScrollTrigger;
+    };
   }
 }
 
@@ -31,13 +35,18 @@ function bootScrollytellingPlugin(): void {
     return;
   }
 
-  gsap.registerPlugin(ScrollTrigger);
+  const sharedGsap = window.__vkGsap;
+  const activeGsap = sharedGsap?.gsap ?? gsap;
+  const activeScrollTrigger = sharedGsap?.ScrollTrigger ?? ScrollTrigger;
+  if (!sharedGsap) {
+    activeGsap.registerPlugin(activeScrollTrigger);
+  }
 
   const pins = Array.from(
     document.querySelectorAll<HTMLElement>("[data-vk-pin]"),
   );
   for (const el of pins) {
-    ScrollTrigger.create({
+    activeScrollTrigger.create({
       trigger: el,
       start: el.getAttribute("data-start") || "top top",
       end: el.getAttribute("data-end") || "+=320",
@@ -51,7 +60,7 @@ function bootScrollytellingPlugin(): void {
   );
   for (const el of scrubs) {
     el.style.setProperty("--vk-progress", "0");
-    ScrollTrigger.create({
+    activeScrollTrigger.create({
       trigger: el,
       start: "top bottom",
       end: "bottom top",
@@ -70,7 +79,7 @@ function bootScrollytellingPlugin(): void {
     const speed = Number.isFinite(speedRaw)
       ? Math.max(-0.6, Math.min(0.6, speedRaw))
       : 0.2;
-    gsap.to(el, {
+    activeGsap.to(el, {
       y: () => Math.round(speed * 120),
       ease: "none",
       scrollTrigger: {
@@ -91,7 +100,7 @@ function bootScrollytellingPlugin(): void {
     const suffix = rawTarget.slice(numericMatch.index + numericMatch[1]!.length);
     const state = { val: 0 };
 
-    gsap.to(state, {
+    activeGsap.to(state, {
       val: endVal,
       duration: 1.1,
       ease: "power2.out",
@@ -109,7 +118,7 @@ function bootScrollytellingPlugin(): void {
     });
   }
 
-  window.requestAnimationFrame(() => ScrollTrigger.refresh());
+  window.requestAnimationFrame(() => activeScrollTrigger.refresh());
 }
 
 if (document.readyState === "loading") {

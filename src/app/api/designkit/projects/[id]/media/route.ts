@@ -10,9 +10,8 @@ import {
 import { getProjectForUser } from "@/db/repositories/projects-repo";
 import { apiError, isValidUuid } from "@/lib/api-response";
 import { requireSession } from "@/lib/auth";
-import { verifySameOriginMutation } from "@/lib/csrf";
 import { readFormDataWithLimit } from "@/lib/multipart-limit";
-import { buildRateLimitHeaders, checkRateLimit } from "@/lib/ratelimit";
+import { guardUuidMutation } from "@/lib/mutation-guard";
 
 export const runtime = "nodejs";
 
@@ -46,40 +45,16 @@ export async function POST(
   request: Request,
   context: { params: Promise<{ id: string }> },
 ) {
-  if (!verifySameOriginMutation(request.headers, request)) {
-    return apiError(
-      "FORBIDDEN",
-      "Permintaan unggah dari origin lain ditolak.",
-      403,
-    );
-  }
-
-  const session = await requireSession({ disableCookieCache: true });
-  if (!session) {
-    return apiError("UNAUTHORIZED", "Silakan masuk terlebih dahulu.", 401);
-  }
-
-  const rate = await checkRateLimit(`design-media:${session.user.id}`, {
+  const guard = await guardUuidMutation(request, context, {
+    keyPrefix: "design-media",
     limit: 30,
-    window: "1 m",
     prefix: "vibekit:design:media",
+    rateLimitMessage:
+      "Terlalu banyak unggahan aset media. Coba lagi sebentar.",
+    invalidIdMessage: "ID project tidak valid.",
   });
-  if (!rate.allowed) {
-    return NextResponse.json(
-      {
-        error: {
-          code: "RATE_LIMITED",
-          message: "Terlalu banyak unggahan aset media. Coba lagi sebentar.",
-        },
-      },
-      { status: 429, headers: buildRateLimitHeaders(rate.resetAt) },
-    );
-  }
-
-  const { id } = await context.params;
-  if (!isValidUuid(id)) {
-    return apiError("VALIDATION_FAILED", "ID project tidak valid.", 400);
-  }
+  if (!guard.ok) return guard.response;
+  const { userId, id } = guard;
 
   const maxBodyBytes = MAX_DESIGN_MEDIA_BYTES + 256 * 1024;
   const contentLengthRaw = request.headers.get("content-length");
@@ -87,14 +62,14 @@ export async function POST(
     const contentLength = Number(contentLengthRaw);
     if (Number.isFinite(contentLength) && contentLength > maxBodyBytes) {
       return apiError(
-        "VALIDATION_FAILED",
+        "PAYLOAD_TOO_LARGE",
         "Ukuran file melebihi batas maksimal 512 KB.",
         413,
       );
     }
   }
 
-  const project = await getProjectForUser(session.user.id, id);
+  const project = await getProjectForUser(userId, id);
   if (!project) {
     return apiError("NOT_FOUND", "Project tidak ditemukan.", 404);
   }
@@ -103,7 +78,7 @@ export async function POST(
   if (!formResult.ok) {
     if (formResult.reason === "too_large") {
       return apiError(
-        "VALIDATION_FAILED",
+        "PAYLOAD_TOO_LARGE",
         "Ukuran file melebihi batas maksimal 512 KB.",
         413,
       );
@@ -149,7 +124,7 @@ export async function POST(
   }
 
   const added = await addDesignMediaAssetTx({
-    userId: session.user.id,
+    userId,
     projectId: id,
     slug: parsed.slug,
     filename: parsed.filename,
@@ -169,5 +144,8 @@ export async function POST(
     );
   }
 
-  return NextResponse.json({ asset: added.asset }, { status: 201 });
+  return NextResponse.json(
+    { asset: added.asset },
+    { status: 201, headers: { "Cache-Control": "private, no-store" } },
+  );
 }

@@ -1,21 +1,22 @@
 import { NextResponse } from "next/server";
 import { deleteDesignTemplatePackForUser } from "@/db/repositories/design-template-packs-repo";
 import { apiError, isValidUuid } from "@/lib/api-response";
-import { requireSession } from "@/lib/auth";
-import { verifySameOriginMutation } from "@/lib/csrf";
+import { guardSameOriginSession } from "@/lib/mutation-guard";
 
 export async function DELETE(
   request: Request,
   context: { params: Promise<{ packId: string }> },
 ) {
-  if (!verifySameOriginMutation(request.headers, request)) {
-    return apiError("FORBIDDEN", "Permintaan dari origin lain ditolak.", 403);
-  }
-
-  const session = await requireSession({ disableCookieCache: true });
-  if (!session) {
-    return apiError("UNAUTHORIZED", "Silakan masuk terlebih dahulu.", 401);
-  }
+  const guard = await guardSameOriginSession(request, {
+    rateLimit: {
+      keyPrefix: "designkit-tpl-pack-delete",
+      limit: 30,
+      prefix: "vibekit:design:tplpack:delete",
+      rateLimitMessage:
+        "Terlalu banyak permintaan penghapusan Template Pack. Tunggu sebentar lalu coba lagi.",
+    },
+  });
+  if (!guard.ok) return guard.response;
 
   const { packId } = await context.params;
   if (!isValidUuid(packId)) {
@@ -23,12 +24,15 @@ export async function DELETE(
   }
 
   const deleted = await deleteDesignTemplatePackForUser(
-    session.user.id,
+    guard.userId,
     packId,
   );
   if (!deleted) {
     return apiError("NOT_FOUND", "Template Pack tidak ditemukan.", 404);
   }
 
-  return NextResponse.json({ deleted: true });
+  return NextResponse.json(
+    { deleted: true },
+    { headers: { "Cache-Control": "private, no-store" } },
+  );
 }

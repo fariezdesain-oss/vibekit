@@ -110,7 +110,7 @@ export function PrdRevisionDrawer({
       role="dialog"
       aria-modal="true"
       aria-label="Riwayat revisi PRD"
-      className="fixed inset-y-0 right-0 z-40 w-full max-w-md border-l border-border bg-surface shadow-2xl flex flex-col"
+      className="fixed inset-y-0 right-0 z-50 w-full max-w-md border-l border-border bg-surface shadow-2xl flex flex-col"
     >
       <div className="flex items-center justify-between gap-2 border-b border-border px-5 py-4">
         <div className="flex items-center gap-2 min-w-0">

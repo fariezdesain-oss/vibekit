@@ -15,6 +15,8 @@ function bootBentoEffectsPlugin(): void {
   const reduced =
     typeof window.matchMedia === "function" &&
     window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  const isCanvasFrame =
+    document.body?.getAttribute("data-vk-canvas-frame") === "true";
   const finePointer =
     typeof window.matchMedia === "function" &&
     window.matchMedia("(hover: hover) and (pointer: fine)").matches;
@@ -37,13 +39,21 @@ function bootBentoEffectsPlugin(): void {
   const marquees = Array.from(
     document.querySelectorAll<HTMLElement>("[data-vk-marquee]"),
   );
-  if (marquees.length > 0 && !reduced) {
+  if (marquees.length > 0 && !reduced && !isCanvasFrame) {
     for (const wrap of marquees) {
       const track = wrap.firstElementChild as HTMLElement | null;
       if (!track) continue;
       wrap.style.overflow = "hidden";
       let offset = 0;
       let paused = false;
+      let halfWidth = Math.max(1, track.scrollWidth / 2);
+      if (typeof ResizeObserver !== "undefined") {
+        const ro = new ResizeObserver(() => {
+          halfWidth = Math.max(1, track.scrollWidth / 2);
+        });
+        ro.observe(track);
+      }
+
       wrap.addEventListener("mouseenter", () => {
         paused = true;
       });
@@ -57,12 +67,14 @@ function bootBentoEffectsPlugin(): void {
         paused = false;
       });
 
-      const step = () => {
-        if (!paused) {
-          offset += 0.5;
-          const limit = Math.max(1, track.scrollWidth / 2);
-          if (offset >= limit) offset = 0;
-          track.style.transform = `translate3d(-${offset}px, 0, 0)`;
+      let lastTime = performance.now();
+      const step = (now: number) => {
+        const deltaMs = Math.min(64, Math.max(0, now - lastTime));
+        lastTime = now;
+        if (!paused && !document.hidden) {
+          offset += (deltaMs / 1000) * 30;
+          if (offset >= halfWidth) offset %= halfWidth;
+          track.style.transform = `translate3d(-${offset.toFixed(2)}px, 0, 0)`;
         }
         window.requestAnimationFrame(step);
       };

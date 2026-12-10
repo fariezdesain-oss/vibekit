@@ -119,4 +119,43 @@ describe("Open Sandbox mode compilation, security & rendering", () => {
     expect(rendered.html).toContain("const __VK_SANDBOX_APP__ = RealComponent;");
     expect(rendered.html).not.toContain("const __VK_SANDBOX_APP__ = FakeInComment;");
   });
+
+  it("handles regex literals with quotes, nested template literals, export async/alias default, and motion/react deps", () => {
+    const trickyTsx = [
+      'import { motion } from "motion/react";',
+      "const quoteRegex = /['\"]/;",
+      "const nested = `a ${`it's`} b`;",
+      "export async function loadHint() { return String(quoteRegex) + nested; }",
+      "function Widget() { return <motion.div>{String(quoteRegex)}</motion.div>; }",
+      "export { Widget as default };",
+    ].join("\n");
+
+    const compiled = validateAndCompileOpenSandboxCode(trickyTsx);
+    expect(compiled.ok).toBe(true);
+    if (!compiled.ok) return;
+
+    const tokens = resolveDesignTokens(null, null, "custom");
+    const rendered = renderOpenSandboxFrameHtml({
+      compiledJs: compiled.compiledJs,
+      tokens,
+      platform: "web",
+      sandboxDependencies: {
+        motion: "12.0.0",
+        react: "19.1.0",
+        "bad-star": "*",
+        "bad-latest": "latest",
+      },
+    });
+
+    expect(rendered.html).toContain("const __VK_SANDBOX_APP__ = Widget;");
+    expect(rendered.html).not.toMatch(/\bexport\s+async\s+function\b/);
+    expect(rendered.html).toContain(
+      "https://esm.sh/motion@12.0.0/react?deps=react@19.1.0,react-dom@19.1.0",
+    );
+    expect(rendered.html).toContain(
+      "https://esm.sh/react-dom@19.1.0?deps=react@19.1.0",
+    );
+    expect(rendered.html).not.toContain("bad-star");
+    expect(rendered.html).not.toContain("bad-latest");
+  });
 });

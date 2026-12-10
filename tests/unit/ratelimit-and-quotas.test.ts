@@ -43,5 +43,29 @@ describe("Rate limiting and payload size limits", () => {
 
     expect(res.status).toBe(413);
   });
+
+  it("extractClientIp ignores spoofed x-real-ip unless TRUSTED_PROXY_HEADER is explicitly set", async () => {
+    const { extractClientIp } = await import("@/lib/ratelimit");
+    const prevTrusted = process.env.TRUSTED_PROXY_HEADER;
+    const prevVercel = process.env.VERCEL;
+
+    try {
+      delete process.env.TRUSTED_PROXY_HEADER;
+      delete process.env.VERCEL;
+
+      const spoofedReq = new Request("https://vibekit.app/api/test", {
+        headers: { "x-real-ip": "1.2.3.4" },
+      });
+      expect(extractClientIp(spoofedReq)).toBe("unknown");
+
+      process.env.TRUSTED_PROXY_HEADER = "x-real-ip";
+      expect(extractClientIp(spoofedReq)).toBe("1.2.3.4");
+    } finally {
+      if (prevTrusted === undefined) delete process.env.TRUSTED_PROXY_HEADER;
+      else process.env.TRUSTED_PROXY_HEADER = prevTrusted;
+      if (prevVercel === undefined) delete process.env.VERCEL;
+      else process.env.VERCEL = prevVercel;
+    }
+  });
 });
 

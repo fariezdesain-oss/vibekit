@@ -14,9 +14,8 @@ import {
 } from "@/db/repositories/design-comments-repo";
 import { apiError, isValidUuid, parseJsonBody } from "@/lib/api-response";
 import { requireSession } from "@/lib/auth";
-import { verifySameOriginMutation } from "@/lib/csrf";
 import { readFormDataWithLimit } from "@/lib/multipart-limit";
-import { buildRateLimitHeaders, checkRateLimit } from "@/lib/ratelimit";
+import { guardUuidMutation } from "@/lib/mutation-guard";
 import {
   kebabKeySchema,
   parseCreateDesignCommentPayload,
@@ -55,32 +54,18 @@ export async function POST(
   request: Request,
   context: { params: Promise<{ id: string; key: string }> },
 ) {
-  if (!verifySameOriginMutation(request.headers, request)) {
-    return apiError("FORBIDDEN", "Permintaan dari origin lain ditolak.", 403);
-  }
-
-  const session = await requireSession({ disableCookieCache: true });
-  if (!session) return apiError("UNAUTHORIZED", "Silakan masuk terlebih dahulu.", 401);
-
-  const rate = await checkRateLimit(`design-comment:${session.user.id}`, {
+  const guard = await guardUuidMutation(request, context, {
+    keyPrefix: "design-comment",
     limit: 60,
-    window: "1 m",
     prefix: "vibekit:design:comments",
+    rateLimitMessage:
+      "Terlalu banyak pengiriman komentar. Tunggu sebentar lalu coba lagi.",
+    invalidIdMessage: "ID project tidak valid.",
   });
-  if (!rate.allowed) {
-    return NextResponse.json(
-      {
-        error: {
-          code: "RATE_LIMITED",
-          message: "Terlalu banyak pengiriman komentar. Tunggu sebentar lalu coba lagi.",
-        },
-      },
-      { status: 429, headers: buildRateLimitHeaders(rate.resetAt) },
-    );
-  }
+  if (!guard.ok) return guard.response;
+  const { userId, id } = guard;
 
-  const { id, key } = await context.params;
-  if (!isValidUuid(id)) return apiError("VALIDATION_FAILED", "ID project tidak valid.", 400);
+  const { key } = await context.params;
   const parsedKey = kebabKeySchema.safeParse(key);
   if (!parsedKey.success) {
     return apiError("VALIDATION_FAILED", "Key halaman tidak valid.", 400);
@@ -99,7 +84,7 @@ export async function POST(
         contentLength > MAX_COMMENT_ATTACHMENTS_REQUEST_BYTES
       ) {
         return apiError(
-          "VALIDATION_FAILED",
+          "PAYLOAD_TOO_LARGE",
           `Ukuran total unggahan melebihi batas maksimal ${formatReferenceBytes(MAX_COMMENT_ATTACHMENTS_REQUEST_BYTES)}.`,
           413,
         );
@@ -113,7 +98,7 @@ export async function POST(
     if (!formResult.ok) {
       if (formResult.reason === "too_large") {
         return apiError(
-          "VALIDATION_FAILED",
+          "PAYLOAD_TOO_LARGE",
           `Ukuran total unggahan melebihi batas maksimal ${formatReferenceBytes(MAX_COMMENT_ATTACHMENTS_REQUEST_BYTES)}.`,
           413,
         );
@@ -194,7 +179,7 @@ export async function POST(
       totalAttachmentBytes += file.size;
       if (totalAttachmentBytes > MAX_COMMENT_ATTACHMENTS_REQUEST_BYTES) {
         return apiError(
-          "VALIDATION_FAILED",
+          "PAYLOAD_TOO_LARGE",
           `Ukuran total unggahan melebihi batas maksimal ${formatReferenceBytes(MAX_COMMENT_ATTACHMENTS_REQUEST_BYTES)}.`,
           413,
         );
@@ -231,7 +216,7 @@ export async function POST(
   if (parsed.data.targets.length === 1) {
     const single = parsed.data.targets[0]!;
     const created = await createDesignCommentTx({
-      userId: session.user.id,
+      userId,
       projectId: id,
       pageKey: parsedKey.data,
       vkId: single.vk_id,
@@ -259,7 +244,7 @@ export async function POST(
   }
 
   const created = await createDesignCommentsBatchTx({
-    userId: session.user.id,
+    userId,
     projectId: id,
     pageKey: parsedKey.data,
     targets: parsed.data.targets.map((t) => ({

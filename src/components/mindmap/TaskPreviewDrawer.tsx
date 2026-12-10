@@ -2,9 +2,14 @@
 
 import { ArrowRight, CheckCircle2, X } from "lucide-react";
 import Link from "next/link";
+import { useEffect, useRef } from "react";
 import type { KanbanTaskItem } from "@/components/kanban/TaskCard";
 import { Badge } from "@/components/ui/badge";
 import { buttonVariants } from "@/components/ui/button";
+import {
+  getDialogFocusableElements,
+  trapDialogTabKey,
+} from "@/design/focus-helpers";
 import type { TaskStatus } from "@/lib/schemas/task";
 
 const STATUS_META: Record<
@@ -29,11 +34,54 @@ export function TaskPreviewDrawer({
   onClose: () => void;
 }) {
   const statusInfo = STATUS_META[task.status];
+  const dialogRef = useRef<HTMLElement | null>(null);
+  const onCloseRef = useRef(onClose);
+
+  useEffect(() => {
+    onCloseRef.current = onClose;
+  });
+
+  useEffect(() => {
+    const prevFocus =
+      document.activeElement instanceof HTMLElement
+        ? document.activeElement
+        : null;
+    const rafId = window.requestAnimationFrame(() => {
+      const el = dialogRef.current;
+      if (!el) return;
+      const focusables = getDialogFocusableElements(el);
+      if (focusables.length > 0) {
+        focusables[0]!.focus();
+      } else {
+        el.focus();
+      }
+    });
+
+    function handleKeyDown(e: KeyboardEvent) {
+      if (e.key === "Tab") {
+        trapDialogTabKey(dialogRef.current, e);
+        return;
+      }
+      if (e.key === "Escape") {
+        onCloseRef.current();
+      }
+    }
+    window.addEventListener("keydown", handleKeyDown);
+    return () => {
+      window.cancelAnimationFrame(rafId);
+      window.removeEventListener("keydown", handleKeyDown);
+      prevFocus?.focus();
+    };
+  }, []);
 
   return (
     <aside
+      ref={dialogRef}
+      tabIndex={-1}
+      role="dialog"
+      aria-modal="true"
       aria-label={`Preview task ${task.key}`}
-      className="fixed inset-y-0 right-0 z-40 flex w-full max-w-md flex-col border-l border-border bg-surface shadow-2xl"
+      className="fixed inset-y-0 right-0 z-50 flex w-full max-w-md flex-col border-l border-border bg-surface shadow-2xl"
     >
       <div className="flex items-center justify-between border-b border-border px-3.5 py-2.5 sm:px-5 sm:py-4">
         <div className="flex flex-wrap items-center gap-1.5 sm:gap-2">
@@ -102,7 +150,7 @@ export function TaskPreviewDrawer({
         )}
       </div>
 
-      <div className="flex items-center justify-between border-t border-border px-3.5 py-2.5 sm:px-5 sm:py-3.5">
+      <div className="flex items-center justify-between border-t border-border px-3.5 pt-2.5 pb-[calc(0.625rem+env(safe-area-inset-bottom))] sm:px-5 sm:py-3.5">
         <button
           type="button"
           onClick={onClose}

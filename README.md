@@ -6,7 +6,7 @@ Platform web + server MCP remote untuk membantu pemula vibecoding: dari **ide (b
 - **Agent = otak.** Agent milik pengguna merumuskan pertanyaan klarifikasi, peta fitur, PRD, task, dan menulis kode di komputer pengguna.
 - **VibeKit = tangan + memori + pemandu.** Menyimpan state project di PostgreSQL, memvalidasi skema dengan Zod, mengembalikan `LANGKAH_BERIKUTNYA` di setiap tool MCP, dan menampilkan dashboard live (polling 3 detik).
 - **Zero LLM cost di server:** Tidak ada pemanggilan LLM dari server VibeKit dan tidak ada kode sumber pengguna yang disimpan di server.
-- **Lampiran Input Ide Lintas Tahap (`ProjectAttachment`):** Pengguna dapat melampirkan hingga **5 file (`<= 2 MB/file`)** saat input Ide atau halaman Pertanyaan (`PNG`/`JPEG`/`WebP`, `PDF` berbasis teks, `DOCX`/`XLSX`, serta file teks/kode `MD`/`TXT`/`CSV`/`JSON`/`YAML`/`SQL`/`HTML`/`CSS`/`SVG`), yang dibaca AI melalui tool MCP `get_project_attachments`, resource `vibekit://project/{project_id}/attachments`, `get_project_status`, `get_answers`, `get_design_context`/`get_next_design_work`, serta `get_next_task` (total **18** tool VibeKit + **11** tool DesignKit = **29** tool gabungan).
+- **Lampiran Input Ide Lintas Tahap (`ProjectAttachment`):** Pengguna dapat melampirkan hingga **5 file (`<= 2 MB/file`)** saat input Ide atau halaman Pertanyaan (`PNG`/`JPEG`/`WebP`, `PDF` berbasis teks, `DOCX`/`XLSX`, serta file teks/kode `MD`/`TXT`/`CSV`/`JSON`/`YAML`/`SQL`/`HTML`/`CSS`/`SVG`), yang dibaca AI melalui tool MCP `get_project_attachments`, resource `vibekit://project/{project_id}/attachments`, `get_project_status`, `get_answers`, `get_design_context`/`get_next_design_work`, serta `get_next_task` (total **18** tool VibeKit + **12** tool DesignKit = **30** tool gabungan).
 - **Craft Guardrails & Revision Presets di DesignKit:** Memadukan prinsip inti dari [`miqdadbadjuber/anti-slop`](https://github.com/miqdadbadjuber/anti-slop) (MIT) dan [`pbakaus/impeccable`](https://github.com/pbakaus/impeccable) (Apache-2.0) langsung ke DesignKit melalui 4 *Surface Modes* (`persuade`/`operate`/`read`/`experience`), *Hard Gate* & aturan linter `L01`/`L10`–`L38`, *Craft Score* (`0`–`100`, Grade `A`–`D`), 7 panduan spesialis *on-demand* via `vibekit://designkit/craft-guides/{topic}`, serta 10 preset aksi revisi cepat di Canvas DesignKit.
 
 ## Tech Stack
@@ -28,8 +28,9 @@ Platform web + server MCP remote untuk membantu pemula vibecoding: dari **ide (b
    - `DATABASE_URL` — Connection string PostgreSQL (Neon pooled; gunakan direct URL jika migrasi mengalami kendala).
    - `BETTER_AUTH_SECRET` — String acak minimal 32 karakter.
    - `BETTER_AUTH_URL` & `NEXT_PUBLIC_APP_URL` — `http://localhost:3000` untuk lokal.
-   - `API_TOKEN_ENCRYPTION_KEY` — Opsional; kunci khusus enkripsi AES-256-GCM token API untuk fitur Lihat/Salin (jika kosong, otomatis memakai `BETTER_AUTH_SECRET`).
+   - `API_TOKEN_ENCRYPTION_KEY` — Opsional; kunci khusus enkripsi AES-256-GCM token API untuk fitur Lihat/Salin (jika kosong, otomatis memakai `BETTER_AUTH_SECRET`). Dukungan rotasi tersedia melalui `API_TOKEN_ENCRYPTION_KEY_PREVIOUS` (daftar kunci lama dipisah koma).
    - `UPSTASH_REDIS_REST_URL` & `UPSTASH_REDIS_REST_TOKEN` — Opsional (jika kosong, rate limiter otomatis mode no-op).
+   - `CRON_SECRET` — Opsional di lokal; wajib di produksi untuk mengautentikasi cron pembersihan retensi OAuth & lampiran (`/api/internal/cron/cleanup`).
 
 2. Pasang dependensi:
    ```bash

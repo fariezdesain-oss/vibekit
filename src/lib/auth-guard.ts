@@ -28,16 +28,17 @@ function hasControlOrBackslash(value: string): boolean {
 }
 
 /**
- * Restricts post-login navigation to VibeKit (/app) and DesignKit (/designkit) internal routes.
+ * Restricts post-login navigation to VibeKit (/app), DesignKit (/designkit),
+ * and OAuth consent (/oauth/authorize) internal routes.
  */
 export function sanitizePostLoginRedirect(
   nextUrl: string | null | undefined,
 ): string {
-  if (!nextUrl) {
+  if (!nextUrl || hasControlOrBackslash(nextUrl)) {
     return "/app";
   }
   const trimmed = nextUrl.trim();
-  if (!trimmed || trimmed.startsWith("//") || hasControlOrBackslash(trimmed)) {
+  if (!trimmed || trimmed.startsWith("//")) {
     return "/app";
   }
   const isAllowed =
@@ -46,7 +47,9 @@ export function sanitizePostLoginRedirect(
     trimmed.startsWith("/app?") ||
     trimmed === "/designkit" ||
     trimmed.startsWith("/designkit/") ||
-    trimmed.startsWith("/designkit?");
+    trimmed.startsWith("/designkit?") ||
+    trimmed === "/oauth/authorize" ||
+    trimmed.startsWith("/oauth/authorize?");
   return isAllowed ? trimmed : "/app";
 }
 

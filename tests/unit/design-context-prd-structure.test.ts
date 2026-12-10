@@ -164,6 +164,22 @@ describe("DesignKit MCP Structure & PRD alignment (4 gap fixes)", () => {
     });
     expect(contextStructured.next_steps?.[0]).toContain("Peringatan sinkronisasi hulu");
 
+    const compactRes = await getDesignContextTool.execute(
+      { project_id: PROJECT_ID, compact: true },
+      ctx,
+    );
+    const compactStructured = compactRes.structuredContent as {
+      data?: Record<string, unknown>;
+      next_steps?: string[];
+    };
+    expect(compactStructured.data).not.toHaveProperty("curated_fonts");
+    expect(compactStructured.data).not.toHaveProperty("plugin_catalog");
+    expect(compactStructured.data).not.toHaveProperty("color_palette");
+    expect(compactStructured.data).not.toHaveProperty("design_md_base");
+    expect(JSON.stringify(compactStructured).length).toBeLessThan(
+      JSON.stringify(contextStructured).length,
+    );
+
     const statusRes = await getDesignStatusTool.execute(
       { project_id: PROJECT_ID },
       ctx,

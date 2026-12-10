@@ -163,5 +163,38 @@ describe("Questions Zod schema", () => {
     });
     expect(invalidPlatform.success).toBe(false);
   });
+
+  it("rejects duplicate options and max_select exceeding options length", () => {
+    const dupOpts = saveQuestionsSchema.safeParse({
+      project_id: VALID_UUID,
+      questions: [
+        { key: "q-satu", text: "Pertanyaan satu?", type: "text" },
+        {
+          key: "q-dua",
+          text: "Pertanyaan dua?",
+          type: "single_select",
+          options: ["Web", "web"],
+        },
+        { key: "q-tiga", text: "Pertanyaan tiga?", type: "text" },
+      ],
+    });
+    expect(dupOpts.success).toBe(false);
+
+    const excessMax = saveQuestionsSchema.safeParse({
+      project_id: VALID_UUID,
+      questions: [
+        { key: "q-satu", text: "Pertanyaan satu?", type: "text" },
+        {
+          key: "q-dua",
+          text: "Pertanyaan dua?",
+          type: "multi_select",
+          options: ["Web", "Mobile"],
+          max_select: 3,
+        },
+        { key: "q-tiga", text: "Pertanyaan tiga?", type: "text" },
+      ],
+    });
+    expect(excessMax.success).toBe(false);
+  });
 });
 

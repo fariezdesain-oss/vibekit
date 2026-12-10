@@ -32,9 +32,16 @@ export const getTaskDesignTool: McpToolDefinition<typeof getTaskDesignSchema> =
     fixHint: "Berikan project_id UUID, opsional page_key dan include.",
     example: { project_id: "<uuid>", page_key: "layar-kasir" },
     async execute(input, ctx) {
+      const include = new Set(
+        input.include ??
+          (input.page_key
+            ? ["design_md", "tokens", "html", "motion"]
+            : ["design_md", "tokens", "motion"]),
+      );
       const summary = await getDesignProjectSummaryForUser(
         ctx.auth.userId,
         input.project_id,
+        { includeHtml: false },
       );
       if (!summary || !summary.design) {
         return formatMcpError({
@@ -84,13 +91,6 @@ export const getTaskDesignTool: McpToolDefinition<typeof getTaskDesignSchema> =
         body: extractPrimaryFontName(tokens.font.body, "Inter"),
         mono: extractPrimaryFontName(tokens.font.mono, "JetBrains Mono"),
       };
-      const include = new Set(
-        input.include ??
-          (input.page_key
-            ? ["design_md", "tokens", "html", "motion"]
-            : ["design_md", "tokens", "motion"]),
-      );
-
       const targetPage = input.page_key
         ? summary.pages.find((p) => p.key === input.page_key)
         : undefined;
@@ -106,20 +106,20 @@ export const getTaskDesignTool: McpToolDefinition<typeof getTaskDesignSchema> =
       const targetPageHasSandbox = Boolean(
         targetPage?.hasSandboxCode ?? targetPage?.sandboxCode,
       );
+      let resolvedTargetHtml: string | null = targetPage?.html ?? null;
       let resolvedTargetSandboxCode: string | null =
         targetPage?.sandboxCode ?? null;
-      if (
-        targetPage &&
-        include.has("html") &&
-        resolvedTargetSandboxCode === null &&
-        targetPageHasSandbox
-      ) {
+      if (targetPage && include.has("html")) {
         const pageDetail = await getDesignPageWithVersions(
           ctx.auth.userId,
           summary.project.id,
           targetPage.key,
         );
-        resolvedTargetSandboxCode = pageDetail?.sandboxCode ?? null;
+        if (pageDetail) {
+          resolvedTargetHtml = pageDetail.html;
+          resolvedTargetSandboxCode =
+            pageDetail.sandboxCode ?? resolvedTargetSandboxCode;
+        }
       }
 
       const motionContract = include.has("motion")
@@ -289,7 +289,7 @@ export const getTaskDesignTool: McpToolDefinition<typeof getTaskDesignSchema> =
                   ),
                   ...(include.has("html")
                     ? {
-                        html: targetPage.html ?? "",
+                        html: resolvedTargetHtml ?? "",
                         ...(resolvedTargetSandboxCode
                           ? { sandbox_code: resolvedTargetSandboxCode }
                           : {}),

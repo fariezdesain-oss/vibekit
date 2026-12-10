@@ -1,4 +1,4 @@
-import { strToU8, zipSync } from "fflate";
+import { strToU8, zip, zipSync } from "fflate";
 import {
   buildMediaAssetDataUriMap,
   mimeTypeToExtension,
@@ -101,7 +101,9 @@ export function renderStandalonePageHtml(params: {
   }).html;
 }
 
-export function buildDesignExportZip(params: {
+const MAX_EXPORT_ZIP_UNCOMPRESSED_BYTES = 64 * 1024 * 1024;
+
+export interface BuildDesignExportZipParams {
   projectTitle: string;
   platform: DesignPlatform;
   foundation: DesignFoundationSeed | null | undefined;
@@ -133,7 +135,11 @@ export function buildDesignExportZip(params: {
   mediaAssets?: readonly DesignMediaAssetRecord[];
   designNotes?: string | null;
   language?: string;
-}): Uint8Array {
+}
+
+function buildDesignExportZipFiles(
+  params: BuildDesignExportZipParams,
+): Record<string, Uint8Array> {
   const tokensOverride = {
     ...(params.tokens.mode ? { colorMode: params.tokens.mode } : {}),
     ...(params.customPalette ? { customPalette: params.customPalette } : {}),
@@ -289,7 +295,6 @@ export function buildDesignExportZip(params: {
       hasCustomPalette,
       hasPrimaryOverride: params.hasPrimaryOverride,
       sharedCss: params.sharedCss,
-      mediaAssets: mediaDataUriMap,
       language: params.language,
     });
     const standaloneRelative =
@@ -341,6 +346,7 @@ export function buildDesignExportZip(params: {
     platform: params.platform,
     uiStyleName: manifest.uiStyleName,
     pages: renderedStandalonePages,
+    mediaAssetMap: mediaRecords.length > 0 ? mediaDataUriMap : undefined,
     motionRuntimeCode: params.motionRuntimeCode,
     pluginRuntimeCode: params.pluginRuntimeCode,
     language: params.language,
@@ -386,5 +392,34 @@ export function buildDesignExportZip(params: {
     }
   }
 
-  return zipSync(files);
+  let totalUncompressedBytes = 0;
+  for (const chunk of Object.values(files)) {
+    totalUncompressedBytes += chunk.byteLength;
+    if (totalUncompressedBytes > MAX_EXPORT_ZIP_UNCOMPRESSED_BYTES) {
+      throw new Error(
+        `Ukuran bundel ekspor melebihi batas maksimal ${Math.round(MAX_EXPORT_ZIP_UNCOMPRESSED_BYTES / (1024 * 1024))} MB.`,
+      );
+    }
+  }
+
+  return files;
+}
+
+export function buildDesignExportZip(params: BuildDesignExportZipParams): Uint8Array {
+  return zipSync(buildDesignExportZipFiles(params));
+}
+
+export async function buildDesignExportZipAsync(
+  params: BuildDesignExportZipParams,
+): Promise<Uint8Array> {
+  const files = buildDesignExportZipFiles(params);
+  return new Promise((resolve, reject) => {
+    zip(files, (err, data) => {
+      if (err) {
+        reject(err);
+        return;
+      }
+      resolve(data);
+    });
+  });
 }

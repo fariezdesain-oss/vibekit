@@ -1,5 +1,6 @@
 import type { DesignTokens } from "@/design/foundations/catalog";
 import {
+  escapeInlineScriptCode,
   renderBackgroundPatternCss,
   renderKitPaletteBridgeCss,
   renderKitRadiusBridgeCss,
@@ -37,24 +38,6 @@ export interface ShowcaseDocumentParams extends ShowcaseRenderParams {
   motionRuntimeCode?: string | null;
   nonce?: string;
 }
-
-const LEGACY_JUMP_MAP: Record<string, string> = {
-  identitas: "foundation",
-  tipografi: "foundation",
-  warna: "foundation",
-  tombol: "interface",
-  form: "interface",
-  navigasi: "interface",
-  "umpan-balik": "interface",
-  state: "interface",
-  tabel: "interface",
-  crud: "interface",
-  kartu: "layout",
-  ikon: "icons",
-  grafik: "diagram",
-  gerak: "motion",
-  khas: "motion",
-};
 
 const SHOWCASE_BRIDGE_SCRIPT = `(function(){
   function sanitizeSafeCss(rawCss, allowedVarPrefix, allowBridgeSelectors) {
@@ -366,14 +349,6 @@ function escapeHtmlAttr(value: string): string {
     .replaceAll('"', "&quot;")
     .replaceAll("<", "&lt;")
     .replaceAll(">", "&gt;");
-}
-
-function escapeInlineScriptCode(code: string): string {
-  return code.replace(/<\/script/gi, "<\\/script");
-}
-
-export function normalizeShowcaseSectionId(sectionId: string): string {
-  return LEGACY_JUMP_MAP[sectionId] ?? sectionId;
 }
 
 export function renderStyleShowcaseBody(params: ShowcaseRenderParams): string {

@@ -132,11 +132,11 @@ const FRAME_INTERACTION_BRIDGE_JS = `(function(){
     } catch (_) {}
   });
   document.addEventListener('submit', function(ev) {
+    ev.preventDefault();
     var form = ev.target;
     if (!form || !form.getAttribute) return;
     var target = form.getAttribute('data-link') || form.getAttribute('data-vk-target');
     if (!target) return;
-    ev.preventDefault();
     try {
       window.parent.postMessage({ type: 'vk-proto-navigate', target: target }, '*');
     } catch (_) {}
@@ -214,6 +214,7 @@ export function buildClientPrototypeViewerHtml(params: {
   platform: DesignPlatform;
   uiStyleName: string;
   pages: readonly PrototypeViewerPageEntry[];
+  mediaAssetMap?: Readonly<Record<string, string>> | null;
   motionRuntimeCode?: string | null;
   pluginRuntimeCode?: string | null;
   language?: string;
@@ -427,6 +428,7 @@ export function buildClientPrototypeViewerHtml(params: {
   <script type="application/json" id="vk-prototype-pages">${safeJsonForHtmlScript(serializedPages)}</script>
   <script type="application/json" id="vk-shared-motion-runtime">${safeJsonForHtmlScript(safeMotion)}</script>
   <script type="application/json" id="vk-shared-plugin-runtimes">${safeJsonForHtmlScript(safePlugins)}</script>
+  <script type="application/json" id="vk-shared-assets">${safeJsonForHtmlScript(params.mediaAssetMap ?? {})}</script>
   <script type="application/json" id="vk-shared-styles">${safeJsonForHtmlScript({
     kitCss: sharedKitCss ?? "",
     bridgeCss: sharedBridgeCss ?? "",
@@ -442,10 +444,12 @@ export function buildClientPrototypeViewerHtml(params: {
       var pagesEl = document.getElementById("vk-prototype-pages");
       var motionEl = document.getElementById("vk-shared-motion-runtime");
       var pluginsEl = document.getElementById("vk-shared-plugin-runtimes");
+      var assetsEl = document.getElementById("vk-shared-assets");
       var stylesEl = document.getElementById("vk-shared-styles");
       var pages = JSON.parse(pagesEl ? pagesEl.textContent || "[]" : "[]");
       var sharedMotion = JSON.parse(motionEl ? motionEl.textContent || '""' : '""');
       var sharedPlugins = JSON.parse(pluginsEl ? pluginsEl.textContent || '""' : '""');
+      var sharedAssets = JSON.parse(assetsEl ? assetsEl.textContent || "{}" : "{}");
       var sharedStyles = JSON.parse(stylesEl ? stylesEl.textContent || "{}" : "{}");
       var selectEl = document.getElementById("vk-page-select");
       var stageEl = document.getElementById("vk-stage");
@@ -500,6 +504,13 @@ export function buildClientPrototypeViewerHtml(params: {
         if (sharedPlugins && sharedStyles.pluginsPh) {
           htmlDoc = htmlDoc.replace(">" + sharedStyles.pluginsPh + "</script>", function () {
             return ">" + sharedPlugins + "</script>";
+          });
+        }
+        if (sharedAssets && typeof sharedAssets === "object") {
+          htmlDoc = htmlDoc.replace(/vk-asset:\/\/([a-z0-9][a-z0-9-]*)/gi, function (matched, slug) {
+            return Object.prototype.hasOwnProperty.call(sharedAssets, slug)
+              ? sharedAssets[slug]
+              : matched;
           });
         }
         stageEl.srcdoc = htmlDoc;

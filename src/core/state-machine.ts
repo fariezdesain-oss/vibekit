@@ -253,13 +253,19 @@ export function deriveProjectTitle(
 export function deriveStageAfterTaskChange(
   currentStage: ProjectStage,
   statuses: readonly TaskStatus[],
+  options?: { executionApproved?: boolean },
 ): ProjectStage {
   if (statuses.length === 0) {
-    return currentStage === "done" ? "tasks" : currentStage;
+    return currentStage === "done" || currentStage === "implementation"
+      ? "tasks"
+      : currentStage;
   }
   if (statuses.every((s) => s === "done")) {
     return stageAtLeast(currentStage, "tasks") ? "done" : currentStage;
   }
-  return currentStage === "done" ? "implementation" : currentStage;
+  if (currentStage === "done") {
+    return options?.executionApproved === false ? "tasks" : "implementation";
+  }
+  return currentStage;
 }
 

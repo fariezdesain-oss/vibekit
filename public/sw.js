@@ -1,4 +1,7 @@
-const CACHE_NAME = "vibekit-static-v1";
+const HASHED_CACHE_NAME = "vibekit-static-v2";
+const RUNTIME_CACHE_NAME = "vibekit-assets-v2";
+const VALID_CACHE_NAMES = new Set([HASHED_CACHE_NAME, RUNTIME_CACHE_NAME]);
+const MAX_HASHED_CACHE_ENTRIES = 120;
 const OFFLINE_URL = "/offline.html";
 const PRECACHE_ASSETS = [
   OFFLINE_URL,
@@ -9,7 +12,7 @@ const PRECACHE_ASSETS = [
 self.addEventListener("install", (event) => {
   event.waitUntil(
     caches
-      .open(CACHE_NAME)
+      .open(RUNTIME_CACHE_NAME)
       .then((cache) => cache.addAll(PRECACHE_ASSETS))
       .then(() => self.skipWaiting()),
   );
@@ -22,7 +25,7 @@ self.addEventListener("activate", (event) => {
       .then((keys) =>
         Promise.all(
           keys.map((key) =>
-            key === CACHE_NAME ? Promise.resolve() : caches.delete(key),
+            VALID_CACHE_NAMES.has(key) ? Promise.resolve() : caches.delete(key),
           ),
         ),
       )
@@ -30,15 +33,33 @@ self.addEventListener("activate", (event) => {
   );
 });
 
+function isHashedStaticPath(pathname) {
+  return pathname.startsWith("/_next/static/");
+}
+
 function isCacheableStaticPath(pathname) {
   return (
-    pathname.startsWith("/_next/static/") ||
+    isHashedStaticPath(pathname) ||
     pathname.startsWith("/pwa/") ||
     pathname === "/icon.svg" ||
     pathname === "/apple-icon.png" ||
     pathname === "/favicon.ico" ||
     pathname === OFFLINE_URL
   );
+}
+
+async function putWithLruLimit(cacheName, request, response, maxEntries) {
+  const cache = await caches.open(cacheName);
+  await cache.put(request, response);
+  if (typeof maxEntries === "number" && maxEntries > 0) {
+    const keys = await cache.keys();
+    if (keys.length > maxEntries) {
+      const overflow = keys.length - maxEntries;
+      for (let i = 0; i < overflow; i += 1) {
+        await cache.delete(keys[i]);
+      }
+    }
+  }
 }
 
 self.addEventListener("fetch", (event) => {
@@ -76,19 +97,40 @@ self.addEventListener("fetch", (event) => {
 
   if (!isCacheableStaticPath(url.pathname)) return;
 
+  if (isHashedStaticPath(url.pathname)) {
+    event.respondWith(
+      caches.match(request).then((cached) => {
+        if (cached) return cached;
+        return fetch(request).then((response) => {
+          if (response.ok && response.type === "basic") {
+            const copy = response.clone();
+            putWithLruLimit(
+              HASHED_CACHE_NAME,
+              request,
+              copy,
+              MAX_HASHED_CACHE_ENTRIES,
+            ).catch(() => {});
+          }
+          return response;
+        });
+      }),
+    );
+    return;
+  }
+
   event.respondWith(
-    caches.match(request).then((cached) => {
-      if (cached) return cached;
-      return fetch(request).then((response) => {
-        if (response.ok && response.type === "basic") {
-          const copy = response.clone();
-          caches
-            .open(CACHE_NAME)
-            .then((cache) => cache.put(request, copy))
-            .catch(() => {});
-        }
-        return response;
-      });
-    }),
+    caches.open(RUNTIME_CACHE_NAME).then((cache) =>
+      cache.match(request).then((cached) => {
+        const networkPromise = fetch(request)
+          .then((response) => {
+            if (response.ok && response.type === "basic") {
+              cache.put(request, response.clone()).catch(() => {});
+            }
+            return response;
+          })
+          .catch(() => cached);
+        return cached || networkPromise;
+      }),
+    ),
   );
 });

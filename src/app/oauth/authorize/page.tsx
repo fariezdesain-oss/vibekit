@@ -182,7 +182,12 @@ export default async function OAuthAuthorizePage({
 
   const reqHost = reqHeaders.get("host");
   const reqProto =
-    reqHeaders.get("x-forwarded-proto")?.split(",")[0]?.trim() || "https";
+    reqHeaders
+      .get("x-forwarded-proto")
+      ?.split(",")
+      .map((part) => part.trim())
+      .filter(Boolean)
+      .at(-1) || "https";
   const rawOriginBase =
     process.env.NEXT_PUBLIC_APP_URL?.trim() ||
     process.env.BETTER_AUTH_URL?.trim() ||

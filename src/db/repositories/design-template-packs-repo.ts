@@ -44,7 +44,8 @@ export async function createDesignTemplatePackForUser(params: {
   | { ok: true; pack: SavedTemplatePackItem }
   | { ok: false; code: "LIMIT_REACHED" | "CONFLICT" | "NOT_FOUND"; message: string }
 > {
-  return withTransaction(async (tx) => {
+  try {
+    return await withTransaction(async (tx) => {
     const [owner] = await awaitForUpdate(
       tx
         .select({ id: users.id })
@@ -87,34 +88,33 @@ export async function createDesignTemplatePackForUser(params: {
       slug: finalSlug,
     };
 
-    try {
-      const [inserted] = await tx
-        .insert(designTemplatePacks)
-        .values({
-          userId: params.userId,
-          slug: finalSlug,
-          name: finalPayload.name,
-          description: finalPayload.description ?? "",
-          category: finalPayload.category ?? "custom",
-          payload: finalPayload,
-        })
-        .returning();
+    const [inserted] = await tx
+      .insert(designTemplatePacks)
+      .values({
+        userId: params.userId,
+        slug: finalSlug,
+        name: finalPayload.name,
+        description: finalPayload.description ?? "",
+        category: finalPayload.category ?? "custom",
+        payload: finalPayload,
+      })
+      .returning();
 
+    return {
+      ok: true as const,
+      pack: toSavedTemplatePackItem(inserted!),
+    };
+    });
+  } catch (err) {
+    if (isPgUniqueViolation(err)) {
       return {
-        ok: true as const,
-        pack: toSavedTemplatePackItem(inserted!),
+        ok: false as const,
+        code: "CONFLICT" as const,
+        message: "Slug Template Pack sudah digunakan. Coba lagi.",
       };
-    } catch (err) {
-      if (isPgUniqueViolation(err)) {
-        return {
-          ok: false as const,
-          code: "CONFLICT" as const,
-          message: "Slug Template Pack sudah digunakan. Coba lagi.",
-        };
-      }
-      throw err;
     }
-  });
+    throw err;
+  }
 }
 
 export async function countDesignTemplatePacksForUser(

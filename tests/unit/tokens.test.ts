@@ -80,5 +80,28 @@ describe("API tokens module", () => {
       else process.env.BETTER_AUTH_SECRET = prevAuth;
     }
   });
+
+  it("decryptApiToken supports key rotation via API_TOKEN_ENCRYPTION_KEY_PREVIOUS", () => {
+    const prevKey = process.env.API_TOKEN_ENCRYPTION_KEY;
+    const prevPrevious = process.env.API_TOKEN_ENCRYPTION_KEY_PREVIOUS;
+    const plaintext = "vk_live_rotate_test_123";
+
+    try {
+      const encryptedWithOldKey = encryptApiToken(plaintext, "old-key-secret");
+      process.env.API_TOKEN_ENCRYPTION_KEY = "new-key-secret";
+      process.env.API_TOKEN_ENCRYPTION_KEY_PREVIOUS =
+        "older-key-secret, old-key-secret";
+
+      expect(decryptApiToken(encryptedWithOldKey)).toBe(plaintext);
+    } finally {
+      if (prevKey === undefined) delete process.env.API_TOKEN_ENCRYPTION_KEY;
+      else process.env.API_TOKEN_ENCRYPTION_KEY = prevKey;
+      if (prevPrevious === undefined) {
+        delete process.env.API_TOKEN_ENCRYPTION_KEY_PREVIOUS;
+      } else {
+        process.env.API_TOKEN_ENCRYPTION_KEY_PREVIOUS = prevPrevious;
+      }
+    }
+  });
 });
 

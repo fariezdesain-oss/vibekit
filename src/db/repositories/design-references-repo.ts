@@ -197,13 +197,14 @@ export async function addDesignReferencesTx(params: {
         throw new Error("Gagal menyimpan file referensi.");
       }
 
-      await recordEventInTx(tx, params.projectId, "design.reference_added", {
-        refId: created.id,
-        filename: created.filename,
-        kind: created.kind,
-      });
-
       saved.push(toDesignReferenceMeta(mapRowToRecord(created)));
+    }
+
+    if (saved.length > 0) {
+      await recordEventInTx(tx, params.projectId, "design.references_added", {
+        count: saved.length,
+        filenames: saved.map((ref) => ref.filename),
+      });
     }
 
     return {

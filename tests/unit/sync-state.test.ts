@@ -143,7 +143,7 @@ describe("Upstream-to-downstream project sync state", () => {
     expect(afterFeatureAdded.tasksNeedsUpdate).toBe(true);
     expect(afterFeatureAdded.uncoveredFeatures).toEqual(["fitur-diskon"]);
 
-    // Even after PRD is updated, tasksNeedsUpdate stays true until tasks cover the new feature.
+    // Even after PRD is updated, PRD sync clears while tasksNeedsUpdate stays true until tasks cover the new feature.
     const afterPrdUpdated = computeProjectSyncState({
       stage: "done",
       prdDoneCount: 7,
@@ -156,7 +156,7 @@ describe("Upstream-to-downstream project sync state", () => {
         tasksCreatedId: 40,
       },
     });
-    expect(afterPrdUpdated.prdNeedsUpdate).toBe(true);
+    expect(afterPrdUpdated.prdNeedsUpdate).toBe(false);
     expect(afterPrdUpdated.tasksNeedsUpdate).toBe(true);
 
     // Once tasks are appended for the new feature, sync is complete.
@@ -293,6 +293,31 @@ describe("Upstream-to-downstream project sync state", () => {
       const watermark = await getLatestSyncEventIds("proj-1");
       expect(watermark.prdUpdatedId).toBe(30);
       expect(watermark.designUpdatedId).toBe(42);
+    } finally {
+      vi.doUnmock("@/db/client");
+    }
+
+    vi.resetModules();
+    vi.doMock("@/db/client", () => ({
+      getDb: () => ({
+        select: () => ({
+          from: () => ({
+            where: () => ({
+              groupBy: async () => [
+                { type: "structure.saved", latestId: 50 },
+                { type: "task.updated", latestId: 55 },
+              ],
+            }),
+          }),
+        }),
+      }),
+    }));
+    try {
+      const { getLatestSyncEventIds } = await import(
+        "@/db/repositories/events-repo"
+      );
+      const watermark = await getLatestSyncEventIds("proj-1");
+      expect(watermark.tasksCreatedId).toBe(55);
     } finally {
       vi.doUnmock("@/db/client");
     }

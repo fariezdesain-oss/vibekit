@@ -1,10 +1,12 @@
-import { unzipSync } from "fflate";
 import {
   formatReferenceBytes,
   sanitizeReferenceFilename,
 } from "@/core/design-references";
+import { unzipEntriesStreaming } from "@/core/zip-safe";
 
 export const MAX_COMMENT_ATTACHMENTS = 3;
+export const MAX_COMMENT_ATTACHMENTS_PER_PROJECT = 30;
+export const MAX_COMMENT_ATTACHMENTS_PROJECT_BYTES = 30 * 1024 * 1024; // 30 MB per project
 export const MAX_COMMENT_ATTACHMENT_BYTES = 5 * 1024 * 1024; // 5 MB per file
 export const MAX_COMMENT_ATTACHMENTS_REQUEST_BYTES = 12 * 1024 * 1024; // 12 MB per request
 export const MAX_COMMENT_ATTACHMENT_TEXT_CHARS = 60_000;
@@ -209,21 +211,12 @@ function extractOoxmlOrOdfText(bytes: Uint8Array, ext: string): string | null {
     return null;
   }
 
-  let entryCount = 0;
-  let totalDecompressedBytes = 0;
-
   try {
-    const files = unzipSync(bytes, {
-      filter(file) {
-        entryCount += 1;
-        if (entryCount > MAX_OOXML_UNZIP_ENTRIES) {
-          throw new Error("OOXML entry limit exceeded");
-        }
-        totalDecompressedBytes += file.originalSize;
-        if (totalDecompressedBytes > MAX_OOXML_UNZIP_BYTES) {
-          throw new Error("OOXML decompressed size limit exceeded");
-        }
-        const n = file.name.toLowerCase();
+    const unzipped = unzipEntriesStreaming(bytes, {
+      maxEntries: MAX_OOXML_UNZIP_ENTRIES,
+      maxDecompressedBytes: MAX_OOXML_UNZIP_BYTES,
+      shouldInclude(entryName) {
+        const n = entryName.toLowerCase();
         if (ext === ".docx") {
           return (
             n === "word/document.xml" ||
@@ -245,17 +238,15 @@ function extractOoxmlOrOdfText(bytes: Uint8Array, ext: string): string | null {
         return false;
       },
     });
+    if (!unzipped.ok) {
+      return null;
+    }
 
-    let actualBytes = 0;
     const chunks: string[] = [];
-    const sortedNames = Object.keys(files).sort();
+    const sortedNames = Object.keys(unzipped.files).sort();
     for (const name of sortedNames) {
-      const content = files[name];
+      const content = unzipped.files[name];
       if (!content) continue;
-      actualBytes += content.byteLength;
-      if (actualBytes > MAX_OOXML_UNZIP_BYTES) {
-        return null;
-      }
       const xml = new TextDecoder("utf-8", { fatal: false }).decode(content);
       const plain = stripXmlToReadableText(xml);
       if (plain) {

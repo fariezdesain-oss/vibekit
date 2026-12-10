@@ -102,8 +102,7 @@ export function computeProjectSyncState(input: {
     input.totalTasks > 0 ? [...input.uncoveredFeatures] : [];
 
   const prdNeedsUpdate =
-    input.prdDoneCount > 0 &&
-    (prdBehindAnswers || structureUpdated || uncovered.length > 0);
+    input.prdDoneCount > 0 && (prdBehindAnswers || structureUpdated);
 
   const structureChangedSinceTasks =
     input.events.structureSavedId > input.events.tasksCreatedId;

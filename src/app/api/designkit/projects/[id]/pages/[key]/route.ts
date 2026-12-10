@@ -19,7 +19,8 @@ import { resolveEffectiveEffectLevel } from "@/design/styles/kit/contract";
 import { resolveDesignTokens } from "@/design/tokens";
 import { apiError, isValidUuid } from "@/lib/api-response";
 import { requireSession } from "@/lib/auth";
-import { verifySameOriginMutation } from "@/lib/csrf";
+import { guardUuidMutation } from "@/lib/mutation-guard";
+import { buildRateLimitHeaders, checkRateLimit } from "@/lib/ratelimit";
 import { kebabKeySchema } from "@/lib/schemas/design";
 
 export async function GET(
@@ -28,6 +29,29 @@ export async function GET(
 ) {
   const session = await requireSession({ disableCookieCache: true });
   if (!session) return apiError("UNAUTHORIZED", "Silakan masuk terlebih dahulu.", 401);
+
+  const rate = await checkRateLimit(`designkit-page-render:${session.user.id}`, {
+    limit: 60,
+    window: "1 m",
+    prefix: "vibekit:design:page-render",
+  });
+  if (!rate.allowed) {
+    return NextResponse.json(
+      {
+        error: {
+          code: "RATE_LIMITED",
+          message: "Terlalu banyak permintaan pratinjau halaman. Tunggu sebentar lalu coba lagi.",
+        },
+      },
+      {
+        status: 429,
+        headers: {
+          "Cache-Control": "private, no-store",
+          ...buildRateLimitHeaders(rate.resetAt),
+        },
+      },
+    );
+  }
 
   const { id, key } = await context.params;
   if (!isValidUuid(id)) return apiError("VALIDATION_FAILED", "ID project tidak valid.", 400);
@@ -157,19 +181,17 @@ export async function DELETE(
   request: Request,
   context: { params: Promise<{ id: string; key: string }> },
 ) {
-  if (!verifySameOriginMutation(request.headers, request)) {
-    return apiError("FORBIDDEN", "Permintaan dari origin lain ditolak.", 403);
-  }
+  const guard = await guardUuidMutation(request, context, {
+    keyPrefix: "designkit-page-delete",
+    limit: 30,
+    prefix: "vibekit:design:page:delete",
+    rateLimitMessage:
+      "Terlalu banyak permintaan penghapusan riwayat halaman. Tunggu sebentar lalu coba lagi.",
+    invalidIdMessage: "ID project tidak valid.",
+  });
+  if (!guard.ok) return guard.response;
 
-  const session = await requireSession({ disableCookieCache: true });
-  if (!session) {
-    return apiError("UNAUTHORIZED", "Silakan masuk terlebih dahulu.", 401);
-  }
-
-  const { id, key } = await context.params;
-  if (!isValidUuid(id)) {
-    return apiError("VALIDATION_FAILED", "ID project tidak valid.", 400);
-  }
+  const { key } = await context.params;
   const parsedKey = kebabKeySchema.safeParse(key);
   if (!parsedKey.success) {
     return apiError("VALIDATION_FAILED", "Key halaman tidak valid.", 400);
@@ -181,8 +203,8 @@ export async function DELETE(
   }
 
   const cleared = await clearDesignPageVersionsTx({
-    userId: session.user.id,
-    projectId: id,
+    userId: guard.userId,
+    projectId: guard.id,
     pageKey: parsedKey.data,
     versionId: versionId ?? undefined,
   });
@@ -191,6 +213,9 @@ export async function DELETE(
     return apiError("NOT_FOUND", "Halaman desain tidak ditemukan.", 404);
   }
 
-  return NextResponse.json({ deletedCount: cleared.deletedCount });
+  return NextResponse.json(
+    { deletedCount: cleared.deletedCount },
+    { headers: { "Cache-Control": "private, no-store" } },
+  );
 }
 

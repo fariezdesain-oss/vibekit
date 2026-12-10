@@ -206,6 +206,11 @@ export async function addProjectAttachmentsTx(params: {
       saved.push(mapRowToMeta(created));
     }
 
+    await tx
+      .update(projects)
+      .set({ updatedAt: new Date() })
+      .where(eq(projects.id, params.projectId));
+
     await recordEventInTx(tx, params.projectId, "project.attachments_updated", {
       action: "added",
       count: saved.length,
@@ -250,6 +255,11 @@ export async function deleteProjectAttachmentTx(
       });
 
     if (deleted) {
+      await tx
+        .update(projects)
+        .set({ updatedAt: new Date() })
+        .where(eq(projects.id, projectId));
+
       await recordEventInTx(tx, projectId, "project.attachments_updated", {
         action: "removed",
         attachmentId: deleted.id,

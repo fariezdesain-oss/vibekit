@@ -44,31 +44,30 @@ export async function countUserProjects(userId: string): Promise<number> {
 }
 
 export async function createProjectTx(params: CreateProjectParams) {
-  return withTransaction(async (tx) => {
-    await awaitForUpdate(
-      tx
-        .select({ id: users.id })
-        .from(users)
-        .where(eq(users.id, params.userId))
-        .limit(1),
-    );
+  try {
+    return await withTransaction(async (tx) => {
+      await awaitForUpdate(
+        tx
+          .select({ id: users.id })
+          .from(users)
+          .where(eq(users.id, params.userId))
+          .limit(1),
+      );
 
-    const [countRow] = await tx
-      .select({ total: count() })
-      .from(projects)
-      .where(eq(projects.userId, params.userId));
+      const [countRow] = await tx
+        .select({ total: count() })
+        .from(projects)
+        .where(eq(projects.userId, params.userId));
 
-    if (Number(countRow?.total ?? 0) >= MAX_PROJECTS_PER_USER) {
-      return { ok: false as const, code: "QUOTA_EXCEEDED" as const };
-    }
+      if (Number(countRow?.total ?? 0) >= MAX_PROJECTS_PER_USER) {
+        return { ok: false as const, code: "QUOTA_EXCEEDED" as const };
+      }
 
-    const title = deriveProjectTitle(params.title, params.idea);
-    const platforms = normalizePlatforms(params.platforms);
-    const storageMode = params.storageMode ?? null;
+      const title = deriveProjectTitle(params.title, params.idea);
+      const platforms = normalizePlatforms(params.platforms);
+      const storageMode = params.storageMode ?? null;
 
-    let created;
-    try {
-      [created] = await tx
+      const [created] = await tx
         .insert(projects)
         .values({
           userId: params.userId,
@@ -81,22 +80,22 @@ export async function createProjectTx(params: CreateProjectParams) {
           templateSlug: params.templateSlug ?? null,
         })
         .returning();
-    } catch (err) {
-      if (isPgUniqueViolation(err)) {
-        return { ok: false as const, code: "CONFLICT" as const };
-      }
-      throw err;
-    }
 
-    await recordEventInTx(tx, created.id, "project.created", {
-      stage: created.stage,
-      title: created.title,
-      platforms: created.platforms,
-      storageMode: created.storageMode,
+      await recordEventInTx(tx, created.id, "project.created", {
+        stage: created.stage,
+        title: created.title,
+        platforms: created.platforms,
+        storageMode: created.storageMode,
+      });
+
+      return { ok: true as const, project: created };
     });
-
-    return { ok: true as const, project: created };
-  });
+  } catch (err) {
+    if (isPgUniqueViolation(err)) {
+      return { ok: false as const, code: "CONFLICT" as const };
+    }
+    throw err;
+  }
 }
 
 export async function listProjectsForUser(

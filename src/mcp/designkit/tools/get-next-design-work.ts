@@ -65,6 +65,7 @@ export const getNextDesignWorkTool: McpToolDefinition<
     const summary = await getDesignProjectSummaryForUser(
       ctx.auth.userId,
       input.project_id,
+      { includeHtml: false },
     );
     if (!summary) {
       return formatMcpError({
@@ -384,16 +385,29 @@ export const getNextDesignWorkTool: McpToolDefinition<
         claimedAttachments,
         summary.project.id,
       );
+      const MAX_REVISE_COMMENT_IMAGES = 6;
+      const MAX_REVISE_TOTAL_IMAGES = 8;
       const commentExtraContent: Array<
         | { type: "text"; text: string }
         | { type: "image"; data: string; mimeType: string }
-      > = [...mergedRefImageBlocks];
-      for (const entry of attachmentPayload.imageEntries) {
+      > = [];
+      for (const entry of attachmentPayload.imageEntries.slice(
+        0,
+        MAX_REVISE_COMMENT_IMAGES,
+      )) {
         commentExtraContent.push({
           type: "text",
           text: `Lampiran gambar komentar ${entry.commentId}: ${entry.filename}`,
         });
         commentExtraContent.push(entry.imageBlock);
+      }
+      let includedImages = commentExtraContent.filter(
+        (block) => block.type === "image",
+      ).length;
+      for (const block of mergedRefImageBlocks) {
+        if (includedImages >= MAX_REVISE_TOTAL_IMAGES) break;
+        commentExtraContent.push(block);
+        includedImages += 1;
       }
 
       return formatMcpSuccess({

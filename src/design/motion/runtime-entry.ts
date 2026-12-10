@@ -35,6 +35,10 @@ declare global {
   interface Window {
     __vkLenis?: Lenis;
     __vkMotionBooted?: boolean;
+    __vkGsap?: {
+      gsap: typeof gsap;
+      ScrollTrigger: typeof ScrollTrigger;
+    };
   }
 }
 
@@ -99,6 +103,7 @@ function bootVkMotionRuntime(): void {
   }
 
   gsap.registerPlugin(ScrollTrigger);
+  window.__vkGsap = { gsap, ScrollTrigger };
   document.body.dataset.vkMotionActive = "true";
   const isCanvasFrame =
     document.body?.getAttribute("data-vk-canvas-frame") === "true";

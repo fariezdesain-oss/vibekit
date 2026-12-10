@@ -1,7 +1,7 @@
 "use client";
 
 import { AlertCircle, ArrowDown, ArrowUp, Plus, Save, Trash2, X } from "lucide-react";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
@@ -11,6 +11,10 @@ import {
   slugifyFeatureKey,
   validateFeatureForm,
 } from "@/core/structure-validator";
+import {
+  getDialogFocusableElements,
+  trapDialogTabKey,
+} from "@/design/focus-helpers";
 import { FeatureBoundariesFields } from "./FeatureBoundariesFields";
 import type { FeatureTreeNode } from "@/db/repositories/features-repo";
 import type { FeaturePriority } from "@/lib/schemas/structure";
@@ -44,6 +48,15 @@ export function FeatureEditDrawer({
 }: FeatureEditDrawerProps) {
   const [deleteError, setDeleteError] = useState<string | null>(null);
   const [deleting, setDeleting] = useState(false);
+  const dialogRef = useRef<HTMLElement | null>(null);
+  const onCloseRef = useRef(onClose);
+  const deletingRef = useRef(deleting);
+
+  useEffect(() => {
+    onCloseRef.current = onClose;
+    deletingRef.current = deleting;
+  });
+
   const [boundariesDraft, setBoundariesDraft] = useState(() => ({
     key: feature.key,
     constraintsText: (feature.constraints ?? []).join("\n"),
@@ -70,14 +83,37 @@ export function FeatureEditDrawer({
   );
 
   useEffect(() => {
+    const prevFocus =
+      document.activeElement instanceof HTMLElement
+        ? document.activeElement
+        : null;
+    const rafId = window.requestAnimationFrame(() => {
+      const el = dialogRef.current;
+      if (!el) return;
+      const focusables = getDialogFocusableElements(el);
+      if (focusables.length > 0) {
+        focusables[0]!.focus();
+      } else {
+        el.focus();
+      }
+    });
+
     function handleKeyDown(e: KeyboardEvent) {
-      if (e.key === "Escape" && !deleting) {
-        onClose();
+      if (e.key === "Tab") {
+        trapDialogTabKey(dialogRef.current, e);
+        return;
+      }
+      if (e.key === "Escape" && !deletingRef.current) {
+        onCloseRef.current();
       }
     }
     window.addEventListener("keydown", handleKeyDown);
-    return () => window.removeEventListener("keydown", handleKeyDown);
-  }, [onClose, deleting]);
+    return () => {
+      window.cancelAnimationFrame(rafId);
+      window.removeEventListener("keydown", handleKeyDown);
+      prevFocus?.focus();
+    };
+  }, []);
 
   function updateSub(
     subIndex: number,
@@ -140,8 +176,12 @@ export function FeatureEditDrawer({
 
   return (
     <aside
+      ref={dialogRef}
+      tabIndex={-1}
+      role="dialog"
+      aria-modal="true"
       aria-label="Edit fitur"
-      className="fixed inset-y-0 right-0 z-40 w-full max-w-md border-l border-border bg-surface shadow-2xl flex flex-col"
+      className="fixed inset-y-0 right-0 z-50 w-full max-w-md border-l border-border bg-surface shadow-2xl flex flex-col"
     >
       <div className="flex items-center justify-between border-b border-border px-3.5 py-2.5 sm:px-5 sm:py-4">
         <div>
@@ -398,7 +438,7 @@ export function FeatureEditDrawer({
       </div>
 
       {onSave && (
-        <div className="flex items-center justify-end gap-2 border-t border-border px-5 py-3">
+        <div className="flex items-center justify-end gap-2 border-t border-border px-5 pt-3 pb-[calc(0.75rem+env(safe-area-inset-bottom))] sm:py-3">
           <Button
             variant="primary"
             size="sm"

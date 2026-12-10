@@ -135,10 +135,10 @@ export function inspectWorkspaceHealth(options = {}) {
   }
 
   try {
-    resolveFromNext(nextPkgPath, "@swc/helpers/_/_interop_require_default");
+    resolveFromNext(nextPkgPath, "react/package.json");
   } catch {
     errors.push(
-      "Next.js tidak dapat me-resolve '@swc/helpers/_/_interop_require_default' " +
+      "Next.js tidak dapat me-resolve 'react/package.json' " +
         "(junction/symlink pnpm di node_modules kemungkinan rusak karena folder proyek di-copy). " +
         `Perbaiki dengan: ${REPAIR_HINT}`
     );

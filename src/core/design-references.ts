@@ -102,6 +102,13 @@ export function resolveAllowedReferenceType(
   rawMimeType: string,
   filename: string,
 ): AllowedTypeSpec | null {
+  const lowerName = filename.toLowerCase();
+  const dotIdx = lowerName.lastIndexOf(".");
+  const ext = dotIdx >= 0 ? lowerName.slice(dotIdx) : "";
+  if (ext && !EXT_SPEC_MAP.has(ext)) {
+    return null;
+  }
+
   const normalizedMime = rawMimeType.split(";")[0]?.trim().toLowerCase() ?? "";
   if (
     normalizedMime &&
@@ -111,10 +118,7 @@ export function resolveAllowedReferenceType(
     return MIME_SPEC_MAP.get(normalizedMime) ?? null;
   }
 
-  const lowerName = filename.toLowerCase();
-  const dotIdx = lowerName.lastIndexOf(".");
-  if (dotIdx < 0) return null;
-  const ext = lowerName.slice(dotIdx);
+  if (!ext) return null;
   return EXT_SPEC_MAP.get(ext) ?? null;
 }
 

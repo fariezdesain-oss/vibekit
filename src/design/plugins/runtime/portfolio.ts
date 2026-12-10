@@ -52,6 +52,7 @@ function bootPortfolioLightbox(): void {
   if (triggers.length === 0) return;
 
   const backdrop = document.createElement("div");
+  backdrop.setAttribute("data-vk-lightbox", "true");
   backdrop.setAttribute("role", "dialog");
   backdrop.setAttribute("aria-modal", "true");
   backdrop.setAttribute("aria-label", "Pratinjau karya portofolio");

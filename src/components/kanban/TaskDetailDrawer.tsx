@@ -10,12 +10,16 @@ import {
   X,
 } from "lucide-react";
 import Link from "next/link";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Badge } from "@/components/ui/badge";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { parseBoundaryLines } from "@/core/structure-validator";
+import {
+  getDialogFocusableElements,
+  trapDialogTabKey,
+} from "@/design/focus-helpers";
 import { formatDateTimeId } from "@/lib/format-date";
 import type { FeaturePriority } from "@/lib/schemas/structure";
 import type { ManualTaskPatchInput, TaskStatus } from "@/lib/schemas/task";
@@ -70,6 +74,14 @@ export function TaskDetailDrawer({
   const [dirtyOutOfScope, setDirtyOutOfScope] = useState(false);
   const [saving, setSaving] = useState(false);
   const [deleting, setDeleting] = useState(false);
+  const dialogRef = useRef<HTMLElement | null>(null);
+  const onCloseRef = useRef(onClose);
+  const deletingRef = useRef(deleting);
+
+  useEffect(() => {
+    onCloseRef.current = onClose;
+    deletingRef.current = deleting;
+  });
 
   if (task !== prevTask) {
     setPrevTask(task);
@@ -84,12 +96,37 @@ export function TaskDetailDrawer({
   }
 
   useEffect(() => {
+    const prevFocus =
+      document.activeElement instanceof HTMLElement
+        ? document.activeElement
+        : null;
+    const rafId = window.requestAnimationFrame(() => {
+      const el = dialogRef.current;
+      if (!el) return;
+      const focusables = getDialogFocusableElements(el);
+      if (focusables.length > 0) {
+        focusables[0]!.focus();
+      } else {
+        el.focus();
+      }
+    });
+
     function onKeyDown(e: KeyboardEvent) {
-      if (e.key === "Escape" && !deleting) onClose();
+      if (e.key === "Tab") {
+        trapDialogTabKey(dialogRef.current, e);
+        return;
+      }
+      if (e.key === "Escape" && !deletingRef.current) {
+        onCloseRef.current();
+      }
     }
     window.addEventListener("keydown", onKeyDown);
-    return () => window.removeEventListener("keydown", onKeyDown);
-  }, [onClose, deleting]);
+    return () => {
+      window.cancelAnimationFrame(rafId);
+      window.removeEventListener("keydown", onKeyDown);
+      prevFocus?.focus();
+    };
+  }, []);
 
   const showDesignSelect =
     designPages.length > 0 || Boolean(task.designPageKey);
@@ -154,8 +191,12 @@ export function TaskDetailDrawer({
 
   return (
     <aside
+      ref={dialogRef}
+      tabIndex={-1}
+      role="dialog"
+      aria-modal="true"
       aria-label={`Detail task ${task.key}`}
-      className="fixed inset-y-0 right-0 z-40 w-full max-w-lg border-l border-border bg-surface shadow-2xl flex flex-col"
+      className="fixed inset-y-0 right-0 z-50 w-full max-w-lg border-l border-border bg-surface shadow-2xl flex flex-col"
     >
       <div className="flex items-center justify-between border-b border-border px-3.5 py-2.5 sm:px-5 sm:py-4">
         <div className="flex flex-wrap items-center gap-1.5 sm:gap-2 min-w-0">
@@ -513,7 +554,7 @@ export function TaskDetailDrawer({
         </div>
       </div>
 
-      <div className="flex items-center justify-between border-t border-border px-3.5 py-2.5 sm:px-5 sm:py-3">
+      <div className="flex items-center justify-between border-t border-border px-3.5 pt-2.5 pb-[calc(0.625rem+env(safe-area-inset-bottom))] sm:px-5 sm:py-3">
         <Button
           variant="danger"
           size="compact"

@@ -88,4 +88,45 @@ describe("Style Kit v2 lint rules L27-L29 & focus conformance summary", () => {
     expect(l29).toBeDefined();
     expect(l29!.count).toBeGreaterThanOrEqual(3);
   });
+
+  it("L24 flags monochrome flat stroke icons on emboss and duotone style kits while passing valid dialect icons", () => {
+    const flatLineIconHtml = `
+      <main>
+        <h1>Ringkasan</h1>
+        <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.5">
+          <path d="M3 10.5L12 3l9 7.5V20H3z" />
+        </svg>
+      </main>
+    `;
+    for (const embossOrDuotoneStyle of [
+      "claymorphism",
+      "neumorphism",
+      "glassmorphism",
+      "liquid-glass",
+      "maximalism",
+    ]) {
+      const res = runLint(flatLineIconHtml, embossOrDuotoneStyle);
+      expect(res.warnings.some((w) => w.rule === "L24")).toBe(true);
+    }
+
+    const validDuotoneOrEmbossIconHtml = `
+      <main>
+        <h1>Ringkasan</h1>
+        <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8">
+          <path d="M3 10.5L12 3l9 7.5V20H3z" fill="currentColor" stroke="none" opacity="0.24" />
+          <path d="M3 10.5L12 3l9 7.5V20H3z" />
+        </svg>
+      </main>
+    `;
+    expect(
+      runLint(validDuotoneOrEmbossIconHtml, "glassmorphism").warnings.some(
+        (w) => w.rule === "L24",
+      ),
+    ).toBe(false);
+    expect(
+      runLint(validDuotoneOrEmbossIconHtml, "claymorphism").warnings.some(
+        (w) => w.rule === "L24",
+      ),
+    ).toBe(false);
+  });
 });

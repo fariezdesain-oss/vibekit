@@ -344,7 +344,6 @@ export function PrdViewer({
         }, 10_000);
         startNavigation(targetPath);
         router.push(targetPath);
-        router.refresh();
       } catch (err) {
         setError(
           err instanceof AppFetchError && err.kind === "timeout"
@@ -367,7 +366,6 @@ export function PrdViewer({
     }, 10_000);
     startNavigation(targetPath);
     router.push(targetPath);
-    router.refresh();
   }
 
   return (

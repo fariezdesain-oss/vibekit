@@ -91,7 +91,8 @@ export async function upsertPrdSectionTx(params: {
   content: string;
   updatedBy: "agent" | "user";
 }) {
-  return withTransaction(async (tx) => {
+  try {
+    return await withTransaction(async (tx) => {
     const [project] = await awaitForUpdate(
       tx
         .select()
@@ -109,12 +110,27 @@ export async function upsertPrdSectionTx(params: {
       return { ok: false as const, code: "NOT_FOUND" as const };
     }
 
-    if (params.updatedBy === "user" && !stageAtLeast(project.stage, "structure")) {
+    if (
+      params.updatedBy === "user" &&
+      !stageAtLeast(project.stage, "structure")
+    ) {
       return {
         ok: false as const,
         code: "FORBIDDEN_STAGE" as const,
         message:
           "PRD hanya dapat disunting setelah project memasuki tahap struktur fitur.",
+      };
+    }
+    if (
+      params.updatedBy === "agent" &&
+      (!stageAtLeast(project.stage, "structure") ||
+        (project.stage === "structure" && project.structureApprovedAt === null))
+    ) {
+      return {
+        ok: false as const,
+        code: "FORBIDDEN_STAGE" as const,
+        message:
+          'PRD hanya dapat disunting setelah struktur fitur disetujui ("Lanjut ke PRD").',
       };
     }
 
@@ -132,65 +148,58 @@ export async function upsertPrdSectionTx(params: {
     const now = new Date();
     let version = 1;
 
-    try {
-      if (existing) {
-        if (existing.content.trim() !== params.content.trim()) {
-          await tx.insert(prdRevisions).values({
-            projectId: params.projectId,
-            section: existing.section,
-            content: existing.content,
-            version: existing.version,
-            createdBy: existing.updatedBy,
-          });
-
-          const oldRevisions = await tx
-            .select({ id: prdRevisions.id })
-            .from(prdRevisions)
-            .where(
-              and(
-                eq(prdRevisions.projectId, params.projectId),
-                eq(prdRevisions.section, params.section),
-              ),
-            )
-            .orderBy(desc(prdRevisions.version))
-            .offset(MAX_PRD_SECTION_REVISIONS);
-          if (oldRevisions.length > 0) {
-            await tx
-              .delete(prdRevisions)
-              .where(
-                inArray(
-                  prdRevisions.id,
-                  oldRevisions.map((r) => r.id),
-                ),
-              );
-          }
-        }
-
-        version = existing.version + 1;
-        await tx
-          .update(prdSections)
-          .set({
-            content: params.content,
-            version,
-            updatedBy: params.updatedBy,
-            updatedAt: now,
-          })
-          .where(eq(prdSections.id, existing.id));
-      } else {
-        await tx.insert(prdSections).values({
+    if (existing) {
+      if (existing.content.trim() !== params.content.trim()) {
+        await tx.insert(prdRevisions).values({
           projectId: params.projectId,
-          section: params.section,
+          section: existing.section,
+          content: existing.content,
+          version: existing.version,
+          createdBy: existing.updatedBy,
+        });
+
+        const oldRevisions = await tx
+          .select({ id: prdRevisions.id })
+          .from(prdRevisions)
+          .where(
+            and(
+              eq(prdRevisions.projectId, params.projectId),
+              eq(prdRevisions.section, params.section),
+            ),
+          )
+          .orderBy(desc(prdRevisions.version))
+          .offset(MAX_PRD_SECTION_REVISIONS);
+        if (oldRevisions.length > 0) {
+          await tx
+            .delete(prdRevisions)
+            .where(
+              inArray(
+                prdRevisions.id,
+                oldRevisions.map((r) => r.id),
+              ),
+            );
+        }
+      }
+
+      version = existing.version + 1;
+      await tx
+        .update(prdSections)
+        .set({
           content: params.content,
-          version: 1,
+          version,
           updatedBy: params.updatedBy,
           updatedAt: now,
-        });
-      }
-    } catch (err) {
-      if (isPgUniqueViolation(err)) {
-        return { ok: false as const, code: "CONFLICT" as const };
-      }
-      throw err;
+        })
+        .where(eq(prdSections.id, existing.id));
+    } else {
+      await tx.insert(prdSections).values({
+        projectId: params.projectId,
+        section: params.section,
+        content: params.content,
+        version: 1,
+        updatedBy: params.updatedBy,
+        updatedAt: now,
+      });
     }
 
     const allSections = await tx
@@ -233,7 +242,13 @@ export async function upsertPrdSectionTx(params: {
       done: completeness.done,
       missing: completeness.missing,
     };
-  });
+    });
+  } catch (err) {
+    if (isPgUniqueViolation(err)) {
+      return { ok: false as const, code: "CONFLICT" as const };
+    }
+    throw err;
+  }
 }
 
 export function compileFullPrdMarkdown(

@@ -376,4 +376,20 @@ describe("Project Idea Attachments — Core Validation & Extractors", () => {
       expect(sqlRes.mimeType).toBe("application/sql");
     }
   });
+
+  it("rejects disallowed file extensions even when Content-Type is text/plain", async () => {
+    const exeRes = await validateAndExtractProjectAttachment({
+      filename: "payload.exe",
+      mimeType: "text/plain",
+      bytes: strToU8("echo evil"),
+    });
+    expect(exeRes.ok).toBe(false);
+
+    const shRes = await validateAndExtractProjectAttachment({
+      filename: "script.sh",
+      mimeType: "text/plain",
+      bytes: strToU8("#!/bin/sh\nrm -rf /"),
+    });
+    expect(shRes.ok).toBe(false);
+  });
 });

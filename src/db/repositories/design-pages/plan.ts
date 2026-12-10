@@ -45,7 +45,8 @@ export async function saveDesignPlanTx(params: {
   sandboxMode?: DesignSandboxMode;
   sandboxDependencies?: Record<string, string> | null;
 }) {
-  return withTransaction(async (tx) => {
+  try {
+    return await withTransaction(async (tx) => {
     const [project] = await awaitForUpdate(
       tx
         .select({ id: projects.id })
@@ -175,37 +176,25 @@ export async function saveDesignPlanTx(params: {
       await deleteDesignEventsInTx(tx, params.projectId, removedPageKeys);
     }
 
-    let inserted;
-    try {
-      inserted = await tx
-        .insert(designPages)
-        .values(
-          params.pages.map((p, idx) => ({
-            projectId: params.projectId,
-            key: p.key,
-            title: p.title,
-            purpose: p.purpose,
-            route: p.route,
-            platform: resolveDesignPagePlatform(p.platform, design.platform),
-            featureKeys: p.feature_keys,
-            sections: p.sections,
-            states: p.states ?? [],
-            notes: p.notes ?? null,
-            position: idx,
-            status: "planned" as const,
-          })),
-        )
-        .returning();
-    } catch (err) {
-      if (isPgUniqueViolation(err)) {
-        return {
-          ok: false as const,
-          code: "CONFLICT" as const,
-          errors: ["Terjadi konflik penyimpanan rencana desain. Coba lagi."],
-        };
-      }
-      throw err;
-    }
+    const inserted = await tx
+      .insert(designPages)
+      .values(
+        params.pages.map((p, idx) => ({
+          projectId: params.projectId,
+          key: p.key,
+          title: p.title,
+          purpose: p.purpose,
+          route: p.route,
+          platform: resolveDesignPagePlatform(p.platform, design.platform),
+          featureKeys: p.feature_keys,
+          sections: p.sections,
+          states: p.states ?? [],
+          notes: p.notes ?? null,
+          position: idx,
+          status: "planned" as const,
+        })),
+      )
+      .returning();
 
     const now = new Date();
     const nextStatus =
@@ -322,11 +311,37 @@ export async function saveDesignPlanTx(params: {
         pageSurfaceModes: explicitPageSurfaceModes,
       };
     } else if (nextTokensOverride?.pageSurfaceModes !== undefined) {
-      shouldUpdateTokensOverride = true;
-      const restOverride = { ...nextTokensOverride };
-      delete restOverride.pageSurfaceModes;
-      nextTokensOverride =
-        Object.keys(restOverride).length > 0 ? restOverride : null;
+      if (params.source === "user") {
+        const retainedKeys = new Set(params.pages.map((p) => p.key));
+        const retainedModes: Record<string, DesignSurfaceMode> = {};
+        for (const [k, v] of Object.entries(nextTokensOverride.pageSurfaceModes)) {
+          if (retainedKeys.has(k)) {
+            retainedModes[k] = v;
+          }
+        }
+        const prevCount = Object.keys(nextTokensOverride.pageSurfaceModes).length;
+        const nextCount = Object.keys(retainedModes).length;
+        if (nextCount !== prevCount) {
+          shouldUpdateTokensOverride = true;
+          if (nextCount > 0) {
+            nextTokensOverride = {
+              ...(nextTokensOverride ?? {}),
+              pageSurfaceModes: retainedModes,
+            };
+          } else {
+            const restOverride = { ...nextTokensOverride };
+            delete restOverride.pageSurfaceModes;
+            nextTokensOverride =
+              Object.keys(restOverride).length > 0 ? restOverride : null;
+          }
+        }
+      } else {
+        shouldUpdateTokensOverride = true;
+        const restOverride = { ...nextTokensOverride };
+        delete restOverride.pageSurfaceModes;
+        nextTokensOverride =
+          Object.keys(restOverride).length > 0 ? restOverride : null;
+      }
     }
 
     if (params.designRead !== undefined) {
@@ -398,6 +413,11 @@ export async function saveDesignPlanTx(params: {
       })
       .where(eq(designProjects.id, design.id));
 
+    await tx
+      .update(projects)
+      .set({ updatedAt: now })
+      .where(eq(projects.id, params.projectId));
+
     await recordEventInTx(tx, params.projectId, "design.plan_saved", {
       pageCount: inserted.length,
       source: params.source,
@@ -415,7 +435,17 @@ export async function saveDesignPlanTx(params: {
       sharedCssSaved,
       uncoveredLaterPhaseFeatures,
     };
-  });
+    });
+  } catch (err) {
+    if (isPgUniqueViolation(err)) {
+      return {
+        ok: false as const,
+        code: "CONFLICT" as const,
+        errors: ["Terjadi konflik penyimpanan rencana desain. Coba lagi."],
+      };
+    }
+    throw err;
+  }
 }
 
 export async function addDesignPagesTx(params: {
@@ -424,7 +454,8 @@ export async function addDesignPagesTx(params: {
   pages: DesignPlanPageInput[];
   source: "mcp" | "user";
 }) {
-  return withTransaction(async (tx) => {
+  try {
+    return await withTransaction(async (tx) => {
     const [project] = await awaitForUpdate(
       tx
         .select({ id: projects.id })
@@ -516,37 +547,25 @@ export async function addDesignPagesTx(params: {
     const basePosition =
       existingPages.reduce((max, p) => Math.max(max, p.position), -1) + 1;
 
-    let inserted;
-    try {
-      inserted = await tx
-        .insert(designPages)
-        .values(
-          params.pages.map((page, idx) => ({
-            projectId: params.projectId,
-            key: page.key,
-            title: page.title,
-            purpose: page.purpose,
-            route: page.route,
-            platform: resolveDesignPagePlatform(page.platform, design.platform),
-            featureKeys: page.feature_keys,
-            sections: page.sections,
-            states: page.states ?? [],
-            notes: page.notes ?? null,
-            position: basePosition + idx,
-            status: "planned" as const,
-          })),
-        )
-        .returning();
-    } catch (err) {
-      if (isPgUniqueViolation(err)) {
-        return {
-          ok: false as const,
-          code: "CONFLICT" as const,
-          errors: ["Salah satu key halaman sudah digunakan pada proyek ini."],
-        };
-      }
-      throw err;
-    }
+    const inserted = await tx
+      .insert(designPages)
+      .values(
+        params.pages.map((page, idx) => ({
+          projectId: params.projectId,
+          key: page.key,
+          title: page.title,
+          purpose: page.purpose,
+          route: page.route,
+          platform: resolveDesignPagePlatform(page.platform, design.platform),
+          featureKeys: page.feature_keys,
+          sections: page.sections,
+          states: page.states ?? [],
+          notes: page.notes ?? null,
+          position: basePosition + idx,
+          status: "planned" as const,
+        })),
+      )
+      .returning();
 
     const extraSurfaceModes: Record<string, DesignSurfaceMode> = {};
     for (const page of params.pages) {
@@ -593,7 +612,17 @@ export async function addDesignPagesTx(params: {
       designStatus: design.status,
       uncoveredLaterPhaseFeatures,
     };
-  });
+    });
+  } catch (err) {
+    if (isPgUniqueViolation(err)) {
+      return {
+        ok: false as const,
+        code: "CONFLICT" as const,
+        errors: ["Salah satu key halaman sudah digunakan pada proyek ini."],
+      };
+    }
+    throw err;
+  }
 }
 
 export async function addDesignPageTx(params: {

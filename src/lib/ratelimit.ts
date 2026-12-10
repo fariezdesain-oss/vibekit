@@ -77,14 +77,14 @@ export function extractClientIp(requestOrHeaders: Request | Headers): string {
   }
 
   const directIp =
-    (process.env.VERCEL === "1"
+    process.env.VERCEL === "1"
       ? hdrs
           .get("x-vercel-forwarded-for")
           ?.split(",")
           .map((part) => part.trim())
           .filter(Boolean)
           .at(-1)
-      : undefined) || hdrs.get("x-real-ip")?.trim();
+      : undefined;
 
   if (directIp) {
     return directIp;

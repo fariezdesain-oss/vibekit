@@ -5,6 +5,7 @@ import {
 } from "@/db/repositories/prd-repo";
 import { apiError, isValidUuid } from "@/lib/api-response";
 import { requireSession } from "@/lib/auth";
+import { buildRateLimitHeaders, checkRateLimit } from "@/lib/ratelimit";
 
 export async function GET(
   _request: Request,
@@ -13,6 +14,29 @@ export async function GET(
   const session = await requireSession({ disableCookieCache: true });
   if (!session) {
     return apiError("UNAUTHORIZED", "Silakan masuk terlebih dahulu.", 401);
+  }
+
+  const rate = await checkRateLimit(`prd-export:${session.user.id}`, {
+    limit: 30,
+    window: "1 m",
+    prefix: "vibekit:prd:export",
+  });
+  if (!rate.allowed) {
+    return NextResponse.json(
+      {
+        error: {
+          code: "RATE_LIMITED",
+          message: "Terlalu banyak permintaan ekspor PRD. Tunggu sebentar lalu coba lagi.",
+        },
+      },
+      {
+        status: 429,
+        headers: {
+          "Cache-Control": "private, no-store",
+          ...buildRateLimitHeaders(rate.resetAt),
+        },
+      },
+    );
   }
 
   const { id } = await context.params;

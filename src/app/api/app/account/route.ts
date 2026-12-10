@@ -20,10 +20,7 @@ export async function DELETE() {
 
   const session = await requireSession({ disableCookieCache: true });
   if (!session) {
-    return NextResponse.json(
-      { error: { code: "UNAUTHORIZED", message: "Silakan masuk terlebih dahulu." } },
-      { status: 401 },
-    );
+    return apiError("UNAUTHORIZED", "Silakan masuk terlebih dahulu.", 401);
   }
 
   const rate = await checkRateLimit(
@@ -43,7 +40,10 @@ export async function DELETE() {
       },
       {
         status: rate.unavailable ? 503 : 429,
-        headers: buildRateLimitHeaders(rate.resetAt),
+        headers: {
+          "Cache-Control": "private, no-store",
+          ...buildRateLimitHeaders(rate.resetAt),
+        },
       },
     );
   }

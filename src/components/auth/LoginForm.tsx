@@ -73,7 +73,6 @@ export function LoginForm({
       const safeNext = sanitizePostLoginRedirect(nextUrl);
       startNavigation(safeNext);
       router.push(safeNext);
-      router.refresh();
     } catch {
       setError("Gagal terhubung ke server. Coba lagi sesaat.");
     } finally {

@@ -51,12 +51,15 @@ describe("P0-1: no inner getDb() or outbound HTTP inside withTransaction", () =>
     txTracker.fetchCalledInTx = false;
   });
 
-  it("claimNextTaskTx queries designFoundations via tx instead of calling getDb() inside withTransaction", async () => {
+  it("claimNextTaskTx queries designFoundations via tx/db cleanly without calling getDb() inside withTransaction", async () => {
     mockGetDb.mockImplementation(() => {
       if (txTracker.inTx) {
         txTracker.getDbCalledInTx = true;
+        throw new Error("getDb() must not be called inside withTransaction");
       }
-      throw new Error("getDb() must not be called inside claimNextTaskTx");
+      return {
+        select: mockTxSelect,
+      };
     });
 
     mockTxSelect.mockImplementation(() => ({

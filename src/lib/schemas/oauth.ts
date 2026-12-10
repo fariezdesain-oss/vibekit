@@ -29,8 +29,8 @@ export const cimdMetadataSchema = z.object({
   client_id: z.string().trim().url().max(1000),
   client_name: z.string().trim().min(1).max(120).optional(),
   redirect_uris: z.array(z.string().trim().min(1).max(1000)).min(1).max(20),
-  grant_types: z.array(z.string().trim().min(1)).optional(),
-  response_types: z.array(z.string().trim().min(1)).optional(),
+  grant_types: z.array(z.string().trim().min(1).max(64)).max(10).optional(),
+  response_types: z.array(z.string().trim().min(1).max(64)).max(10).optional(),
   token_endpoint_auth_method: z.literal("none").optional(),
 });
 

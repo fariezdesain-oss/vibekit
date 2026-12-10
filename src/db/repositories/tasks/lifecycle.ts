@@ -15,7 +15,7 @@ import {
   STALE_CLAIM_MS,
 } from "@/core/task-picker";
 import { validateTasksBatch } from "@/core/task-validator";
-import { withTransaction } from "@/db/client";
+import { getDb, withTransaction, type AppDatabase, type DbTransaction } from "@/db/client";
 import { resolveProjectAuthPolicyFromProject } from "@/db/repositories/auth-policy-repo";
 import { resolveDesignFoundationBySlug } from "@/db/repositories/design-foundations-repo";
 import {
@@ -40,7 +40,7 @@ import {
   tasks,
   templates,
 } from "@/db/schema";
-import { awaitForUpdate, isPgUniqueViolation } from "@/db/tx-helpers";
+import { awaitForKeyShare, awaitForUpdate, isPgUniqueViolation } from "@/db/tx-helpers";
 import { listCraftGuideResourceUris } from "@/design/craft-guides";
 import { buildResolvedDesignArtifacts } from "@/design/resolved-artifacts";
 import { formatDesignUiStyleDisplayName } from "@/design/styles/catalog";
@@ -67,14 +67,13 @@ import {
   type TaskStatus,
 } from "@/lib/schemas/task";
 
-type TasksTx = Parameters<Parameters<typeof withTransaction>[0]>[0];
-
-async function loadDesignArtifactsForClaimTx(params: {
-  tx: TasksTx;
+async function loadDesignArtifactsForClaim(params: {
+  db: AppDatabase | DbTransaction;
   projectId: string;
   projectTitle: string;
+  targetPageKey?: string | null;
 }) {
-  const [designProj] = await params.tx
+  const [designProj] = await params.db
     .select()
     .from(designProjects)
     .where(eq(designProjects.projectId, params.projectId))
@@ -83,24 +82,47 @@ async function loadDesignArtifactsForClaimTx(params: {
     return null;
   }
 
-  const allDesignPages = await params.tx
-    .select()
+  const allDesignPages = await params.db
+    .select({
+      id: designPages.id,
+      key: designPages.key,
+      title: designPages.title,
+      route: designPages.route,
+      purpose: designPages.purpose,
+      platform: designPages.platform,
+      sections: designPages.sections,
+      states: designPages.states,
+      status: designPages.status,
+      version: designPages.version,
+      lint: designPages.lint,
+      position: designPages.position,
+      html: params.targetPageKey
+        ? sql<string | null>`CASE WHEN ${designPages.key} = ${params.targetPageKey} THEN ${designPages.html} ELSE NULL END`.as(
+            "html",
+          )
+        : sql<string | null>`NULL`.as("html"),
+      sandboxCode: params.targetPageKey
+        ? sql<string | null>`CASE WHEN ${designPages.key} = ${params.targetPageKey} THEN ${designPages.sandboxCode} ELSE NULL END`.as(
+            "sandbox_code",
+          )
+        : sql<string | null>`NULL`.as("sandbox_code"),
+    })
     .from(designPages)
     .where(eq(designPages.projectId, params.projectId))
     .orderBy(asc(designPages.position));
 
   const foundation = designProj.foundationSlug
-    ? await resolveDesignFoundationBySlug(designProj.foundationSlug, params.tx)
+    ? await resolveDesignFoundationBySlug(designProj.foundationSlug, params.db)
     : null;
   if (designProj.foundationSlug && !foundation) {
     return { missingFoundation: true as const };
   }
 
-  const featureRows = await params.tx
+  const featureRows = await params.db
     .select({ title: features.title })
     .from(features)
     .where(eq(features.projectId, params.projectId));
-  const refRows = await params.tx
+  const refRows = await params.db
     .select({
       filename: designReferences.filename,
       kind: designReferences.kind,
@@ -163,7 +185,8 @@ export async function createTasksTx(params: {
   mode: "append" | "replace";
   items: TaskItemInput[];
 }) {
-  return withTransaction(async (tx) => {
+  try {
+    return await withTransaction(async (tx) => {
     const [project] = await awaitForUpdate(
       tx
         .select()
@@ -176,6 +199,19 @@ export async function createTasksTx(params: {
 
     if (!project) {
       return { ok: false as const, code: "NOT_FOUND" as const };
+    }
+
+    if (
+      !stageAtLeast(project.stage, "prd") ||
+      (project.stage === "prd" && project.prdApprovedAt === null)
+    ) {
+      return {
+        ok: false as const,
+        code: "FORBIDDEN_STAGE" as const,
+        errors: [
+          'Daftar task hanya dapat dibuat setelah PRD disetujui ("Buka Kanban Task").',
+        ],
+      };
     }
 
     const { validFeatures, featureBoundariesMap } =
@@ -290,42 +326,30 @@ export async function createTasksTx(params: {
         existingRows.reduce((max, r) => Math.max(max, r.position), -1) + 1;
     }
 
-    let inserted;
-    try {
-      inserted = await tx
-        .insert(tasks)
-        .values(
-          params.items.map((item, idx) => ({
-            projectId: params.projectId,
-            key: item.key,
-            title: item.title,
-            description: item.description,
-            featureKey: item.feature_key,
-            subFeatureKey: item.sub_feature_key ?? null,
-            phase: item.phase,
-            priority: item.priority,
-            acceptanceCriteria: item.acceptance_criteria,
-            outOfScope: item.out_of_scope ?? [],
-            dependsOn: item.depends_on,
-            status: "todo" as const,
-            position: startPosition + idx,
-            designPageKey: item.design_page_key ?? null,
-            designVersion: item.design_page_key
-              ? (designPageVersionsByKey.get(item.design_page_key) ?? 0)
-              : null,
-          })),
-        )
-        .returning();
-    } catch (err) {
-      if (isPgUniqueViolation(err)) {
-        return {
-          ok: false as const,
-          code: "CONFLICT" as const,
-          errors: ["Terjadi konflik key task. Coba lagi."],
-        };
-      }
-      throw err;
-    }
+    const inserted = await tx
+      .insert(tasks)
+      .values(
+        params.items.map((item, idx) => ({
+          projectId: params.projectId,
+          key: item.key,
+          title: item.title,
+          description: item.description,
+          featureKey: item.feature_key,
+          subFeatureKey: item.sub_feature_key ?? null,
+          phase: item.phase,
+          priority: item.priority,
+          acceptanceCriteria: item.acceptance_criteria,
+          outOfScope: item.out_of_scope ?? [],
+          dependsOn: item.depends_on,
+          status: "todo" as const,
+          position: startPosition + idx,
+          designPageKey: item.design_page_key ?? null,
+          designVersion: item.design_page_key
+            ? (designPageVersionsByKey.get(item.design_page_key) ?? 0)
+            : null,
+        })),
+      )
+      .returning();
 
     const now = new Date();
     let nextStage = project.stage;
@@ -341,6 +365,7 @@ export async function createTasksTx(params: {
         params.projectId,
         project.stage,
         now,
+        { executionApproved: Boolean(project.executionApprovedAt) },
       );
       nextStage = synced.nextStage;
     }
@@ -378,12 +403,22 @@ export async function createTasksTx(params: {
       tasks: inserted,
       unlinkedDesignPages,
     };
-  });
+    });
+  } catch (err) {
+    if (isPgUniqueViolation(err)) {
+      return {
+        ok: false as const,
+        code: "CONFLICT" as const,
+        errors: ["Terjadi konflik key task. Coba lagi."],
+      };
+    }
+    throw err;
+  }
 }
 
 export async function claimNextTaskTx(userId: string, projectId: string) {
   const txResult = await withTransaction(async (tx) => {
-    const [project] = await awaitForUpdate(
+    const [project] = await awaitForKeyShare(
       tx
         .select()
         .from(projects)
@@ -393,6 +428,13 @@ export async function claimNextTaskTx(userId: string, projectId: string) {
 
     if (!project) {
       return { ok: false as const, code: "NOT_FOUND" as const };
+    }
+
+    if (
+      !stageAtLeast(project.stage, "tasks") ||
+      (project.stage === "tasks" && project.executionApprovedAt === null)
+    ) {
+      return { ok: false as const, code: "FORBIDDEN_STAGE" as const };
     }
 
     const now = new Date();
@@ -493,153 +535,18 @@ export async function claimNextTaskTx(userId: string, projectId: string) {
       };
     }
 
-    let designContext:
-      | {
-          platform: string;
-          ui_style: string;
-          ui_style_name: string;
-          is_custom_style: boolean;
-          effect_level: DesignEffectLevel;
-          design_read: string | null;
-          custom_palette: DesignCustomPalette | null;
-          reference_count: number;
-          references_meta: Array<{
-            filename: string;
-            kind: DesignReferenceKind;
-            mime_type: string;
-          }>;
-          kit_css_resource_uri: string | null;
-          craft_checklist: string[];
-          guide_resource_uris: ReturnType<typeof listCraftGuideResourceUris>;
-          typography: { display: string; body: string; mono: string };
-          shared_css: string | null;
-          design_md: string;
-          css_variables: string;
-          motion_stack: DesignTaskMotionContract;
-          pattern_css: string | null;
-          enabled_plugins: string[];
-          sandbox_mode: "standard" | "open_sandbox";
-          sandbox_dependencies: Record<string, string> | null;
-          page: {
-            key: string;
-            title: string;
-            route: string;
-            surface_mode: DesignSurfaceMode;
-            craft_score: DesignCraftScoreSummary | null;
-            sections: string[];
-            states: string[];
-            version: number;
-            has_sandbox_code: boolean;
-            sandbox_code?: string;
-            sandbox_code_omitted?: boolean;
-            html?: string;
-            html_omitted?: boolean;
-          };
-        }
-      | undefined;
-    let deletedDesignPageWarning = false;
     let claimedDesignVersion: number | null = null;
-
     if (claimedRow.design_page_key) {
-      const loaded = await loadDesignArtifactsForClaimTx({
-        tx,
-        projectId,
-        projectTitle: project.title,
-      });
-      const matchedPage =
-        loaded && !loaded.missingFoundation
-          ? loaded.allDesignPages.find(
-              (p) => p.key === claimedRow.design_page_key,
-            )
-          : undefined;
-
-      if (!loaded) {
-        deletedDesignPageWarning = true;
-      } else if (loaded.missingFoundation) {
-        // Keep warning false if foundation record itself failed to resolve
-      } else if (!matchedPage) {
-        deletedDesignPageWarning = true;
-      } else {
-        claimedDesignVersion = matchedPage.version;
-        const effectivePagePlatform = resolveDesignPagePlatform(
-          matchedPage.platform,
-          loaded.designProj.platform,
-        );
-        const rawHtml = matchedPage.html ?? "";
-        const htmlBytes = Buffer.byteLength(rawHtml, "utf8");
-        const omitHtml = htmlBytes > 40_960;
-        const rawSandboxCode = matchedPage.sandboxCode ?? null;
-        const sandboxBytes = rawSandboxCode
-          ? Buffer.byteLength(rawSandboxCode, "utf8")
-          : 0;
-        const omitSandbox = sandboxBytes > 40_960;
-        const craftHandoff = buildTaskCraftHandoff({
-          uiStyle: loaded.designProj.uiStyle,
-          tokensOverride: loaded.tokensOverride,
-          page: {
-            key: matchedPage.key,
-            title: matchedPage.title,
-            route: matchedPage.route,
-            purpose: matchedPage.purpose,
-            lint: matchedPage.lint ?? null,
-          },
-          language: project.language,
-        });
-        designContext = {
-          platform: effectivePagePlatform,
-          ui_style: loaded.designProj.uiStyle,
-          ui_style_name: formatDesignUiStyleDisplayName(
-            loaded.designProj.uiStyle,
-          ),
-          is_custom_style: loaded.artifacts.isCustomStyle,
-          effect_level: loaded.artifacts.effectLevel,
-          design_read: craftHandoff.design_read,
-          custom_palette: loaded.tokensOverride?.customPalette ?? null,
-          reference_count: loaded.refRows.length,
-          references_meta: loaded.refRows.map((r) => ({
-            filename: r.filename,
-            kind: r.kind,
-            mime_type: r.mimeType,
-          })),
-          kit_css_resource_uri: loaded.kitCssResourceUri,
-          craft_checklist: craftHandoff.craft_checklist,
-          guide_resource_uris: craftHandoff.guide_resource_uris,
-          typography: loaded.typography,
-          shared_css: loaded.tokensOverride?.sharedCss ?? null,
-          design_md: loaded.artifacts.designMd,
-          css_variables: loaded.artifacts.cssVariables,
-          motion_stack: loaded.motionStack,
-          pattern_css: buildDesignPatternCssForPage({
-            uiStyle: loaded.designProj.uiStyle,
-            tokensOverride: loaded.designProj.tokensOverride,
-            pageKey: matchedPage.key,
-          }),
-          enabled_plugins: loaded.tokensOverride?.enabledPlugins ?? [],
-          sandbox_mode:
-            loaded.artifacts.isCustomStyle &&
-            loaded.tokensOverride?.sandboxMode === "open_sandbox"
-              ? "open_sandbox"
-              : "standard",
-          sandbox_dependencies:
-            loaded.tokensOverride?.sandboxDependencies ?? null,
-          page: {
-            key: matchedPage.key,
-            title: matchedPage.title,
-            route: matchedPage.route,
-            surface_mode: craftHandoff.surface_mode,
-            craft_score: craftHandoff.craft_score,
-            sections: matchedPage.sections,
-            states: matchedPage.states,
-            version: matchedPage.version,
-            has_sandbox_code: Boolean(rawSandboxCode),
-            ...(rawSandboxCode
-              ? omitSandbox
-                ? { sandbox_code_omitted: true }
-                : { sandbox_code: rawSandboxCode }
-              : {}),
-            ...(omitHtml ? { html_omitted: true } : { html: rawHtml }),
-          },
-        };
+      const pageVersions = await tx
+        .select({ key: designPages.key, version: designPages.version })
+        .from(designPages)
+        .where(eq(designPages.projectId, projectId))
+        .orderBy(asc(designPages.position));
+      const matchedVersion = pageVersions.find(
+        (p) => p.key === claimedRow.design_page_key,
+      );
+      if (matchedVersion) {
+        claimedDesignVersion = matchedVersion.version;
       }
     }
 
@@ -668,166 +575,6 @@ export async function claimNextTaskTx(userId: string, projectId: string) {
       attempts: updatedTask.attempts,
     });
 
-    const prdRows = await tx
-      .select({ section: prdSections.section, content: prdSections.content })
-      .from(prdSections)
-      .where(eq(prdSections.projectId, projectId));
-    const prdMap = new Map(prdRows.map((r) => [r.section, r.content]));
-
-    let templateRepoUrl: string | undefined;
-    if (project.templateSlug) {
-      const [tpl] = await tx
-        .select({ repoUrl: templates.repoUrl })
-        .from(templates)
-        .where(eq(templates.slug, project.templateSlug))
-        .limit(1);
-      templateRepoUrl =
-        tpl?.repoUrl ??
-        DEFAULT_STARTER_TEMPLATES.find((t) => t.slug === project.templateSlug)
-          ?.repoUrl;
-    }
-
-    const [progressCounts] = await tx
-      .select({
-        totalDone: sql<number>`count(*) filter (where ${tasks.status} = 'done')`,
-        totalInProgress: sql<number>`count(*) filter (where ${tasks.status} = 'in_progress')`,
-      })
-      .from(tasks)
-      .where(eq(tasks.projectId, projectId));
-
-    const effectiveAttempts = updatedTask.attempts ?? claimedRow.attempts + 1;
-    const isFirstTask =
-      Number(progressCounts?.totalDone ?? 0) === 0 &&
-      Number(progressCounts?.totalInProgress ?? 0) <= 1 &&
-      effectiveAttempts === 1;
-
-    let designFoundationContext:
-      | {
-          platform: string;
-          ui_style: string;
-          ui_style_name: string;
-          is_custom_style: boolean;
-          effect_level: DesignEffectLevel;
-          design_read: string | null;
-          custom_palette: DesignCustomPalette | null;
-          reference_count: number;
-          references_meta: Array<{
-            filename: string;
-            kind: DesignReferenceKind;
-            mime_type: string;
-          }>;
-          kit_css_resource_uri: string | null;
-          guide_resource_uris: ReturnType<typeof listCraftGuideResourceUris>;
-          typography: { display: string; body: string; mono: string };
-          css_variables: string;
-          shared_css: string | null;
-          design_md: string;
-          motion_stack: DesignTaskMotionContract;
-          pattern_css: string | null;
-          enabled_plugins: string[];
-          sandbox_mode: "standard" | "open_sandbox";
-          sandbox_dependencies: Record<string, string> | null;
-        }
-      | undefined;
-
-    if (
-      !claimedRow.design_page_key &&
-      isThemeOrFoundationTask({
-        key: claimedRow.key,
-        featureKey: claimedRow.feature_key,
-        title: claimedRow.title,
-        description: claimedRow.description,
-        isFirstTask,
-      })
-    ) {
-      const loaded = await loadDesignArtifactsForClaimTx({
-        tx,
-        projectId,
-        projectTitle: project.title,
-      });
-      if (loaded && !loaded.missingFoundation) {
-        designFoundationContext = {
-          platform: loaded.designProj.platform,
-          ui_style: loaded.designProj.uiStyle,
-          ui_style_name: formatDesignUiStyleDisplayName(
-            loaded.designProj.uiStyle,
-          ),
-          is_custom_style: loaded.artifacts.isCustomStyle,
-          effect_level: loaded.artifacts.effectLevel,
-          design_read: loaded.tokensOverride?.designRead ?? null,
-          custom_palette: loaded.tokensOverride?.customPalette ?? null,
-          reference_count: loaded.refRows.length,
-          references_meta: loaded.refRows.map((r) => ({
-            filename: r.filename,
-            kind: r.kind,
-            mime_type: r.mimeType,
-          })),
-          kit_css_resource_uri: loaded.kitCssResourceUri,
-          guide_resource_uris: loaded.guideResourceUris,
-          typography: loaded.typography,
-          css_variables: loaded.artifacts.cssVariables,
-          shared_css: loaded.tokensOverride?.sharedCss ?? null,
-          design_md: loaded.artifacts.designMd,
-          motion_stack: loaded.motionStack,
-          pattern_css: buildDesignPatternCssForPage({
-            uiStyle: loaded.designProj.uiStyle,
-            tokensOverride: loaded.designProj.tokensOverride,
-          }),
-          enabled_plugins: loaded.tokensOverride?.enabledPlugins ?? [],
-          sandbox_mode:
-            loaded.artifacts.isCustomStyle &&
-            loaded.tokensOverride?.sandboxMode === "open_sandbox"
-              ? "open_sandbox"
-              : "standard",
-          sandbox_dependencies:
-            loaded.tokensOverride?.sandboxDependencies ?? null,
-        };
-      }
-    }
-
-    const rawAttachmentRows = await tx
-      .select({
-        id: projectAttachments.id,
-        filename: projectAttachments.filename,
-        kind: projectAttachments.kind,
-        mimeType: projectAttachments.mimeType,
-        sizeBytes: projectAttachments.sizeBytes,
-        createdAt: projectAttachments.createdAt,
-      })
-      .from(projectAttachments)
-      .where(eq(projectAttachments.projectId, projectId));
-    rawAttachmentRows.sort(
-      (a, b) =>
-        new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime(),
-    );
-    const projectAttachmentMetas = rawAttachmentRows.map((r) => ({
-      id: r.id,
-      filename: r.filename,
-      kind: r.kind,
-      mimeType: r.mimeType,
-      sizeBytes: r.sizeBytes,
-    }));
-
-    let featureBoundaries: {
-      feature_key: string;
-      constraints: string[];
-      non_goals: string[];
-    } | null = null;
-    if (!isSystemFoundationFeatureKey(claimedRow.feature_key)) {
-      const featureBoundaryMap = await loadFeatureBoundariesMapTx(tx, projectId);
-      const matched = featureBoundaryMap.get(claimedRow.feature_key);
-      if (
-        matched &&
-        (matched.constraints.length > 0 || matched.nonGoals.length > 0)
-      ) {
-        featureBoundaries = {
-          feature_key: claimedRow.feature_key,
-          constraints: matched.constraints,
-          non_goals: matched.nonGoals,
-        };
-      }
-    }
-
     return {
       ok: true as const,
       project: {
@@ -836,54 +583,375 @@ export async function claimNextTaskTx(userId: string, projectId: string) {
         updatedAt: now,
       },
       task: updatedTask,
-      isFirstTask,
       claimedMeta: {
+        key: claimedRow.key,
         featureKey: claimedRow.feature_key,
         title: claimedRow.title,
         description: claimedRow.description,
-      },
-      context: {
-        techStack: prdMap.get("tech_stack") ?? "",
-        requirements: (prdMap.get("requirements") ?? "").slice(0, 2000),
-        coreFeaturesExcerpt: (prdMap.get("core_features") ?? "").slice(0, 2000),
-        architectureExcerpt: (prdMap.get("architecture") ?? "").slice(0, 2000),
-        databaseSchemaExcerpt: (prdMap.get("database_schema") ?? "").slice(
-          0,
-          2000,
-        ),
-        templateRepoUrl,
-        design: designContext,
-        designFoundation: designFoundationContext,
-        deletedDesignPageWarning,
-        projectAttachments: projectAttachmentMetas,
-        featureBoundaries,
-        authContract: null as ReturnType<typeof buildTaskAuthContract> | null,
+        designPageKey: claimedRow.design_page_key,
+        attempts: updatedTask.attempts ?? claimedRow.attempts + 1,
       },
     };
   });
 
-  if (!txResult.ok || !txResult.task) {
+  if (!txResult.ok) {
     return txResult;
   }
+  if (!("task" in txResult) || !txResult.task) {
+    return {
+      ok: true as const,
+      project: txResult.project,
+      task: null,
+      reason: txResult.reason,
+      waitingPages: txResult.waitingPages,
+    };
+  }
 
-  const authPolicy = await resolveProjectAuthPolicyFromProject(txResult.project);
+  const db = getDb();
+  const claimedProject = txResult.project;
+  const claimedMeta = txResult.claimedMeta;
+
+  let designContext:
+    | {
+        platform: string;
+        ui_style: string;
+        ui_style_name: string;
+        is_custom_style: boolean;
+        effect_level: DesignEffectLevel;
+        design_read: string | null;
+        custom_palette: DesignCustomPalette | null;
+        reference_count: number;
+        references_meta: Array<{
+          filename: string;
+          kind: DesignReferenceKind;
+          mime_type: string;
+        }>;
+        kit_css_resource_uri: string | null;
+        craft_checklist: string[];
+        guide_resource_uris: ReturnType<typeof listCraftGuideResourceUris>;
+        typography: { display: string; body: string; mono: string };
+        shared_css: string | null;
+        design_md: string;
+        css_variables: string;
+        motion_stack: DesignTaskMotionContract;
+        pattern_css: string | null;
+        enabled_plugins: string[];
+        sandbox_mode: "standard" | "open_sandbox";
+        sandbox_dependencies: Record<string, string> | null;
+        page: {
+          key: string;
+          title: string;
+          route: string;
+          surface_mode: DesignSurfaceMode;
+          craft_score: DesignCraftScoreSummary | null;
+          sections: string[];
+          states: string[];
+          version: number;
+          has_sandbox_code: boolean;
+          sandbox_code?: string;
+          sandbox_code_omitted?: boolean;
+          html?: string;
+          html_omitted?: boolean;
+        };
+      }
+    | undefined;
+  let deletedDesignPageWarning = false;
+
+  if (claimedMeta.designPageKey) {
+    const loaded = await loadDesignArtifactsForClaim({
+      db,
+      projectId,
+      projectTitle: claimedProject.title,
+      targetPageKey: claimedMeta.designPageKey,
+    });
+    const matchedPage =
+      loaded && !loaded.missingFoundation
+        ? loaded.allDesignPages.find(
+            (p) => p.key === claimedMeta.designPageKey,
+          )
+        : undefined;
+
+    if (!loaded) {
+      deletedDesignPageWarning = true;
+    } else if (loaded.missingFoundation) {
+      // Keep warning false if foundation record itself failed to resolve
+    } else if (!matchedPage) {
+      deletedDesignPageWarning = true;
+    } else {
+      const effectivePagePlatform = resolveDesignPagePlatform(
+        matchedPage.platform,
+        loaded.designProj.platform,
+      );
+      const rawHtml = matchedPage.html ?? "";
+      const htmlBytes = Buffer.byteLength(rawHtml, "utf8");
+      const omitHtml = htmlBytes > 40_960;
+      const rawSandboxCode = matchedPage.sandboxCode ?? null;
+      const sandboxBytes = rawSandboxCode
+        ? Buffer.byteLength(rawSandboxCode, "utf8")
+        : 0;
+      const omitSandbox = sandboxBytes > 40_960;
+      const craftHandoff = buildTaskCraftHandoff({
+        uiStyle: loaded.designProj.uiStyle,
+        tokensOverride: loaded.tokensOverride,
+        page: {
+          key: matchedPage.key,
+          title: matchedPage.title,
+          route: matchedPage.route,
+          purpose: matchedPage.purpose,
+          lint: matchedPage.lint ?? null,
+        },
+        language: claimedProject.language,
+      });
+      designContext = {
+        platform: effectivePagePlatform,
+        ui_style: loaded.designProj.uiStyle,
+        ui_style_name: formatDesignUiStyleDisplayName(
+          loaded.designProj.uiStyle,
+        ),
+        is_custom_style: loaded.artifacts.isCustomStyle,
+        effect_level: loaded.artifacts.effectLevel,
+        design_read: craftHandoff.design_read,
+        custom_palette: loaded.tokensOverride?.customPalette ?? null,
+        reference_count: loaded.refRows.length,
+        references_meta: loaded.refRows.map((r) => ({
+          filename: r.filename,
+          kind: r.kind,
+          mime_type: r.mimeType,
+        })),
+        kit_css_resource_uri: loaded.kitCssResourceUri,
+        craft_checklist: craftHandoff.craft_checklist,
+        guide_resource_uris: craftHandoff.guide_resource_uris,
+        typography: loaded.typography,
+        shared_css: loaded.tokensOverride?.sharedCss ?? null,
+        design_md: loaded.artifacts.designMd,
+        css_variables: loaded.artifacts.cssVariables,
+        motion_stack: loaded.motionStack,
+        pattern_css: buildDesignPatternCssForPage({
+          uiStyle: loaded.designProj.uiStyle,
+          tokensOverride: loaded.designProj.tokensOverride,
+          pageKey: matchedPage.key,
+        }),
+        enabled_plugins: loaded.tokensOverride?.enabledPlugins ?? [],
+        sandbox_mode:
+          loaded.artifacts.isCustomStyle &&
+          loaded.tokensOverride?.sandboxMode === "open_sandbox"
+            ? "open_sandbox"
+            : "standard",
+        sandbox_dependencies:
+          loaded.tokensOverride?.sandboxDependencies ?? null,
+        page: {
+          key: matchedPage.key,
+          title: matchedPage.title,
+          route: matchedPage.route,
+          surface_mode: craftHandoff.surface_mode,
+          craft_score: craftHandoff.craft_score,
+          sections: matchedPage.sections,
+          states: matchedPage.states,
+          version: matchedPage.version,
+          has_sandbox_code: Boolean(rawSandboxCode),
+          ...(rawSandboxCode
+            ? omitSandbox
+              ? { sandbox_code_omitted: true }
+              : { sandbox_code: rawSandboxCode }
+            : {}),
+          ...(omitHtml ? { html_omitted: true } : { html: rawHtml }),
+        },
+      };
+    }
+  }
+
+  const prdRows = await db
+    .select({ section: prdSections.section, content: prdSections.content })
+    .from(prdSections)
+    .where(eq(prdSections.projectId, projectId));
+  const prdMap = new Map(prdRows.map((r) => [r.section, r.content]));
+
+  let templateRepoUrl: string | undefined;
+  if (claimedProject.templateSlug) {
+    const [tpl] = await db
+      .select({ repoUrl: templates.repoUrl })
+      .from(templates)
+      .where(
+        and(
+          eq(templates.slug, claimedProject.templateSlug),
+          eq(templates.active, true),
+        ),
+      )
+      .limit(1);
+    templateRepoUrl =
+      tpl?.repoUrl ??
+      DEFAULT_STARTER_TEMPLATES.find((t) => t.slug === claimedProject.templateSlug)
+        ?.repoUrl;
+  }
+
+  const [progressCounts] = await db
+    .select({
+      totalDone: sql<number>`count(*) filter (where ${tasks.status} = 'done')`,
+      totalInProgress: sql<number>`count(*) filter (where ${tasks.status} = 'in_progress')`,
+    })
+    .from(tasks)
+    .where(eq(tasks.projectId, projectId));
+
+  const isFirstTask =
+    Number(progressCounts?.totalDone ?? 0) === 0 &&
+    Number(progressCounts?.totalInProgress ?? 0) <= 1 &&
+    claimedMeta.attempts === 1;
+
+  let designFoundationContext:
+    | {
+        platform: string;
+        ui_style: string;
+        ui_style_name: string;
+        is_custom_style: boolean;
+        effect_level: DesignEffectLevel;
+        design_read: string | null;
+        custom_palette: DesignCustomPalette | null;
+        reference_count: number;
+        references_meta: Array<{
+          filename: string;
+          kind: DesignReferenceKind;
+          mime_type: string;
+        }>;
+        kit_css_resource_uri: string | null;
+        guide_resource_uris: ReturnType<typeof listCraftGuideResourceUris>;
+        typography: { display: string; body: string; mono: string };
+        css_variables: string;
+        shared_css: string | null;
+        design_md: string;
+        motion_stack: DesignTaskMotionContract;
+        pattern_css: string | null;
+        enabled_plugins: string[];
+        sandbox_mode: "standard" | "open_sandbox";
+        sandbox_dependencies: Record<string, string> | null;
+      }
+    | undefined;
+
+  if (
+    !claimedMeta.designPageKey &&
+    isThemeOrFoundationTask({
+      key: claimedMeta.key,
+      featureKey: claimedMeta.featureKey,
+      title: claimedMeta.title,
+      description: claimedMeta.description,
+      isFirstTask,
+    })
+  ) {
+    const loaded = await loadDesignArtifactsForClaim({
+      db,
+      projectId,
+      projectTitle: claimedProject.title,
+    });
+    if (loaded && !loaded.missingFoundation) {
+      designFoundationContext = {
+        platform: loaded.designProj.platform,
+        ui_style: loaded.designProj.uiStyle,
+        ui_style_name: formatDesignUiStyleDisplayName(
+          loaded.designProj.uiStyle,
+        ),
+        is_custom_style: loaded.artifacts.isCustomStyle,
+        effect_level: loaded.artifacts.effectLevel,
+        design_read: loaded.tokensOverride?.designRead ?? null,
+        custom_palette: loaded.tokensOverride?.customPalette ?? null,
+        reference_count: loaded.refRows.length,
+        references_meta: loaded.refRows.map((r) => ({
+          filename: r.filename,
+          kind: r.kind,
+          mime_type: r.mimeType,
+        })),
+        kit_css_resource_uri: loaded.kitCssResourceUri,
+        guide_resource_uris: loaded.guideResourceUris,
+        typography: loaded.typography,
+        css_variables: loaded.artifacts.cssVariables,
+        shared_css: loaded.tokensOverride?.sharedCss ?? null,
+        design_md: loaded.artifacts.designMd,
+        motion_stack: loaded.motionStack,
+        pattern_css: buildDesignPatternCssForPage({
+          uiStyle: loaded.designProj.uiStyle,
+          tokensOverride: loaded.designProj.tokensOverride,
+        }),
+        enabled_plugins: loaded.tokensOverride?.enabledPlugins ?? [],
+        sandbox_mode:
+          loaded.artifacts.isCustomStyle &&
+          loaded.tokensOverride?.sandboxMode === "open_sandbox"
+            ? "open_sandbox"
+            : "standard",
+        sandbox_dependencies:
+          loaded.tokensOverride?.sandboxDependencies ?? null,
+      };
+    }
+  }
+
+  const rawAttachmentRows = await db
+    .select({
+      id: projectAttachments.id,
+      filename: projectAttachments.filename,
+      kind: projectAttachments.kind,
+      mimeType: projectAttachments.mimeType,
+      sizeBytes: projectAttachments.sizeBytes,
+      createdAt: projectAttachments.createdAt,
+    })
+    .from(projectAttachments)
+    .where(eq(projectAttachments.projectId, projectId));
+  rawAttachmentRows.sort(
+    (a, b) =>
+      new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime(),
+  );
+  const projectAttachmentMetas = rawAttachmentRows.map((r) => ({
+    id: r.id,
+    filename: r.filename,
+    kind: r.kind,
+    mimeType: r.mimeType,
+    sizeBytes: r.sizeBytes,
+  }));
+
+  let featureBoundaries: {
+    feature_key: string;
+    constraints: string[];
+    non_goals: string[];
+  } | null = null;
+  if (!isSystemFoundationFeatureKey(claimedMeta.featureKey)) {
+    const featureBoundaryMap = await loadFeatureBoundariesMapTx(db, projectId);
+    const matched = featureBoundaryMap.get(claimedMeta.featureKey);
+    if (
+      matched &&
+      (matched.constraints.length > 0 || matched.nonGoals.length > 0)
+    ) {
+      featureBoundaries = {
+        feature_key: claimedMeta.featureKey,
+        constraints: matched.constraints,
+        non_goals: matched.nonGoals,
+      };
+    }
+  }
+
+  const authPolicy = await resolveProjectAuthPolicyFromProject(claimedProject);
   const authContract =
     authPolicy.enforced &&
     isAuthRelatedTask({
-      featureKey: txResult.claimedMeta.featureKey,
-      title: txResult.claimedMeta.title,
-      description: txResult.claimedMeta.description,
+      featureKey: claimedMeta.featureKey,
+      title: claimedMeta.title,
+      description: claimedMeta.description,
     })
       ? buildTaskAuthContract(authPolicy)
       : null;
 
   return {
     ok: true as const,
-    project: txResult.project,
+    project: claimedProject,
     task: txResult.task,
-    isFirstTask: txResult.isFirstTask,
+    isFirstTask,
     context: {
-      ...txResult.context,
+      techStack: prdMap.get("tech_stack") ?? "",
+      requirements: (prdMap.get("requirements") ?? "").slice(0, 2000),
+      coreFeaturesExcerpt: (prdMap.get("core_features") ?? "").slice(0, 2000),
+      architectureExcerpt: (prdMap.get("architecture") ?? "").slice(0, 2000),
+      databaseSchemaExcerpt: (prdMap.get("database_schema") ?? "").slice(0, 2000),
+      templateRepoUrl,
+      design: designContext,
+      designFoundation: designFoundationContext,
+      deletedDesignPageWarning,
+      projectAttachments: projectAttachmentMetas,
+      featureBoundaries,
       authContract,
     },
   };
@@ -939,7 +1007,7 @@ export async function completeTaskTx(params: {
       };
     }
 
-    let nextDesignStale = false;
+    let nextDesignStale = Boolean(existingTask.design_stale);
     if (existingTask.design_page_key) {
       const [linkedPage] = await tx
         .select({ version: designPages.version })
@@ -987,6 +1055,7 @@ export async function completeTaskTx(params: {
       params.projectId,
       project.stage,
       now,
+      { executionApproved: Boolean(project.executionApprovedAt) },
     );
 
     await recordEventInTx(tx, params.projectId, "task.completed", {

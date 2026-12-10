@@ -121,16 +121,65 @@ export function KanbanBoard({
     };
   }, []);
 
+  const [pendingMutatingCounts, setPendingMutatingCounts] = useState<
+    Map<string, number>
+  >(() => new Map());
+  const [pendingDeletedKeys, setPendingDeletedKeys] = useState<Set<string>>(
+    () => new Set(),
+  );
+
+  function markMutatingKeys(keys: readonly string[]) {
+    setPendingMutatingCounts((prev) => {
+      const next = new Map(prev);
+      for (const k of keys) {
+        next.set(k, (next.get(k) ?? 0) + 1);
+      }
+      return next;
+    });
+  }
+
+  function unmarkMutatingKeys(keys: readonly string[]) {
+    setPendingMutatingCounts((prev) => {
+      const next = new Map(prev);
+      for (const k of keys) {
+        const count = next.get(k) ?? 0;
+        if (count <= 1) next.delete(k);
+        else next.set(k, count - 1);
+      }
+      return next;
+    });
+  }
+
+  function markDeletedKeys(keys: readonly string[]) {
+    setPendingDeletedKeys((prev) => {
+      const next = new Set(prev);
+      for (const k of keys) next.add(k);
+      return next;
+    });
+  }
+
+  function unmarkDeletedKeys(keys: readonly string[]) {
+    setPendingDeletedKeys((prev) => {
+      const next = new Set(prev);
+      for (const k of keys) next.delete(k);
+      return next;
+    });
+  }
+
   if (initialTasks !== prevInitialTasks) {
     setPrevInitialTasks(initialTasks);
     const reconciled = reconcileTasksOnRefresh(
       tasks,
       initialTasks,
       detailTask?.key ?? null,
+      {
+        mutatingKeys: new Set(pendingMutatingCounts.keys()),
+        deletedKeys: pendingDeletedKeys,
+      },
     );
     setTasks(reconciled.tasks);
     setDetailTask(reconciled.detailTask);
-    setSelectedKeys(reconcileSelectedKeys(selectedKeys, initialTasks));
+    setSelectedKeys(reconcileSelectedKeys(selectedKeys, reconciled.tasks));
   }
 
   const sensors = useSensors(
@@ -140,8 +189,13 @@ export function KanbanBoard({
   const { isDisconnected, connectionState, retryNow } = useProjectEvents(projectId, {
     initialStage,
     initialLatestEventId,
-    onNewEvents: () => {
-      router.refresh();
+    onNewEvents: (data) => {
+      const hasRelevantEvent =
+        data.stageChanged ||
+        data.events.some((ev) => !ev.type.startsWith("design."));
+      if (hasRelevantEvent) {
+        router.refresh();
+      }
     },
   });
 
@@ -277,6 +331,22 @@ export function KanbanBoard({
         ? { designStale: patch.design_stale }
         : {}),
     };
+    const revertTaskFields = (target: KanbanTaskItem) => {
+      if (!prevTask || target.key !== key) return target;
+      const reverted = { ...target };
+      if (patch.title !== undefined) reverted.title = prevTask.title;
+      if (patch.description !== undefined) reverted.description = prevTask.description;
+      if (patch.status !== undefined) reverted.status = prevTask.status;
+      if (patch.phase !== undefined) reverted.phase = prevTask.phase;
+      if (patch.priority !== undefined) reverted.priority = prevTask.priority;
+      if (patch.depends_on !== undefined) reverted.dependsOn = prevTask.dependsOn;
+      if (patch.out_of_scope !== undefined) reverted.outOfScope = prevTask.outOfScope;
+      if (patch.design_page_key !== undefined) reverted.designPageKey = prevTask.designPageKey;
+      if (patch.design_stale !== undefined) reverted.designStale = prevTask.designStale;
+      return reverted;
+    };
+
+    markMutatingKeys([key]);
     setTasks((prev) =>
       prev.map((t) => (t.key === key ? { ...t, ...localPatch } : t)),
     );
@@ -292,7 +362,7 @@ export function KanbanBoard({
       );
       if (!res.ok) {
         if (prevTask) {
-          setTasks((prev) => prev.map((t) => (t.key === key ? prevTask : t)));
+          setTasks((prev) => prev.map(revertTaskFields));
         }
         setActionError(
           res.status === 401
@@ -354,7 +424,7 @@ export function KanbanBoard({
       return true;
     } catch (err) {
       if (prevTask) {
-        setTasks((prev) => prev.map((t) => (t.key === key ? prevTask : t)));
+        setTasks((prev) => prev.map(revertTaskFields));
       }
       setActionError(
         err instanceof AppFetchError && err.kind === "timeout"
@@ -362,6 +432,8 @@ export function KanbanBoard({
           : "Gagal terhubung ke server saat memperbarui task.",
       );
       return false;
+    } finally {
+      unmarkMutatingKeys([key]);
     }
   }
 
@@ -374,6 +446,7 @@ export function KanbanBoard({
     const prevStatusByKey = new Map(
       tasks.filter((t) => keySet.has(t.key)).map((t) => [t.key, t.status]),
     );
+    markMutatingKeys(keys);
     setTasks((prev) =>
       prev.map((t) => (keySet.has(t.key) ? { ...t, status } : t)),
     );
@@ -416,11 +489,14 @@ export function KanbanBoard({
           ? "Permintaan ke server melebihi batas waktu saat memperbarui task."
           : "Gagal terhubung ke server saat memperbarui task.",
       );
+    } finally {
+      unmarkMutatingKeys(keys);
     }
   }
 
   async function handleDeleteTask(key: string) {
     setActionError(null);
+    markDeletedKeys([key]);
     try {
       const res = await fetchAppApi(
         `/api/app/projects/${projectId}/tasks/${key}`,
@@ -452,6 +528,8 @@ export function KanbanBoard({
           ? "Permintaan ke server melebihi batas waktu saat menghapus task."
           : "Gagal terhubung ke server saat menghapus task.",
       );
+    } finally {
+      unmarkDeletedKeys([key]);
     }
   }
 
@@ -467,6 +545,7 @@ export function KanbanBoard({
     setActionError(null);
     const removedSet = new Set(keys);
     const removedTasks = tasks.filter((t) => removedSet.has(t.key));
+    markDeletedKeys(keys);
     setTasks((prev) => prev.filter((t) => !removedSet.has(t.key)));
     setSelectedKeys(new Set());
     if (detailTask && removedSet.has(detailTask.key)) {
@@ -508,6 +587,8 @@ export function KanbanBoard({
           ? "Permintaan ke server melebihi batas waktu saat menghapus task terpilih."
           : "Gagal terhubung ke server saat menghapus task terpilih.",
       );
+    } finally {
+      unmarkDeletedKeys(keys);
     }
   }
 

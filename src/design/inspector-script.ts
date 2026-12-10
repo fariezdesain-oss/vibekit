@@ -1006,7 +1006,7 @@ export function getFrameInspectorScript(): string {
     if (!el || typeof el.closest !== 'function') return false;
     return Boolean(
       el.closest(
-        '[data-vk-carousel-prev], [data-vk-carousel-next], [data-vk-carousel-dots], [data-vk-carousel-pause], [data-vk-filter-trigger], [data-vk-lightbox-trigger], [data-vk-lightbox], [data-vk-tabs] [role="tab"], [data-vk-accordion-trigger], [data-vk-chart] button, [data-vk-chart] [role="button"]'
+        '[data-vk-carousel-prev], [data-vk-carousel-next], [data-vk-carousel-dots], [data-vk-carousel-pause], [data-vk-filter-trigger], [data-vk-lightbox-trigger], [data-vk-lightbox], [data-vk-tabs] [role="tab"], [data-vk-tab], [data-vk-accordion-trigger], [data-vk-chart] button, [data-vk-chart] [role="button"]'
       )
     );
   }

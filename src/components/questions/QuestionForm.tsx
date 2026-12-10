@@ -108,6 +108,7 @@ export function QuestionForm({
   const [submitting, setSubmitting] = useState(false);
   const [submitError, setSubmitError] = useState<string | null>(null);
   const timersRef = useRef<Map<string, ReturnType<typeof setTimeout>>>(new Map());
+  const inFlightPromisesRef = useRef<Map<string, Promise<boolean>>>(new Map());
   const failedKeysRef = useRef<Set<string>>(new Set());
   const requestSeqRef = useRef<Map<string, number>>(new Map());
   const answersRef = useRef(answersMap);
@@ -124,8 +125,13 @@ export function QuestionForm({
   const { isDisconnected, connectionState, retryNow } = useProjectEvents(projectId, {
     initialStage,
     initialLatestEventId,
-    onNewEvents: () => {
-      router.refresh();
+    onNewEvents: (data) => {
+      const hasRelevantEvent =
+        data.stageChanged ||
+        data.events.some((ev) => !ev.type.startsWith("design."));
+      if (hasRelevantEvent) {
+        router.refresh();
+      }
     },
   });
 
@@ -161,36 +167,51 @@ export function QuestionForm({
       const seq = (requestSeqRef.current.get(key) ?? 0) + 1;
       requestSeqRef.current.set(key, seq);
       setSaveState("saving");
-      try {
-        const res = await fetchAppApi(
-          `/api/app/projects/${projectId}/answers`,
-          {
-            method: "PUT",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ key, value, skipped }),
-          },
-          DEFAULT_MUTATION_TIMEOUT_MS,
-        );
-        const isLatestForKey = requestSeqRef.current.get(key) === seq;
-        if (res.ok) {
-          if (isLatestForKey) {
-            failedKeysRef.current.delete(key);
-            setSaveState(failedKeysRef.current.size > 0 ? "error" : "saved");
+      const requestPromise = (async (): Promise<boolean> => {
+        try {
+          const res = await fetchAppApi(
+            `/api/app/projects/${projectId}/answers`,
+            {
+              method: "PUT",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({ key, value, skipped }),
+            },
+            DEFAULT_MUTATION_TIMEOUT_MS,
+          );
+          const isLatestForKey = requestSeqRef.current.get(key) === seq;
+          if (res.ok) {
+            if (isLatestForKey) {
+              failedKeysRef.current.delete(key);
+            }
+            return true;
           }
-          return true;
+          if (isLatestForKey) {
+            failedKeysRef.current.add(key);
+          }
+          return false;
+        } catch {
+          if (requestSeqRef.current.get(key) === seq) {
+            failedKeysRef.current.add(key);
+          }
+          return false;
+        } finally {
+          if (requestSeqRef.current.get(key) === seq) {
+            inFlightPromisesRef.current.delete(key);
+          }
+          if (failedKeysRef.current.size > 0) {
+            setSaveState("error");
+          } else if (
+            timersRef.current.size > 0 ||
+            inFlightPromisesRef.current.size > 0
+          ) {
+            setSaveState("saving");
+          } else {
+            setSaveState("saved");
+          }
         }
-        if (isLatestForKey) {
-          failedKeysRef.current.add(key);
-          setSaveState("error");
-        }
-        return false;
-      } catch {
-        if (requestSeqRef.current.get(key) === seq) {
-          failedKeysRef.current.add(key);
-          setSaveState("error");
-        }
-        return false;
-      }
+      })();
+      inFlightPromisesRef.current.set(key, requestPromise);
+      return requestPromise;
     },
     [projectId],
   );
@@ -426,7 +447,16 @@ export function QuestionForm({
         if (!ok) allSaved = false;
       }
 
-      if (!allSaved) {
+      if (inFlightPromisesRef.current.size > 0) {
+        const remainingResults = await Promise.all([
+          ...inFlightPromisesRef.current.values(),
+        ]);
+        if (remainingResults.some((ok) => !ok)) {
+          allSaved = false;
+        }
+      }
+
+      if (!allSaved || failedKeysRef.current.size > 0) {
         setSubmitError(
           "Sebagian jawaban gagal disimpan. Periksa koneksi lalu coba kirim ulang.",
         );

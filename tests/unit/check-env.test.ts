@@ -98,7 +98,7 @@ describe("inspectWorkspaceHealth", () => {
     expect(result.errors[0]).toContain("D:\\OLD\\VibeKit");
   });
 
-  it("reports ok=false when next cannot resolve @swc/helpers/_/_interop_require_default", () => {
+  it("reports ok=false when next cannot resolve react/package.json", () => {
     const projectRoot = "C:\\MY PROJECT\\VibeKit";
     const result = inspectWorkspaceHealth({
       projectRoot,
@@ -108,7 +108,7 @@ describe("inspectWorkspaceHealth", () => {
         '@SET "NODE_PATH=C:\\MY PROJECT\\VibeKit\\node_modules\\.pnpm\\next@16.4.6\\node_modules"',
       resolveFromNext: () => {
         const error = new Error(
-          "Cannot find module '@swc/helpers/_/_interop_require_default'"
+          "Cannot find module 'react/package.json'"
         );
         throw error;
       },
@@ -116,7 +116,7 @@ describe("inspectWorkspaceHealth", () => {
 
     expect(result.ok).toBe(false);
     expect(result.errors).toHaveLength(1);
-    expect(result.errors[0]).toContain("@swc/helpers");
+    expect(result.errors[0]).toContain("react/package.json");
     expect(result.errors[0]).toContain("pnpm install");
   });
 

@@ -932,4 +932,131 @@ describe("P1-1 / P1-2 / P1-3: OAuth 2.1 reuse detection, resource validation, co
       vi.doUnmock("@/db/client");
     }
   });
+
+  it("POST /api/oauth/authorize/decision consumes consent_token once and rejects replay", async () => {
+    vi.resetModules();
+    const { createOAuthConsentToken } = await import("@/core/oauth");
+    const requireSessionMock = vi.fn().mockResolvedValue({
+      user: { id: "u-replay-1", email: "u@example.com" },
+    });
+    vi.doMock("@/lib/auth", () => ({
+      requireSession: requireSessionMock,
+    }));
+    vi.doMock("@/db/repositories/oauth-repo", () => ({
+      resolveOAuthClient: vi.fn().mockResolvedValue({
+        clientId: "vkcl_pub_replay",
+        clientName: "Claude",
+        redirectUris: ["https://claude.ai/api/mcp/auth_callback"],
+        grantTypes: ["authorization_code", "refresh_token"],
+        tokenEndpointAuthMethod: "none",
+      }),
+      createAuthorizationCode: vi.fn().mockResolvedValue({ code: "vkc_once_1" }),
+    }));
+
+    try {
+      const consentToken = createOAuthConsentToken({
+        userId: "u-replay-1",
+        clientId: "vkcl_pub_replay",
+        redirectUri: "https://claude.ai/api/mcp/auth_callback",
+        codeChallenge: "E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM",
+        scopes: ["vibekit"],
+        resource: null,
+        state: "st-1",
+      });
+
+      const { POST } = await import("@/app/api/oauth/authorize/decision/route");
+      const makeReq = (decision: "approve" | "deny") =>
+        new Request("https://vibekit.app/api/oauth/authorize/decision", {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            Origin: "https://vibekit.app",
+          },
+          body: JSON.stringify({
+            decision,
+            consent_token: consentToken,
+            client_id: "vkcl_pub_replay",
+            redirect_uri: "https://claude.ai/api/mcp/auth_callback",
+            code_challenge: "E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM",
+            code_challenge_method: "S256",
+            scopes: ["vibekit"],
+            state: "st-1",
+          }),
+        });
+
+      const firstRes = await POST(makeReq("deny"));
+      expect(firstRes.status).toBe(200);
+
+      const replayRes = await POST(makeReq("approve"));
+      expect(replayRes.status).toBe(403);
+    } finally {
+      vi.doUnmock("@/lib/auth");
+      vi.doUnmock("@/db/repositories/oauth-repo");
+    }
+  });
+
+  it("revokeOAuthTokenByValue rejects public client supplying clientSecret or non-none authMethodUsed", async () => {
+    vi.resetModules();
+    const { oauthClients } = await import("@/db/schema");
+    const updateSpy = vi.fn();
+
+    vi.doMock("@/db/client", () => {
+      const dbMock = {
+        select: () => ({
+          from: (table: unknown) => ({
+            where: () => ({
+              limit: async () =>
+                table === oauthClients
+                  ? [
+                      {
+                        id: "c-pub",
+                        clientId: "vkcl_pub_1",
+                        registrationType: "dcr",
+                        clientName: "Public MCP",
+                        clientSecretHash: null,
+                        redirectUris: ["https://claude.ai/api/mcp/auth_callback"],
+                        grantTypes: ["authorization_code", "refresh_token"],
+                        tokenEndpointAuthMethod: "none",
+                        metadataFetchedAt: null,
+                        createdAt: new Date(),
+                      },
+                    ]
+                  : [],
+            }),
+          }),
+        }),
+        update: () => {
+          updateSpy();
+          return { set: () => ({ where: async () => [] }) };
+        },
+      };
+      return {
+        getDb: () => dbMock,
+        withTransaction: async (fn: (tx: unknown) => Promise<unknown>) => fn(dbMock),
+      };
+    });
+
+    try {
+      const { revokeOAuthTokenByValue } = await import(
+        "@/db/repositories/oauth/connections"
+      );
+      const bogusSecret = await revokeOAuthTokenByValue({
+        token: "vko_any_token_value",
+        clientId: "vkcl_pub_1",
+        clientSecret: "bogus_secret",
+        authMethodUsed: "post",
+      });
+      expect(bogusSecret).toEqual({ ok: false, error: "invalid_client" });
+
+      const bogusBasic = await revokeOAuthTokenByValue({
+        token: "vko_any_token_value",
+        clientId: "vkcl_pub_1",
+        authMethodUsed: "basic",
+      });
+      expect(bogusBasic).toEqual({ ok: false, error: "invalid_client" });
+      expect(updateSpy).not.toHaveBeenCalled();
+    } finally {
+      vi.doUnmock("@/db/client");
+    }
+  });
 });

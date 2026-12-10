@@ -6,6 +6,7 @@ import {
 import { getProjectForUser } from "@/db/repositories/projects-repo";
 import { apiError, isValidUuid } from "@/lib/api-response";
 import { requireSession } from "@/lib/auth";
+import { buildRateLimitHeaders, checkRateLimit } from "@/lib/ratelimit";
 
 export async function GET(
   request: Request,
@@ -14,6 +15,29 @@ export async function GET(
   const session = await requireSession();
   if (!session) {
     return apiError("UNAUTHORIZED", "Silakan masuk terlebih dahulu.", 401);
+  }
+
+  const rate = await checkRateLimit(`project-events:${session.user.id}`, {
+    limit: 120,
+    window: "1 m",
+    prefix: "vibekit:events",
+  });
+  if (!rate.allowed) {
+    return NextResponse.json(
+      {
+        error: {
+          code: "RATE_LIMITED",
+          message: "Terlalu banyak permintaan polling event. Tunggu sebentar lalu coba lagi.",
+        },
+      },
+      {
+        status: 429,
+        headers: {
+          "Cache-Control": "private, no-store",
+          ...buildRateLimitHeaders(rate.resetAt),
+        },
+      },
+    );
   }
 
   const { id } = await context.params;

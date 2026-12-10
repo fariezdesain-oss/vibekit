@@ -55,7 +55,6 @@
         flex-wrap: wrap;
         gap: 10px;
       }
-      button,
       a {
         min-height: 44px;
         padding: 0 16px;
@@ -67,21 +66,18 @@
         display: inline-flex;
         align-items: center;
         justify-content: center;
+        border: 1px solid #232c47;
+        background-color: #19223c;
+        color: #e6eaf5;
       }
-      button {
+      a.btn-primary {
         border: 0;
         background-color: #22d3a6;
         color: #06211a;
       }
-      button:focus-visible,
       a:focus-visible {
         outline: 2px solid #22d3a6;
         outline-offset: 2px;
-      }
-      a {
-        border: 1px solid #232c47;
-        background-color: #19223c;
-        color: #e6eaf5;
       }
     </style>
   </head>
@@ -100,7 +96,7 @@
         VibeKit membutuhkan koneksi jaringan untuk menyinkronkan proyek, PRD, dan status agent MCP. Pastikan jaringan Anda kembali aktif lalu muat ulang halaman.
       </p>
       <div class="actions">
-        <button type="button" onclick="window.location.reload()">Coba Lagi</button>
+        <a href="" class="btn-primary">Coba Lagi</a>
         <a href="/">Buka Beranda</a>
       </div>
     </main>

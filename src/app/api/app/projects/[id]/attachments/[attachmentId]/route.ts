@@ -6,7 +6,7 @@ import {
 } from "@/db/repositories/project-attachments-repo";
 import { apiError, isValidUuid } from "@/lib/api-response";
 import { requireSession } from "@/lib/auth";
-import { verifySameOriginMutation } from "@/lib/csrf";
+import { guardUuidMutation } from "@/lib/mutation-guard";
 
 export const runtime = "nodejs";
 
@@ -61,27 +61,26 @@ export async function DELETE(
   request: Request,
   context: { params: Promise<{ id: string; attachmentId: string }> },
 ) {
-  if (!verifySameOriginMutation(request.headers, request)) {
-    return apiError(
-      "FORBIDDEN",
-      "Permintaan penghapusan dari origin lain ditolak.",
-      403,
-    );
+  const guard = await guardUuidMutation(request, context, {
+    keyPrefix: "project-attachment-delete",
+    limit: 30,
+    prefix: "vibekit:project:attachments:delete",
+    rateLimitMessage:
+      "Terlalu banyak permintaan penghapusan lampiran. Tunggu sebentar lalu coba lagi.",
+    invalidIdMessage: "Parameter ID tidak valid.",
+  });
+  if (!guard.ok) {
+    return guard.response;
   }
 
-  const session = await requireSession({ disableCookieCache: true });
-  if (!session) {
-    return apiError("UNAUTHORIZED", "Silakan masuk terlebih dahulu.", 401);
-  }
-
-  const { id, attachmentId } = await context.params;
-  if (!isValidUuid(id) || !isValidUuid(attachmentId)) {
+  const { attachmentId } = await context.params;
+  if (!isValidUuid(attachmentId)) {
     return apiError("VALIDATION_FAILED", "Parameter ID tidak valid.", 400);
   }
 
   const deleted = await deleteProjectAttachmentTx(
-    session.user.id,
-    id,
+    guard.userId,
+    guard.id,
     attachmentId,
   );
   if (!deleted) {

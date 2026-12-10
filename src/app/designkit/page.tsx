@@ -25,7 +25,7 @@ export default async function DesignKitHomePage() {
   const items = await listUserDesignProjects(session.user.id);
 
   return (
-    <div className="min-h-screen flex flex-col bg-background pb-[calc(4.5rem+env(safe-area-inset-bottom))] md:pb-0">
+    <div className="flex flex-1 flex-col">
       <MobileNavProjectSync projectIds={items.map((item) => item.project.id)} />
       <DesignHeader />
       <main className="mx-auto flex w-full max-w-5xl flex-1 flex-col gap-3.5 sm:gap-6 px-3 py-4 sm:px-4 sm:py-6">

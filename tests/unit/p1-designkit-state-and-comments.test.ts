@@ -346,9 +346,15 @@ describe("P1-11 / P1-12: DesignKit state transitions, row locking, and comment l
       },
     }));
     mockInsert.mockImplementation((table: unknown) => ({
-      values: (values: Record<string, unknown>) => {
+      values: (
+        values: Record<string, unknown> | Array<Record<string, unknown>>,
+      ) => {
         if (table === designComments) {
-          insertedComments.push(values);
+          if (Array.isArray(values)) {
+            insertedComments.push(...values);
+          } else {
+            insertedComments.push(values);
+          }
         }
         return {
           returning: async () => [{ id: "row-1" }],

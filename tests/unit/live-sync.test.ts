@@ -122,6 +122,30 @@ describe("Live polling client state reconciliation", () => {
     expect(openDeleted.detailTask).toBeNull();
   });
 
+  it("preserves in-flight optimistic task updates and excludes in-flight deleted tasks during refresh", () => {
+    const current = [
+      makeTask("T-001", "done"),
+      makeTask("T-002", "todo"),
+      makeTask("T-003", "in_progress"),
+    ];
+    const incoming = [
+      makeTask("T-001", "todo"),
+      makeTask("T-002", "todo"),
+      makeTask("T-003", "in_progress"),
+    ];
+
+    const reconciled = reconcileTasksOnRefresh(current, incoming, "T-001", {
+      mutatingKeys: new Set(["T-001"]),
+      deletedKeys: new Set(["T-002"]),
+    });
+
+    expect(reconciled.tasks.map((t) => `${t.key}:${t.status}`)).toEqual([
+      "T-001:done",
+      "T-003:in_progress",
+    ]);
+    expect(reconciled.detailTask?.status).toBe("done");
+  });
+
   it("prunes selectedKeys that no longer exist in refreshed tasks", () => {
     const selected = new Set(["T-001", "T-999"]);
     const nextSelected = reconcileSelectedKeys(selected, [makeTask("T-001")]);

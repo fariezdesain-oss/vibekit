@@ -80,7 +80,8 @@ export async function saveQuestionsTx(
   items: QuestionItemInput[],
   metadata?: ProjectMetadataBackfillInput,
 ) {
-  return withTransaction(async (tx) => {
+  try {
+    return await withTransaction(async (tx) => {
     const [project] = await awaitForUpdate(
       tx
         .select()
@@ -97,14 +98,25 @@ export async function saveQuestionsTx(
       .select({
         id: questions.id,
         answerId: answers.id,
+        answerValue: answers.value,
+        answerSkipped: answers.skipped,
       })
       .from(questions)
       .leftJoin(answers, eq(answers.questionId, questions.id))
       .where(eq(questions.projectId, projectId));
 
-    const answeredCount = existingQuestions.filter(
-      (q) => q.answerId !== null,
-    ).length;
+    const answeredCount = existingQuestions.filter((q) => {
+      if (q.answerId === null) return false;
+      if (q.answerSkipped) return true;
+      if (q.answerValue === null || q.answerValue === undefined) return false;
+      if (typeof q.answerValue === "string") {
+        return q.answerValue.trim().length > 0;
+      }
+      if (Array.isArray(q.answerValue)) {
+        return q.answerValue.some((item) => String(item).trim().length > 0);
+      }
+      return false;
+    }).length;
 
     if (!canOverwriteQuestions(answeredCount, project.answersSubmittedAt)) {
       return { ok: false as const, code: "CONFLICT" as const };
@@ -112,29 +124,21 @@ export async function saveQuestionsTx(
 
     await tx.delete(questions).where(eq(questions.projectId, projectId));
 
-    let inserted;
-    try {
-      inserted = await tx
-        .insert(questions)
-        .values(
-          items.map((item, idx) => ({
-            projectId,
-            key: item.key,
-            position: idx,
-            text: item.text,
-            type: item.type,
-            options: item.options ?? null,
-            allowOther: item.allow_other ?? true,
-            maxSelect: item.max_select ?? null,
-          })),
-        )
-        .returning();
-    } catch (err) {
-      if (isPgUniqueViolation(err)) {
-        return { ok: false as const, code: "CONFLICT" as const };
-      }
-      throw err;
-    }
+    const inserted = await tx
+      .insert(questions)
+      .values(
+        items.map((item, idx) => ({
+          projectId,
+          key: item.key,
+          position: idx,
+          text: item.text,
+          type: item.type,
+          options: item.options ?? null,
+          allowOther: item.allow_other ?? true,
+          maxSelect: item.max_select ?? null,
+        })),
+      )
+      .returning();
 
     const nextStage = project.stage === "idea" ? "questions" : project.stage;
     const backfill = metadata
@@ -175,7 +179,13 @@ export async function saveQuestionsTx(
       questions: inserted,
       metadataBackfilled: backfill.filledFields,
     };
-  });
+    });
+  } catch (err) {
+    if (isPgUniqueViolation(err)) {
+      return { ok: false as const, code: "CONFLICT" as const };
+    }
+    throw err;
+  }
 }
 
 function validateAnswerAgainstQuestion(

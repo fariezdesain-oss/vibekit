@@ -4,23 +4,25 @@ import {
   resolveOrUpdateDesignCommentTx,
 } from "@/db/repositories/design-comments-repo";
 import { apiError, isValidUuid, parseJsonBody } from "@/lib/api-response";
-import { requireSession } from "@/lib/auth";
-import { verifySameOriginMutation } from "@/lib/csrf";
+import { guardUuidMutation } from "@/lib/mutation-guard";
 import { updateDesignCommentSchema } from "@/lib/schemas/design";
 
 export async function PATCH(
   request: Request,
   context: { params: Promise<{ id: string; cid: string }> },
 ) {
-  if (!verifySameOriginMutation(request.headers, request)) {
-    return apiError("FORBIDDEN", "Permintaan dari origin lain ditolak.", 403);
-  }
+  const guard = await guardUuidMutation(request, context, {
+    keyPrefix: "designkit-comment-update",
+    limit: 60,
+    prefix: "vibekit:design:comments:update",
+    rateLimitMessage:
+      "Terlalu banyak pembaruan komentar. Tunggu sebentar lalu coba lagi.",
+    invalidIdMessage: "ID tidak valid.",
+  });
+  if (!guard.ok) return guard.response;
 
-  const session = await requireSession({ disableCookieCache: true });
-  if (!session) return apiError("UNAUTHORIZED", "Silakan masuk terlebih dahulu.", 401);
-
-  const { id, cid } = await context.params;
-  if (!isValidUuid(id) || !isValidUuid(cid)) {
+  const { cid } = await context.params;
+  if (!isValidUuid(cid)) {
     return apiError("VALIDATION_FAILED", "ID tidak valid.", 400);
   }
 
@@ -37,8 +39,8 @@ export async function PATCH(
   }
 
   const updated = await resolveOrUpdateDesignCommentTx({
-    userId: session.user.id,
-    projectId: id,
+    userId: guard.userId,
+    projectId: guard.id,
     commentId: cid,
     status: parsed.data.status,
     note: parsed.data.resolution_note,
@@ -61,21 +63,24 @@ export async function DELETE(
   request: Request,
   context: { params: Promise<{ id: string; cid: string }> },
 ) {
-  if (!verifySameOriginMutation(request.headers, request)) {
-    return apiError("FORBIDDEN", "Permintaan dari origin lain ditolak.", 403);
-  }
+  const guard = await guardUuidMutation(request, context, {
+    keyPrefix: "designkit-comment-delete",
+    limit: 60,
+    prefix: "vibekit:design:comments:delete",
+    rateLimitMessage:
+      "Terlalu banyak penghapusan komentar. Tunggu sebentar lalu coba lagi.",
+    invalidIdMessage: "ID tidak valid.",
+  });
+  if (!guard.ok) return guard.response;
 
-  const session = await requireSession({ disableCookieCache: true });
-  if (!session) return apiError("UNAUTHORIZED", "Silakan masuk terlebih dahulu.", 401);
-
-  const { id, cid } = await context.params;
-  if (!isValidUuid(id) || !isValidUuid(cid)) {
+  const { cid } = await context.params;
+  if (!isValidUuid(cid)) {
     return apiError("VALIDATION_FAILED", "ID tidak valid.", 400);
   }
 
   const deleted = await deleteDesignCommentTx({
-    userId: session.user.id,
-    projectId: id,
+    userId: guard.userId,
+    projectId: guard.id,
     commentId: cid,
   });
   if (!deleted) return apiError("NOT_FOUND", "Komentar tidak ditemukan.", 404);

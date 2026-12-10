@@ -6,7 +6,7 @@ import { listDesignMediaAssetsForProject } from "@/db/repositories/design-media-
 import { getDesignProjectSummaryForUser } from "@/db/repositories/design-projects-repo";
 import { listDesignReferencesForProject } from "@/db/repositories/design-references-repo";
 import { getProjectStructure } from "@/db/repositories/features-repo";
-import { buildDesignExportZip } from "@/design/export";
+import { buildDesignExportZipAsync } from "@/design/export";
 import { normalizeDesignPluginIds } from "@/design/plugins/registry";
 import { resolveEffectiveEffectLevel } from "@/design/styles/kit/contract";
 import { resolveDesignTokens } from "@/design/tokens";
@@ -21,20 +21,32 @@ export async function GET(
   const session = await requireSession({ disableCookieCache: true });
   if (!session) return apiError("UNAUTHORIZED", "Silakan masuk terlebih dahulu.", 401);
 
-  const rate = await checkRateLimit(`designkit-export:${session.user.id}`, {
-    limit: 15,
-    window: "1 m",
-    prefix: "vibekit:design:export",
-  });
+  const rate = await checkRateLimit(
+    `designkit-export:${session.user.id}`,
+    {
+      limit: 15,
+      window: "1 m",
+      prefix: "vibekit:design:export",
+    },
+    { failClosedWhenConfigured: true },
+  );
   if (!rate.allowed) {
     return NextResponse.json(
       {
         error: {
-          code: "RATE_LIMITED",
-          message: "Terlalu banyak permintaan ekspor ZIP. Tunggu sebentar lalu coba lagi.",
+          code: rate.unavailable ? "INTERNAL_ERROR" : "RATE_LIMITED",
+          message: rate.unavailable
+            ? "Layanan pembatasan laju sedang tidak tersedia. Coba lagi sebentar."
+            : "Terlalu banyak permintaan ekspor ZIP. Tunggu sebentar lalu coba lagi.",
         },
       },
-      { status: 429, headers: buildRateLimitHeaders(rate.resetAt) },
+      {
+        status: rate.unavailable ? 503 : 429,
+        headers: {
+          "Cache-Control": "private, no-store",
+          ...buildRateLimitHeaders(rate.resetAt),
+        },
+      },
     );
   }
 
@@ -96,7 +108,7 @@ export async function GET(
   );
   const pluginRuntimeCode =
     pluginRuntimeChunks.filter(Boolean).join("\n") || null;
-  const zipBytes = buildDesignExportZip({
+  const zipBytes = await buildDesignExportZipAsync({
     projectTitle: summary.project.title,
     platform: summary.design.platform,
     foundation,

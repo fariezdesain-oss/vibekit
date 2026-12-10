@@ -131,11 +131,33 @@ export function NavigationProgressProvider() {
         });
       }, TRICKLE_INTERVAL_MS);
 
+      const redirectGraceMs = (() => {
+        if (!href) return null;
+        try {
+          const cur = new URL(window.location.href);
+          const next = new URL(href, cur);
+          const normalizedNext = next.pathname.replace(/\/+$/, "");
+          if (
+            /^\/app\/p\/[0-9a-f-]+$/i.test(normalizedNext) &&
+            cur.pathname.startsWith(`${normalizedNext}/`)
+          ) {
+            return 1500;
+          }
+        } catch {
+          // ignore malformed href
+        }
+        return null;
+      })();
+
       safetyTimerRef.current = window.setTimeout(() => {
-        resetProgress();
-      }, SAFETY_TIMEOUT_MS);
+        if (redirectGraceMs !== null) {
+          completeNavigation();
+        } else {
+          resetProgress();
+        }
+      }, redirectGraceMs ?? SAFETY_TIMEOUT_MS);
     },
-    [clearAllTimers, resetProgress],
+    [clearAllTimers, completeNavigation, resetProgress],
   );
 
   const handleRouteCommit = useCallback(

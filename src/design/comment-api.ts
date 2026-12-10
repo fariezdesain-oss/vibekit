@@ -7,12 +7,6 @@ import {
   readApiErrorMessage,
 } from "@/lib/http-client";
 
-export const QUICK_REVISION_CHIPS = [
-  "Lebih ringkas",
-  "Perbaiki jarak",
-  "Ubah warna",
-] as const;
-
 export type CraftRevisionGroup = "steer" | "review";
 
 export interface CraftRevisionPreset {

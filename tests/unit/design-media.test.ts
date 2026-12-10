@@ -113,6 +113,9 @@ describe("design media asset helpers", () => {
     const homeHtml = Buffer.from(unzipped["pages/home.html"]).toString("utf8");
     expect(homeHtml).toContain("../assets/brand-logo.png");
     expect(homeHtml).not.toContain("vk-asset://brand-logo");
+    const indexHtml = Buffer.from(unzipped["index.html"]).toString("utf8");
+    expect(indexHtml).toContain('id="vk-shared-assets"');
+    expect(indexHtml).toContain("brand-logo");
   });
 
   it("ignores prototype keys like vk-asset://constructor and avoids double hyphens on 42-char slug collision", async () => {

@@ -19,14 +19,15 @@ export const TRUSTED_SANDBOX_CDN_HOSTS = new Set([
 ]);
 
 export const DEFAULT_SANDBOX_DEPENDENCIES: Readonly<Record<string, string>> = {
-  react: "19",
-  "react-dom": "19",
+  react: "19.0.0",
+  "react-dom": "19.0.0",
   "lucide-react": "0.469.0",
 };
 
 const SAFE_PACKAGE_NAME_RE =
   /^(?:@[a-z0-9-~][a-z0-9-._~]*\/)?[a-z0-9-~][a-z0-9-._~]*$/;
-const SAFE_PACKAGE_VERSION_RE = /^[0-9A-Za-z.^~*-]{1,32}$/;
+const SAFE_PACKAGE_VERSION_RE = /^[0-9A-Za-z.^~-]{1,32}$/;
+const DISALLOWED_PACKAGE_VERSION_RE = /^(\*|latest)$/i;
 const FORBIDDEN_DEP_KEYS = new Set(["__proto__", "constructor", "prototype"]);
 
 const FORBIDDEN_SANDBOX_PATTERNS: ReadonlyArray<{
@@ -125,6 +126,8 @@ export function normalizeSandboxDependencies(
 ): Record<string, string> {
   const merged: Record<string, string> = { ...DEFAULT_SANDBOX_DEPENDENCIES };
   if (!deps) return merged;
+  let hasExplicitReact = false;
+  let hasExplicitReactDom = false;
   for (const [rawPkg, rawVer] of Object.entries(deps)) {
     const pkg = rawPkg.trim();
     const ver = rawVer.trim();
@@ -133,12 +136,18 @@ export function normalizeSandboxDependencies(
       pkg.includes("..") ||
       ver.includes("..") ||
       FORBIDDEN_DEP_KEYS.has(pkg) ||
+      DISALLOWED_PACKAGE_VERSION_RE.test(ver) ||
       !SAFE_PACKAGE_NAME_RE.test(pkg) ||
       !SAFE_PACKAGE_VERSION_RE.test(ver)
     ) {
       continue;
     }
     merged[pkg] = ver;
+    if (pkg === "react") hasExplicitReact = true;
+    if (pkg === "react-dom") hasExplicitReactDom = true;
+  }
+  if (hasExplicitReact && !hasExplicitReactDom) {
+    merged["react-dom"] = merged.react!;
   }
   return merged;
 }
@@ -168,9 +177,14 @@ export function buildOpenSandboxImportMap(
       pkg === "recharts" ||
       pkg === "framer-motion" ||
       pkg === "motion";
-    const depSuffix = isReactEcosystem ? `?deps=react@${reactVer}` : "";
+    const depSuffix = isReactEcosystem
+      ? `?deps=react@${reactVer},react-dom@${reactDomVer}`
+      : "";
     imports[pkg] = `https://esm.sh/${pkg}@${ver}${depSuffix}`;
     imports[`${pkg}/`] = `https://esm.sh/${pkg}@${ver}/`;
+    if (pkg === "motion") {
+      imports["motion/react"] = `https://esm.sh/motion@${ver}/react${depSuffix}`;
+    }
   }
 
   return { imports };
@@ -184,10 +198,69 @@ function escapeHtmlAttr(val: string): string {
     .replaceAll(">", "&gt;");
 }
 
+const REGEX_PREFIX_KEYWORDS = new Set([
+  "return",
+  "throw",
+  "case",
+  "delete",
+  "void",
+  "typeof",
+  "in",
+  "instanceof",
+  "of",
+  "await",
+  "yield",
+  "new",
+  "else",
+  "do",
+  "export",
+  "default",
+]);
+
 function maskCommentsAndStrings(code: string): string {
   const out: string[] = [];
+  const templateBraceDepths: number[] = [];
+  let inTemplateText = false;
+  let canStartRegex = true;
   let i = 0;
+
+  const consumeTemplateBody = () => {
+    while (i < code.length) {
+      const c = code[i]!;
+      if (c === "\\") {
+        out.push(" ");
+        if (i + 1 < code.length) {
+          out.push(code[i + 1] === "\n" ? "\n" : " ");
+          i += 2;
+        } else {
+          i += 1;
+        }
+        continue;
+      }
+      if (c === "$" && code[i + 1] === "{") {
+        out.push(" ", " ");
+        i += 2;
+        inTemplateText = false;
+        templateBraceDepths.push(0);
+        canStartRegex = true;
+        return;
+      }
+      out.push(c === "\n" ? "\n" : " ");
+      i += 1;
+      if (c === "`") {
+        inTemplateText = false;
+        canStartRegex = false;
+        return;
+      }
+    }
+  };
+
   while (i < code.length) {
+    if (inTemplateText) {
+      consumeTemplateBody();
+      continue;
+    }
+
     const ch = code[i]!;
     const next = code[i + 1];
 
@@ -216,7 +289,7 @@ function maskCommentsAndStrings(code: string): string {
       continue;
     }
 
-    if (ch === "'" || ch === '"' || ch === "`") {
+    if (ch === "'" || ch === '"') {
       const quote = ch;
       out.push(" ");
       i += 1;
@@ -236,18 +309,115 @@ function maskCommentsAndStrings(code: string): string {
         i += 1;
         if (c === quote) break;
       }
+      canStartRegex = false;
+      continue;
+    }
+
+    if (ch === "`") {
+      out.push(" ");
+      i += 1;
+      inTemplateText = true;
+      consumeTemplateBody();
+      continue;
+    }
+
+    if (canStartRegex && ch === "/") {
+      out.push(" ");
+      i += 1;
+      let inCharClass = false;
+      while (i < code.length) {
+        const c = code[i]!;
+        if (c === "\\") {
+          out.push(" ");
+          if (i + 1 < code.length) {
+            out.push(code[i + 1] === "\n" ? "\n" : " ");
+            i += 2;
+          } else {
+            i += 1;
+          }
+          continue;
+        }
+        if (c === "[" && !inCharClass) {
+          inCharClass = true;
+        } else if (c === "]" && inCharClass) {
+          inCharClass = false;
+        }
+        out.push(c === "\n" ? "\n" : " ");
+        i += 1;
+        if (c === "/" && !inCharClass) {
+          while (i < code.length && /[A-Za-z]/.test(code[i]!)) {
+            out.push(" ");
+            i += 1;
+          }
+          break;
+        }
+        if (c === "\n") break;
+      }
+      canStartRegex = false;
+      continue;
+    }
+
+    if (ch === "{" && templateBraceDepths.length > 0) {
+      templateBraceDepths[templateBraceDepths.length - 1]! += 1;
+      out.push(ch);
+      i += 1;
+      canStartRegex = true;
+      continue;
+    }
+
+    if (ch === "}" && templateBraceDepths.length > 0) {
+      const top = templateBraceDepths[templateBraceDepths.length - 1]!;
+      if (top === 0) {
+        templateBraceDepths.pop();
+        out.push(" ");
+        i += 1;
+        inTemplateText = true;
+        consumeTemplateBody();
+        continue;
+      }
+      templateBraceDepths[templateBraceDepths.length - 1] = top - 1;
+      out.push(ch);
+      i += 1;
+      canStartRegex = true;
+      continue;
+    }
+
+    if (/[A-Za-z_$]/.test(ch)) {
+      const start = i;
+      while (i < code.length && /[A-Za-z0-9_$]/.test(code[i]!)) {
+        out.push(code[i]!);
+        i += 1;
+      }
+      const word = code.slice(start, i);
+      canStartRegex = REGEX_PREFIX_KEYWORDS.has(word);
+      continue;
+    }
+
+    if (/[0-9]/.test(ch)) {
+      while (i < code.length && /[0-9A-Za-z_.xobn]/.test(code[i]!)) {
+        out.push(code[i]!);
+        i += 1;
+      }
+      canStartRegex = false;
       continue;
     }
 
     out.push(ch);
     i += 1;
+    if (ch === ")" || ch === "]") {
+      canStartRegex = false;
+    } else if (!/\s/.test(ch)) {
+      canStartRegex = true;
+    }
   }
+
   return out.join("");
 }
 
 function stripNamedModuleExports(compiledJs: string): string {
   const masked = maskCommentsAndStrings(compiledJs);
-  const re = /^[ \t]*export[ \t]+(?=(?:const|let|var|function|class)\b)/gm;
+  const re =
+    /^[ \t]*export[ \t]+(?=(?:const|let|var|async[ \t]+function|function|class)\b)/gm;
   let result = "";
   let lastIdx = 0;
   let match: RegExpExecArray | null;
@@ -290,6 +460,16 @@ function rewriteSandboxDefaultExport(compiledJs: string): string {
       compiledJs.slice(0, idx) +
       compiledJs.slice(idx).replace(/\bexport\s+default\s+class\s+/, "class ");
     return `${stripped}\nconst __VK_SANDBOX_APP__ = ${className};`;
+  }
+
+  const aliasMatch =
+    /\bexport\s*\{\s*([A-Za-z_$][\w$]*)\s+as\s+default\s*\}\s*;?/.exec(masked);
+  if (aliasMatch && aliasMatch.index !== undefined) {
+    const targetName = aliasMatch[1]!;
+    const idx = aliasMatch.index;
+    const endIdx = idx + aliasMatch[0].length;
+    const stripped = `${compiledJs.slice(0, idx)}${compiledJs.slice(endIdx)}`;
+    return `${stripped}\nconst __VK_SANDBOX_APP__ = ${targetName};`;
   }
 
   const exprMatch = /\bexport\s+default\s+/.exec(masked);

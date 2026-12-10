@@ -1,7 +1,9 @@
 import { randomUUID } from "node:crypto";
-import { and, asc, count, desc, eq, inArray, ne } from "drizzle-orm";
+import { and, asc, count, desc, eq, inArray, ne, sql } from "drizzle-orm";
 import {
   MAX_COMMENT_ATTACHMENTS,
+  MAX_COMMENT_ATTACHMENTS_PER_PROJECT,
+  MAX_COMMENT_ATTACHMENTS_PROJECT_BYTES,
   type DesignAttachmentKind,
   type DesignCommentAttachmentMeta,
   type DesignCommentAttachmentRecord,
@@ -408,6 +410,41 @@ export async function createDesignCommentsBatchTx(params: {
     const primaryComment = createdRows[0]!;
     const savedAttachments: DesignCommentAttachmentMeta[] = [];
     if (params.attachments && params.attachments.length > 0) {
+      const [quotaRow] = await tx
+        .select({
+          totalCount: count(),
+          totalBytes: sql<number>`coalesce(sum(${designCommentAttachments.sizeBytes}), 0)`,
+        })
+        .from(designCommentAttachments)
+        .where(eq(designCommentAttachments.projectId, params.projectId));
+
+      const currentCount = Number(quotaRow?.totalCount ?? 0);
+      const currentBytes = Number(quotaRow?.totalBytes ?? 0);
+      const incomingBytes = params.attachments.reduce(
+        (sumBytes, att) => sumBytes + att.sizeBytes,
+        0,
+      );
+
+      if (
+        currentCount + params.attachments.length >
+        MAX_COMMENT_ATTACHMENTS_PER_PROJECT
+      ) {
+        return {
+          ok: false as const,
+          code: "CONFLICT" as const,
+          message: `Kuota total lampiran komentar proyek maksimal ${MAX_COMMENT_ATTACHMENTS_PER_PROJECT} file.`,
+        };
+      }
+
+      if (currentBytes + incomingBytes > MAX_COMMENT_ATTACHMENTS_PROJECT_BYTES) {
+        return {
+          ok: false as const,
+          code: "CONFLICT" as const,
+          message:
+            "Total ukuran lampiran komentar proyek melebihi batas maksimal 30 MB.",
+        };
+      }
+
       for (const att of params.attachments) {
         const [attRow] = await tx
           .insert(designCommentAttachments)

@@ -67,20 +67,6 @@ export function resolvePageSurfaceMode(params: {
   });
 }
 
-export function formatSurfaceModeLabel(mode: DesignSurfaceMode): string {
-  switch (mode) {
-    case "operate":
-      return "Operate (Aplikasi & Data)";
-    case "read":
-      return "Read (Konten & Dokumentasi)";
-    case "experience":
-      return "Experience (Visual & Galeri)";
-    case "persuade":
-    default:
-      return "Persuade (Landing & Konversi)";
-  }
-}
-
 export function buildSurfaceModeGuidance(
   mode: DesignSurfaceMode,
   isCustomStyle: boolean,

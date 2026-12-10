@@ -563,6 +563,11 @@ function getConsentHmacSecret(): Buffer {
       .update(`${configured}|vibekit-oauth-consent-v1`, "utf8")
       .digest();
   }
+  if (process.env.NODE_ENV === "production") {
+    throw new Error(
+      "BETTER_AUTH_SECRET atau API_TOKEN_ENCRYPTION_KEY wajib disetel di produksi untuk menandatangani consent_token OAuth.",
+    );
+  }
   if (!globalConsentKey.__vibekitConsentSecret) {
     globalConsentKey.__vibekitConsentSecret = randomBytes(32).toString("hex");
   }
@@ -587,6 +592,7 @@ export interface OAuthConsentBinding {
 function canonicalConsentPayload(
   binding: OAuthConsentBinding,
   exp: number,
+  jti: string,
 ): string {
   return JSON.stringify({
     u: binding.userId,
@@ -597,6 +603,7 @@ function canonicalConsentPayload(
     res: normalizeOAuthResourceUri(binding.resource) ?? null,
     st: binding.state ?? null,
     exp,
+    j: jti,
   });
 }
 
@@ -604,7 +611,12 @@ export function createOAuthConsentToken(
   binding: OAuthConsentBinding,
   nowMs = Date.now(),
 ): string {
-  const payload = canonicalConsentPayload(binding, nowMs + CONSENT_TOKEN_TTL_MS);
+  const jti = randomBytes(16).toString("base64url");
+  const payload = canonicalConsentPayload(
+    binding,
+    nowMs + CONSENT_TOKEN_TTL_MS,
+    jti,
+  );
   const encoded = Buffer.from(payload, "utf8").toString("base64url");
   const sig = createHmac("sha256", getConsentHmacSecret())
     .update(encoded, "utf8")
@@ -612,15 +624,15 @@ export function createOAuthConsentToken(
   return `${encoded}.${sig}`;
 }
 
-export function verifyOAuthConsentToken(
+export function inspectOAuthConsentToken(
   token: string,
   expected: OAuthConsentBinding,
   nowMs = Date.now(),
-): boolean {
+): { ok: true; jti: string; exp: number } | { ok: false } {
   const parts = token.split(".");
-  if (parts.length !== 2) return false;
+  if (parts.length !== 2) return { ok: false };
   const [encoded, sig] = parts;
-  if (!encoded || !sig) return false;
+  if (!encoded || !sig) return { ok: false };
 
   const expectedSig = createHmac("sha256", getConsentHmacSecret())
     .update(encoded, "utf8")
@@ -632,22 +644,36 @@ export function verifyOAuthConsentToken(
     sigBuf.length !== expectedSigBuf.length ||
     !timingSafeEqual(sigBuf, expectedSigBuf)
   ) {
-    return false;
+    return { ok: false };
   }
 
   try {
     const parsed = JSON.parse(
       Buffer.from(encoded, "base64url").toString("utf8"),
-    ) as { exp?: unknown; u?: unknown };
+    ) as { exp?: unknown; j?: unknown };
     if (typeof parsed.exp !== "number" || parsed.exp <= nowMs) {
-      return false;
+      return { ok: false };
     }
-    const recomputed = canonicalConsentPayload(expected, parsed.exp);
+    if (typeof parsed.j !== "string" || parsed.j.length < 8) {
+      return { ok: false };
+    }
+    const recomputed = canonicalConsentPayload(expected, parsed.exp, parsed.j);
     const actualRaw = Buffer.from(encoded, "base64url").toString("utf8");
-    return actualRaw === recomputed;
+    if (actualRaw !== recomputed) {
+      return { ok: false };
+    }
+    return { ok: true, jti: parsed.j, exp: parsed.exp };
   } catch {
-    return false;
+    return { ok: false };
   }
+}
+
+export function verifyOAuthConsentToken(
+  token: string,
+  expected: OAuthConsentBinding,
+  nowMs = Date.now(),
+): boolean {
+  return inspectOAuthConsentToken(token, expected, nowMs).ok;
 }
 
 /**

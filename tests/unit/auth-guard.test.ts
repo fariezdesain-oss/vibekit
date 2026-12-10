@@ -39,8 +39,18 @@ describe("App route auth guard", () => {
     expect(sanitizePostLoginRedirect("/designkit/connect?projectId=123")).toBe(
       "/designkit/connect?projectId=123",
     );
+    expect(sanitizePostLoginRedirect("/oauth/authorize")).toBe(
+      "/oauth/authorize",
+    );
+    expect(
+      sanitizePostLoginRedirect("/oauth/authorize?client_id=abc&state=xyz"),
+    ).toBe("/oauth/authorize?client_id=abc&state=xyz");
 
     expect(sanitizePostLoginRedirect("//evil.com")).toBe("/app");
+    expect(sanitizePostLoginRedirect("//evil.com/oauth/authorize")).toBe("/app");
+    expect(sanitizePostLoginRedirect("/oauth/authorize/extra")).toBe("/app");
+    expect(sanitizePostLoginRedirect("/oauth/authorize\\foo")).toBe("/app");
+    expect(sanitizePostLoginRedirect("/oauth/authorize\r\n")).toBe("/app");
     expect(sanitizePostLoginRedirect("https://evil.com")).toBe("/app");
     expect(sanitizePostLoginRedirect("/app\\evil")).toBe("/app");
     expect(sanitizePostLoginRedirect("/application")).toBe("/app");

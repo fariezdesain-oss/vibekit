@@ -105,15 +105,37 @@ export function reconcilePrdOnRefresh(
  * Reconciles Kanban tasks and the open detail drawer against refreshed server tasks.
  */
 export function reconcileTasksOnRefresh(
-  _current: KanbanTaskItem[],
+  current: KanbanTaskItem[],
   incoming: KanbanTaskItem[],
   openDetailKey: string | null,
+  pending?: {
+    mutatingKeys?: ReadonlySet<string>;
+    deletedKeys?: ReadonlySet<string>;
+  },
 ): { tasks: KanbanTaskItem[]; detailTask: KanbanTaskItem | null } {
+  const deletedKeys = pending?.deletedKeys;
+  const mutatingKeys = pending?.mutatingKeys;
+  const currentByKey =
+    mutatingKeys && mutatingKeys.size > 0
+      ? new Map(current.map((t) => [t.key, t]))
+      : null;
+
+  const tasks: KanbanTaskItem[] = [];
+  for (const serverTask of incoming) {
+    if (deletedKeys?.has(serverTask.key)) {
+      continue;
+    }
+    const optimistic = mutatingKeys?.has(serverTask.key)
+      ? currentByKey?.get(serverTask.key)
+      : undefined;
+    tasks.push(optimistic ?? serverTask);
+  }
+
   const detailTask = openDetailKey
-    ? (incoming.find((t) => t.key === openDetailKey) ?? null)
+    ? (tasks.find((t) => t.key === openDetailKey) ?? null)
     : null;
   return {
-    tasks: incoming,
+    tasks,
     detailTask,
   };
 }

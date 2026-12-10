@@ -149,7 +149,8 @@ export async function replaceProjectStructureTx(params: {
   features: FeatureInput[];
   source: "mcp" | "user";
 }) {
-  return withTransaction(async (tx) => {
+  try {
+    return await withTransaction(async (tx) => {
     const [project] = await awaitForUpdate(
       tx
         .select()
@@ -180,6 +181,19 @@ export async function replaceProjectStructureTx(params: {
       };
     }
 
+    if (
+      params.source === "mcp" &&
+      (project.stage === "idea" ||
+        (project.stage === "questions" && project.answersSubmittedAt === null))
+    ) {
+      return {
+        ok: false as const,
+        code: "FORBIDDEN_STAGE" as const,
+        message:
+          "Struktur fitur hanya dapat disimpan setelah pertanyaan klarifikasi dijawab.",
+      };
+    }
+
     if (params.source === "mcp") {
       const [taskCountRow] = await tx
         .select({ total: count() })
@@ -200,45 +214,38 @@ export async function replaceProjectStructureTx(params: {
 
     await tx.delete(features).where(eq(features.projectId, params.projectId));
 
-    try {
-      for (let fIdx = 0; fIdx < params.features.length; fIdx += 1) {
-        const feature = params.features[fIdx]!;
-        const [insertedParent] = await tx
-          .insert(features)
-          .values({
+    for (let fIdx = 0; fIdx < params.features.length; fIdx += 1) {
+      const feature = params.features[fIdx]!;
+      const [insertedParent] = await tx
+        .insert(features)
+        .values({
+          projectId: params.projectId,
+          parentId: null,
+          key: feature.key,
+          title: feature.title,
+          description: feature.description,
+          phase: feature.phase,
+          priority: feature.priority,
+          constraints: feature.constraints ?? [],
+          nonGoals: feature.non_goals ?? [],
+          position: fIdx,
+        })
+        .returning({ id: features.id });
+
+      if (feature.sub_features.length > 0) {
+        await tx.insert(features).values(
+          feature.sub_features.map((sub, sIdx) => ({
             projectId: params.projectId,
-            parentId: null,
-            key: feature.key,
-            title: feature.title,
-            description: feature.description,
+            parentId: insertedParent.id,
+            key: sub.key,
+            title: sub.title,
+            description: sub.description,
             phase: feature.phase,
             priority: feature.priority,
-            constraints: feature.constraints ?? [],
-            nonGoals: feature.non_goals ?? [],
-            position: fIdx,
-          })
-          .returning({ id: features.id });
-
-        if (feature.sub_features.length > 0) {
-          await tx.insert(features).values(
-            feature.sub_features.map((sub, sIdx) => ({
-              projectId: params.projectId,
-              parentId: insertedParent.id,
-              key: sub.key,
-              title: sub.title,
-              description: sub.description,
-              phase: feature.phase,
-              priority: feature.priority,
-              position: sIdx,
-            })),
-          );
-        }
+            position: sIdx,
+          })),
+        );
       }
-    } catch (err) {
-      if (isPgUniqueViolation(err)) {
-        return { ok: false as const, code: "CONFLICT" as const };
-      }
-      throw err;
     }
 
     const now = new Date();
@@ -333,6 +340,12 @@ export async function replaceProjectStructureTx(params: {
       project: updatedProject,
       featureCount: params.features.length,
     };
-  });
+    });
+  } catch (err) {
+    if (isPgUniqueViolation(err)) {
+      return { ok: false as const, code: "CONFLICT" as const };
+    }
+    throw err;
+  }
 }
 

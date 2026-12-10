@@ -10,6 +10,9 @@ export async function GET() {
   }
 
   const templates = await listActiveTemplates();
-  return NextResponse.json({ templates });
+  return NextResponse.json(
+    { templates },
+    { headers: { "Cache-Control": "private, no-store" } },
+  );
 }
 

@@ -4,6 +4,7 @@ import {
   applyMobileNavVisit,
   reconcileMobileNavProjects,
   resolveMobileNavTargets,
+  resolvePublicMobileNav,
 } from "@/lib/mobile-nav-memory";
 
 describe("mobile-nav-memory", () => {
@@ -175,6 +176,60 @@ describe("mobile-nav-memory", () => {
       expect(targets.activeWorkspace).toBe("designkit");
       expect(targets.isOnWorkspaceSlot).toBe(false);
       expect(targets.switcherHref).toBe("/designkit/p/proj-a");
+    }
+  });
+
+  it("resolves public mobile nav visibility, active slot, and cross-route links across /, /login, /register, and app routes", () => {
+    expect(resolvePublicMobileNav({ pathname: "/" })).toEqual({
+      visible: true,
+      isMarketing: true,
+      isAuth: false,
+      activeSlot: 0,
+      homeHref: "#top",
+      flowHref: "#alur",
+      loginHref: "/login",
+      registerHref: "/register",
+    });
+
+    expect(
+      resolvePublicMobileNav({ pathname: "/", marketingAnchorSlot: 1 }),
+    ).toEqual({
+      visible: true,
+      isMarketing: true,
+      isAuth: false,
+      activeSlot: 1,
+      homeHref: "#top",
+      flowHref: "#alur",
+      loginHref: "/login",
+      registerHref: "/register",
+    });
+
+    expect(resolvePublicMobileNav({ pathname: "/login" })).toEqual({
+      visible: true,
+      isMarketing: false,
+      isAuth: true,
+      activeSlot: 3,
+      homeHref: "/",
+      flowHref: "/#alur",
+      loginHref: "/login",
+      registerHref: "/register",
+    });
+
+    expect(resolvePublicMobileNav({ pathname: "/register" })).toEqual({
+      visible: true,
+      isMarketing: false,
+      isAuth: true,
+      activeSlot: 4,
+      homeHref: "/",
+      flowHref: "/#alur",
+      loginHref: "/login",
+      registerHref: "/register",
+    });
+
+    for (const hiddenPath of ["/app", "/designkit", "/oauth/authorize"]) {
+      expect(resolvePublicMobileNav({ pathname: hiddenPath }).visible).toBe(
+        false,
+      );
     }
   });
 });

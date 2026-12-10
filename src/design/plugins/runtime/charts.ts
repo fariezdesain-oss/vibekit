@@ -131,6 +131,7 @@ function renderChartWidget(container: HTMLElement): void {
         const val = Math.max(0, Number(rawVal) || 0);
         const segLen = (val / total) * circ;
         const color = FALLBACK_COLORS[idx % FALLBACK_COLORS.length]!;
+        const label = labels[idx] ?? `Item ${idx + 1}`;
         const circle = svgEl("circle", {
           cx,
           cy,
@@ -141,16 +142,22 @@ function renderChartWidget(container: HTMLElement): void {
           "stroke-dasharray": `${segLen} ${circ}`,
           "stroke-dashoffset": -offset,
           transform: `rotate(-90 ${cx} ${cy})`,
+          tabindex: 0,
+          role: "graphics-symbol",
+          "aria-label": `${label}: ${val}`,
           style: "cursor:pointer;",
         });
-        const label = labels[idx] ?? `Item ${idx + 1}`;
-        circle.addEventListener("mouseenter", () => {
+        const showTip = () => {
           tooltip.textContent = `${label}: ${val}`;
           tooltip.hidden = false;
-        });
-        circle.addEventListener("mouseleave", () => {
+        };
+        const hideTip = () => {
           tooltip.hidden = true;
-        });
+        };
+        circle.addEventListener("mouseenter", showTip);
+        circle.addEventListener("mouseleave", hideTip);
+        circle.addEventListener("focus", showTip);
+        circle.addEventListener("blur", hideTip);
         svg.appendChild(circle);
         offset += segLen;
       });
@@ -191,6 +198,7 @@ function renderChartWidget(container: HTMLElement): void {
           const h = (val / maxVal) * innerH;
           const x = padL + i * slotW + slotW * 0.14 + activeIdx * barW;
           const y = padT + innerH - h;
+          const lbl = labels[i] ?? `#${i + 1}`;
           const rect = svgEl("rect", {
             x: x.toFixed(1),
             y: y.toFixed(1),
@@ -198,16 +206,22 @@ function renderChartWidget(container: HTMLElement): void {
             height: Math.max(2, h).toFixed(1),
             rx: 4,
             fill: color,
+            tabindex: 0,
+            role: "graphics-symbol",
+            "aria-label": `${s.name} (${lbl}): ${val}`,
             style: "cursor:pointer;",
           });
-          const lbl = labels[i] ?? `#${i + 1}`;
-          rect.addEventListener("mouseenter", () => {
+          const showTip = () => {
             tooltip.textContent = `${s.name} (${lbl}): ${val}`;
             tooltip.hidden = false;
-          });
-          rect.addEventListener("mouseleave", () => {
+          };
+          const hideTip = () => {
             tooltip.hidden = true;
-          });
+          };
+          rect.addEventListener("mouseenter", showTip);
+          rect.addEventListener("mouseleave", hideTip);
+          rect.addEventListener("focus", showTip);
+          rect.addEventListener("blur", hideTip);
           svg.appendChild(rect);
         });
       });
@@ -257,15 +271,22 @@ function renderChartWidget(container: HTMLElement): void {
             cy: p.y.toFixed(1),
             r: 4,
             fill: color,
+            tabindex: 0,
+            role: "graphics-symbol",
+            "aria-label": `${s.name} (${p.lbl}): ${p.val}`,
             style: "cursor:pointer;",
           });
-          dot.addEventListener("mouseenter", () => {
+          const showTip = () => {
             tooltip.textContent = `${s.name} (${p.lbl}): ${p.val}`;
             tooltip.hidden = false;
-          });
-          dot.addEventListener("mouseleave", () => {
+          };
+          const hideTip = () => {
             tooltip.hidden = true;
-          });
+          };
+          dot.addEventListener("mouseenter", showTip);
+          dot.addEventListener("mouseleave", hideTip);
+          dot.addEventListener("focus", showTip);
+          dot.addEventListener("blur", hideTip);
           svg.appendChild(dot);
         });
       });
@@ -293,7 +314,9 @@ function renderChartWidget(container: HTMLElement): void {
   };
 
   if (chartType === "donut") {
-    labels.forEach((lbl, idx) => {
+    const donutData = series[0]?.data ?? [];
+    donutData.forEach((_, idx) => {
+      const lbl = labels[idx] ?? `Item ${idx + 1}`;
       const btn = document.createElement("button");
       btn.type = "button";
       btn.textContent = lbl;

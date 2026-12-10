@@ -522,7 +522,6 @@ export function MindMapCanvas({
         }, 10_000);
         startNavigation(targetPath);
         router.push(targetPath);
-        router.refresh();
       } catch (err) {
         setError(
           err instanceof AppFetchError && err.kind === "timeout"
@@ -545,7 +544,6 @@ export function MindMapCanvas({
     }, 10_000);
     startNavigation(targetPath);
     router.push(targetPath);
-    router.refresh();
   }
 
   if (features.length === 0) {

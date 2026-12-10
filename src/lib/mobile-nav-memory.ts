@@ -1,4 +1,43 @@
 export type MobileNavWorkspace = "vibekit" | "designkit";
+export type PublicMobileNavSlot = 0 | 1 | 3 | 4;
+
+export interface PublicMobileNavState {
+  visible: boolean;
+  isMarketing: boolean;
+  isAuth: boolean;
+  activeSlot: PublicMobileNavSlot;
+  homeHref: string;
+  flowHref: string;
+  loginHref: string;
+  registerHref: string;
+}
+
+export function resolvePublicMobileNav(params: {
+  pathname: string;
+  marketingAnchorSlot?: 0 | 1;
+}): PublicMobileNavState {
+  const { pathname, marketingAnchorSlot = 0 } = params;
+  const isMarketing = pathname === "/";
+  const isAuth = pathname === "/login" || pathname === "/register";
+  const visible = isMarketing || isAuth;
+  const activeSlot: PublicMobileNavSlot =
+    pathname === "/login"
+      ? 3
+      : pathname === "/register"
+        ? 4
+        : marketingAnchorSlot;
+
+  return {
+    visible,
+    isMarketing,
+    isAuth,
+    activeSlot,
+    homeHref: isMarketing ? "#top" : "/",
+    flowHref: isMarketing ? "#alur" : "/#alur",
+    loginHref: "/login",
+    registerHref: "/register",
+  };
+}
 
 export interface MobileNavMemory {
   lastWorkspace: MobileNavWorkspace;

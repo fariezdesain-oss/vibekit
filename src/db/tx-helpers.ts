@@ -12,6 +12,20 @@ export async function awaitForUpdate<T>(
 }
 
 /**
+ * Awaits a Drizzle select query with `FOR KEY SHARE` row locking when supported
+ * at runtime, allowing concurrent child-row `SKIP LOCKED` claims without
+ * blocking on an exclusive parent lock while still preventing parent deletion.
+ */
+export async function awaitForKeyShare<T>(
+  query: Promise<T[]> & { for?: (mode: "key share") => Promise<T[]> },
+): Promise<T[]> {
+  if (typeof query.for === "function") {
+    return query.for("key share");
+  }
+  return query;
+}
+
+/**
  * Checks whether a thrown error represents a PostgreSQL unique-constraint
  * violation (`23505`), either directly or via Drizzle's `cause`.
  */

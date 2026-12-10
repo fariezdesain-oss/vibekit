@@ -6,7 +6,7 @@ import {
 } from "@/db/repositories/design-media-repo";
 import { apiError, isValidUuid } from "@/lib/api-response";
 import { requireSession } from "@/lib/auth";
-import { verifySameOriginMutation } from "@/lib/csrf";
+import { guardUuidMutation } from "@/lib/mutation-guard";
 
 export const runtime = "nodejs";
 
@@ -46,28 +46,28 @@ export async function DELETE(
   request: Request,
   context: { params: Promise<{ id: string; mediaId: string }> },
 ) {
-  if (!verifySameOriginMutation(request.headers, request)) {
-    return apiError(
-      "FORBIDDEN",
-      "Permintaan penghapusan dari origin lain ditolak.",
-      403,
-    );
-  }
+  const guard = await guardUuidMutation(request, context, {
+    keyPrefix: "designkit-media-delete",
+    limit: 30,
+    prefix: "vibekit:design:media:delete",
+    rateLimitMessage:
+      "Terlalu banyak penghapusan aset media. Tunggu sebentar lalu coba lagi.",
+    invalidIdMessage: "Parameter ID tidak valid.",
+  });
+  if (!guard.ok) return guard.response;
 
-  const session = await requireSession({ disableCookieCache: true });
-  if (!session) {
-    return apiError("UNAUTHORIZED", "Silakan masuk terlebih dahulu.", 401);
-  }
-
-  const { id, mediaId } = await context.params;
-  if (!isValidUuid(id) || !isValidUuid(mediaId)) {
+  const { mediaId } = await context.params;
+  if (!isValidUuid(mediaId)) {
     return apiError("VALIDATION_FAILED", "Parameter ID tidak valid.", 400);
   }
 
-  const deleted = await deleteDesignMediaAssetTx(session.user.id, id, mediaId);
+  const deleted = await deleteDesignMediaAssetTx(guard.userId, guard.id, mediaId);
   if (!deleted) {
     return apiError("NOT_FOUND", "Aset media tidak ditemukan.", 404);
   }
 
-  return NextResponse.json({ deleted: true, id: deleted.id });
+  return NextResponse.json(
+    { deleted: true, id: deleted.id },
+    { headers: { "Cache-Control": "private, no-store" } },
+  );
 }

@@ -11,8 +11,8 @@ import {
   UserPlus,
 } from "lucide-react";
 import Link from "next/link";
-import { usePathname } from "next/navigation";
-import { useEffect, useState, useSyncExternalStore } from "react";
+import { usePathname, useSearchParams } from "next/navigation";
+import { Suspense, useEffect, useState, useSyncExternalStore } from "react";
 import { BrandMark } from "@/components/layout/BrandLogo";
 import { useThemeToggle } from "@/components/layout/ThemeToggle";
 import {
@@ -20,6 +20,7 @@ import {
   getMobileNavMemorySnapshot,
   recordMobileNavVisit,
   resolveMobileNavTargets,
+  resolvePublicMobileNav,
   subscribeMobileNavMemory,
   syncMobileNavProjects,
 } from "@/lib/mobile-nav-memory";
@@ -71,9 +72,31 @@ export function MobileNavProjectSync({
   return null;
 }
 
+function MobileBottomNavSearchSync({
+  isAppOrDesignKit,
+  pathname,
+  onSearchChange,
+}: {
+  isAppOrDesignKit: boolean;
+  pathname: string;
+  onSearchChange: (search: string) => void;
+}) {
+  const searchParams = useSearchParams();
+  const rawSearch = searchParams?.toString() ?? "";
+  const formattedSearch = rawSearch ? `?${rawSearch}` : "";
+
+  useEffect(() => {
+    onSearchChange(formattedSearch);
+    if (isAppOrDesignKit) {
+      recordMobileNavVisit(pathname, formattedSearch);
+    }
+  }, [formattedSearch, isAppOrDesignKit, onSearchChange, pathname]);
+
+  return null;
+}
+
 export function MobileBottomNav() {
   const pathname = usePathname() ?? "";
-  const isMarketing = pathname === "/";
   const isAppOrDesignKit =
     pathname === "/app" ||
     pathname.startsWith("/app/") ||
@@ -86,25 +109,40 @@ export function MobileBottomNav() {
     getMobileNavMemorySnapshot,
     getMobileNavMemoryServerSnapshot,
   );
-  const currentSearch = useSyncExternalStore(
+  const windowSearch = useSyncExternalStore(
     subscribeWindowSearch,
     getWindowSearchSnapshot,
     getWindowSearchServerSnapshot,
   );
+  const [trackedSearch, setTrackedSearch] = useState<string | null>(null);
+  const currentSearch = trackedSearch ?? windowSearch;
   const [pending, setPending] = useState<{
     fromPath: string;
     slot: NavSlotIndex;
   } | null>(null);
-  const [marketingSlot, setMarketingSlot] = useState<NavSlotIndex>(0);
+  const [prevPathname, setPrevPathname] = useState(pathname);
+  if (pathname !== prevPathname) {
+    setPrevPathname(pathname);
+    if (pending !== null) {
+      setPending(null);
+    }
+  }
+  const [marketingAnchorSlot, setMarketingAnchorSlot] = useState<0 | 1>(0);
+  const publicNav = resolvePublicMobileNav({ pathname, marketingAnchorSlot });
 
-  useEffect(() => {
-    if (!isAppOrDesignKit || typeof window === "undefined") return;
-    recordMobileNavVisit(pathname, window.location.search);
-  }, [isAppOrDesignKit, pathname]);
-
-  if (!isMarketing && !isAppOrDesignKit) {
+  if (!publicNav.visible && !isAppOrDesignKit) {
     return null;
   }
+
+  const searchSyncNode = (
+    <Suspense fallback={null}>
+      <MobileBottomNavSearchSync
+        isAppOrDesignKit={isAppOrDesignKit}
+        pathname={pathname}
+        onSearchChange={setTrackedSearch}
+      />
+    </Suspense>
+  );
 
   const themeLabel = isDark ? "Ubah ke tema terang" : "Ubah ke tema gelap";
 
@@ -123,54 +161,102 @@ export function MobileBottomNav() {
     </button>
   );
 
-  if (isMarketing) {
+  if (publicNav.visible) {
+    const publicActiveIndex: NavSlotIndex =
+      (pending && pending.fromPath === pathname ? pending.slot : null) ??
+      publicNav.activeSlot;
+
+    const homeClassName = cn(
+      ITEM_BASE_CLASS,
+      publicActiveIndex === 0
+        ? "text-accent font-semibold"
+        : "text-muted hover:text-foreground",
+    );
+
+    const flowClassName = cn(
+      ITEM_BASE_CLASS,
+      publicActiveIndex === 1
+        ? "text-accent font-semibold"
+        : "text-muted hover:text-foreground",
+    );
+
     return (
       <nav
         aria-label="Navigasi utama mobile"
         className="fixed inset-x-0 bottom-0 z-40 transform-gpu md:hidden border-t border-border bg-background/95 backdrop-blur pb-[env(safe-area-inset-bottom)]"
       >
         <div className="relative mx-auto grid h-16 max-w-lg grid-cols-5 items-center px-1.5">
-          {renderActivePill(marketingSlot)}
+          {renderActivePill(publicActiveIndex)}
 
-          <a
-            href="#top"
-            onClick={() => setMarketingSlot(0)}
-            aria-current={marketingSlot === 0 ? "page" : undefined}
-            className={cn(
-              ITEM_BASE_CLASS,
-              marketingSlot === 0
-                ? "text-accent font-semibold"
-                : "text-muted hover:text-foreground",
-            )}
-          >
-            <Home className="h-[19px] w-[19px] shrink-0" aria-hidden="true" />
-            <span>Beranda</span>
-          </a>
+          {publicNav.isMarketing ? (
+            <a
+              href={publicNav.homeHref}
+              onClick={() => {
+                setPending(null);
+                setMarketingAnchorSlot(0);
+              }}
+              aria-current={publicActiveIndex === 0 ? "page" : undefined}
+              className={homeClassName}
+            >
+              <Home className="h-[19px] w-[19px] shrink-0" aria-hidden="true" />
+              <span>Beranda</span>
+            </a>
+          ) : (
+            <Link
+              href={publicNav.homeHref}
+              onClick={() => {
+                setMarketingAnchorSlot(0);
+                setPending({ fromPath: pathname, slot: 0 });
+              }}
+              aria-current={publicActiveIndex === 0 ? "page" : undefined}
+              className={homeClassName}
+            >
+              <Home className="h-[19px] w-[19px] shrink-0" aria-hidden="true" />
+              <span>Beranda</span>
+            </Link>
+          )}
 
-          <a
-            href="#alur"
-            onClick={() => setMarketingSlot(1)}
-            aria-current={marketingSlot === 1 ? "page" : undefined}
-            className={cn(
-              ITEM_BASE_CLASS,
-              marketingSlot === 1
-                ? "text-accent font-semibold"
-                : "text-muted hover:text-foreground",
-            )}
-          >
-            <Layers className="h-[19px] w-[19px] shrink-0" aria-hidden="true" />
-            <span>Alur</span>
-          </a>
+          {publicNav.isMarketing ? (
+            <a
+              href={publicNav.flowHref}
+              onClick={() => {
+                setPending(null);
+                setMarketingAnchorSlot(1);
+              }}
+              aria-current={publicActiveIndex === 1 ? "page" : undefined}
+              className={flowClassName}
+            >
+              <Layers className="h-[19px] w-[19px] shrink-0" aria-hidden="true" />
+              <span>Alur</span>
+            </a>
+          ) : (
+            <Link
+              href={publicNav.flowHref}
+              onClick={() => {
+                setMarketingAnchorSlot(1);
+                setPending({ fromPath: pathname, slot: 1 });
+              }}
+              aria-current={publicActiveIndex === 1 ? "page" : undefined}
+              className={flowClassName}
+            >
+              <Layers className="h-[19px] w-[19px] shrink-0" aria-hidden="true" />
+              <span>Alur</span>
+            </Link>
+          )}
 
           {centerLogoThemeButton}
 
           <Link
-            href="/login"
-            onClick={() => setMarketingSlot(3)}
-            aria-current={marketingSlot === 3 ? "page" : undefined}
+            href={publicNav.loginHref}
+            onClick={() => {
+              if (pathname !== "/login") {
+                setPending({ fromPath: pathname, slot: 3 });
+              }
+            }}
+            aria-current={publicActiveIndex === 3 ? "page" : undefined}
             className={cn(
               ITEM_BASE_CLASS,
-              marketingSlot === 3
+              publicActiveIndex === 3
                 ? "text-accent font-semibold"
                 : "text-muted hover:text-foreground",
             )}
@@ -180,12 +266,16 @@ export function MobileBottomNav() {
           </Link>
 
           <Link
-            href="/register"
-            onClick={() => setMarketingSlot(4)}
-            aria-current={marketingSlot === 4 ? "page" : undefined}
+            href={publicNav.registerHref}
+            onClick={() => {
+              if (pathname !== "/register") {
+                setPending({ fromPath: pathname, slot: 4 });
+              }
+            }}
+            aria-current={publicActiveIndex === 4 ? "page" : undefined}
             className={cn(
               ITEM_BASE_CLASS,
-              marketingSlot === 4
+              publicActiveIndex === 4
                 ? "text-accent font-semibold"
                 : "text-accent/90 font-semibold hover:text-accent",
             )}
@@ -231,10 +321,12 @@ export function MobileBottomNav() {
     routeActiveIndex;
 
   return (
-    <nav
-      aria-label="Navigasi utama mobile"
-      className="fixed inset-x-0 bottom-0 z-40 transform-gpu md:hidden border-t border-border bg-background/95 backdrop-blur pb-[env(safe-area-inset-bottom)]"
-    >
+    <>
+      {searchSyncNode}
+      <nav
+        aria-label="Navigasi utama mobile"
+        className="fixed inset-x-0 bottom-0 z-40 transform-gpu md:hidden border-t border-border bg-background/95 backdrop-blur pb-[env(safe-area-inset-bottom)]"
+      >
       <div className="relative mx-auto grid h-16 max-w-lg grid-cols-5 items-center px-1.5">
         {renderActivePill(activeIndex)}
 
@@ -323,5 +415,6 @@ export function MobileBottomNav() {
         </Link>
       </div>
     </nav>
+    </>
   );
 }

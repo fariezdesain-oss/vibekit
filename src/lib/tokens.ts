@@ -40,16 +40,38 @@ export function hashToken(plaintext: string): string {
   return createHash("sha256").update(plaintext, "utf8").digest("hex");
 }
 
+const globalTokenKeyWarn = globalThis as unknown as {
+  __vibekitWarnedFallbackTokenKey?: boolean;
+};
+
 function deriveEncryptionKey(secretOverride?: string): Buffer {
+  const explicitKey = process.env.API_TOKEN_ENCRYPTION_KEY?.trim() || "";
   const rawSecret =
     secretOverride?.trim() ||
-    process.env.API_TOKEN_ENCRYPTION_KEY?.trim() ||
+    explicitKey ||
     process.env.BETTER_AUTH_SECRET?.trim() ||
     "";
 
   if (!rawSecret) {
     throw new Error(
       "API_TOKEN_ENCRYPTION_KEY atau BETTER_AUTH_SECRET wajib disetel untuk mengenkripsi token API.",
+    );
+  }
+
+  if (
+    process.env.NODE_ENV === "production" &&
+    !secretOverride?.trim() &&
+    !explicitKey &&
+    !globalTokenKeyWarn.__vibekitWarnedFallbackTokenKey
+  ) {
+    globalTokenKeyWarn.__vibekitWarnedFallbackTokenKey = true;
+    console.warn(
+      JSON.stringify({
+        level: "warn",
+        event: "tokens.encryption_key_fallback",
+        message:
+          "API_TOKEN_ENCRYPTION_KEY belum disetel terpisah dari BETTER_AUTH_SECRET.",
+      }),
     );
   }
 
@@ -62,6 +84,22 @@ function deriveEncryptionKey(secretOverride?: string): Buffer {
       32,
     ),
   );
+}
+
+function resolveDecryptionSecrets(secretOverride?: string): string[] {
+  if (secretOverride?.trim()) {
+    return [secretOverride.trim()];
+  }
+
+  const candidates = [
+    process.env.API_TOKEN_ENCRYPTION_KEY?.trim(),
+    ...(process.env.API_TOKEN_ENCRYPTION_KEY_PREVIOUS?.split(",").map((s) =>
+      s.trim(),
+    ) ?? []),
+    process.env.BETTER_AUTH_SECRET?.trim(),
+  ].filter((value): value is string => Boolean(value));
+
+  return [...new Set(candidates)];
 }
 
 /**
@@ -108,14 +146,32 @@ export function decryptApiToken(
     throw new Error("Metadata enkripsi token tidak valid.");
   }
 
-  const key = deriveEncryptionKey(secretOverride);
-  const decipher = createDecipheriv("aes-256-gcm", key, iv);
-  decipher.setAuthTag(tag);
-  const decrypted = Buffer.concat([
-    decipher.update(ciphertext),
-    decipher.final(),
-  ]);
-  return decrypted.toString("utf8");
+  const secrets = resolveDecryptionSecrets(secretOverride);
+  if (secrets.length === 0) {
+    throw new Error(
+      "API_TOKEN_ENCRYPTION_KEY atau BETTER_AUTH_SECRET wajib disetel untuk mendekripsi token API.",
+    );
+  }
+
+  let lastError: unknown;
+  for (const candidate of secrets) {
+    try {
+      const key = deriveEncryptionKey(candidate);
+      const decipher = createDecipheriv("aes-256-gcm", key, iv);
+      decipher.setAuthTag(tag);
+      const decrypted = Buffer.concat([
+        decipher.update(ciphertext),
+        decipher.final(),
+      ]);
+      return decrypted.toString("utf8");
+    } catch (error) {
+      lastError = error;
+    }
+  }
+
+  throw lastError instanceof Error
+    ? lastError
+    : new Error("Gagal mendekripsi token API.");
 }
 
 export function verifyTokenHash(

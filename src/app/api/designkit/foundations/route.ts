@@ -11,5 +11,8 @@ export async function GET() {
   }
 
   const foundations = await listActiveDesignFoundations();
-  return NextResponse.json({ foundations, styles: DESIGN_UI_STYLES });
+  return NextResponse.json(
+    { foundations, styles: DESIGN_UI_STYLES },
+    { headers: { "Cache-Control": "private, no-store" } },
+  );
 }

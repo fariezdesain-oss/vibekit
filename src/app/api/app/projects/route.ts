@@ -7,7 +7,6 @@ import { getTemplateBySlug } from "@/db/repositories/templates-repo";
 import { apiError } from "@/lib/api-response";
 import { requireSession } from "@/lib/auth";
 import { guardSameOriginSession } from "@/lib/mutation-guard";
-import { buildRateLimitHeaders, checkRateLimit } from "@/lib/ratelimit";
 import {
   CREATE_PROJECT_MAX_BODY_BYTES,
   createWebProjectSchema,
@@ -28,26 +27,17 @@ export async function GET() {
 }
 
 export async function POST(request: Request) {
-  const guard = await guardSameOriginSession(request);
+  const guard = await guardSameOriginSession(request, {
+    rateLimit: {
+      keyPrefix: "project-create",
+      limit: 30,
+      prefix: "vibekit:projects:create",
+      rateLimitMessage:
+        "Terlalu banyak pembuatan project. Tunggu sebentar lalu coba lagi.",
+    },
+  });
   if (!guard.ok) {
     return guard.response;
-  }
-
-  const rate = await checkRateLimit(`project-create:${guard.userId}`, {
-    limit: 30,
-    window: "1 m",
-    prefix: "vibekit:projects:create",
-  });
-  if (!rate.allowed) {
-    return NextResponse.json(
-      {
-        error: {
-          code: "RATE_LIMITED",
-          message: "Terlalu banyak pembuatan project. Tunggu sebentar lalu coba lagi.",
-        },
-      },
-      { status: 429, headers: buildRateLimitHeaders(rate.resetAt) },
-    );
   }
 
   const contentLengthHeader = request.headers.get("content-length");
@@ -58,7 +48,7 @@ export async function POST(request: Request) {
       contentLength > CREATE_PROJECT_MAX_BODY_BYTES
     ) {
       return apiError(
-        "VALIDATION_FAILED",
+        "PAYLOAD_TOO_LARGE",
         "Ukuran data ide melebihi batas maksimal 512 KB.",
         413,
       );
@@ -71,7 +61,7 @@ export async function POST(request: Request) {
   );
   if (!bodyRead.ok) {
     return apiError(
-      "VALIDATION_FAILED",
+      "PAYLOAD_TOO_LARGE",
       "Ukuran data ide melebihi batas maksimal 512 KB.",
       413,
     );

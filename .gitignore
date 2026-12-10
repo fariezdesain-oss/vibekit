@@ -41,6 +41,10 @@ yarn-error.log*
 /prd.md
 /prd-designkit.md
 
+# generated designkit runtime bundles (built in predev/prebuild)
+/public/vk-motion-runtime.js
+/public/vk-plugins/*.js
+
 # vercel
 .vercel
 

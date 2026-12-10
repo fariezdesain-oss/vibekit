@@ -62,7 +62,6 @@ export const getProjectStatusTool: McpToolDefinition<
       templateDetail,
       parentFeatureKeys,
       syncEvents,
-      designSummary,
       tasksList,
       attachmentMeta,
       authPolicy,
@@ -72,13 +71,23 @@ export const getProjectStatusTool: McpToolDefinition<
       resolveTemplateDetail(project.templateSlug),
       listParentFeatureKeys(project.id),
       getLatestSyncEventIds(project.id),
-      getDesignProjectSummaryForUser(ctx.auth.userId, project.id, {
-        includeHtml: false,
-      }),
       listTasksForProject(ctx.auth.userId, project.id),
       listProjectAttachmentMetaForProject(ctx.auth.userId, project.id),
       resolveProjectAuthPolicyFromProject(project),
     ]);
+
+    const designSummary = await getDesignProjectSummaryForUser(
+      ctx.auth.userId,
+      project.id,
+      {
+        includeHtml: false,
+        preloaded: {
+          project,
+          prdCompleteness,
+          syncEvents,
+        },
+      },
+    );
 
     const designInfo = designSummary?.design
       ? {

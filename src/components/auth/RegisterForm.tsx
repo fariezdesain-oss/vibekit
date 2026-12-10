@@ -67,7 +67,6 @@ export function RegisterForm({ nextUrl = "/app" }: { nextUrl?: string }) {
       setPhase("redirecting");
       startNavigation(safeNext);
       router.push(safeNext);
-      router.refresh();
     } catch {
       setError("Gagal terhubung ke server. Coba lagi sesaat.");
     } finally {

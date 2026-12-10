@@ -1,4 +1,4 @@
-import { mkdir, readdir } from "node:fs/promises";
+import { mkdir, readdir, unlink } from "node:fs/promises";
 import path from "node:path";
 import { build } from "esbuild";
 
@@ -11,6 +11,16 @@ await mkdir(outDir, { recursive: true });
 const files = (await readdir(runtimeDir))
   .filter((name) => name.endsWith(".ts"))
   .sort();
+
+const expectedOutputs = new Set(
+  files.map((file) => `${file.replace(/\.ts$/, "")}.js`),
+);
+const existingOutputs = await readdir(outDir);
+await Promise.all(
+  existingOutputs
+    .filter((name) => name.endsWith(".js") && !expectedOutputs.has(name))
+    .map((stale) => unlink(path.join(outDir, stale))),
+);
 
 for (const file of files) {
   const id = file.replace(/\.ts$/, "");

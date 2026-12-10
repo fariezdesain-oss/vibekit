@@ -1,3 +1,4 @@
+import { NextResponse } from "next/server";
 import { buildMediaAssetDataUriMap } from "@/core/design-media";
 import { resolveDesignPagePlatform } from "@/core/design-state";
 import { resolveDesignFoundationBySlug } from "@/db/repositories/design-foundations-repo";
@@ -15,6 +16,7 @@ import { resolveEffectiveEffectLevel } from "@/design/styles/kit/contract";
 import { resolveDesignTokens } from "@/design/tokens";
 import { apiError, isValidUuid } from "@/lib/api-response";
 import { requireSession } from "@/lib/auth";
+import { buildRateLimitHeaders, checkRateLimit } from "@/lib/ratelimit";
 import { kebabKeySchema } from "@/lib/schemas/design";
 
 export async function GET(
@@ -24,6 +26,29 @@ export async function GET(
   const session = await requireSession({ disableCookieCache: true });
   if (!session) return apiError("UNAUTHORIZED", "Silakan masuk terlebih dahulu.", 401);
 
+  const rate = await checkRateLimit(`designkit-export-html:${session.user.id}`, {
+    limit: 30,
+    window: "1 m",
+    prefix: "vibekit:design:export-html",
+  });
+  if (!rate.allowed) {
+    return NextResponse.json(
+      {
+        error: {
+          code: "RATE_LIMITED",
+          message: "Terlalu banyak permintaan ekspor HTML. Tunggu sebentar lalu coba lagi.",
+        },
+      },
+      {
+        status: 429,
+        headers: {
+          "Cache-Control": "private, no-store",
+          ...buildRateLimitHeaders(rate.resetAt),
+        },
+      },
+    );
+  }
+
   const { id, key } = await context.params;
   if (!isValidUuid(id)) return apiError("VALIDATION_FAILED", "ID project tidak valid.", 400);
 
@@ -32,7 +57,7 @@ export async function GET(
     return apiError("VALIDATION_FAILED", "Key halaman tidak valid.", 400);
   }
   const [summary, pageData, structureData, mediaAssets] = await Promise.all([
-    getDesignProjectSummaryForUser(session.user.id, id),
+    getDesignProjectSummaryForUser(session.user.id, id, { includeHtml: false }),
     getDesignPageWithVersions(session.user.id, id, cleanKey),
     getProjectStructure(session.user.id, id),
     listDesignMediaAssetsForProject(session.user.id, id),

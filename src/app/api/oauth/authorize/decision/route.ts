@@ -1,10 +1,10 @@
 import { NextResponse } from "next/server";
 import {
+  inspectOAuthConsentToken,
   isValidOAuthRedirectUri,
   isValidVibeKitResourceForOrigin,
   matchesRegisteredOAuthRedirectUri,
   resolveCanonicalOrigin,
-  verifyOAuthConsentToken,
 } from "@/core/oauth";
 import {
   createAuthorizationCode,
@@ -12,6 +12,8 @@ import {
 } from "@/db/repositories/oauth-repo";
 import { apiError, parseJsonBody } from "@/lib/api-response";
 import { requireSession } from "@/lib/auth";
+import { verifySameOriginMutation } from "@/lib/csrf";
+import { consumeOAuthConsentJti } from "@/lib/oauth-consent";
 import { buildRateLimitHeaders, checkRateLimit } from "@/lib/ratelimit";
 import { oauthAuthorizeDecisionSchema } from "@/lib/schemas/oauth";
 
@@ -27,37 +29,14 @@ export async function POST(request: Request) {
     );
   }
 
-  const canonicalOrigin = resolveCanonicalOrigin(request);
-  const secFetchSite = request.headers.get("sec-fetch-site")?.trim().toLowerCase();
-  if (secFetchSite === "cross-site") {
+  if (!verifySameOriginMutation(request.headers, request)) {
     return apiError(
       "FORBIDDEN",
-      "Permintaan lintas situs tidak diizinkan untuk otorisasi OAuth.",
+      "Permintaan lintas situs atau Origin tidak diizinkan untuk otorisasi OAuth.",
       403,
     );
   }
-  const originHeader = request.headers.get("origin");
-  if (!originHeader) {
-    if (process.env.NODE_ENV === "production" && secFetchSite !== "same-origin") {
-      return apiError(
-        "FORBIDDEN",
-        "Header Origin wajib disertakan pada permintaan otorisasi.",
-        403,
-      );
-    }
-  } else {
-    try {
-      if (new URL(originHeader).origin !== canonicalOrigin) {
-        return apiError(
-          "FORBIDDEN",
-          "Origin tidak diizinkan untuk menyetujui permintaan otorisasi.",
-          403,
-        );
-      }
-    } catch {
-      return apiError("FORBIDDEN", "Origin request tidak valid.", 403);
-    }
-  }
+  const canonicalOrigin = resolveCanonicalOrigin(request);
 
   const session = await requireSession({ disableCookieCache: true });
   if (!session) {
@@ -118,7 +97,7 @@ export async function POST(request: Request) {
     );
   }
 
-  const validConsent = verifyOAuthConsentToken(data.consent_token, {
+  const consentCheck = inspectOAuthConsentToken(data.consent_token, {
     userId: session.user.id,
     clientId: data.client_id,
     redirectUri: data.redirect_uri,
@@ -127,7 +106,7 @@ export async function POST(request: Request) {
     resource: data.resource ?? null,
     state: data.state ?? null,
   });
-  if (!validConsent) {
+  if (!consentCheck.ok) {
     return apiError(
       "FORBIDDEN",
       "Token persetujuan OAuth tidak valid atau sudah kedaluwarsa. Muat ulang halaman otorisasi.",
@@ -145,6 +124,28 @@ export async function POST(request: Request) {
       "VALIDATION_FAILED",
       "Klien OAuth tidak dikenali atau redirect_uri tidak terdaftar.",
       400,
+    );
+  }
+
+  const remainingTtlSeconds = Math.ceil((consentCheck.exp - Date.now()) / 1000);
+  let consumedOnce = false;
+  try {
+    consumedOnce = await consumeOAuthConsentJti(
+      consentCheck.jti,
+      remainingTtlSeconds,
+    );
+  } catch {
+    return apiError(
+      "INTERNAL_ERROR",
+      "Layanan verifikasi otorisasi sedang tidak tersedia. Coba lagi sebentar.",
+      503,
+    );
+  }
+  if (!consumedOnce) {
+    return apiError(
+      "FORBIDDEN",
+      "Token persetujuan OAuth sudah digunakan atau kedaluwarsa. Muat ulang halaman otorisasi.",
+      403,
     );
   }
 

@@ -71,33 +71,44 @@ export function useDesignPluginsState(
     return { codeMap: initial, ready: allCached };
   });
 
+  const [prevIdsKey, setPrevIdsKey] = useState(idsKey);
+  if (idsKey !== prevIdsKey) {
+    setPrevIdsKey(idsKey);
+    if (normalizedIds.length === 0) {
+      setState({ codeMap: {}, ready: true });
+    } else {
+      const cachedMap: Partial<Record<DesignPluginId, string>> = {};
+      let allCached = true;
+      for (const id of normalizedIds) {
+        const code = pluginCodeCache.get(id);
+        if (code === undefined) {
+          allCached = false;
+        } else {
+          cachedMap[id] = code;
+        }
+      }
+      setState({ codeMap: cachedMap, ready: allCached });
+    }
+  }
+
   useEffect(() => {
     const ids = idsKey ? (idsKey.split(",") as DesignPluginId[]) : [];
     if (ids.length === 0) {
-      let active = true;
-      void Promise.resolve().then(() => {
-        if (!active) return;
-        setState((prev) =>
-          prev.ready && Object.keys(prev.codeMap).length === 0
-            ? prev
-            : { codeMap: {}, ready: true },
-        );
-      });
-      return () => {
-        active = false;
-      };
+      return;
     }
 
     let active = true;
+    let fellBackWithoutPlugins = false;
     const fallbackTimer = window.setTimeout(() => {
       if (!active) return;
+      fellBackWithoutPlugins = true;
       setState((prev) => (prev.ready ? prev : { codeMap: prev.codeMap, ready: true }));
     }, 2500);
 
     void Promise.all(
       ids.map(async (id) => [id, await loadDesignPluginCode(id)] as const),
     ).then((pairs) => {
-      if (!active) return;
+      if (!active || fellBackWithoutPlugins) return;
       window.clearTimeout(fallbackTimer);
       const nextMap: Partial<Record<DesignPluginId, string>> = {};
       for (const [id, code] of pairs) {

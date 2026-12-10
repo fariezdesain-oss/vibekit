@@ -1,47 +1,24 @@
 import { NextResponse } from "next/server";
-import { z } from "zod";
 import { rotateUserToken } from "@/db/repositories/tokens-repo";
 import { apiError } from "@/lib/api-response";
-import { requireSession } from "@/lib/auth";
-import { verifySameOriginMutation } from "@/lib/csrf";
-import { buildRateLimitHeaders, checkRateLimit } from "@/lib/ratelimit";
+import { guardUuidMutation } from "@/lib/mutation-guard";
 
 export async function POST(
   request: Request,
   context: { params: Promise<{ id: string }> },
 ) {
-  if (!verifySameOriginMutation(request.headers, request)) {
-    return apiError("FORBIDDEN", "Origin permintaan tidak diizinkan.", 403);
-  }
-
-  const session = await requireSession({ disableCookieCache: true });
-  if (!session) {
-    return apiError("UNAUTHORIZED", "Silakan masuk terlebih dahulu.", 401);
-  }
-
-  const rate = await checkRateLimit(`app-tokens-rotate:${session.user.id}`, {
+  const guard = await guardUuidMutation(request, context, {
+    keyPrefix: "app-tokens-rotate",
     limit: 30,
-    window: "1 m",
     prefix: "vibekit:tokens:rotate",
+    rateLimitMessage:
+      "Terlalu banyak rotasi token. Tunggu sebentar lalu coba lagi.",
+    invalidIdMessage: "ID token tidak valid.",
+    failClosedWhenConfigured: true,
   });
-  if (!rate.allowed) {
-    return NextResponse.json(
-      {
-        error: {
-          code: "RATE_LIMITED",
-          message: "Terlalu banyak rotasi token. Tunggu sebentar lalu coba lagi.",
-        },
-      },
-      { status: 429, headers: buildRateLimitHeaders(rate.resetAt) },
-    );
-  }
+  if (!guard.ok) return guard.response;
 
-  const { id } = await context.params;
-  if (!z.string().uuid().safeParse(id).success) {
-    return apiError("VALIDATION_FAILED", "ID token tidak valid.", 400);
-  }
-
-  const rotated = await rotateUserToken(session.user.id, id);
+  const rotated = await rotateUserToken(guard.userId, guard.id);
   if (!rotated) {
     return apiError("NOT_FOUND", "Token tidak ditemukan.", 404);
   }

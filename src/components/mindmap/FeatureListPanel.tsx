@@ -99,7 +99,7 @@ export function FeatureListPanel({
     <>
       {mobileOpen && (
         <div
-          className="fixed inset-0 z-30 bg-black/40 md:hidden"
+          className="fixed inset-0 z-[49] bg-black/40 md:hidden"
           aria-hidden="true"
           onClick={onCloseMobile}
         />
@@ -107,7 +107,7 @@ export function FeatureListPanel({
       <aside
         aria-label="Daftar fitur struktur proyek"
         className={cn(
-          "fixed inset-y-0 left-0 z-40 w-[85vw] max-w-xs flex-col border-r border-border bg-surface shadow-xl md:static md:inset-auto md:z-auto md:w-72 md:shrink-0 md:shadow-none",
+          "fixed inset-y-0 left-0 z-50 w-[85vw] max-w-xs flex-col border-r border-border bg-surface shadow-xl md:static md:inset-auto md:z-auto md:w-72 md:shrink-0 md:shadow-none",
           mobileOpen ? "flex" : "hidden",
           desktopOpen ? "md:flex" : "md:hidden",
         )}
