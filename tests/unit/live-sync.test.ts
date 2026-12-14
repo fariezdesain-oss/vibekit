@@ -210,6 +210,35 @@ describe("Live polling client state reconciliation", () => {
     expect(hydrated.value).toEqual(["Opsi A", "Custom 1", "Custom 2"]);
     expect(hydrated.otherText).toBe("");
     expect(hydrated.otherOpen).toBe(true);
+
+    const structuredHydrated = buildQuestionAnswerState({
+      key: "fitur-v2",
+      type: "multi_select",
+      options: [
+        { label: "Opsi A", description: "Alur kerja opsi A untuk user." },
+        { label: "Opsi B", description: "Alur kerja opsi B untuk user." },
+      ],
+      answerValue: ["Opsi A"],
+      skipped: false,
+    });
+    expect(structuredHydrated.value).toEqual(["Opsi A"]);
+    expect(structuredHydrated.otherOpen).toBe(false);
+
+    const reconciledStructured = reconcileQuestionAnswersOnRefresh(
+      {},
+      [
+        {
+          key: "fitur-v2",
+          type: "multi_select",
+          options: [
+            { label: "Opsi A", description: "Alur kerja opsi A untuk user." },
+          ],
+          answerValue: ["Opsi A", "Tambahan user"],
+          skipped: false,
+        },
+      ],
+    );
+    expect(reconciledStructured["fitur-v2"]?.otherOpen).toBe(true);
   });
 
   it("does not emit false stageChanged when initialStage is undefined on first poll", () => {

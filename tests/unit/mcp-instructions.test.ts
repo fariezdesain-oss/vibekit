@@ -25,6 +25,9 @@ describe("MCP instruction templates", () => {
     expect(joined).toContain("Non-Goals");
     expect(joined).toContain("alur kerja");
     expect(joined).toContain("catatan");
+    expect(joined).toContain("30 opsi");
+    expect(joined).toContain("{ label, description }");
+    expect(joined).toContain("tooltip");
     expect(joined).toContain("platforms, storage_mode, dan template_slug");
     expect(joined).not.toContain("max_select: 3");
 
@@ -35,6 +38,9 @@ describe("MCP instruction templates", () => {
     expect(enJoined).toContain("6-8");
     expect(enJoined).toContain("Non-Goals");
     expect(enJoined.toLowerCase()).toContain("workflow");
+    expect(enJoined).toContain("30 options");
+    expect(enJoined).toContain("{ label, description }");
+    expect(enJoined).toContain("tooltip");
     expect(enJoined).toContain("platforms, storage_mode, and template_slug");
     expect(enJoined).not.toContain("max_select: 3");
   });

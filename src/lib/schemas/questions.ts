@@ -1,4 +1,12 @@
 import { z } from "zod";
+import {
+  QUESTION_ANSWER_MAX_ITEMS,
+  QUESTION_OPTION_DESCRIPTION_MAX_LENGTH,
+  QUESTION_OPTION_DESCRIPTION_MIN_LENGTH,
+  QUESTION_OPTION_LABEL_MAX_LENGTH,
+  QUESTION_OPTIONS_MAX,
+  QUESTION_OPTIONS_MIN,
+} from "@/core/question-options";
 import { normalizePlatforms } from "@/core/templates";
 import { storageModeSchema, targetPlatformSchema } from "@/lib/schemas/project";
 
@@ -9,6 +17,29 @@ export const questionTypeSchema = z.enum([
   "single_select",
   "multi_select",
 ]);
+
+export const questionOptionInputSchema = z.object({
+  label: z
+    .string()
+    .trim()
+    .min(1, "Label opsi tidak boleh kosong.")
+    .max(QUESTION_OPTION_LABEL_MAX_LENGTH, "Label opsi maksimal 40 karakter.")
+    .describe("Nama singkat pilihan yang tampil pada tombol/chip (maks 40 karakter)."),
+  description: z
+    .string()
+    .trim()
+    .min(
+      QUESTION_OPTION_DESCRIPTION_MIN_LENGTH,
+      "Keterangan maksud/alur kerja opsi minimal 10 karakter.",
+    )
+    .max(
+      QUESTION_OPTION_DESCRIPTION_MAX_LENGTH,
+      "Keterangan opsi maksimal 280 karakter.",
+    )
+    .describe(
+      "Keterangan singkat maksud atau alur kerja opsi ini yang ditampilkan di tooltip agar user memahami kegunaannya.",
+    ),
+});
 
 export const questionItemSchema = z
   .object({
@@ -28,28 +59,23 @@ export const questionItemSchema = z
       .max(300, "Teks pertanyaan maksimal 300 karakter."),
     type: questionTypeSchema,
     options: z
-      .array(
-        z
-          .string()
-          .trim()
-          .min(1, "Opsi tidak boleh kosong.")
-          .max(40, "Setiap opsi maksimal 40 karakter."),
-      )
-      .min(2, "Pertanyaan pilihan minimal memiliki 2 opsi.")
-      .max(6, "Pertanyaan pilihan maksimal memiliki 6 opsi.")
+      .array(questionOptionInputSchema)
+      .min(QUESTION_OPTIONS_MIN, "Pertanyaan pilihan minimal memiliki 2 opsi.")
+      .max(QUESTION_OPTIONS_MAX, "Pertanyaan pilihan maksimal memiliki 30 opsi.")
       .optional(),
     allow_other: z.boolean().optional().default(true),
-    max_select: z.number().int().min(1).max(6).optional(),
+    max_select: z.number().int().min(1).max(QUESTION_OPTIONS_MAX).optional(),
   })
   .superRefine((item, ctx) => {
     if (
       (item.type === "single_select" || item.type === "multi_select") &&
-      (!item.options || item.options.length < 2)
+      (!item.options || item.options.length < QUESTION_OPTIONS_MIN)
     ) {
       ctx.addIssue({
         code: z.ZodIssueCode.custom,
         path: ["options"],
-        message: "Wajib menyediakan 2..6 opsi untuk tipe single_select/multi_select.",
+        message:
+          "Wajib menyediakan 2..30 opsi (berupa objek { label, description }) untuk tipe single_select/multi_select.",
       });
     }
     if (item.type !== "multi_select" && item.max_select !== undefined) {
@@ -62,12 +88,13 @@ export const questionItemSchema = z
     if (Array.isArray(item.options)) {
       const seenOpts = new Set<string>();
       for (let i = 0; i < item.options.length; i += 1) {
-        const norm = item.options[i]!.trim().toLowerCase();
+        const label = item.options[i]!.label;
+        const norm = label.trim().toLowerCase();
         if (seenOpts.has(norm)) {
           ctx.addIssue({
             code: z.ZodIssueCode.custom,
-            path: ["options", i],
-            message: `Opsi "${item.options[i]}" duplikat.`,
+            path: ["options", i, "label"],
+            message: `Opsi "${label}" duplikat.`,
           });
         }
         seenOpts.add(norm);
@@ -123,7 +150,7 @@ export const saveAnswerItemSchema = z.object({
       z.string().max(QUESTION_TEXT_ANSWER_MAX_LENGTH),
       z
         .array(z.string().trim().min(1, "Opsi jawaban tidak boleh kosong.").max(300))
-        .max(20),
+        .max(QUESTION_ANSWER_MAX_ITEMS),
       z.null(),
     ])
     .optional()
@@ -132,6 +159,7 @@ export const saveAnswerItemSchema = z.object({
 });
 
 export type QuestionType = z.infer<typeof questionTypeSchema>;
+export type QuestionOptionInput = z.infer<typeof questionOptionInputSchema>;
 export type QuestionItemInput = z.infer<typeof questionItemSchema>;
 export type SaveQuestionsInput = z.infer<typeof saveQuestionsSchema>;
 export type SaveAnswerItemInput = z.infer<typeof saveAnswerItemSchema>;

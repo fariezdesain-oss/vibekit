@@ -6,10 +6,16 @@ import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { WaitingAgentBanner } from "@/components/layout/WaitingAgentBanner";
 import { PersistedProjectAttachmentPanel } from "@/components/projects/ProjectAttachmentPicker";
+import { OptionChipWithTooltip } from "@/components/questions/OptionChipWithTooltip";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import type { ProjectAttachmentMeta } from "@/core/project-attachment-meta";
+import {
+  extractQuestionOptionLabels,
+  normalizeQuestionOptions,
+  type QuestionOptionStored,
+} from "@/core/question-options";
 import type { ProjectStage } from "@/core/state-machine";
 import {
   getPlatformLabel,
@@ -41,7 +47,7 @@ export interface QuestionWithAnswerItem {
   position: number;
   text: string;
   type: "text" | "single_select" | "multi_select";
-  options: string[] | null;
+  options: QuestionOptionStored[] | null;
   allowOther: boolean;
   maxSelect: number | null;
   answerValue: string | string[] | null;
@@ -107,6 +113,9 @@ export function QuestionForm({
   }
   const [submitting, setSubmitting] = useState(false);
   const [submitError, setSubmitError] = useState<string | null>(null);
+  const [hoveredTooltipId, setHoveredTooltipId] = useState<string | null>(null);
+  const [pinnedTooltipId, setPinnedTooltipId] = useState<string | null>(null);
+  const activeTooltipId = pinnedTooltipId ?? hoveredTooltipId;
   const timersRef = useRef<Map<string, ReturnType<typeof setTimeout>>>(new Map());
   const inFlightPromisesRef = useRef<Map<string, Promise<boolean>>>(new Map());
   const failedKeysRef = useRef<Set<string>>(new Set());
@@ -596,6 +605,11 @@ export function QuestionForm({
             otherOpen: false,
             otherText: "",
           };
+          const normalizedOptions = normalizeQuestionOptions(q.options);
+          const optionLabels = extractQuestionOptionLabels(q.options);
+          const selectedCount = Array.isArray(state.value)
+            ? state.value.length
+            : 0;
 
           return (
             <section
@@ -608,8 +622,12 @@ export function QuestionForm({
                   {q.type === "multi_select" && (
                     <span className="text-[11px] sm:text-xs font-normal text-muted">
                       {q.maxSelect
-                        ? `(pilih maks. ${q.maxSelect})`
-                        : "(boleh pilih beberapa)"}
+                        ? selectedCount > 0
+                          ? `(pilih maks. ${q.maxSelect}, ${selectedCount} dipilih)`
+                          : `(pilih maks. ${q.maxSelect})`
+                        : selectedCount > 0
+                          ? `(boleh pilih beberapa, ${selectedCount} dipilih)`
+                          : "(boleh pilih beberapa)"}
                     </span>
                   )}
                 </h2>
@@ -663,50 +681,64 @@ export function QuestionForm({
                 </div>
               ) : (
                 <div className="space-y-2 sm:space-y-2.5">
-                  <div className="flex flex-wrap gap-1.5 sm:gap-2">
-                    {(q.options ?? []).map((option) => {
-                      const selectedCount = Array.isArray(state.value)
-                        ? state.value.length
-                        : 0;
+                  <div className="flex flex-wrap gap-2">
+                    {normalizedOptions.map((option) => {
                       const isSelected =
                         q.type === "single_select"
-                          ? state.value === option
+                          ? state.value === option.label
                           : Array.isArray(state.value) &&
-                          state.value.includes(option);
+                            state.value.includes(option.label);
                       const atMaxLimit =
                         q.type === "multi_select" &&
                         q.maxSelect !== null &&
                         q.maxSelect > 0 &&
                         selectedCount >= q.maxSelect &&
                         !isSelected;
+                      const chipTooltipId = `${q.key}::${option.label}`;
 
                       return (
-                        <button
-                          key={option}
-                          type="button"
+                        <OptionChipWithTooltip
+                          key={option.label}
+                          label={option.label}
+                          description={option.description}
+                          isSelected={isSelected}
                           disabled={state.skipped || atMaxLimit}
-                          aria-pressed={isSelected}
-                          onClick={() =>
+                          tooltipDisabled={state.skipped}
+                          onSelect={() =>
                             q.type === "single_select"
-                              ? toggleSingleOption(q.key, option)
-                              : toggleMultiOption(q, option)
+                              ? toggleSingleOption(q.key, option.label)
+                              : toggleMultiOption(q, option.label)
                           }
-                          className={cn(
-                            "rounded-full border px-2.5 py-1 text-[11px] sm:px-3.5 sm:py-1.5 sm:text-sm transition-colors cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed",
-                            isSelected
-                              ? "border-accent bg-accent/15 text-foreground font-medium"
-                              : "border-border bg-surface text-muted hover:text-foreground hover:border-accent/40",
-                          )}
-                        >
-                          {option}
-                        </button>
+                          isTooltipOpen={activeTooltipId === chipTooltipId}
+                          isTooltipPinned={pinnedTooltipId === chipTooltipId}
+                          onHoverOpen={() => setHoveredTooltipId(chipTooltipId)}
+                          onHoverClose={() =>
+                            setHoveredTooltipId((curr) =>
+                              curr === chipTooltipId ? null : curr,
+                            )
+                          }
+                          onTogglePin={() => {
+                            setHoveredTooltipId(null);
+                            setPinnedTooltipId((curr) =>
+                              curr === chipTooltipId ? null : chipTooltipId,
+                            );
+                          }}
+                          onDismiss={() => {
+                            setPinnedTooltipId((curr) =>
+                              curr === chipTooltipId ? null : curr,
+                            );
+                            setHoveredTooltipId((curr) =>
+                              curr === chipTooltipId ? null : curr,
+                            );
+                          }}
+                        />
                       );
                     })}
 
                     {q.type === "multi_select" &&
                       Array.isArray(state.value) &&
                       state.value
-                        .filter((item) => !(q.options ?? []).includes(item))
+                        .filter((item) => !optionLabels.includes(item))
                         .map((customItem) => (
                           <span
                             key={customItem}

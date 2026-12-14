@@ -18,6 +18,7 @@ import type { DesignAttachmentKind } from "@/core/design-comment-attachments";
 import type { DesignMediaMimeType } from "@/core/design-media";
 import type { DesignReferenceKind } from "@/core/design-references";
 import type { ProjectAttachmentKind } from "@/core/project-attachments";
+import type { QuestionOptionStored } from "@/core/question-options";
 import type {
   StorageMode,
   TargetPlatform,
@@ -197,7 +198,7 @@ export const questions = pgTable(
     position: integer("position").notNull(),
     text: text("text").notNull(),
     type: questionTypeEnum("type").notNull(),
-    options: jsonb("options").$type<string[] | null>(),
+    options: jsonb("options").$type<QuestionOptionStored[] | null>(),
     allowOther: boolean("allow_other").notNull().default(true),
     maxSelect: integer("max_select"),
     createdAt: timestamp("created_at", { withTimezone: true })

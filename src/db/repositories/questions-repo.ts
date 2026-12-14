@@ -1,5 +1,9 @@
 import { and, asc, count, eq } from "drizzle-orm";
 import {
+  extractQuestionOptionLabels,
+  type QuestionOptionStored,
+} from "@/core/question-options";
+import {
   computeProjectMetadataBackfill,
   type ProjectMetadataBackfillInput,
 } from "@/core/templates";
@@ -191,7 +195,7 @@ export async function saveQuestionsTx(
 function validateAnswerAgainstQuestion(
   question: {
     type: string;
-    options: string[] | null;
+    options: QuestionOptionStored[] | null;
     allowOther: boolean;
     maxSelect: number | null;
   },
@@ -200,6 +204,8 @@ function validateAnswerAgainstQuestion(
   if (input.skipped || input.value === null || input.value === undefined) {
     return { valid: true, normalizedValue: null };
   }
+
+  const optionLabels = extractQuestionOptionLabels(question.options);
 
   if (question.type === "multi_select") {
     if (!Array.isArray(input.value)) {
@@ -217,8 +223,8 @@ function validateAnswerAgainstQuestion(
         message: `Maksimal ${question.maxSelect} pilihan yang diperbolehkan.`,
       };
     }
-    if (!question.allowOther && Array.isArray(question.options)) {
-      const allowed = new Set(question.options);
+    if (!question.allowOther && optionLabels.length > 0) {
+      const allowed = new Set(optionLabels);
       if (items.some((item) => !allowed.has(item))) {
         return {
           valid: false,
@@ -241,8 +247,8 @@ function validateAnswerAgainstQuestion(
     question.type === "single_select" &&
     trimmed.length > 0 &&
     !question.allowOther &&
-    Array.isArray(question.options) &&
-    !question.options.includes(trimmed)
+    optionLabels.length > 0 &&
+    !optionLabels.includes(trimmed)
   ) {
     return {
       valid: false,

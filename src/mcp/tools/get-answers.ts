@@ -1,5 +1,6 @@
 import { detectProjectAuthPolicy } from "@/core/auth-policy";
 import { buildMcpProjectAttachmentPayload } from "@/core/project-attachments";
+import { findSelectedOptionDetails } from "@/core/question-options";
 import { assertAllowedStageForTool } from "@/core/state-machine";
 import {
   serializeAnswerValueToText,
@@ -82,13 +83,22 @@ export const getAnswersTool: McpToolDefinition<typeof projectIdInputSchema> = {
         ...(attachmentPayload.items.length > 0
           ? { idea_attachments: attachmentPayload.items }
           : {}),
-        answers: result.items.map((item) => ({
-          key: item.key,
-          text: item.text,
-          type: item.type,
-          answer: item.answerValue ?? null,
-          skipped: item.skipped ?? false,
-        })),
+        answers: result.items.map((item) => {
+          const selectedDetails = findSelectedOptionDetails(
+            item.options,
+            item.answerValue,
+          );
+          return {
+            key: item.key,
+            text: item.text,
+            type: item.type,
+            answer: item.answerValue ?? null,
+            ...(selectedDetails.length > 0
+              ? { selected_option_details: selectedDetails }
+              : {}),
+            skipped: item.skipped ?? false,
+          };
+        }),
       },
       nextSteps: getAnswersNextSteps({
         language: result.project.language,

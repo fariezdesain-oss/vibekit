@@ -14,10 +14,10 @@ export const saveQuestionsTool: McpToolDefinition<typeof saveQuestionsSchema> =
   {
     name: "save_questions",
     description:
-      "Menyimpan 3 sampai 8 pertanyaan klarifikasi untuk dijawab oleh pengguna di halaman web, serta dapat mengisi metadata platforms/storage_mode/template_slug secara opsional bila masih kosong pada project.",
+      "Menyimpan 3 sampai 8 pertanyaan klarifikasi untuk dijawab oleh pengguna di halaman web (pertanyaan pilihan mendukung 2 hingga 30 opsi terstruktur { label, description } dengan keterangan maksud/alur kerja untuk tooltip), serta dapat mengisi metadata platforms/storage_mode/template_slug secara opsional bila masih kosong pada project.",
     inputSchema: saveQuestionsSchema,
     fixHint:
-      "Pastikan 3..8 pertanyaan memiliki key kebab-case unik dan pertanyaan select memiliki 2..6 opsi (maks 40 karakter).",
+      "Pastikan 3..8 pertanyaan memiliki key kebab-case unik dan pertanyaan select memiliki 2..30 opsi berupa objek { label (maks 40 karakter), description (10..280 karakter) }.",
     example: {
       project_id: "<uuid>",
       questions: [
@@ -30,13 +30,39 @@ export const saveQuestionsTool: McpToolDefinition<typeof saveQuestionsSchema> =
           key: "aksi-pertama",
           text: "Aksi pertama saat membuka aplikasi?",
           type: "single_select",
-          options: ["Catat transaksi", "Lihat laporan"],
+          options: [
+            {
+              label: "Catat transaksi",
+              description: "Langsung membuka form input item dan nominal transaksi baru di awal sesi.",
+            },
+            {
+              label: "Lihat laporan",
+              description: "Menampilkan ringkasan transaksi harian dan saldo kas sebelum melakukan input.",
+            },
+          ],
         },
         {
           key: "fitur-wajib",
-          text: "Pilih fitur yang diinginkan di aplikasi:",
+          text: "Fitur mana saja yang Anda inginkan di versi pertama?",
           type: "multi_select",
-          options: ["Kasir", "Stok", "Struk", "Laporan"],
+          options: [
+            {
+              label: "Kasir cepat",
+              description: "Pilih produk dari daftar atau barcode, hitung total otomatis, lalu simpan pembayaran.",
+            },
+            {
+              label: "Pantau stok",
+              description: "Stok berkurang otomatis tiap penjualan dan memberi tanda saat mendekati batas minimum.",
+            },
+            {
+              label: "Cetak struk",
+              description: "Cetak nota transaksi ke printer thermal atau bagikan struk digital ke pelanggan.",
+            },
+            {
+              label: "Laporan harian",
+              description: "Rekap omzet, laba kotor, dan produk terlaris per hari atau rentang tanggal.",
+            },
+          ],
         },
       ],
     },

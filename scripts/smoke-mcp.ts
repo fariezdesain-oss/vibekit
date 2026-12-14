@@ -186,13 +186,39 @@ async function main() {
             key: "aksi",
             text: "Aksi pertama di aplikasi?",
             type: "single_select",
-            options: ["Catat jual", "Cek stok"],
+            options: [
+              {
+                label: "Catat jual",
+                description: "Membuka layar input transaksi penjualan untuk mencatat barang dan pembayaran.",
+              },
+              {
+                label: "Cek stok",
+                description: "Menampilkan daftar stok barang beserta jumlah sisa di toko.",
+              },
+            ],
           },
           {
             key: "fitur",
             text: "Fitur paling wajib?",
             type: "multi_select",
-            options: ["Kasir", "Stok", "Struk", "Laporan"],
+            options: [
+              {
+                label: "Kasir",
+                description: "Menghitung total belanja pelanggan dan mencatat metode pembayaran.",
+              },
+              {
+                label: "Stok",
+                description: "Mengurangi jumlah persediaan otomatis setiap kali penjualan tersimpan.",
+              },
+              {
+                label: "Struk",
+                description: "Membuat nota transaksi digital atau cetak untuk diberikan ke pembeli.",
+              },
+              {
+                label: "Laporan",
+                description: "Menampilkan ringkasan pemasukan harian dan daftar item terlaris.",
+              },
+            ],
             max_select: 3,
           },
         ],

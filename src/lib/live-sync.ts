@@ -1,6 +1,10 @@
 import type { KanbanTaskItem } from "@/components/kanban/TaskCard";
 import type { PrdSectionViewItem } from "@/components/prd/PrdViewer";
 import type { DashboardProjectItem } from "@/components/projects/IdeaHomeClient";
+import {
+  extractQuestionOptionLabels,
+  type QuestionOptionStored,
+} from "@/core/question-options";
 import type { FeatureTreeNode } from "@/db/repositories/features-repo";
 import type { PrdSectionName } from "@/lib/schemas/prd";
 
@@ -14,7 +18,7 @@ export interface LocalQuestionAnswerState {
 export interface QuestionAnswerSeed {
   key: string;
   type: "text" | "single_select" | "multi_select";
-  options: string[] | null;
+  options: QuestionOptionStored[] | null;
   answerValue: string | string[] | null;
   skipped: boolean | null;
 }
@@ -23,7 +27,7 @@ export function buildQuestionAnswerState(
   q: QuestionAnswerSeed,
 ): LocalQuestionAnswerState {
   const val = q.answerValue ?? null;
-  const optionsSet = new Set(q.options ?? []);
+  const optionsSet = new Set(extractQuestionOptionLabels(q.options));
   let otherOpen = false;
   let otherText = "";
 
