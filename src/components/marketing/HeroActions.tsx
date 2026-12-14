@@ -45,7 +45,8 @@ export function HeroActions() {
           className="inline-flex"
         >
           <Link
-            href="/login"
+            href="/app"
+            prefetch={false}
             className={cn(
               buttonVariants({ variant: "secondary", size: "lg" }),
               "min-h-11 touch-manipulation transition-[border-color,background-color,box-shadow] duration-200 hover:border-accent/60 hover:bg-surface hover:shadow-[0_8px_20px_-10px_rgba(15,23,42,0.16)] active:border-accent/70 dark:hover:shadow-[0_8px_20px_-10px_rgba(34,211,166,0.18)]",
