@@ -5,6 +5,7 @@ import { BrandLogo } from "@/components/layout/BrandLogo";
 import { ThemeToggle } from "@/components/layout/ThemeToggle";
 import { HeroActions } from "@/components/marketing/HeroActions";
 import { StepCards, type MarketingStep } from "@/components/marketing/StepCards";
+import { PwaAuthRedirect } from "@/components/pwa/PwaAuthRedirect";
 import { Badge } from "@/components/ui/badge";
 import { buttonVariants } from "@/components/ui/button";
 
@@ -48,6 +49,7 @@ export default function MarketingLandingPage() {
       id="top"
       className="min-h-screen flex flex-col bg-background text-foreground pb-[calc(4.5rem+env(safe-area-inset-bottom))] md:pb-0"
     >
+      <PwaAuthRedirect />
       <header className="sticky top-0 z-30 hidden md:block border-b border-border bg-background/90 backdrop-blur">
         <div className="mx-auto flex min-h-14 sm:min-h-[68px] max-w-6xl items-center justify-between gap-2 px-3.5 py-2 sm:px-6 sm:py-2.5">
           <BrandLogo href="/" />

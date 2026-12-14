@@ -2,6 +2,10 @@ import fs from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
 import manifest from "@/app/manifest";
+import {
+  hasAuthenticatedSessionPayload,
+  isStandalonePwaMode,
+} from "@/components/pwa/PwaAuthRedirect";
 
 const ROOT = process.cwd();
 
@@ -59,5 +63,31 @@ describe("VibeKit PWA manifest, icons, and service worker", () => {
     expect(swJs).toContain("/oauth/");
     expect(swJs).toContain("/.well-known/");
     expect(swJs).toContain("/offline.html");
+  });
+
+  it("detects standalone PWA mode and valid authenticated session payloads for auto-redirect", () => {
+    expect(
+      isStandalonePwaMode({
+        matchMedia: () => ({ matches: false }),
+        navigator: { standalone: false },
+      }),
+    ).toBe(false);
+    expect(
+      isStandalonePwaMode({
+        matchMedia: (q) => ({ matches: q === "(display-mode: standalone)" }),
+        navigator: {},
+      }),
+    ).toBe(true);
+    expect(
+      isStandalonePwaMode({
+        matchMedia: () => ({ matches: false }),
+        navigator: { standalone: true },
+      }),
+    ).toBe(true);
+
+    expect(hasAuthenticatedSessionPayload({ user: { id: "u-1" } })).toBe(true);
+    expect(hasAuthenticatedSessionPayload(null)).toBe(false);
+    expect(hasAuthenticatedSessionPayload({ user: null })).toBe(false);
+    expect(hasAuthenticatedSessionPayload({ user: { id: "" } })).toBe(false);
   });
 });

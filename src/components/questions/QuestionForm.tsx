@@ -113,9 +113,7 @@ export function QuestionForm({
   }
   const [submitting, setSubmitting] = useState(false);
   const [submitError, setSubmitError] = useState<string | null>(null);
-  const [hoveredTooltipId, setHoveredTooltipId] = useState<string | null>(null);
-  const [pinnedTooltipId, setPinnedTooltipId] = useState<string | null>(null);
-  const activeTooltipId = pinnedTooltipId ?? hoveredTooltipId;
+  const [openTooltipId, setOpenTooltipId] = useState<string | null>(null);
   const timersRef = useRef<Map<string, ReturnType<typeof setTimeout>>>(new Map());
   const inFlightPromisesRef = useRef<Map<string, Promise<boolean>>>(new Map());
   const failedKeysRef = useRef<Set<string>>(new Set());
@@ -709,28 +707,17 @@ export function QuestionForm({
                               ? toggleSingleOption(q.key, option.label)
                               : toggleMultiOption(q, option.label)
                           }
-                          isTooltipOpen={activeTooltipId === chipTooltipId}
-                          isTooltipPinned={pinnedTooltipId === chipTooltipId}
-                          onHoverOpen={() => setHoveredTooltipId(chipTooltipId)}
-                          onHoverClose={() =>
-                            setHoveredTooltipId((curr) =>
+                          isTooltipOpen={openTooltipId === chipTooltipId}
+                          onToggleTooltip={() =>
+                            setOpenTooltipId((curr) =>
+                              curr === chipTooltipId ? null : chipTooltipId,
+                            )
+                          }
+                          onDismiss={() =>
+                            setOpenTooltipId((curr) =>
                               curr === chipTooltipId ? null : curr,
                             )
                           }
-                          onTogglePin={() => {
-                            setHoveredTooltipId(null);
-                            setPinnedTooltipId((curr) =>
-                              curr === chipTooltipId ? null : chipTooltipId,
-                            );
-                          }}
-                          onDismiss={() => {
-                            setPinnedTooltipId((curr) =>
-                              curr === chipTooltipId ? null : curr,
-                            );
-                            setHoveredTooltipId((curr) =>
-                              curr === chipTooltipId ? null : curr,
-                            );
-                          }}
                         />
                       );
                     })}

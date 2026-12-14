@@ -27,10 +27,7 @@ export interface OptionChipWithTooltipProps {
   tooltipDisabled?: boolean;
   onSelect: () => void;
   isTooltipOpen: boolean;
-  isTooltipPinned: boolean;
-  onHoverOpen: () => void;
-  onHoverClose: () => void;
-  onTogglePin: () => void;
+  onToggleTooltip: () => void;
   onDismiss: () => void;
 }
 
@@ -45,38 +42,13 @@ export function OptionChipWithTooltip({
   tooltipDisabled = false,
   onSelect,
   isTooltipOpen,
-  isTooltipPinned,
-  onHoverOpen,
-  onHoverClose,
-  onTogglePin,
+  onToggleTooltip,
   onDismiss,
 }: OptionChipWithTooltipProps) {
   const tooltipId = useId();
   const chipRef = useRef<HTMLDivElement | null>(null);
   const tooltipRef = useRef<HTMLDivElement | null>(null);
-  const closeTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const [position, setPosition] = useState<TooltipPosition | null>(null);
-
-  const cancelCloseTimer = useCallback(() => {
-    if (closeTimerRef.current) {
-      clearTimeout(closeTimerRef.current);
-      closeTimerRef.current = null;
-    }
-  }, []);
-
-  const scheduleHoverClose = useCallback(() => {
-    cancelCloseTimer();
-    closeTimerRef.current = setTimeout(() => {
-      closeTimerRef.current = null;
-      onHoverClose();
-    }, 120);
-  }, [cancelCloseTimer, onHoverClose]);
-
-  useEffect(() => {
-    return () => {
-      cancelCloseTimer();
-    };
-  }, [cancelCloseTimer]);
 
   const updatePosition = useCallback(() => {
     const chipEl = chipRef.current;
@@ -196,26 +168,6 @@ export function OptionChipWithTooltip({
   return (
     <div
       ref={chipRef}
-      onPointerEnter={(e) => {
-        if (e.pointerType !== "mouse" || tooltipDisabled) return;
-        cancelCloseTimer();
-        onHoverOpen();
-      }}
-      onPointerLeave={(e) => {
-        if (e.pointerType !== "mouse") return;
-        scheduleHoverClose();
-      }}
-      onBlur={(e) => {
-        const nextFocus = e.relatedTarget as Node | null;
-        if (
-          nextFocus &&
-          (chipRef.current?.contains(nextFocus) ||
-            tooltipRef.current?.contains(nextFocus))
-        ) {
-          return;
-        }
-        onHoverClose();
-      }}
       className={cn(
         "inline-flex max-w-full items-center rounded-full border transition-colors",
         tooltipDisabled && "opacity-40",
@@ -230,11 +182,6 @@ export function OptionChipWithTooltip({
         aria-pressed={isSelected}
         aria-describedby={isTooltipOpen ? tooltipId : undefined}
         onClick={onSelect}
-        onFocus={(e) => {
-          if (e.currentTarget.matches(":focus-visible") && !tooltipDisabled) {
-            onHoverOpen();
-          }
-        }}
         className={cn(
           "rounded-l-full py-1.5 pl-2.5 pr-1.5 text-left text-[11px] sm:py-1.5 sm:pl-3.5 sm:pr-2 sm:text-sm leading-snug transition-colors cursor-pointer disabled:cursor-not-allowed focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent",
           disabled && !tooltipDisabled && "opacity-50",
@@ -250,20 +197,15 @@ export function OptionChipWithTooltip({
         type="button"
         disabled={tooltipDisabled}
         aria-label={`Keterangan fitur: ${label}`}
-        aria-expanded={isTooltipPinned}
+        aria-expanded={isTooltipOpen}
         aria-controls={isTooltipOpen ? tooltipId : undefined}
         onClick={(e) => {
           e.stopPropagation();
-          onTogglePin();
-        }}
-        onFocus={(e) => {
-          if (e.currentTarget.matches(":focus-visible") && !tooltipDisabled) {
-            onHoverOpen();
-          }
+          onToggleTooltip();
         }}
         className={cn(
-          "relative mr-1 flex h-6 w-6 shrink-0 items-center justify-center rounded-full border-l border-border/50 transition-colors cursor-pointer disabled:cursor-not-allowed focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent before:absolute before:-inset-y-2 before:-inset-x-1 sm:before:inset-0",
-          isTooltipPinned
+          "relative mr-1 flex h-6 w-6 shrink-0 items-center justify-center rounded-full transition-colors cursor-pointer disabled:cursor-not-allowed focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent before:absolute before:-inset-y-2 before:-inset-x-1 sm:before:inset-0",
+          isTooltipOpen
             ? "bg-accent/20 text-foreground"
             : "text-muted hover:bg-surface-elevated hover:text-foreground",
         )}
@@ -278,14 +220,6 @@ export function OptionChipWithTooltip({
             ref={tooltipRef}
             id={tooltipId}
             role="tooltip"
-            onPointerEnter={(e) => {
-              if (e.pointerType !== "mouse") return;
-              cancelCloseTimer();
-            }}
-            onPointerLeave={(e) => {
-              if (e.pointerType !== "mouse") return;
-              scheduleHoverClose();
-            }}
             style={
               position
                 ? { top: `${position.top}px`, left: `${position.left}px` }
