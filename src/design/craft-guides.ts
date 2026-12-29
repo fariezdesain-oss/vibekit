@@ -8,6 +8,7 @@ export const CRAFT_GUIDE_TOPICS = [
   "copy",
   "a11y",
   "surfaces",
+  "webgl-3d",
 ] as const;
 
 export type CraftGuideTopic = (typeof CRAFT_GUIDE_TOPICS)[number];
@@ -27,6 +28,7 @@ export function listCraftGuideResourceUris(): Record<CraftGuideTopic, string> {
     copy: `${CRAFT_GUIDE_URI_PREFIX}copy`,
     a11y: `${CRAFT_GUIDE_URI_PREFIX}a11y`,
     surfaces: `${CRAFT_GUIDE_URI_PREFIX}surfaces`,
+    "webgl-3d": `${CRAFT_GUIDE_URI_PREFIX}webgl-3d`,
   };
 }
 
@@ -93,6 +95,42 @@ Pilih \`surface_mode\` paling tepat untuk tiap halaman pada \`save_design_plan\`
 
 **Format Design Read 1 Baris (isi di \`design_read\` saat \`save_design_plan\`):**
 \`<jenis produk> untuk <pengguna target>, gaya <nama gaya/arah visual>, dial ENERGY <1-3> / RHYTHM <1-3> / MOTION <1-3>.\``,
+
+  "webgl-3d": `# Panduan Craft: 3D WebGL, Three.js, & Scrollytelling Mewah
+
+Gunakan panduan ini saat merancang proyek dengan \`sandbox_mode="open_sandbox"\` yang memuat \`three\`, \`gsap\`, dan \`lenis\` (atau aset model 3D \`.glb\`).
+
+## A. Geometri Prosedural & Material PBR Mewah
+- Bentuk produk ikonik (botol parfum, jam tangan, perangkat keras, arsitektur) memakai \`LatheGeometry\`, \`ExtrudeGeometry\`, atau \`TubeGeometry\` saat file \`.glb\` belum tersedia.
+- Gunakan \`MeshPhysicalMaterial\` untuk kaca, cairan amber, keramik, atau logam: \`transmission\`, \`ior\`, \`thickness\`, \`roughness\`, \`metalness\`, dan \`clearcoat\`.
+- Pasang pencahayaan studio realistis memakai \`RoomEnvironment\` dan \`PMREMGenerator\` dari \`three/addons/environments/RoomEnvironment.js\` (sudah dipetakan otomatis lewat Import Map \`three/addons/\`).
+- Buat tekstur label, monogram, atau ukiran tipografi tajam memakai \`CanvasTexture\` prosedural (\`anisotropy = renderer.capabilities.getMaxAnisotropy()\`).
+
+## B. Memuat Model 3D Eksternal (\`.glb\`) via \`vk-asset://\`
+- Impor loader melalui \`import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js"\`.
+- Panggil \`loader.load("vk-asset://<slug>", (gltf) => { ... })\`. Open Sandbox otomatis mengganti \`vk-asset://\` menjadi \`data:model/gltf-binary;base64,...\` dan mengizinkan \`connect-src data: blob:\`.
+- Normalisasi skala dan titik tengah model menggunakan \`new THREE.Box3().setFromObject(gltf.scene)\` sebelum memasang animasi scroll.
+
+## C. Koreografi Scroll 3D (\`gsap\` + \`ScrollTrigger\` + \`lenis\`)
+- Sinkronkan Lenis dan GSAP ScrollTrigger: \`lenis.on("scroll", ScrollTrigger.update)\` dan hubungkan \`gsap.ticker.add((time) => lenis.raf(time * 1000))\` dengan \`gsap.ticker.lagSmoothing(0)\`.
+- Simpan progres scroll di ref mutable (\`scrollState.current\`) yang diupdate oleh \`ScrollTrigger\` \`scrub\`, lalu baca nilai tersebut di dalam loop \`requestAnimationFrame\` Three.js untuk menggerakkan posisi kamera, \`lookAt\`, rotasi objek, dan intensitas lampu.
+- **Dilarang** memanggil \`setState\` React di setiap frame \`requestAnimationFrame\` atau event \`scroll\`.
+
+## D. Disiplin GPU & Aksesibilitas
+- Batasi resolusi render: \`renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2))\`.
+- Jeda loop \`requestAnimationFrame\` saat kanvas keluar viewport (\`IntersectionObserver\`) atau tab tersembunyi (\`document.visibilityState === "hidden"\`).
+- Hormati \`window.matchMedia("(prefers-reduced-motion: reduce)")\`: tampilkan pose hero statis tanpa rotasi terus-menerus atau parallax berat.
+- Sediakan fallback HTML/kartu deskriptif yang rapi jika inisialisasi konteks WebGL gagal.
+- Wajib bersihkan seluruh resource di cleanup \`useEffect\`: batalkan RAF, \`lenis.destroy()\`, \`ScrollTrigger.getAll().forEach((t) => t.kill())\`, serta panggil \`geometry.dispose()\`, \`material.dispose()\`, \`texture.dispose()\`, dan \`renderer.dispose()\`.
+
+## E. Kontrak Dual-Output (Snapshot + Live 3D)
+- Setiap halaman 3D wajib mengirim **keduanya**:
+  1. \`html\`: snapshot HTML/CSS lengkap (struktur, tipografi, palet warna, komposisi hero/babak) untuk pratinjau kanvas cepat, cetak, dan ekspor statis \`pages/*.html\` (\`script-src 'none'\`).
+  2. \`sandbox_code\`: modul TSX/ESM interaktif Three.js + GSAP ScrollTrigger + Lenis untuk pratinjau **Live 3D** di Mode Fokus.
+
+## F. Handoff Produksi Next.js
+- Bungkus scene Three.js dalam komponen \`"use client"\` terpisah dan muat lewat \`next/dynamic(() => import("./Scene3D"), { ssr: false })\` agar SSR tidak menyentuh \`window\` / \`WebGLRenderingContext\`.
+- Salin model \`.glb\` dari folder ZIP \`assets/<slug>.glb\` ke \`public/models/<slug>.glb\`, lalu ganti URI \`vk-asset://<slug>\` menjadi \`/models/<slug>.glb\` pada kode produksi.`,
 };
 
 export function getCraftGuideMarkdown(topic: string): string | null {

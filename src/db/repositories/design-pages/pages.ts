@@ -1,4 +1,4 @@
-import { and, desc, eq, inArray, lt, sql } from "drizzle-orm";
+import { and, desc, eq, inArray, isNull, lt, or, sql } from "drizzle-orm";
 import { resolveDesignPagePlatform } from "@/core/design-state";
 import { getDb, withTransaction } from "@/db/client";
 import { recordEventInTx } from "@/db/repositories/events-repo";
@@ -10,7 +10,7 @@ import {
   projects,
   tasks,
 } from "@/db/schema";
-import { awaitForKeyShare, awaitForUpdate } from "@/db/tx-helpers";
+import { awaitForUpdate } from "@/db/tx-helpers";
 import { resolvePageSurfaceMode } from "@/design/craft-contract";
 import { lintDesignPage } from "@/design/lint";
 import { validateAndCompileOpenSandboxCode } from "@/design/sandbox/open-sandbox";
@@ -173,7 +173,7 @@ export async function saveDesignPageTx(params: {
   }
 
   return withTransaction(async (tx) => {
-    const [project] = await awaitForKeyShare(
+    const [project] = await awaitForUpdate(
       tx
         .select({ id: projects.id, title: projects.title })
         .from(projects)
@@ -412,7 +412,7 @@ export async function saveDesignPageTx(params: {
           eq(tasks.projectId, params.projectId),
           eq(tasks.designPageKey, page.key),
           inArray(tasks.status, ["in_progress", "done"]),
-          lt(tasks.designVersion, nextVersion),
+          or(isNull(tasks.designVersion), lt(tasks.designVersion, nextVersion)),
         ),
       )
       .returning({ key: tasks.key });

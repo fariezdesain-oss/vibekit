@@ -637,28 +637,49 @@ export const designCommentAttachments = pgTable(
   ],
 );
 
-export const oauthClients = pgTable("oauth_clients", {
-  id: uuid("id").defaultRandom().primaryKey(),
-  clientId: text("client_id").notNull().unique(),
-  registrationType: text("registration_type")
-    .$type<"dcr" | "cimd">()
-    .notNull()
-    .default("dcr"),
-  clientName: text("client_name").notNull(),
-  clientSecretHash: text("client_secret_hash"),
-  redirectUris: jsonb("redirect_uris").$type<string[]>().notNull().default([]),
-  grantTypes: jsonb("grant_types")
-    .$type<string[]>()
-    .notNull()
-    .default(["authorization_code", "refresh_token"]),
-  tokenEndpointAuthMethod: text("token_endpoint_auth_method")
-    .notNull()
-    .default("none"),
-  metadataFetchedAt: timestamp("metadata_fetched_at", { withTimezone: true }),
-  createdAt: timestamp("created_at", { withTimezone: true })
-    .notNull()
-    .defaultNow(),
-});
+export const oauthClients = pgTable(
+  "oauth_clients",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    clientId: text("client_id").notNull().unique(),
+    registrationType: text("registration_type")
+      .$type<"dcr" | "cimd">()
+      .notNull()
+      .default("dcr"),
+    clientName: text("client_name").notNull(),
+    clientSecretHash: text("client_secret_hash"),
+    redirectUris: jsonb("redirect_uris").$type<string[]>().notNull().default([]),
+    grantTypes: jsonb("grant_types")
+      .$type<string[]>()
+      .notNull()
+      .default(["authorization_code", "refresh_token"]),
+    tokenEndpointAuthMethod: text("token_endpoint_auth_method")
+      .notNull()
+      .default("none"),
+    metadataFetchedAt: timestamp("metadata_fetched_at", { withTimezone: true }),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+  },
+  (table) => [
+    index("oauth_clients_reg_created_idx").on(
+      table.registrationType,
+      table.createdAt,
+    ),
+  ],
+);
+
+export const oauthConsentJtis = pgTable(
+  "oauth_consent_jtis",
+  {
+    jti: text("jti").primaryKey(),
+    expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+  },
+  (table) => [index("oauth_consent_jtis_expires_idx").on(table.expiresAt)],
+);
 
 export const oauthAuthCodes = pgTable(
   "oauth_auth_codes",

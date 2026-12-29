@@ -15,9 +15,15 @@ function isReducedMotion(): boolean {
 
 function bootCarouselPlugin(): void {
   if (typeof window === "undefined" || typeof document === "undefined") return;
-  window.__vkPluginsBooted = window.__vkPluginsBooted ?? {};
-  if (window.__vkPluginsBooted.carousel) return;
-  window.__vkPluginsBooted.carousel = true;
+  const registry =
+    window.__vkPluginsBooted &&
+    typeof window.__vkPluginsBooted === "object" &&
+    !(window.__vkPluginsBooted instanceof Node)
+      ? window.__vkPluginsBooted
+      : {};
+  window.__vkPluginsBooted = registry;
+  if (registry.carousel === true) return;
+  registry.carousel = true;
 
   const isCanvasFrame =
     document.body?.getAttribute("data-vk-canvas-frame") === "true";
@@ -27,17 +33,18 @@ function bootCarouselPlugin(): void {
   );
 
   for (const root of roots) {
-    const viewport =
-      root.querySelector<HTMLElement>("[data-vk-carousel-viewport]") ?? root;
-    if (!viewport) continue;
-    viewport.style.overflow = "hidden";
+    try {
+      const viewport =
+        root.querySelector<HTMLElement>("[data-vk-carousel-viewport]") ?? root;
+      if (!viewport || !viewport.firstElementChild) continue;
+      viewport.style.overflow = "hidden";
 
-    const loop = root.getAttribute("data-loop") === "true";
-    const embla = EmblaCarousel(viewport, {
-      loop,
-      align: "start",
-      duration: reduced ? 0 : 25,
-    });
+      const loop = root.getAttribute("data-loop") === "true";
+      const embla = EmblaCarousel(viewport, {
+        loop,
+        align: "start",
+        duration: reduced ? 0 : 25,
+      });
 
     const prevBtn = root.querySelector<HTMLElement>("[data-vk-carousel-prev]");
     const nextBtn = root.querySelector<HTMLElement>("[data-vk-carousel-next]");
@@ -104,7 +111,8 @@ function bootCarouselPlugin(): void {
       Number.isFinite(autoplayMs) &&
       autoplayMs >= 2000
     ) {
-      let paused = false;
+      let userPaused = false;
+      let hoverPaused = false;
       const pauseBtn = document.createElement("button");
       pauseBtn.type = "button";
       pauseBtn.textContent = "Jeda";
@@ -113,27 +121,31 @@ function bootCarouselPlugin(): void {
       pauseBtn.style.cssText =
         "margin-top:8px;padding:4px 10px;font-size:12px;border-radius:6px;border:1px solid var(--vk-color-border, #cbd5e1);background:var(--vk-color-surface, #fff);color:var(--vk-color-text, #0f172a);cursor:pointer;";
       pauseBtn.addEventListener("click", () => {
-        paused = !paused;
-        pauseBtn.textContent = paused ? "Putar" : "Jeda";
+        userPaused = !userPaused;
+        pauseBtn.textContent = userPaused ? "Putar" : "Jeda";
         pauseBtn.setAttribute(
           "aria-label",
-          paused ? "Lanjutkan carousel" : "Jeda putar otomatis carousel",
+          userPaused ? "Lanjutkan carousel" : "Jeda putar otomatis carousel",
         );
       });
       root.appendChild(pauseBtn);
       root.addEventListener("mouseenter", () => {
-        paused = true;
+        hoverPaused = true;
       });
       root.addEventListener("mouseleave", () => {
-        if (pauseBtn.textContent === "Jeda") paused = false;
+        hoverPaused = false;
       });
 
       window.setInterval(() => {
-        if (!paused && !document.hidden) {
+        if (!(userPaused || hoverPaused) && !document.hidden) {
           if (embla.canScrollNext()) embla.scrollNext();
           else if (loop) embla.scrollTo(0);
         }
       }, autoplayMs);
+    }
+    } catch {
+      // Skip malformed carousel widget without blocking sibling widgets.
+      continue;
     }
   }
 }

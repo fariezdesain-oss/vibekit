@@ -124,6 +124,7 @@ export const getNextTaskTool: McpToolDefinition<typeof projectIdInputSchema> = {
           surfaceMode: d.page.surface_mode,
           referenceCount: d.reference_count,
           kitCssResourceUri: d.kit_css_resource_uri,
+          sandboxDependencies: d.sandbox_dependencies,
         }),
       );
     } else if (claimed.context.designFoundation) {
@@ -140,6 +141,7 @@ export const getNextTaskTool: McpToolDefinition<typeof projectIdInputSchema> = {
           hasPatternCss: Boolean(df.pattern_css),
           kitCssResourceUri: df.kit_css_resource_uri,
           referenceCount: df.reference_count,
+          sandboxDependencies: df.sandbox_dependencies,
         }),
       );
     }

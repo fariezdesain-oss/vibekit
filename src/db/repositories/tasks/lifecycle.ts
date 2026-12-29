@@ -979,6 +979,13 @@ export async function completeTaskTx(params: {
       return { ok: false as const, code: "NOT_FOUND" as const };
     }
 
+    if (
+      !stageAtLeast(project.stage, "tasks") ||
+      (project.stage === "tasks" && project.executionApprovedAt === null)
+    ) {
+      return { ok: false as const, code: "FORBIDDEN_STAGE" as const };
+    }
+
     const lockedTask = await tx.execute<{
       id: string;
       key: string;
@@ -1098,6 +1105,13 @@ export async function failTaskTx(params: {
       return { ok: false as const, code: "NOT_FOUND" as const };
     }
 
+    if (
+      !stageAtLeast(project.stage, "tasks") ||
+      (project.stage === "tasks" && project.executionApprovedAt === null)
+    ) {
+      return { ok: false as const, code: "FORBIDDEN_STAGE" as const };
+    }
+
     const lockedTask = await tx.execute<{
       id: string;
       key: string;
@@ -1152,6 +1166,7 @@ export async function failTaskTx(params: {
       params.projectId,
       project.stage,
       now,
+      { executionApproved: Boolean(project.executionApprovedAt) },
     );
 
     await recordEventInTx(tx, params.projectId, "task.failed", {

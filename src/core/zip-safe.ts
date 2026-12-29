@@ -20,8 +20,13 @@ export function unzipEntriesStreaming(
   bytes: Uint8Array,
   options: SafeUnzipOptions,
 ): SafeUnzipResult {
-  const files: Record<string, Uint8Array> = {};
-  let entryCount = 0;
+  const files: Record<string, Uint8Array> = Object.create(null) as Record<
+    string,
+    Uint8Array
+  >;
+  const maxRawEntries = Math.max(options.maxEntries * 10, 2_000);
+  let rawEntryCount = 0;
+  let includedEntryCount = 0;
   let declaredTotal = 0;
   let actualTotal = 0;
   let bombError = false;
@@ -29,8 +34,8 @@ export function unzipEntriesStreaming(
 
   const unzipper = new Unzip((file) => {
     if (bombError || parseError) return;
-    entryCount += 1;
-    if (entryCount > options.maxEntries) {
+    rawEntryCount += 1;
+    if (rawEntryCount > maxRawEntries) {
       parseError = true;
       return;
     }
@@ -39,16 +44,23 @@ export function unzipEntriesStreaming(
       typeof file.originalSize === "number" && file.originalSize > 0
         ? file.originalSize
         : 0;
+
+    if (options.shouldInclude && !options.shouldInclude(file.name, declaredSize)) {
+      return;
+    }
+
+    includedEntryCount += 1;
+    if (includedEntryCount > options.maxEntries) {
+      parseError = true;
+      return;
+    }
+
     if (declaredSize > 0) {
       declaredTotal += declaredSize;
       if (declaredTotal > options.maxDecompressedBytes) {
         bombError = true;
         return;
       }
-    }
-
-    if (options.shouldInclude && !options.shouldInclude(file.name, declaredSize)) {
-      return;
     }
 
     const chunks: Uint8Array[] = [];
@@ -96,7 +108,7 @@ export function unzipEntriesStreaming(
   if (bombError) {
     return { ok: false, reason: "bomb" };
   }
-  if (parseError || entryCount === 0) {
+  if (parseError || rawEntryCount === 0) {
     return { ok: false, reason: "invalid" };
   }
 

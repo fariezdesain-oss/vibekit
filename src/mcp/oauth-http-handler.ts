@@ -87,6 +87,7 @@ export async function handleOAuthMcpHttpRequest(
   const preAuthRate = await checkRateLimit(
     `oauth-mcp-ip:${extractClientIp(request)}`,
     { limit: 120, window: "1 m", prefix: "vibekit:oauth:mcp-ip" },
+    { failClosedWhenConfigured: true, fallbackInMemory: true },
   );
   if (!preAuthRate.allowed) {
     return NextResponse.json(
@@ -191,7 +192,10 @@ export async function handleOAuthMcpHttpRequest(
     );
   }
 
-  const rateLimit = await checkMcpRateLimit(`user:${authResult.context.userId}`);
+  const rateLimit = await checkMcpRateLimit(`user:${authResult.context.userId}`, {
+    failClosedWhenConfigured: true,
+    fallbackInMemory: true,
+  });
   if (!rateLimit.allowed) {
     return NextResponse.json(
       {

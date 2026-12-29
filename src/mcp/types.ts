@@ -33,6 +33,7 @@ export interface McpToolExecutionContext {
   auth: AuthenticatedTokenContext;
   appBaseUrl: string;
   deps: McpRuntimeDeps;
+  serverName?: string;
 }
 
 export interface McpToolDefinition<

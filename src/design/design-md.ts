@@ -254,6 +254,11 @@ export function generateDesignMd(params: {
 
   const pluginsSection = buildPluginsMarkdownSection(params.enabledPlugins);
   const sandboxDepsEntries = Object.entries(params.sandboxDependencies ?? {});
+  const hasWebgl3dDep = Boolean(
+    params.sandboxDependencies &&
+      ("three" in params.sandboxDependencies ||
+        "@react-three/fiber" in params.sandboxDependencies),
+  );
   const sandboxSection =
     isCustomStyle && params.sandboxMode === "open_sandbox"
       ? [
@@ -262,6 +267,12 @@ export function generateDesignMd(params: {
           ...(sandboxDepsEntries.length > 0
             ? [
                 `- **Dependensi Sandbox Terdaftar:** ${sandboxDepsEntries.map(([k, v]) => `\`${k}@${v}\``).join(", ")}`,
+              ]
+            : []),
+          ...(hasWebgl3dDep
+            ? [
+                `- **Panduan 3D WebGL:** Baca \`${listCraftGuideResourceUris()["webgl-3d"]}\` (Three.js + \`three/addons/\`, \`GLTFLoader\`, \`ScrollTrigger\` + \`Lenis\`, hygiene GPU \`dispose()\`).`,
+                "- **Handoff Produksi Next.js:** Bungkus scene WebGL di komponen `\"use client\"` yang dimuat dengan `next/dynamic(() => import(\"./Scene3D\"), { ssr: false })` dan salin aset `.glb` dari `assets/<slug>.glb` ke `public/models/<slug>.glb`.",
               ]
             : []),
         ].join("\n")

@@ -17,6 +17,7 @@ export function getFrameInspectorScript(): string {
   var protoDocQuerySel = typeof Document !== 'undefined' && Document.prototype && Document.prototype.querySelector;
   var protoQuerySelAll = typeof Element !== 'undefined' && Element.prototype && Element.prototype.querySelectorAll;
   var protoDocQuerySelAll = typeof Document !== 'undefined' && Document.prototype && Document.prototype.querySelectorAll;
+  var protoClosest = typeof Element !== 'undefined' && Element.prototype && Element.prototype.closest;
   var protoTagNameDesc = typeof Element !== 'undefined' && Element.prototype && Object.getOwnPropertyDescriptor ? Object.getOwnPropertyDescriptor(Element.prototype, 'tagName') : null;
   var protoTagNameGet = protoTagNameDesc && typeof protoTagNameDesc.get === 'function' ? protoTagNameDesc.get : null;
   function getAttr(el, name) {
@@ -499,15 +500,19 @@ export function getFrameInspectorScript(): string {
     return null;
   }
 
+  function safeClosest(el, sel) {
+    if (!el || !protoClosest) return null;
+    try { return protoClosest.call(el, sel); } catch (_e) { return null; }
+  }
   function resolveInteractiveTrigger(target) {
-    if (!target || !target.closest) return null;
-    return target.closest('a, button, input[type="submit"], input[type="button"], [role="button"], .vk-modal-backdrop');
+    if (!target) return null;
+    return safeClosest(target, 'a, button, input[type="submit"], input[type="button"], [role="button"], .vk-modal-backdrop');
   }
 
   function dispatchDummyAction(triggerEl, forcedKind) {
     var vkEl = findVkEl(triggerEl) || triggerEl;
     var tag = getTagName(triggerEl);
-    var form = triggerEl.closest ? triggerEl.closest('form') : null;
+    var form = safeClosest(triggerEl, 'form');
     var kind = forcedKind || (tag === 'a' ? 'link' : (form && (tag === 'form' || (getAttr(triggerEl, 'type') || 'submit').toLowerCase() === 'submit') ? 'submit' : 'button'));
     var rawAttr = readTriggerTarget(triggerEl) || (form ? readTriggerTarget(form) : null);
     var rawTarget = rawAttr ? (String(rawAttr).trim().slice(0, 160) || null) : null;
@@ -627,6 +632,18 @@ export function getFrameInspectorScript(): string {
   function closeOpenTargetModal() {
     var closed = false;
     var root = document.documentElement || document;
+    var openLightboxes = querySelAll(root, '[data-vk-lightbox]:not([hidden])');
+    for (var lb = 0; lb < openLightboxes.length; lb += 1) {
+      var box = openLightboxes[lb];
+      var closeTrigger = querySel(box, '[data-vk-lightbox-close], button[aria-label*="Tutup" i], button[aria-label*="Close" i]');
+      if (closeTrigger && typeof closeTrigger.click === 'function') {
+        closeTrigger.click();
+      } else {
+        box.hidden = true;
+        if (box.style) box.style.display = 'none';
+      }
+      closed = true;
+    }
     var openModals = querySelAll(root, '.vk-modal[data-open="true"], .vk-confirm[data-open="true"]');
     for (var i = 0; i < openModals.length; i += 1) {
       openModals[i].removeAttribute('data-open');
@@ -1003,9 +1020,10 @@ export function getFrameInspectorScript(): string {
 
   function isPluginInteractiveControl(target) {
     var el = target && target.nodeType === 3 ? target.parentElement : target;
-    if (!el || typeof el.closest !== 'function') return false;
+    if (!el) return false;
     return Boolean(
-      el.closest(
+      safeClosest(
+        el,
         '[data-vk-carousel-prev], [data-vk-carousel-next], [data-vk-carousel-dots], [data-vk-carousel-pause], [data-vk-filter-trigger], [data-vk-lightbox-trigger], [data-vk-lightbox], [data-vk-tabs] [role="tab"], [data-vk-tab], [data-vk-accordion-trigger], [data-vk-chart] button, [data-vk-chart] [role="button"]'
       )
     );
@@ -1020,7 +1038,7 @@ export function getFrameInspectorScript(): string {
     if (form && getTagName(form) === 'form') {
       var submitBtn = querySel(form, 'button[type="submit"], button:not([type]), input[type="submit"]');
       dispatchDummyAction(submitBtn || form, 'submit');
-      if (form.closest && form.closest('.vk-modal, .vk-confirm')) {
+      if (safeClosest(form, '.vk-modal, .vk-confirm')) {
         closeOpenTargetModal();
       }
     }

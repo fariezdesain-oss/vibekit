@@ -118,6 +118,14 @@ export const saveQuestionsTool: McpToolDefinition<typeof saveQuestionsSchema> =
       );
 
       if (!saved.ok) {
+        if (saved.code === "FORBIDDEN_STAGE") {
+          return formatMcpError({
+            code: "FORBIDDEN_STAGE",
+            problem:
+              "Pertanyaan tidak dapat disimpan karena proyek sudah melewati tahap klarifikasi.",
+            fix: "Periksa status proyek melalui get_project_status.",
+          });
+        }
         if (saved.code === "CONFLICT") {
           return formatMcpError({
             code: "CONFLICT",

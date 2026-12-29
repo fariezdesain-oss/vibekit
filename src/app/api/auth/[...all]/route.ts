@@ -2,6 +2,7 @@ import { createHash } from "node:crypto";
 import { toNextJsHandler } from "better-auth/next-js";
 import { apiError } from "@/lib/api-response";
 import { getAuth } from "@/lib/auth";
+import { readRequestTextWithLimit } from "@/mcp/http-body";
 import {
   buildRateLimitHeaders,
   checkRateLimit,
@@ -23,7 +24,7 @@ export async function POST(request: Request) {
       window: "1 m",
       prefix: "vibekit:auth",
     },
-    { failClosedWhenConfigured: true },
+    { failClosedWhenConfigured: true, fallbackInMemory: true },
   );
   if (!rate.allowed) {
     const res = apiError(
@@ -47,7 +48,10 @@ export async function POST(request: Request) {
   }
   if (pathname.endsWith("/sign-in/email")) {
     try {
-      const cloned = (await request.clone().json()) as { email?: unknown };
+      const bodyRead = await readRequestTextWithLimit(request.clone(), 16_384);
+      const cloned = bodyRead.ok
+        ? (JSON.parse(bodyRead.text) as { email?: unknown })
+        : null;
       if (typeof cloned?.email === "string" && cloned.email.trim().length > 0) {
         const emailHash = createHash("sha256")
           .update(cloned.email.trim().toLowerCase(), "utf8")
@@ -59,7 +63,7 @@ export async function POST(request: Request) {
             window: "5 m",
             prefix: "vibekit:auth:email",
           },
-          { failClosedWhenConfigured: true },
+          { failClosedWhenConfigured: true, fallbackInMemory: true },
         );
         if (!emailRate.allowed) {
           const res = apiError(

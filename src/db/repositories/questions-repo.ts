@@ -98,6 +98,10 @@ export async function saveQuestionsTx(
       return { ok: false as const, code: "NOT_FOUND" as const };
     }
 
+    if (project.stage !== "idea" && project.stage !== "questions") {
+      return { ok: false as const, code: "FORBIDDEN_STAGE" as const };
+    }
+
     const existingQuestions = await tx
       .select({
         id: questions.id,

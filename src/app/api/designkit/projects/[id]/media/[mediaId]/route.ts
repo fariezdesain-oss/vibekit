@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { isDesignMediaModelMimeType } from "@/core/design-media";
 import { formatContentDisposition } from "@/core/design-references";
 import {
   deleteDesignMediaAssetTx,
@@ -34,7 +35,10 @@ export async function GET(
     status: 200,
     headers: {
       "Content-Type": asset.mimeType,
-      "Content-Disposition": formatContentDisposition("inline", asset.filename),
+      "Content-Disposition": formatContentDisposition(
+        isDesignMediaModelMimeType(asset.mimeType) ? "attachment" : "inline",
+        asset.filename,
+      ),
       "X-Content-Type-Options": "nosniff",
       "Content-Security-Policy": "default-src 'none'; sandbox",
       "Cache-Control": "private, no-store",

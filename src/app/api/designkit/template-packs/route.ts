@@ -54,6 +54,9 @@ export async function POST(request: Request) {
     payload: sanitized.payload,
   });
   if (!saved.ok) {
+    if (saved.code === "NOT_FOUND") {
+      return apiError("NOT_FOUND", saved.message, 404);
+    }
     return apiError("CONFLICT", saved.message, 409);
   }
 

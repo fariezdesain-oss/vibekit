@@ -98,39 +98,48 @@ self.addEventListener("fetch", (event) => {
   if (!isCacheableStaticPath(url.pathname)) return;
 
   if (isHashedStaticPath(url.pathname)) {
-    event.respondWith(
-      caches.match(request).then((cached) => {
-        if (cached) return cached;
-        return fetch(request).then((response) => {
-          if (response.ok && response.type === "basic") {
-            const copy = response.clone();
-            putWithLruLimit(
-              HASHED_CACHE_NAME,
-              request,
-              copy,
-              MAX_HASHED_CACHE_ENTRIES,
-            ).catch(() => {});
-          }
-          return response;
-        });
-      }),
-    );
+    const responsePromise = caches.match(request).then((cached) => {
+      if (cached) return cached;
+      return fetch(request).then((response) => {
+        if (response.ok && response.type === "basic") {
+          const copy = response.clone();
+          return putWithLruLimit(
+            HASHED_CACHE_NAME,
+            request,
+            copy,
+            MAX_HASHED_CACHE_ENTRIES,
+          )
+            .catch(() => {})
+            .then(() => response);
+        }
+        return response;
+      });
+    });
+    event.respondWith(responsePromise);
     return;
   }
 
+  const swrPromise = caches.open(RUNTIME_CACHE_NAME).then((cache) =>
+    cache.match(request).then((cached) => {
+      const networkPromise = fetch(request)
+        .then((response) => {
+          if (response.ok && response.type === "basic") {
+            return cache
+              .put(request, response.clone())
+              .catch(() => {})
+              .then(() => response);
+          }
+          return response;
+        })
+        .catch(() => cached || Response.error());
+      return { cached, networkPromise };
+    }),
+  );
+
   event.respondWith(
-    caches.open(RUNTIME_CACHE_NAME).then((cache) =>
-      cache.match(request).then((cached) => {
-        const networkPromise = fetch(request)
-          .then((response) => {
-            if (response.ok && response.type === "basic") {
-              cache.put(request, response.clone()).catch(() => {});
-            }
-            return response;
-          })
-          .catch(() => cached);
-        return cached || networkPromise;
-      }),
-    ),
+    swrPromise.then(({ cached, networkPromise }) => cached || networkPromise),
+  );
+  event.waitUntil(
+    swrPromise.then(({ networkPromise }) => networkPromise.catch(() => {})),
   );
 });

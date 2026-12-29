@@ -58,6 +58,7 @@ export async function POST(
     keyPrefix: "design-comment",
     limit: 60,
     prefix: "vibekit:design:comments",
+    failClosedWhenConfigured: true,
     rateLimitMessage:
       "Terlalu banyak pengiriman komentar. Tunggu sebentar lalu coba lagi.",
     invalidIdMessage: "ID project tidak valid.",

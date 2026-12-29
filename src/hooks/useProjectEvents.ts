@@ -254,10 +254,19 @@ export function useProjectEvents(
           : st.lastId;
 
       if (data.events.length > 0 || stageChanged) {
-        const applied = await onNewEventsRef.current?.({
-          ...data,
-          stageChanged,
-        });
+        let applied: boolean | void;
+        try {
+          applied = await onNewEventsRef.current?.({
+            ...data,
+            stageChanged,
+          });
+        } catch (err) {
+          if (err instanceof AppFetchError) {
+            consecutiveFailuresRef.current += 1;
+            throw err;
+          }
+          throw err;
+        }
         if (applied !== false) {
           st.lastId = nextLastId;
           st.lastStage = data.stage;

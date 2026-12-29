@@ -78,14 +78,15 @@ export function validateAndCompileOpenSandboxCode(rawCode: string):
     };
   }
 
-  for (const rule of FORBIDDEN_SANDBOX_PATTERNS) {
-    if (rule.re.test(rawCode)) {
-      return { ok: false, message: rule.reason };
-    }
+  if (/<\/script/i.test(rawCode)) {
+    return {
+      ok: false,
+      message: "Tag penutup </script literal tidak diizinkan.",
+    };
   }
 
   const externalUrlMatches = rawCode.matchAll(
-    /(?:import\s+[^'"]*?from\s*|import\s*\(\s*|fetch\s*\(\s*)['"`](https?:\/\/[^'"`\s)]+|\/\/[^'"`\s)]+)['"`]/gi,
+    /(?:import\s+[^'"]*?from\s*|import\s+|import\s*\(\s*|fetch\s*\(\s*)['"`](https?:\/\/[^'"`\s)]+|\/\/[^'"`\s)]+)['"`]/gi,
   );
   for (const match of externalUrlMatches) {
     const targetUrl = match[1] ?? "";
@@ -111,6 +112,12 @@ export function validateAndCompileOpenSandboxCode(rawCode: string):
         ok: false,
         message: "Output kompilasi mengandung urutan </script tidak aman.",
       };
+    }
+    const maskedCompiled = maskCommentsAndStrings(result.code);
+    for (const rule of FORBIDDEN_SANDBOX_PATTERNS) {
+      if (rule.re.test(maskedCompiled)) {
+        return { ok: false, message: rule.reason };
+      }
     }
     return { ok: true, compiledJs: result.code };
   } catch (err) {
@@ -148,6 +155,8 @@ export function normalizeSandboxDependencies(
   }
   if (hasExplicitReact && !hasExplicitReactDom) {
     merged["react-dom"] = merged.react!;
+  } else if (hasExplicitReactDom && !hasExplicitReact) {
+    merged.react = merged["react-dom"]!;
   }
   return merged;
 }
@@ -184,6 +193,9 @@ export function buildOpenSandboxImportMap(
     imports[`${pkg}/`] = `https://esm.sh/${pkg}@${ver}/`;
     if (pkg === "motion") {
       imports["motion/react"] = `https://esm.sh/motion@${ver}/react${depSuffix}`;
+    }
+    if (pkg === "three") {
+      imports["three/addons/"] = `https://esm.sh/three@${ver}/examples/jsm/`;
     }
   }
 
@@ -450,9 +462,10 @@ function rewriteSandboxDefaultExport(compiledJs: string): string {
     return `${stripped}\nconst __VK_SANDBOX_APP__ = ${fnName};`;
   }
 
-  const namedClassMatch = /\bexport\s+default\s+class\s+([A-Za-z_$][\w$]*)\b/.exec(
-    masked,
-  );
+  const namedClassMatch =
+    /\bexport\s+default\s+class\s+(?!extends\b)([A-Za-z_$][\w$]*)\b/.exec(
+      masked,
+    );
   if (namedClassMatch && namedClassMatch.index !== undefined) {
     const className = namedClassMatch[1]!;
     const idx = namedClassMatch.index;
@@ -463,9 +476,11 @@ function rewriteSandboxDefaultExport(compiledJs: string): string {
   }
 
   const aliasMatch =
-    /\bexport\s*\{\s*([A-Za-z_$][\w$]*)\s+as\s+default\s*\}\s*;?/.exec(masked);
+    /\bexport\s*\{([^}]*\b([A-Za-z_$][\w$]*)\s+as\s+default\b[^}]*)\}\s*;?/.exec(
+      masked,
+    );
   if (aliasMatch && aliasMatch.index !== undefined) {
-    const targetName = aliasMatch[1]!;
+    const targetName = aliasMatch[2]!;
     const idx = aliasMatch.index;
     const endIdx = idx + aliasMatch[0].length;
     const stripped = `${compiledJs.slice(0, idx)}${compiledJs.slice(endIdx)}`;
@@ -577,7 +592,7 @@ export function renderOpenSandboxFrameHtml(params: {
     "style-src 'unsafe-inline' https://fonts.googleapis.com",
     "font-src https://fonts.gstatic.com",
     "img-src data: blob:",
-    "connect-src https://esm.sh https://cdn.jsdelivr.net",
+    "connect-src https://esm.sh https://cdn.jsdelivr.net data: blob:",
     `script-src 'nonce-${nonce}' https://esm.sh https://cdn.jsdelivr.net`,
   ].join("; ");
 

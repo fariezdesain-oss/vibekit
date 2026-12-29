@@ -13,9 +13,15 @@ declare global {
 
 function bootScrollytellingPlugin(): void {
   if (typeof window === "undefined" || typeof document === "undefined") return;
-  window.__vkPluginsBooted = window.__vkPluginsBooted ?? {};
-  if (window.__vkPluginsBooted.scrollytelling) return;
-  window.__vkPluginsBooted.scrollytelling = true;
+  const registry =
+    window.__vkPluginsBooted &&
+    typeof window.__vkPluginsBooted === "object" &&
+    !(window.__vkPluginsBooted instanceof Node)
+      ? window.__vkPluginsBooted
+      : {};
+  window.__vkPluginsBooted = registry;
+  if (registry.scrollytelling === true) return;
+  registry.scrollytelling = true;
 
   const reduced =
     typeof window.matchMedia === "function" &&
@@ -36,9 +42,15 @@ function bootScrollytellingPlugin(): void {
   }
 
   const sharedGsap = window.__vkGsap;
-  const activeGsap = sharedGsap?.gsap ?? gsap;
-  const activeScrollTrigger = sharedGsap?.ScrollTrigger ?? ScrollTrigger;
-  if (!sharedGsap) {
+  const hasValidSharedGsap =
+    Boolean(sharedGsap) &&
+    typeof sharedGsap?.gsap?.to === "function" &&
+    typeof sharedGsap?.ScrollTrigger?.create === "function";
+  const activeGsap = hasValidSharedGsap ? sharedGsap!.gsap : gsap;
+  const activeScrollTrigger = hasValidSharedGsap
+    ? sharedGsap!.ScrollTrigger
+    : ScrollTrigger;
+  if (!hasValidSharedGsap) {
     activeGsap.registerPlugin(activeScrollTrigger);
   }
 
@@ -93,12 +105,60 @@ function bootScrollytellingPlugin(): void {
 
   for (const el of counters) {
     const rawTarget = (el.getAttribute("data-target") || el.textContent || "").trim();
-    const numericMatch = /(-?\d+(?:\.\d+)?)/.exec(rawTarget);
+    const numericMatch = /(-?\d[\d.,]*)/.exec(rawTarget);
     if (!numericMatch) continue;
-    const endVal = Number.parseFloat(numericMatch[1]!);
+    const rawNum = numericMatch[1]!;
+    const lastDot = rawNum.lastIndexOf(".");
+    const lastComma = rawNum.lastIndexOf(",");
+    let thousandSep = "";
+    let decimalSep = "";
+    let decimalDigits = 0;
+    let normalized = rawNum;
+
+    if (lastDot !== -1 && lastComma !== -1) {
+      if (lastComma > lastDot) {
+        thousandSep = ".";
+        decimalSep = ",";
+      } else {
+        thousandSep = ",";
+        decimalSep = ".";
+      }
+      const parts = rawNum.split(decimalSep);
+      decimalDigits = parts[1]?.length ?? 0;
+      normalized = `${parts[0]!.replaceAll(thousandSep, "")}.${parts[1] ?? ""}`;
+    } else if (lastDot !== -1 || lastComma !== -1) {
+      const sep = lastDot !== -1 ? "." : ",";
+      const parts = rawNum.split(sep);
+      const looksLikeThousands =
+        parts.length > 2 ||
+        (parts.length === 2 && parts[1]!.length === 3 && parts[0]!.replace(/^-/, "").length <= 3);
+      if (looksLikeThousands) {
+        thousandSep = sep;
+        normalized = rawNum.replaceAll(sep, "");
+      } else {
+        decimalSep = sep;
+        decimalDigits = parts[1]?.length ?? 0;
+        normalized = `${parts[0]!}.${parts[1] ?? ""}`;
+      }
+    }
+
+    const endVal = Number.parseFloat(normalized);
+    if (!Number.isFinite(endVal)) continue;
     const prefix = rawTarget.slice(0, numericMatch.index);
-    const suffix = rawTarget.slice(numericMatch.index + numericMatch[1]!.length);
+    const suffix = rawTarget.slice(numericMatch.index + rawNum.length);
     const state = { val: 0 };
+
+    const formatCounterVal = (val: number) => {
+      const fixed =
+        decimalDigits > 0 ? val.toFixed(decimalDigits) : Math.round(val).toString();
+      const [intPart, fracPart] = fixed.split(".");
+      const formattedInt = thousandSep
+        ? intPart!.replace(/\B(?=(\d{3})+(?!\d))/g, thousandSep)
+        : intPart!;
+      return fracPart !== undefined
+        ? `${formattedInt}${decimalSep || "."}${fracPart}`
+        : formattedInt;
+    };
 
     activeGsap.to(state, {
       val: endVal,
@@ -110,10 +170,7 @@ function bootScrollytellingPlugin(): void {
         once: true,
       },
       onUpdate: () => {
-        const display = Number.isInteger(endVal)
-          ? Math.round(state.val).toString()
-          : state.val.toFixed(1);
-        el.textContent = `${prefix}${display}${suffix}`;
+        el.textContent = `${prefix}${formatCounterVal(state.val)}${suffix}`;
       },
     });
   }

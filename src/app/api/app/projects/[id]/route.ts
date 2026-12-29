@@ -76,7 +76,10 @@ export async function PATCH(
     return apiError("NOT_FOUND", "Project tidak ditemukan.", 404);
   }
 
-  return NextResponse.json({ project: updated });
+  return NextResponse.json(
+    { project: updated },
+    { headers: { "Cache-Control": "private, no-store" } },
+  );
 }
 
 export async function DELETE(
@@ -98,6 +101,9 @@ export async function DELETE(
     return apiError("NOT_FOUND", "Project tidak ditemukan.", 404);
   }
 
-  return NextResponse.json({ deleted: true, id: deleted.id });
+  return NextResponse.json(
+    { deleted: true, id: deleted.id },
+    { headers: { "Cache-Control": "private, no-store" } },
+  );
 }
 

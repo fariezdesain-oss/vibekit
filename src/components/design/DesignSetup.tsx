@@ -818,7 +818,7 @@ export function DesignSetup({
               className={cn(
                 "inline-flex min-h-[44px] sm:min-h-[28px] items-center gap-1 rounded-full px-2.5 py-1 text-[11px] font-medium transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-accent",
                 effectiveColorMode === "light"
-                  ? "bg-accent text-white shadow-xs"
+                  ? "bg-accent text-accent-foreground shadow-xs"
                   : "text-muted hover:text-foreground",
               )}
             >
@@ -832,7 +832,7 @@ export function DesignSetup({
               className={cn(
                 "inline-flex min-h-[44px] sm:min-h-[28px] items-center gap-1 rounded-full px-2.5 py-1 text-[11px] font-medium transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-accent",
                 effectiveColorMode === "dark"
-                  ? "bg-accent text-white shadow-xs"
+                  ? "bg-accent text-accent-foreground shadow-xs"
                   : "text-muted hover:text-foreground",
               )}
             >

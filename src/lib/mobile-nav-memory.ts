@@ -218,7 +218,9 @@ export function resolveMobileNavTargets(params: {
     switcherHref = effectiveProjectId
       ? (memory.lastStageByProject[effectiveProjectId] ??
         `/app/p/${effectiveProjectId}`)
-      : "/app";
+      : pathname === "/app"
+        ? "/designkit"
+        : "/app";
   } else if (explicitProjectId) {
     switcherHref = `/designkit/p/${explicitProjectId}`;
   } else if (hasMultipleProjects) {

@@ -50,7 +50,7 @@ export async function POST(request: Request) {
   const rate = await checkRateLimit(
     `oauth-decision:${session.user.id}`,
     { limit: 30, window: "1 m", prefix: "vibekit:oauth:decision" },
-    { failClosedWhenConfigured: true },
+    { failClosedWhenConfigured: true, fallbackInMemory: true },
   );
   if (!rate.allowed) {
     return NextResponse.json(
@@ -64,7 +64,10 @@ export async function POST(request: Request) {
       },
       {
         status: rate.unavailable ? 503 : 429,
-        headers: buildRateLimitHeaders(rate.resetAt),
+        headers: {
+          "Cache-Control": "private, no-store",
+          ...buildRateLimitHeaders(rate.resetAt),
+        },
       },
     );
   }

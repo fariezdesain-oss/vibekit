@@ -164,7 +164,11 @@ const ALLOWED_TAG_ATTRS: Record<string, Set<string>> = {
     "height",
     "preserveaspectratio",
     "fill",
+    "fill-opacity",
+    "fill-rule",
+    "clip-rule",
     "stroke",
+    "stroke-opacity",
     "stroke-width",
     "stroke-linecap",
     "stroke-linejoin",
@@ -174,7 +178,11 @@ const ALLOWED_TAG_ATTRS: Record<string, Set<string>> = {
   path: new Set([
     "d",
     "fill",
+    "fill-opacity",
+    "fill-rule",
+    "clip-rule",
     "stroke",
+    "stroke-opacity",
     "stroke-width",
     "stroke-linecap",
     "stroke-linejoin",
@@ -184,13 +192,13 @@ const ALLOWED_TAG_ATTRS: Record<string, Set<string>> = {
     "clip-path",
     "mask",
   ]),
-  circle: new Set(["cx", "cy", "r", "fill", "stroke", "stroke-width", "stroke-dasharray", "opacity", "transform", "clip-path", "mask"]),
-  ellipse: new Set(["cx", "cy", "rx", "ry", "fill", "stroke", "stroke-width", "stroke-dasharray", "opacity", "transform", "clip-path", "mask"]),
-  rect: new Set(["x", "y", "width", "height", "rx", "ry", "fill", "stroke", "stroke-width", "stroke-dasharray", "opacity", "transform", "clip-path", "mask"]),
-  line: new Set(["x1", "y1", "x2", "y2", "stroke", "stroke-width", "stroke-linecap", "stroke-dasharray", "opacity"]),
-  polyline: new Set(["points", "fill", "stroke", "stroke-width", "stroke-linecap", "stroke-linejoin", "stroke-dasharray", "opacity", "transform", "clip-path", "mask"]),
-  polygon: new Set(["points", "fill", "stroke", "stroke-width", "stroke-linejoin", "stroke-dasharray", "opacity", "transform", "clip-path", "mask"]),
-  g: new Set(["fill", "stroke", "transform", "opacity", "clip-path", "mask"]),
+  circle: new Set(["cx", "cy", "r", "fill", "fill-opacity", "stroke", "stroke-opacity", "stroke-width", "stroke-dasharray", "opacity", "transform", "clip-path", "mask"]),
+  ellipse: new Set(["cx", "cy", "rx", "ry", "fill", "fill-opacity", "stroke", "stroke-opacity", "stroke-width", "stroke-dasharray", "opacity", "transform", "clip-path", "mask"]),
+  rect: new Set(["x", "y", "width", "height", "rx", "ry", "fill", "fill-opacity", "stroke", "stroke-opacity", "stroke-width", "stroke-dasharray", "opacity", "transform", "clip-path", "mask"]),
+  line: new Set(["x1", "y1", "x2", "y2", "stroke", "stroke-opacity", "stroke-width", "stroke-linecap", "stroke-dasharray", "opacity"]),
+  polyline: new Set(["points", "fill", "fill-opacity", "fill-rule", "clip-rule", "stroke", "stroke-opacity", "stroke-width", "stroke-linecap", "stroke-linejoin", "stroke-dasharray", "opacity", "transform", "clip-path", "mask"]),
+  polygon: new Set(["points", "fill", "fill-opacity", "fill-rule", "clip-rule", "stroke", "stroke-opacity", "stroke-width", "stroke-linejoin", "stroke-dasharray", "opacity", "transform", "clip-path", "mask"]),
+  g: new Set(["fill", "fill-opacity", "fill-rule", "clip-rule", "stroke", "stroke-opacity", "transform", "opacity", "clip-path", "mask"]),
   defs: new Set(),
   lineargradient: new Set(["id", "x1", "y1", "x2", "y2", "gradientunits"]),
   radialgradient: new Set(["id", "cx", "cy", "r", "fx", "fy", "gradientunits"]),
@@ -789,6 +797,31 @@ export function sanitizeDesignHtml(rawHtml: string): SanitizeHtmlResult {
           if (safeStyle) {
             cleanedAttrs.push({ name: "style", value: safeStyle });
           }
+          continue;
+        }
+
+        if (attrName === "fill-opacity" || attrName === "stroke-opacity") {
+          const opVal = attr.value.trim();
+          const numOk =
+            /^(?:0(?:\.\d+)?|1(?:\.0+)?|\.\d+)$/.test(opVal) ||
+            (/^(?:\d+(?:\.\d+)?|\.\d+)%$/.test(opVal) &&
+              Number.parseFloat(opVal) >= 0 &&
+              Number.parseFloat(opVal) <= 100);
+          if (!numOk) {
+            recordRemoval(counts, attrName);
+            continue;
+          }
+          cleanedAttrs.push({ name: attrName, value: opVal });
+          continue;
+        }
+
+        if (attrName === "fill-rule" || attrName === "clip-rule") {
+          const ruleVal = attr.value.trim().toLowerCase();
+          if (ruleVal !== "nonzero" && ruleVal !== "evenodd") {
+            recordRemoval(counts, attrName);
+            continue;
+          }
+          cleanedAttrs.push({ name: attrName, value: ruleVal });
           continue;
         }
 

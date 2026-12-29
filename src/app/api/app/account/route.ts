@@ -8,9 +8,9 @@ import { getAuth, requireSession } from "@/lib/auth";
 import { verifySameOriginMutation } from "@/lib/csrf";
 import { buildRateLimitHeaders, checkRateLimit } from "@/lib/ratelimit";
 
-export async function DELETE() {
+export async function DELETE(request?: Request) {
   const reqHeaders = await headers();
-  if (!verifySameOriginMutation(reqHeaders)) {
+  if (!verifySameOriginMutation(reqHeaders, request)) {
     return apiError(
       "FORBIDDEN",
       "Permintaan penghapusan akun dari origin lain ditolak.",
@@ -26,7 +26,7 @@ export async function DELETE() {
   const rate = await checkRateLimit(
     `account-delete:${session.user.id}`,
     { limit: 5, window: "1 h", prefix: "vibekit:account:delete" },
-    { failClosedWhenConfigured: true },
+    { failClosedWhenConfigured: true, fallbackInMemory: true },
   );
   if (!rate.allowed) {
     return NextResponse.json(

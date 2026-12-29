@@ -4,6 +4,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   AlertTriangle,
   CheckCircle2,
+  Columns2,
   Download,
   ExternalLink,
   History,
@@ -134,11 +135,17 @@ export function PageFocusModal({
   const [sandboxLive, setSandboxLive] = useState<boolean>(
     () => sandboxMode === "open_sandbox" && Boolean(page.hasSandboxCode),
   );
+  const [splitDesktopMobile, setSplitDesktopMobile] = useState(false);
+  const [prevPageKey, setPrevPageKey] = useState(page.key);
   const [patternMutatedLocally, setPatternMutatedLocally] = useState(false);
   const [prevInitialRenderedHtml, setPrevInitialRenderedHtml] =
     useState(initialRenderedHtml);
   const [actionBusy, setActionBusy] = useState(false);
 
+  if (page.key !== prevPageKey) {
+    setPrevPageKey(page.key);
+    setSplitDesktopMobile(false);
+  }
   if (initialRenderedHtml !== prevInitialRenderedHtml) {
     setPrevInitialRenderedHtml(initialRenderedHtml);
     setPatternMutatedLocally(false);
@@ -151,6 +158,7 @@ export function PageFocusModal({
   const dialogRef = useRef<HTMLElement | null>(null);
   const closeButtonRef = useRef<HTMLButtonElement | null>(null);
   const focusIframeRef = useRef<HTMLIFrameElement | null>(null);
+  const mobileFocusIframeRef = useRef<HTMLIFrameElement | null>(null);
   const onCloseRef = useRef(onClose);
 
   useEffect(() => {
@@ -243,8 +251,14 @@ export function PageFocusModal({
 
   useEffect(() => {
     function handleFocusMessage(event: MessageEvent) {
-      const win = focusIframeRef.current?.contentWindow;
-      if (!win || event.source !== win) return;
+      const desktopWin = focusIframeRef.current?.contentWindow;
+      const mobileWin = mobileFocusIframeRef.current?.contentWindow;
+      if (
+        (!desktopWin || event.source !== desktopWin) &&
+        (!mobileWin || event.source !== mobileWin)
+      ) {
+        return;
+      }
       const parsed = vkActionMessageSchema.safeParse(event.data);
       if (parsed.success) {
         setFocusDummyAction(parsed.data);
@@ -444,7 +458,7 @@ export function PageFocusModal({
                     onClick={() => setSandboxLive(true)}
                     className={`inline-flex min-h-[44px] sm:min-h-[26px] items-center rounded-[6px] px-2.5 text-[11px] font-medium cursor-pointer transition-colors ${
                       sandboxLive
-                        ? "bg-accent text-white"
+                        ? "bg-accent text-accent-foreground"
                         : "text-muted hover:text-foreground"
                     }`}
                   >
@@ -456,7 +470,7 @@ export function PageFocusModal({
                     onClick={() => setSandboxLive(false)}
                     className={`inline-flex min-h-[44px] sm:min-h-[26px] items-center rounded-[6px] px-2.5 text-[11px] font-medium cursor-pointer transition-colors ${
                       !sandboxLive
-                        ? "bg-accent text-white"
+                        ? "bg-accent text-accent-foreground"
                         : "text-muted hover:text-foreground"
                     }`}
                   >
@@ -464,6 +478,23 @@ export function PageFocusModal({
                   </button>
                 </div>
               )}
+
+            {platform !== "mobile" && (
+              <button
+                type="button"
+                aria-pressed={splitDesktopMobile}
+                onClick={() => setSplitDesktopMobile((prev) => !prev)}
+                className={`hidden xl:inline-flex h-7 items-center gap-1.5 rounded-[7px] border px-2 text-[11px] font-medium cursor-pointer focus-visible:outline-2 focus-visible:outline-accent transition-colors ${
+                  splitDesktopMobile
+                    ? "border-accent bg-accent text-accent-foreground"
+                    : "border-border bg-surface-elevated text-foreground hover:border-accent/50"
+                }`}
+                title="Tampilkan pratinjau Desktop dan Mobile berdampingan"
+              >
+                <Columns2 className="h-3 w-3" aria-hidden="true" />
+                Split Desktop + Mobile
+              </button>
+            )}
 
             <a
               href={`/api/designkit/projects/${projectId}/export/${page.key}.html`}
@@ -604,63 +635,168 @@ export function PageFocusModal({
                     </div>
                   );
                 })()}
-                <div className="mx-auto w-fit max-w-full overflow-auto rounded-[12px] border border-border bg-surface shadow">
-                  {versionQuery.data?.sandboxError && (
-                    <div
-                      role="alert"
-                      className="border-b border-warning/40 bg-warning/10 px-3 py-2 text-xs text-foreground"
-                    >
-                      Gagal menjalankan Live Sandbox: {versionQuery.data.sandboxError}
+                {splitDesktopMobile && platform !== "mobile" ? (
+                  <div className="mx-auto flex min-w-max items-start justify-center gap-4">
+                    <div className="overflow-hidden rounded-[12px] border border-border bg-surface shadow">
+                      <div className="flex items-center justify-between border-b border-border bg-surface-elevated px-3 py-1 text-[10px] font-mono text-foreground">
+                        <span>Desktop</span>
+                        <span>{dims.width}px</span>
+                      </div>
+                      {versionQuery.data?.sandboxError && (
+                        <div
+                          role="alert"
+                          className="border-b border-warning/40 bg-warning/10 px-3 py-2 text-xs text-foreground"
+                        >
+                          Gagal menjalankan Live Sandbox: {versionQuery.data.sandboxError}
+                        </div>
+                      )}
+                      {!motionRuntimeReady ||
+                      (!isShowingLiveSandbox &&
+                        enabledPlugins.length > 0 &&
+                        !pluginsReady) ? (
+                        <div
+                          className="flex items-center justify-center p-4 text-center text-xs text-muted"
+                          style={{
+                            width: `${dims.width}px`,
+                            height: `${dims.height}px`,
+                            maxWidth: "100%",
+                          }}
+                        >
+                          Menyiapkan pratinjau...
+                        </div>
+                      ) : (
+                        <iframe
+                          ref={focusIframeRef}
+                          title={`Mode fokus ${page.title}`}
+                          sandbox="allow-scripts"
+                          srcDoc={enhancedRenderedHtml ?? activeRenderedHtml}
+                          width={dims.width}
+                          height={dims.height}
+                          onLoad={() => {
+                            focusIframeRef.current?.contentWindow?.postMessage(
+                              {
+                                type: "vk-set-mode",
+                                enabled: false,
+                                prototypeMode: true,
+                                forwardWheel: false,
+                              },
+                              "*",
+                            );
+                          }}
+                          style={{
+                            width: `${dims.width}px`,
+                            height: `${dims.height}px`,
+                            border: 0,
+                          }}
+                        />
+                      )}
                     </div>
-                  )}
-                  {platform === "mobile" && (
-                    <div className="flex items-center justify-between bg-black/80 px-3 py-1 text-[10px] font-mono text-white">
-                      <span>09:41</span>
-                      <span>5G · 100%</span>
+
+                    <div className="overflow-hidden rounded-[12px] border border-border bg-surface shadow">
+                      <div className="flex items-center justify-between bg-black/80 px-3 py-1 text-[10px] font-mono text-white">
+                        <span>Mobile · 390px</span>
+                        <span>09:41 · 5G</span>
+                      </div>
+                      {!motionRuntimeReady ||
+                      (!isShowingLiveSandbox &&
+                        enabledPlugins.length > 0 &&
+                        !pluginsReady) ? (
+                        <div
+                          className="flex items-center justify-center p-4 text-center text-xs text-muted"
+                          style={{
+                            width: "390px",
+                            height: `${Math.min(dims.height, 844)}px`,
+                          }}
+                        >
+                          Menyiapkan pratinjau mobile...
+                        </div>
+                      ) : (
+                        <iframe
+                          ref={mobileFocusIframeRef}
+                          title={`Mode fokus mobile ${page.title}`}
+                          sandbox="allow-scripts"
+                          srcDoc={enhancedRenderedHtml ?? activeRenderedHtml}
+                          width={390}
+                          height={Math.min(dims.height, 844)}
+                          onLoad={() => {
+                            mobileFocusIframeRef.current?.contentWindow?.postMessage(
+                              {
+                                type: "vk-set-mode",
+                                enabled: false,
+                                prototypeMode: true,
+                                forwardWheel: false,
+                              },
+                              "*",
+                            );
+                          }}
+                          style={{
+                            width: "390px",
+                            height: `${Math.min(dims.height, 844)}px`,
+                            border: 0,
+                          }}
+                        />
+                      )}
                     </div>
-                  )}
-                  {!motionRuntimeReady ||
-                  (!isShowingLiveSandbox &&
-                    enabledPlugins.length > 0 &&
-                    !pluginsReady) ? (
-                    <div
-                      className="flex items-center justify-center p-4 text-center text-xs text-muted"
-                      style={{
-                        width: `${dims.width}px`,
-                        height: `${dims.height}px`,
-                        maxWidth: "100%",
-                      }}
-                    >
-                      Menyiapkan pratinjau...
-                    </div>
-                  ) : (
-                    <iframe
-                      ref={focusIframeRef}
-                      title={`Mode fokus ${page.title}`}
-                      sandbox="allow-scripts"
-                      srcDoc={enhancedRenderedHtml ?? activeRenderedHtml}
-                      width={dims.width}
-                      height={dims.height}
-                      onLoad={() => {
-                        focusIframeRef.current?.contentWindow?.postMessage(
-                          {
-                            type: "vk-set-mode",
-                            enabled: false,
-                            prototypeMode: true,
-                            forwardWheel: false,
-                          },
-                          "*",
-                        );
-                      }}
-                      style={{
-                        width: `${dims.width}px`,
-                        height: `${dims.height}px`,
-                        maxWidth: "100%",
-                        border: 0,
-                      }}
-                    />
-                  )}
-                </div>
+                  </div>
+                ) : (
+                  <div className="mx-auto w-fit max-w-full overflow-auto rounded-[12px] border border-border bg-surface shadow">
+                    {versionQuery.data?.sandboxError && (
+                      <div
+                        role="alert"
+                        className="border-b border-warning/40 bg-warning/10 px-3 py-2 text-xs text-foreground"
+                      >
+                        Gagal menjalankan Live Sandbox: {versionQuery.data.sandboxError}
+                      </div>
+                    )}
+                    {platform === "mobile" && (
+                      <div className="flex items-center justify-between bg-black/80 px-3 py-1 text-[10px] font-mono text-white">
+                        <span>09:41</span>
+                        <span>5G · 100%</span>
+                      </div>
+                    )}
+                    {!motionRuntimeReady ||
+                    (!isShowingLiveSandbox &&
+                      enabledPlugins.length > 0 &&
+                      !pluginsReady) ? (
+                      <div
+                        className="flex items-center justify-center p-4 text-center text-xs text-muted"
+                        style={{
+                          width: `${dims.width}px`,
+                          height: `${dims.height}px`,
+                          maxWidth: "100%",
+                        }}
+                      >
+                        Menyiapkan pratinjau...
+                      </div>
+                    ) : (
+                      <iframe
+                        ref={focusIframeRef}
+                        title={`Mode fokus ${page.title}`}
+                        sandbox="allow-scripts"
+                        srcDoc={enhancedRenderedHtml ?? activeRenderedHtml}
+                        width={dims.width}
+                        height={dims.height}
+                        onLoad={() => {
+                          focusIframeRef.current?.contentWindow?.postMessage(
+                            {
+                              type: "vk-set-mode",
+                              enabled: false,
+                              prototypeMode: true,
+                              forwardWheel: false,
+                            },
+                            "*",
+                          );
+                        }}
+                        style={{
+                          width: `${dims.width}px`,
+                          height: `${dims.height}px`,
+                          maxWidth: "100%",
+                          border: 0,
+                        }}
+                      />
+                    )}
+                  </div>
+                )}
               </div>
             )}
           </div>

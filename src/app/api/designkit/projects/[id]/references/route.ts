@@ -54,6 +54,7 @@ export async function POST(
     keyPrefix: "design-reference",
     limit: 30,
     prefix: "vibekit:design:references",
+    failClosedWhenConfigured: true,
     rateLimitMessage:
       "Terlalu banyak unggahan referensi desain. Tunggu sebentar lalu coba lagi.",
     invalidIdMessage: "ID project tidak valid.",

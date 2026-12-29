@@ -110,16 +110,21 @@ export function resolveAllowedReferenceType(
   }
 
   const normalizedMime = rawMimeType.split(";")[0]?.trim().toLowerCase() ?? "";
+  const extSpec = ext ? EXT_SPEC_MAP.get(ext) ?? null : null;
   if (
     normalizedMime &&
     normalizedMime !== "application/octet-stream" &&
     normalizedMime !== "binary/octet-stream"
   ) {
-    return MIME_SPEC_MAP.get(normalizedMime) ?? null;
+    const mimeSpec = MIME_SPEC_MAP.get(normalizedMime) ?? null;
+    if (!mimeSpec) return null;
+    if (extSpec && mimeSpec.kind !== extSpec.kind) {
+      return null;
+    }
+    return mimeSpec;
   }
 
-  if (!ext) return null;
-  return EXT_SPEC_MAP.get(ext) ?? null;
+  return extSpec;
 }
 
 function startsWithBytes(bytes: Uint8Array, prefix: number[]): boolean {

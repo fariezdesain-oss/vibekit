@@ -262,11 +262,14 @@ function extractDocxText(files: Record<string, Uint8Array>): string {
   return lines.join("\n");
 }
 
-function extractXlsxText(files: Record<string, Uint8Array>): string {
+export function extractXlsxText(files: Record<string, Uint8Array>): string {
   const decoder = new TextDecoder("utf-8", { fatal: false });
   const sharedStrings: string[] = [];
 
-  const sharedEntry = files["xl/sharedStrings.xml"];
+  const sharedKey = Object.keys(files).find(
+    (k) => k.toLowerCase() === "xl/sharedstrings.xml",
+  );
+  const sharedEntry = sharedKey ? files[sharedKey] : undefined;
   if (sharedEntry) {
     const ssXml = decoder.decode(sharedEntry);
     const items = ssXml.match(/<si\b[\s\S]*?<\/si>/g) ?? [];

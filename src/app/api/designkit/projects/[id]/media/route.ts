@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import {
-  MAX_DESIGN_MEDIA_BYTES,
+  MAX_DESIGN_MEDIA_GLB_BYTES,
   validateAndExtractDesignMediaAsset,
 } from "@/core/design-media";
 import {
@@ -49,6 +49,7 @@ export async function POST(
     keyPrefix: "design-media",
     limit: 30,
     prefix: "vibekit:design:media",
+    failClosedWhenConfigured: true,
     rateLimitMessage:
       "Terlalu banyak unggahan aset media. Coba lagi sebentar.",
     invalidIdMessage: "ID project tidak valid.",
@@ -56,14 +57,14 @@ export async function POST(
   if (!guard.ok) return guard.response;
   const { userId, id } = guard;
 
-  const maxBodyBytes = MAX_DESIGN_MEDIA_BYTES + 256 * 1024;
+  const maxBodyBytes = MAX_DESIGN_MEDIA_GLB_BYTES + 256 * 1024;
   const contentLengthRaw = request.headers.get("content-length");
   if (contentLengthRaw) {
     const contentLength = Number(contentLengthRaw);
     if (Number.isFinite(contentLength) && contentLength > maxBodyBytes) {
       return apiError(
         "PAYLOAD_TOO_LARGE",
-        "Ukuran file melebihi batas maksimal 512 KB.",
+        "Ukuran file melebihi batas maksimal (1 MB gambar / 2 MB model 3D GLB).",
         413,
       );
     }
@@ -79,7 +80,7 @@ export async function POST(
     if (formResult.reason === "too_large") {
       return apiError(
         "PAYLOAD_TOO_LARGE",
-        "Ukuran file melebihi batas maksimal 512 KB.",
+        "Ukuran file melebihi batas maksimal (1 MB gambar / 2 MB model 3D GLB).",
         413,
       );
     }
@@ -95,15 +96,15 @@ export async function POST(
   if (!(file instanceof File)) {
     return apiError(
       "VALIDATION_FAILED",
-      "Pilih satu file gambar (PNG, JPEG, atau WebP).",
+      "Pilih satu file media (PNG, JPEG, WebP, atau model 3D GLB).",
       400,
     );
   }
 
-  if (file.size > MAX_DESIGN_MEDIA_BYTES) {
+  if (file.size > MAX_DESIGN_MEDIA_GLB_BYTES) {
     return apiError(
       "VALIDATION_FAILED",
-      `Gambar "${file.name}" melebihi batas maksimal 512 KB.`,
+      `File "${file.name}" melebihi batas maksimal 2 MB.`,
       400,
     );
   }

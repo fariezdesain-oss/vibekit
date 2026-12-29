@@ -65,8 +65,8 @@ export async function guardSameOriginSession(
         prefix: rl?.prefix ?? "vibekit:app:mutation",
       },
       rl?.failClosedWhenConfigured
-        ? { failClosedWhenConfigured: true }
-        : undefined,
+        ? { failClosedWhenConfigured: true, fallbackInMemory: true }
+        : { fallbackInMemory: true },
     );
     if (!rate.allowed) {
       return {
@@ -120,8 +120,8 @@ export async function guardUuidMutation(
       prefix: options.prefix,
     },
     options.failClosedWhenConfigured
-      ? { failClosedWhenConfigured: true }
-      : undefined,
+      ? { failClosedWhenConfigured: true, fallbackInMemory: true }
+      : { fallbackInMemory: true },
   );
   if (!rate.allowed) {
     return {

@@ -31,18 +31,23 @@ export function verifySameOriginMutation(
   }
 
   const host = reqHeaders.get("host");
-  const proto =
-    reqHeaders
-      .get("x-forwarded-proto")
-      ?.split(",")
-      .map((p) => p.trim())
-      .filter(Boolean)
-      .at(-1) || "https";
-  const targetRequest =
-    request ??
-    new Request(host ? `${proto}://${host}/` : "http://localhost:3000/", {
-      headers: reqHeaders,
-    });
+  const rawProto = reqHeaders
+    .get("x-forwarded-proto")
+    ?.split(",")
+    .map((p) => p.trim().toLowerCase())
+    .filter(Boolean)
+    .at(-1);
+  const proto = rawProto === "http" || rawProto === "https" ? rawProto : "https";
+  let targetRequest: Request;
+  try {
+    targetRequest =
+      request ??
+      new Request(host ? `${proto}://${host}/` : "http://localhost:3000/", {
+        headers: reqHeaders,
+      });
+  } catch {
+    return false;
+  }
   const canonicalOrigin = resolveCanonicalOrigin(targetRequest);
   if (parsedOrigin === canonicalOrigin) {
     return true;

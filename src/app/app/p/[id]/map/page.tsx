@@ -34,18 +34,18 @@ export default async function ProjectMapPage({
     notFound();
   }
 
-  const [data, prdData, tasksData, syncEvents, latestEventId, authPolicy] =
+  const [data, prdData, tasksData, latestEventId, authPolicy] =
     await Promise.all([
       getProjectStructure(session.user.id, id),
       listPrdForProject(session.user.id, id),
       listTasksForProject(session.user.id, id),
-      getLatestSyncEventIds(id),
       getLatestEventId(session.user.id, id),
       resolveProjectAuthPolicyForProject(session.user.id, id),
     ]);
   if (!data) {
     notFound();
   }
+  const syncEvents = await getLatestSyncEventIds(id);
 
   const prdDoneCount = prdData?.completeness.done.length ?? 0;
   const allTaskRows = tasksData?.allTasks ?? [];

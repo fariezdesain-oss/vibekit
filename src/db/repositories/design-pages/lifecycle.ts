@@ -26,7 +26,7 @@ export async function claimNextDesignWorkTx(userId: string, projectId: string) {
     );
     if (!project) return { ok: false as const, code: "NOT_FOUND" as const };
 
-    const [design] = await awaitForUpdate(
+    const [design] = await awaitForKeyShare(
       tx
         .select({ id: designProjects.id, status: designProjects.status })
         .from(designProjects)

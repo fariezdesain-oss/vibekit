@@ -17,6 +17,7 @@ import {
   buildDesignPatternCssForPage,
   buildKitCssResourceUri,
   buildTaskCraftHandoff,
+  hasWebgl3dStack,
 } from "@/design/task-handoff";
 import { extractPrimaryFontName } from "@/design/typography";
 import { getTaskDesignSchema } from "@/lib/schemas/design";
@@ -305,6 +306,11 @@ export const getTaskDesignTool: McpToolDefinition<typeof getTaskDesignSchema> =
             : isCustomStyle
               ? "Gunakan DESIGN.md, token --vk-*, shared_css, motion_stack (gsap + motion + lenis + lucide-react), dan struktur HTML di atas sebagai acuan implementasi UI atau pembuatan task dengan design_page_key. Untuk Web React Mode Bebas (kecuali PRD/template menetapkan stack lain), bangun komponen bergaya shadcn/ui setara kualitas Figma dan baca vibekit://designkit/craft-guides/motion untuk memasang primitif MotionProvider, SplitWordsHeading, RevealCard, serta RevealSection."
               : `Gunakan DESIGN.md, token --vk-*, shared_css, pattern_css, motion_stack (${motionContract?.packages.join(" + ") ?? "gsap + motion + lenis"} + motion_css), serta sections/states/HTML di atas sebagai acuan task & implementasi. Pertahankan Style DNA ${formatDesignUiStyleDisplayName(uiStyleSelection)} setara kualitas Figma dan baca vibekit://designkit/craft-guides/motion untuk memasang primitif MotionProvider, SplitWordsHeading, RevealCard, serta RevealSection.`,
+          ...(hasWebgl3dStack(summary.design.tokensOverride?.sandboxDependencies)
+            ? [
+                `Proyek menggunakan stack 3D WebGL: baca ${guideResourceUris["webgl-3d"]}, bungkus scene Three.js dalam komponen "use client" dengan next/dynamic(() => import(...), { ssr: false }), dan salin aset .glb dari ZIP assets/<slug>.glb ke public/models/<slug>.glb.`,
+              ]
+            : []),
         ],
         ...(refPayload && refPayload.imageBlocks.length > 0
           ? { extraContent: refPayload.imageBlocks }

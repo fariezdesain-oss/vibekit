@@ -8,9 +8,15 @@ declare global {
 
 function bootBentoEffectsPlugin(): void {
   if (typeof window === "undefined" || typeof document === "undefined") return;
-  window.__vkPluginsBooted = window.__vkPluginsBooted ?? {};
-  if (window.__vkPluginsBooted["bento-effects"]) return;
-  window.__vkPluginsBooted["bento-effects"] = true;
+  const registry =
+    window.__vkPluginsBooted &&
+    typeof window.__vkPluginsBooted === "object" &&
+    !(window.__vkPluginsBooted instanceof Node)
+      ? window.__vkPluginsBooted
+      : {};
+  window.__vkPluginsBooted = registry;
+  if (registry["bento-effects"] === true) return;
+  registry["bento-effects"] = true;
 
   const reduced =
     typeof window.matchMedia === "function" &&
@@ -45,7 +51,8 @@ function bootBentoEffectsPlugin(): void {
       if (!track) continue;
       wrap.style.overflow = "hidden";
       let offset = 0;
-      let paused = false;
+      let hoverPaused = false;
+      let focusPaused = false;
       let halfWidth = Math.max(1, track.scrollWidth / 2);
       if (typeof ResizeObserver !== "undefined") {
         const ro = new ResizeObserver(() => {
@@ -55,23 +62,24 @@ function bootBentoEffectsPlugin(): void {
       }
 
       wrap.addEventListener("mouseenter", () => {
-        paused = true;
+        hoverPaused = true;
       });
       wrap.addEventListener("mouseleave", () => {
-        paused = false;
+        hoverPaused = false;
       });
       wrap.addEventListener("focusin", () => {
-        paused = true;
+        focusPaused = true;
       });
       wrap.addEventListener("focusout", () => {
-        paused = false;
+        focusPaused = false;
       });
 
       let lastTime = performance.now();
       const step = (now: number) => {
+        if (!track.isConnected) return;
         const deltaMs = Math.min(64, Math.max(0, now - lastTime));
         lastTime = now;
-        if (!paused && !document.hidden) {
+        if (!(hoverPaused || focusPaused) && !document.hidden) {
           offset += (deltaMs / 1000) * 30;
           if (offset >= halfWidth) offset %= halfWidth;
           track.style.transform = `translate3d(-${offset.toFixed(2)}px, 0, 0)`;

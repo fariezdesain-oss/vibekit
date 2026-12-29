@@ -2,6 +2,7 @@ import {
   formatReferenceBytes,
   sanitizeReferenceFilename,
 } from "@/core/design-references";
+import { extractXlsxText } from "@/core/project-attachments";
 import { unzipEntriesStreaming } from "@/core/zip-safe";
 
 export const MAX_COMMENT_ATTACHMENTS = 3;
@@ -24,6 +25,7 @@ export interface DesignCommentAttachmentMeta {
   kind: DesignAttachmentKind;
   sizeBytes: number;
   createdAt: string;
+  hasBinaryBlob?: boolean;
 }
 
 export interface DesignCommentAttachmentRecord extends DesignCommentAttachmentMeta {
@@ -242,19 +244,25 @@ function extractOoxmlOrOdfText(bytes: Uint8Array, ext: string): string | null {
       return null;
     }
 
-    const chunks: string[] = [];
-    const sortedNames = Object.keys(unzipped.files).sort();
-    for (const name of sortedNames) {
-      const content = unzipped.files[name];
-      if (!content) continue;
-      const xml = new TextDecoder("utf-8", { fatal: false }).decode(content);
-      const plain = stripXmlToReadableText(xml);
-      if (plain) {
-        chunks.push(plain);
+    let combined = "";
+    if (ext === ".xlsx") {
+      combined = extractXlsxText(unzipped.files).trim();
+    } else {
+      const chunks: string[] = [];
+      const sortedNames = Object.keys(unzipped.files).sort((a, b) =>
+        a.localeCompare(b, undefined, { numeric: true }),
+      );
+      for (const name of sortedNames) {
+        const content = unzipped.files[name];
+        if (!content) continue;
+        const xml = new TextDecoder("utf-8", { fatal: false }).decode(content);
+        const plain = stripXmlToReadableText(xml);
+        if (plain) {
+          chunks.push(plain);
+        }
       }
+      combined = chunks.join("\n\n").trim();
     }
-
-    const combined = chunks.join("\n\n").trim();
     if (!combined) return null;
     return combined.slice(0, MAX_COMMENT_ATTACHMENT_TEXT_CHARS);
   } catch {

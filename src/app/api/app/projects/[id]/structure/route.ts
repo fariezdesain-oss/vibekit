@@ -92,9 +92,12 @@ export async function PUT(
     return apiError("NOT_FOUND", "Project tidak ditemukan.", 404);
   }
 
-  return NextResponse.json({
-    project: saved.project,
-    featureCount: saved.featureCount,
-  });
+  return NextResponse.json(
+    {
+      project: saved.project,
+      featureCount: saved.featureCount,
+    },
+    { headers: { "Cache-Control": "private, no-store" } },
+  );
 }
 

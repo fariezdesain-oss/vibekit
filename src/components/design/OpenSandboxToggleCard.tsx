@@ -127,7 +127,7 @@ export function OpenSandboxToggleCard({
           className={cn(
             "inline-flex min-h-[44px] sm:min-h-[34px] shrink-0 items-center rounded-[8px] border px-3 text-xs font-semibold transition-colors cursor-pointer disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-accent",
             isEnabled
-              ? "border-accent bg-accent text-white"
+              ? "border-accent bg-accent text-accent-foreground"
               : "border-border bg-surface-elevated text-foreground hover:border-accent/60",
           )}
         >

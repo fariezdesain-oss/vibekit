@@ -1,4 +1,6 @@
 import { Redis } from "@upstash/redis";
+import { getDb } from "@/db/client";
+import { oauthConsentJtis } from "@/db/schema";
 
 const CONSUMED_TTL_CAP_SECONDS = 15 * 60;
 
@@ -46,6 +48,16 @@ export async function consumeOAuthConsentJti(
         throw error;
       }
     }
+  }
+
+  if (process.env.DATABASE_URL?.trim()) {
+    const expiresAt = new Date(Date.now() + safeTtl * 1000);
+    const inserted = await getDb()
+      .insert(oauthConsentJtis)
+      .values({ jti, expiresAt })
+      .onConflictDoNothing({ target: oauthConsentJtis.jti })
+      .returning({ jti: oauthConsentJtis.jti });
+    return inserted.length > 0;
   }
 
   const now = Date.now();

@@ -250,18 +250,6 @@ export function detectProjectAuthPolicy(
     m.pattern.test(fullCorpus),
   ).map((m) => m.label);
 
-  if (matchedSignals.length === 0) {
-    return {
-      requiresAuth: false,
-      enforced: false,
-      provider: "none",
-      explicitProviderName: null,
-      matchedSignals: [],
-      adapterHint: null,
-      advisoryNote: null,
-    };
-  }
-
   const explicitMatch = EXPLICIT_PROVIDER_MATCHERS.find((m) =>
     m.pattern.test(directiveCorpus),
   );
@@ -274,6 +262,18 @@ export function detectProjectAuthPolicy(
       matchedSignals,
       adapterHint: null,
       advisoryNote: `Pengguna secara eksplisit memilih ${explicitMatch.name}; kebijakan otomatis Better Auth dinonaktifkan untuk menghormati pilihan tersebut.`,
+    };
+  }
+
+  if (matchedSignals.length === 0) {
+    return {
+      requiresAuth: false,
+      enforced: false,
+      provider: "none",
+      explicitProviderName: null,
+      matchedSignals: [],
+      adapterHint: null,
+      advisoryNote: null,
     };
   }
 

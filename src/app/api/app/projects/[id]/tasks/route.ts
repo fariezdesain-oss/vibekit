@@ -89,7 +89,10 @@ export async function POST(
     return apiError("NOT_FOUND", "Project tidak ditemukan.", 404);
   }
 
-  return NextResponse.json({ task: created.task }, { status: 201 });
+  return NextResponse.json(
+    { task: created.task },
+    { status: 201, headers: { "Cache-Control": "private, no-store" } },
+  );
 }
 
 export async function PATCH(
@@ -131,7 +134,10 @@ export async function PATCH(
     return apiError("NOT_FOUND", "Project tidak ditemukan.", 404);
   }
 
-  return NextResponse.json({ updatedCount: result.updatedCount });
+  return NextResponse.json(
+    { updatedCount: result.updatedCount },
+    { headers: { "Cache-Control": "private, no-store" } },
+  );
 }
 
 export async function DELETE(
@@ -172,6 +178,9 @@ export async function DELETE(
     return apiError("NOT_FOUND", "Project tidak ditemukan.", 404);
   }
 
-  return NextResponse.json({ deletedCount: result.deletedCount });
+  return NextResponse.json(
+    { deletedCount: result.deletedCount },
+    { headers: { "Cache-Control": "private, no-store" } },
+  );
 }
 

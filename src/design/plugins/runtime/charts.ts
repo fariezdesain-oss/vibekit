@@ -56,7 +56,9 @@ function renderChartWidget(container: HTMLElement): void {
   if (!raw) return;
   let cfg: ChartConfigInput;
   try {
-    cfg = JSON.parse(raw) as ChartConfigInput;
+    const parsed: unknown = JSON.parse(raw);
+    if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) return;
+    cfg = parsed as ChartConfigInput;
   } catch {
     return;
   }
@@ -119,7 +121,12 @@ function renderChartWidget(container: HTMLElement): void {
 
     if (chartType === "donut") {
       const s0 = series[0]!;
-      const total = s0.data.reduce((a, b) => a + Math.max(0, Number(b) || 0), 0) || 1;
+      const total =
+        s0.data.reduce(
+          (a, b, idx) =>
+            hiddenSeries.has(idx) ? a : a + Math.max(0, Number(b) || 0),
+          0,
+        ) || 1;
       const cx = width / 2;
       const cy = height / 2;
       const r = 64;
@@ -195,15 +202,16 @@ function renderChartWidget(container: HTMLElement): void {
         const color = resolveSeriesColor(s.color, sIdx);
         s.data.forEach((rawVal, i) => {
           const val = Math.max(0, Number(rawVal) || 0);
-          const h = (val / maxVal) * innerH;
+          const rawH = (val / maxVal) * innerH;
+          const barH = val > 0 ? Math.max(2, rawH) : 0;
           const x = padL + i * slotW + slotW * 0.14 + activeIdx * barW;
-          const y = padT + innerH - h;
+          const y = padT + innerH - barH;
           const lbl = labels[i] ?? `#${i + 1}`;
           const rect = svgEl("rect", {
             x: x.toFixed(1),
             y: y.toFixed(1),
             width: Math.max(4, barW - 2).toFixed(1),
-            height: Math.max(2, h).toFixed(1),
+            height: barH.toFixed(1),
             rx: 4,
             fill: color,
             tabindex: 0,
@@ -356,15 +364,26 @@ function renderChartWidget(container: HTMLElement): void {
 
 function bootChartsPlugin(): void {
   if (typeof window === "undefined" || typeof document === "undefined") return;
-  window.__vkPluginsBooted = window.__vkPluginsBooted ?? {};
-  if (window.__vkPluginsBooted.charts) return;
-  window.__vkPluginsBooted.charts = true;
+  const registry =
+    window.__vkPluginsBooted &&
+    typeof window.__vkPluginsBooted === "object" &&
+    !(window.__vkPluginsBooted instanceof Node)
+      ? window.__vkPluginsBooted
+      : {};
+  window.__vkPluginsBooted = registry;
+  if (registry.charts === true) return;
+  registry.charts = true;
 
   const charts = Array.from(
     document.querySelectorAll<HTMLElement>("[data-vk-chart]"),
   );
   for (const el of charts) {
-    renderChartWidget(el);
+    try {
+      renderChartWidget(el);
+    } catch {
+      // Skip malformed chart widget without blocking sibling charts.
+      continue;
+    }
   }
 }
 

@@ -1,7 +1,10 @@
 import type { Server } from "@modelcontextprotocol/sdk/server/index.js";
 import { WebStandardStreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/webStandardStreamableHttp.js";
 import { NextResponse } from "next/server";
-import { resolveCanonicalOrigin } from "@/core/oauth";
+import {
+  resolveCanonicalOrigin,
+  resolveConfiguredProductionOrigin,
+} from "@/core/oauth";
 import { listDesignProjectsForMcp } from "@/db/repositories/design-projects-repo";
 import { listProjectsForUser } from "@/db/repositories/projects-repo";
 import { getTaskCountsMap } from "@/db/repositories/tasks-repo";
@@ -25,10 +28,14 @@ const MAX_MCP_BODY_BYTES = 1_048_576; // 1 MB (§9.1)
 
 function getAllowedOrigins(request: Request, appBaseUrl?: string): Set<string> {
   const allowed = new Set<string>();
-  try {
-    allowed.add(new URL(request.url).origin);
-  } catch {
-    // ignore invalid request.url
+  allowed.add(resolveCanonicalOrigin(request, appBaseUrl));
+
+  if (!resolveConfiguredProductionOrigin()) {
+    try {
+      allowed.add(new URL(request.url).origin);
+    } catch {
+      // ignore invalid request.url
+    }
   }
 
   const envAppUrl =
@@ -100,6 +107,7 @@ export async function handleScopedMcpHttpRequest(
   const preAuthRate = await checkRateLimit(
     `mcp-ip:${extractClientIp(request)}`,
     { limit: 120, window: "1 m", prefix: "vibekit:mcp-ip" },
+    { failClosedWhenConfigured: true, fallbackInMemory: true },
   );
   if (!preAuthRate.allowed) {
     return NextResponse.json(
@@ -226,7 +234,10 @@ export async function handleScopedMcpHttpRequest(
     );
   }
 
-  const rateLimit = await checkMcpRateLimit(`user:${authContext.userId}`);
+  const rateLimit = await checkMcpRateLimit(`user:${authContext.userId}`, {
+    failClosedWhenConfigured: true,
+    fallbackInMemory: true,
+  });
   if (!rateLimit.allowed) {
     return NextResponse.json(
       {

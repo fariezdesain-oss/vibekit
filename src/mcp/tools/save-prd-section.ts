@@ -61,6 +61,15 @@ export const savePrdSectionTool: McpToolDefinition<
     });
 
     if (!saved.ok) {
+      if (saved.code === "FORBIDDEN_STAGE") {
+        return formatMcpError({
+          code: "FORBIDDEN_STAGE",
+          problem:
+            saved.message ??
+            `Bagian PRD "${input.section}" belum dapat disimpan pada tahap proyek saat ini.`,
+          fix: "Pastikan struktur fitur sudah disetujui sebelum menyimpan PRD.",
+        });
+      }
       if (saved.code === "CONFLICT") {
         return formatMcpError({
           code: "CONFLICT",

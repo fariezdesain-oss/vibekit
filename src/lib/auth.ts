@@ -82,7 +82,9 @@ export async function getOptionalSession(options?: {
 export async function requireSession(options?: {
   disableCookieCache?: boolean;
 }) {
-  const session = await getOptionalSession(options);
+  const session = await getOptionalSession({
+    disableCookieCache: options?.disableCookieCache ?? true,
+  });
   if (!session?.user) {
     return null;
   }

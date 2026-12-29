@@ -183,14 +183,20 @@ export async function replaceProjectStructureTx(params: {
 
     if (
       params.source === "mcp" &&
-      (project.stage === "idea" ||
-        (project.stage === "questions" && project.answersSubmittedAt === null))
+      !(
+        (project.stage === "questions" && project.answersSubmittedAt !== null) ||
+        project.stage === "structure" ||
+        project.stage === "prd"
+      )
     ) {
       return {
         ok: false as const,
         code: "FORBIDDEN_STAGE" as const,
         message:
-          "Struktur fitur hanya dapat disimpan setelah pertanyaan klarifikasi dijawab.",
+          project.stage === "idea" ||
+          (project.stage === "questions" && project.answersSubmittedAt === null)
+            ? "Struktur fitur hanya dapat disimpan setelah pertanyaan klarifikasi dijawab."
+            : `Struktur fitur tidak dapat ditimpa lewat MCP saat proyek berada di tahap "${project.stage}".`,
       };
     }
 
@@ -312,6 +318,7 @@ export async function replaceProjectStructureTx(params: {
           params.projectId,
           updatedProject.stage,
           now,
+          { executionApproved: Boolean(project.executionApprovedAt) },
         );
         updatedProject.stage = synced.nextStage;
       }

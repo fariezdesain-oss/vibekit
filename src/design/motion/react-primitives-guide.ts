@@ -36,19 +36,17 @@ export function MotionProvider({
   children,
   lenisEnabled = true,
   lerp = 0.1,
-  duration = 1.0,
 }: {
   children: ReactNode;
   lenisEnabled?: boolean;
   lerp?: number;
-  duration?: number;
 }) {
   const pathname = usePathname();
   const reduced = useReducedMotion();
 
   useEffect(() => {
     if (reduced || !lenisEnabled) return;
-    const lenis = new Lenis({ lerp, duration, smoothWheel: true });
+    const lenis = new Lenis({ lerp, smoothWheel: true });
     const onTick = (time: number) => lenis.raf(time * 1000);
     lenis.on("scroll", ScrollTrigger.update);
     gsap.ticker.add(onTick);
@@ -57,7 +55,7 @@ export function MotionProvider({
       gsap.ticker.remove(onTick);
       lenis.destroy();
     };
-  }, [reduced, lenisEnabled, lerp, duration]);
+  }, [reduced, lenisEnabled, lerp]);
 
   useEffect(() => {
     if (!reduced) {

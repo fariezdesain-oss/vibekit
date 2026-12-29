@@ -307,6 +307,64 @@ export const BUILTIN_TEMPLATE_PACKS: readonly BuiltInTemplatePackItem[] = [
         "Aktifkan Mode Open Sandbox untuk membuat komponen interaktif React/Three.js pada parameter sandbox_code (memakai import ESM 'react', 'three', dll.), sambil selalu menyertakan parameter html snapshot yang bersih agar pratinjau kanvas & ekspor statis tetap tajam.",
     },
   },
+  {
+    id: "builtin-luxury-3d-scrollytelling",
+    source: "builtin",
+    slug: "luxury-3d-scrollytelling",
+    name: "Luxury 3D Scrollytelling",
+    description:
+      "Etalase editorial mewah dengan panggung produk 3D Three.js, koreografi scroll GSAP + Lenis, palet hangat, dan tipografi serif klasik.",
+    category: "editorial",
+    highlights: ["Three.js + Addons", "GSAP ScrollTrigger + Lenis", "GLB & Procedural 3D"],
+    payload: {
+      schemaVersion: 1,
+      slug: "luxury-3d-scrollytelling",
+      name: "Luxury 3D Scrollytelling",
+      description:
+        "Pengalaman cerita produk mewah dengan objek 3D PBR interaktif yang mengikuti alur gulir pengguna, dilengkapi snapshot HTML fallback.",
+      category: "editorial",
+      uiStyle: "custom",
+      colorMode: "light",
+      effectLevel: "expressive",
+      radiusPreset: "sharp",
+      sandboxMode: "open_sandbox",
+      sandboxDependencies: {
+        react: "19.0.0",
+        "react-dom": "19.0.0",
+        "lucide-react": "0.469.0",
+        three: "0.170.0",
+        gsap: "3.15.1",
+        lenis: "1.3.27",
+      },
+      enabledPlugins: ["scrollytelling", "carousel"],
+      customPalette: {
+        name: "Atelier Parchment & Amber",
+        mode: "light",
+        bg: "#F5EFE6",
+        surface: "#EFE6D8",
+        surfaceAlt: "#E7DAC6",
+        text: "#2A120E",
+        muted: "#65473E",
+        border: "#D8C8B4",
+        primary: "#5C1E16",
+        accent: "#8A5518",
+      },
+      typography: {
+        display: "Cormorant Garamond",
+        body: "Inter",
+        mono: "JetBrains Mono",
+      },
+      sharedCss: `.vk-atelier-nav{display:flex;align-items:center;justify-content:space-between;gap:16px;padding:18px 28px;border-bottom:1px solid var(--vk-color-border);background:var(--vk-color-bg);}
+.vk-editorial-measure{max-width:65ch;line-height:1.65;}`,
+      suggestedPages: [
+        { key: "home", title: "Rumah Produk 3D", route: "/", surfaceMode: "experience" },
+        { key: "collection", title: "Koleksi & Varian", route: "/collection", surfaceMode: "persuade" },
+        { key: "atelier", title: "Kisah Atelier", route: "/atelier", surfaceMode: "read" },
+      ],
+      userBrief:
+        "Baca panduan vibekit://designkit/craft-guides/webgl-3d sebelum menulis halaman. Gunakan Mode Open Sandbox Dual-Output: simpan html snapshot editorial lengkap (memakai [data-vk-pin], [data-vk-scrub], dan [data-vk-carousel] untuk galeri varian) sekaligus sandbox_code TSX interaktif berbasis Three.js (LatheGeometry / MeshPhysicalMaterial / RoomEnvironment atau GLTFLoader vk-asset://<slug>.glb) yang dikendalikan GSAP ScrollTrigger + Lenis. Hormati prefers-reduced-motion, batasi pixel ratio <= 2, dan bersihkan seluruh resource WebGL via dispose().",
+    },
+  },
 ];
 
 export function listBuiltInTemplatePacks(): readonly BuiltInTemplatePackItem[] {

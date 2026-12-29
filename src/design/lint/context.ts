@@ -349,11 +349,34 @@ export function collectLintContext(params: LintPageParams): LintAnalysisContext 
       if (tag === "svg" && (activeStyleKit || isCustomStyle)) {
         const cls = getAttr(node, "class") ?? "";
         const viewBox = getAttr(node, "viewBox") ?? "";
-        const widthNum = Number(getAttr(node, "width") ?? "24");
-        const heightNum = Number(getAttr(node, "height") ?? "24");
+        const rawW = (getAttr(node, "width") ?? "").trim().toLowerCase();
+        const rawH = (getAttr(node, "height") ?? "").trim().toLowerCase();
+        const isRelativeLarge =
+          /[%]|vw|vh/i.test(rawW) || /[%]|vw|vh/i.test(rawH);
+        const parseDimPx = (raw: string): number | null => {
+          if (!raw || /[%]|vw|vh/i.test(raw)) return null;
+          const n = Number.parseFloat(raw);
+          return Number.isFinite(n) && n > 0 ? n : null;
+        };
+        const widthPx = parseDimPx(rawW);
+        const heightPx = parseDimPx(rawH);
+        const vbParts = viewBox.trim().split(/[\s,]+/).map(Number);
+        const vbMax =
+          vbParts.length === 4 &&
+          vbParts.every((n) => Number.isFinite(n)) &&
+          vbParts[2]! > 0 &&
+          vbParts[3]! > 0
+            ? Math.max(vbParts[2]!, vbParts[3]!)
+            : null;
+        const effectiveMaxDim =
+          widthPx !== null || heightPx !== null
+            ? Math.max(widthPx ?? 0, heightPx ?? 0)
+            : isRelativeLarge
+              ? Number.POSITIVE_INFINITY
+              : (vbMax ?? 24);
         const isIconSized =
           !cls.includes("vk-chart") &&
-          Math.max(widthNum || 24, heightNum || 24) <= 48 &&
+          effectiveMaxDim <= 48 &&
           (isCustomStyle ||
             viewBox === "0 0 24 24" ||
             viewBox === "0 0 12 12" ||
@@ -800,9 +823,9 @@ export function collectLintContext(params: LintPageParams): LintAnalysisContext 
           if (
             node.name.toLowerCase() === "media" &&
             node.prelude &&
-            csstree
-              .generate(node.prelude)
-              .includes("prefers-reduced-motion:reduce")
+            /prefers-reduced-motion(?:\s*:\s*reduce)?\b/i.test(
+              csstree.generate(node.prelude),
+            )
           ) {
             hasReducedMotionQuery = true;
           }
@@ -861,7 +884,9 @@ export function collectLintContext(params: LintPageParams): LintAnalysisContext 
         } else if (
           name === "media" &&
           node.prelude &&
-          csstree.generate(node.prelude).includes("prefers-reduced-motion:reduce")
+          /prefers-reduced-motion(?:\s*:\s*reduce)?\b/i.test(
+            csstree.generate(node.prelude),
+          )
         ) {
           hasReducedMotionQuery = true;
         }
@@ -1000,7 +1025,7 @@ export function collectLintContext(params: LintPageParams): LintAnalysisContext 
                 prop === "animation" ||
                 prop === "animation-duration")
             ) {
-              for (const m of val.matchAll(/(\d+(?:\.\d+)?)(ms|s)\b/gi)) {
+              for (const m of val.matchAll(/((?:\d+(?:\.\d+)?|\.\d+))(ms|s)\b/gi)) {
                 const ms =
                   m[2]!.toLowerCase() === "s"
                     ? Number(m[1]) * 1000
@@ -1106,7 +1131,7 @@ export function collectLintContext(params: LintPageParams): LintAnalysisContext 
               prop === "animation-timing-function"
             ) {
               for (const bm of val.matchAll(
-                /cubic-bezier\(\s*[^,]+,\s*(-?\d+(?:\.\d+)?)\s*,\s*[^,]+,\s*(-?\d+(?:\.\d+)?)\s*\)/gi,
+                /cubic-bezier\(\s*[^,]+,\s*(-?(?:\d+(?:\.\d+)?|\.\d+))\s*,\s*[^,]+,\s*(-?(?:\d+(?:\.\d+)?|\.\d+))\s*\)/gi,
               )) {
                 if (Number(bm[1]) > 1.15 || Number(bm[2]) > 1.15) {
                   effectBudgetViolations += 1;
@@ -1152,7 +1177,7 @@ export function collectLintContext(params: LintPageParams): LintAnalysisContext 
           prop === "row-gap" ||
           prop === "column-gap"
         ) {
-          const pxMatches = [...val.matchAll(/(\d+(?:\.\d+)?)px/gi)];
+          const pxMatches = [...val.matchAll(/((?:\d+(?:\.\d+)?|\.\d+))px/gi)];
           for (const m of pxMatches) {
             const num = Number(m[1]);
             if (num > 2 && num % 4 !== 0) {
@@ -1161,9 +1186,9 @@ export function collectLintContext(params: LintPageParams): LintAnalysisContext 
           }
         }
 
-        if (prop === "font-size" && !/\bcalc\s*\(/i.test(val)) {
-          const pxMatch = /(\d+(?:\.\d+)?)px/i.exec(val);
-          const remMatch = /(\d+(?:\.\d+)?)rem\b/i.exec(val);
+        if (prop === "font-size" && !/\b(?:calc|clamp|min|max)\s*\(/i.test(val)) {
+          const pxMatch = /((?:\d+(?:\.\d+)?|\.\d+))px/i.exec(val);
+          const remMatch = /((?:\d+(?:\.\d+)?|\.\d+))rem\b/i.exec(val);
           if (
             (pxMatch && Number(pxMatch[1]) < 12) ||
             (remMatch && Number(remMatch[1]) * 16 < 12)

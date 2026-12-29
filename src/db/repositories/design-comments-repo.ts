@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { and, asc, count, desc, eq, inArray, ne, sql } from "drizzle-orm";
+import { and, asc, count, desc, eq, inArray, isNotNull, ne, or, sql } from "drizzle-orm";
 import {
   MAX_COMMENT_ATTACHMENTS,
   MAX_COMMENT_ATTACHMENTS_PER_PROJECT,
@@ -22,7 +22,10 @@ import {
   projects,
   type DesignCommentRect,
 } from "@/db/schema";
-import type { DesignCommentStatus } from "@/lib/schemas/design";
+import type {
+  DesignCommentStatus,
+  DesignProjectStatus,
+} from "@/lib/schemas/design";
 
 export interface CommentAttachmentInsertInput {
   filename: string;
@@ -40,6 +43,7 @@ function mapAttachmentRowToMeta(row: {
   kind: DesignAttachmentKind;
   sizeBytes: number;
   createdAt: Date;
+  hasBinaryBlob?: boolean;
 }): DesignCommentAttachmentMeta {
   return {
     id: row.id,
@@ -48,6 +52,9 @@ function mapAttachmentRowToMeta(row: {
     kind: row.kind,
     sizeBytes: row.sizeBytes,
     createdAt: row.createdAt.toISOString(),
+    ...(row.hasBinaryBlob !== undefined
+      ? { hasBinaryBlob: row.hasBinaryBlob }
+      : {}),
   };
 }
 
@@ -181,6 +188,7 @@ export async function listDesignCommentsForProject(params: {
       kind: designCommentAttachments.kind,
       sizeBytes: designCommentAttachments.sizeBytes,
       createdAt: designCommentAttachments.createdAt,
+      hasBinaryBlob: sql<boolean>`${designCommentAttachments.dataBase64} IS NOT NULL`,
     })
     .from(designCommentAttachments)
     .where(inArray(designCommentAttachments.commentId, allAttachmentCommentIds))
@@ -376,6 +384,51 @@ export async function createDesignCommentsBatchTx(params: {
       };
     }
 
+    if (params.attachments && params.attachments.length > 0) {
+      const [quotaRow] = await tx
+        .select({
+          totalCount: count(),
+          totalBytes: sql<number>`coalesce(sum(${designCommentAttachments.sizeBytes}), 0)`,
+        })
+        .from(designCommentAttachments)
+        .where(
+          and(
+            eq(designCommentAttachments.projectId, params.projectId),
+            or(
+              eq(designCommentAttachments.kind, "text"),
+              isNotNull(designCommentAttachments.dataBase64),
+            ),
+          ),
+        );
+
+      const currentCount = Number(quotaRow?.totalCount ?? 0);
+      const currentBytes = Number(quotaRow?.totalBytes ?? 0);
+      const incomingBytes = params.attachments.reduce(
+        (sumBytes, att) => sumBytes + att.sizeBytes,
+        0,
+      );
+
+      if (
+        currentCount + params.attachments.length >
+        MAX_COMMENT_ATTACHMENTS_PER_PROJECT
+      ) {
+        return {
+          ok: false as const,
+          code: "CONFLICT" as const,
+          message: `Kuota total lampiran komentar proyek maksimal ${MAX_COMMENT_ATTACHMENTS_PER_PROJECT} file.`,
+        };
+      }
+
+      if (currentBytes + incomingBytes > MAX_COMMENT_ATTACHMENTS_PROJECT_BYTES) {
+        return {
+          ok: false as const,
+          code: "CONFLICT" as const,
+          message:
+            "Total ukuran lampiran komentar proyek melebihi batas maksimal 30 MB.",
+        };
+      }
+    }
+
     const now = new Date();
     if (design.status === "done") {
       await tx
@@ -410,41 +463,6 @@ export async function createDesignCommentsBatchTx(params: {
     const primaryComment = createdRows[0]!;
     const savedAttachments: DesignCommentAttachmentMeta[] = [];
     if (params.attachments && params.attachments.length > 0) {
-      const [quotaRow] = await tx
-        .select({
-          totalCount: count(),
-          totalBytes: sql<number>`coalesce(sum(${designCommentAttachments.sizeBytes}), 0)`,
-        })
-        .from(designCommentAttachments)
-        .where(eq(designCommentAttachments.projectId, params.projectId));
-
-      const currentCount = Number(quotaRow?.totalCount ?? 0);
-      const currentBytes = Number(quotaRow?.totalBytes ?? 0);
-      const incomingBytes = params.attachments.reduce(
-        (sumBytes, att) => sumBytes + att.sizeBytes,
-        0,
-      );
-
-      if (
-        currentCount + params.attachments.length >
-        MAX_COMMENT_ATTACHMENTS_PER_PROJECT
-      ) {
-        return {
-          ok: false as const,
-          code: "CONFLICT" as const,
-          message: `Kuota total lampiran komentar proyek maksimal ${MAX_COMMENT_ATTACHMENTS_PER_PROJECT} file.`,
-        };
-      }
-
-      if (currentBytes + incomingBytes > MAX_COMMENT_ATTACHMENTS_PROJECT_BYTES) {
-        return {
-          ok: false as const,
-          code: "CONFLICT" as const,
-          message:
-            "Total ukuran lampiran komentar proyek melebihi batas maksimal 30 MB.",
-        };
-      }
-
       for (const att of params.attachments) {
         const [attRow] = await tx
           .insert(designCommentAttachments)
@@ -535,6 +553,7 @@ export async function resolveOrUpdateDesignCommentTx(params: {
   commentId: string;
   status: DesignCommentStatus;
   note?: string;
+  allowedStatuses?: readonly DesignProjectStatus[];
 }) {
   return withTransaction(async (tx) => {
     const [project] = await awaitForUpdate(
@@ -589,6 +608,16 @@ export async function resolveOrUpdateDesignCommentTx(params: {
         .limit(1),
     );
     if (!page) return null;
+
+    if (
+      params.allowedStatuses &&
+      !params.allowedStatuses.includes(design.status)
+    ) {
+      return {
+        error: "CONFLICT" as const,
+        message: `Komentar revisi tidak dapat diubah saat status desain "${design.status}".`,
+      };
+    }
 
     if (design.status === "planning" || design.status === "plan_ready") {
       return {

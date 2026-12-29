@@ -1,6 +1,7 @@
 import { strToU8, zip, zipSync } from "fflate";
 import {
   buildMediaAssetDataUriMap,
+  isDesignMediaModelMimeType,
   mimeTypeToExtension,
   resolveVkAssetUrisInHtml,
   type DesignMediaAssetRecord,
@@ -36,6 +37,13 @@ import type {
   DesignSandboxMode,
   DesignSurfaceMode,
 } from "@/lib/schemas/design";
+
+export class ExportZipTooLargeError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = "ExportZipTooLargeError";
+  }
+}
 
 export interface ExportDesignPageInput {
   key: string;
@@ -244,6 +252,10 @@ function buildDesignExportZipFiles(
       backgroundPattern: pagePat.pattern.id,
       backgroundPatternTone: pagePat.tone,
       file: `pages/${safeKey}.html`,
+      sandboxFile:
+        typeof p.sandboxCode === "string" && p.sandboxCode.trim().length > 0
+          ? `sandbox/${safeKey}.tsx`
+          : null,
     })),
   };
 
@@ -363,6 +375,7 @@ function buildDesignExportZipFiles(
             uri: `vk-asset://${asset.slug}`,
             file: `assets/${asset.slug}.${mimeTypeToExtension(asset.mimeType)}`,
             mimeType: asset.mimeType,
+            kind: isDesignMediaModelMimeType(asset.mimeType) ? "model" : "image",
             width: asset.width,
             height: asset.height,
             altText: asset.altText,
@@ -396,7 +409,7 @@ function buildDesignExportZipFiles(
   for (const chunk of Object.values(files)) {
     totalUncompressedBytes += chunk.byteLength;
     if (totalUncompressedBytes > MAX_EXPORT_ZIP_UNCOMPRESSED_BYTES) {
-      throw new Error(
+      throw new ExportZipTooLargeError(
         `Ukuran bundel ekspor melebihi batas maksimal ${Math.round(MAX_EXPORT_ZIP_UNCOMPRESSED_BYTES / (1024 * 1024))} MB.`,
       );
     }

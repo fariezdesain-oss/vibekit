@@ -378,8 +378,13 @@ export function StyleShowcaseStage({
         dialogEl.focus();
       }
     });
+  }, [isFullscreen]);
+
+  useEffect(() => {
+    if (!isFullscreen) return;
     function handleFullscreenKeyDown(ev: KeyboardEvent) {
       if (ev.key === "Tab") {
+        ev.stopPropagation();
         trapDialogTabKey(fullscreenDialogRef.current, ev);
         return;
       }

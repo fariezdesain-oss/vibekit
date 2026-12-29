@@ -1,11 +1,13 @@
 "use client";
 
-import { Check, Copy, ImagePlus, Trash2 } from "lucide-react";
+import { Box, Check, Copy, ImagePlus, Trash2 } from "lucide-react";
 import { useEffect, useId, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import {
   ACCEPT_DESIGN_MEDIA_ATTR,
+  isDesignMediaModelMimeType,
   MAX_DESIGN_MEDIA_ASSETS,
+  MAX_DESIGN_MEDIA_GLB_ASSETS,
   VK_ASSET_URI_PREFIX,
   type DesignMediaAssetMeta,
 } from "@/core/design-media";
@@ -31,6 +33,15 @@ export function DesignMediaManager({
 }: DesignMediaManagerProps) {
   const inputId = useId();
   const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const copyTimerRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (copyTimerRef.current !== null) {
+        window.clearTimeout(copyTimerRef.current);
+      }
+    };
+  }, []);
   const [assets, setAssets] = useState<DesignMediaAssetMeta[]>(initialAssets ?? []);
   const [loading, setLoading] = useState(!initialAssets);
   const [uploading, setUploading] = useState(false);
@@ -163,7 +174,11 @@ export function DesignMediaManager({
     try {
       await navigator.clipboard.writeText(text);
       setCopiedKey(copyKey);
-      window.setTimeout(() => {
+      if (copyTimerRef.current !== null) {
+        window.clearTimeout(copyTimerRef.current);
+      }
+      copyTimerRef.current = window.setTimeout(() => {
+        copyTimerRef.current = null;
         setCopiedKey((cur) => (cur === copyKey ? null : cur));
       }, 1500);
     } catch {
@@ -176,6 +191,10 @@ export function DesignMediaManager({
     const w = asset.width > 0 ? asset.width : 800;
     const h = asset.height > 0 ? asset.height : 600;
     return `<img src="${VK_ASSET_URI_PREFIX}${asset.slug}" width="${w}" height="${h}" alt="${safeAlt}">`;
+  };
+
+  const buildGlbLoaderSnippet = (asset: DesignMediaAssetMeta) => {
+    return `loader.load("${VK_ASSET_URI_PREFIX}${asset.slug}", (gltf) => { scene.add(gltf.scene); });`;
   };
 
   return (
@@ -197,7 +216,7 @@ export function DesignMediaManager({
             </span>
           </div>
           <p className="text-[11px] sm:text-xs text-muted">
-            Unggah logo, hero photo, atau ilustrasi produk (PNG, JPEG, WebP, maks 512 KB/file) untuk dipakai langsung di preview dan ZIP ekspor.
+            Unggah logo, foto produk, atau model 3D (PNG, JPEG, WebP maks 1 MB; model 3D .glb maks 2 MB, hingga {MAX_DESIGN_MEDIA_GLB_ASSETS} file .glb) untuk dipakai di preview dan ZIP ekspor.
           </p>
         </div>
 
@@ -269,11 +288,12 @@ export function DesignMediaManager({
       ) : (
         <ul className="divide-y divide-border/70 rounded-[10px] border border-border bg-background/70">
           {assets.map((asset) => {
+            const isModel = isDesignMediaModelMimeType(asset.mimeType);
             const sizeKb = Math.max(1, Math.round(asset.sizeBytes / 1024));
             const uriCopyKey = `uri:${asset.id}`;
-            const imgCopyKey = `img:${asset.id}`;
+            const snippetCopyKey = `snippet:${asset.id}`;
             const isUriCopied = copiedKey === uriCopyKey;
-            const isImgCopied = copiedKey === imgCopyKey;
+            const isSnippetCopied = copiedKey === snippetCopyKey;
             return (
               <li
                 key={asset.id}
@@ -281,14 +301,22 @@ export function DesignMediaManager({
               >
                 <div className="min-w-0 flex-1 space-y-0.5">
                   <div className="flex flex-wrap items-center gap-2">
+                    {isModel && (
+                      <span className="inline-flex items-center gap-1 rounded-md border border-accent/40 bg-accent/10 px-1.5 py-0.5 text-[10px] font-semibold text-accent">
+                        <Box className="h-3 w-3" aria-hidden="true" />
+                        3D GLB
+                      </span>
+                    )}
                     <code className="truncate font-mono text-xs font-semibold text-foreground">
                       {VK_ASSET_URI_PREFIX}
                       {asset.slug}
                     </code>
                     <span className="text-[11px] tabular-nums text-muted">
-                      {asset.width && asset.height
-                        ? `${asset.width}x${asset.height}px`
-                        : "Dimensi otomatis"}{" "}
+                      {isModel
+                        ? "Model 3D (.glb)"
+                        : asset.width && asset.height
+                          ? `${asset.width}x${asset.height}px`
+                          : "Dimensi otomatis"}{" "}
                       · {sizeKb} KB
                     </span>
                   </div>
@@ -325,19 +353,24 @@ export function DesignMediaManager({
                   <button
                     type="button"
                     onClick={() =>
-                      void handleCopyText(imgCopyKey, buildImgSnippet(asset))
+                      void handleCopyText(
+                        snippetCopyKey,
+                        isModel
+                          ? buildGlbLoaderSnippet(asset)
+                          : buildImgSnippet(asset),
+                      )
                     }
                     className="inline-flex min-h-[44px] sm:min-h-[30px] items-center gap-1 rounded-[8px] border border-border bg-surface px-2.5 text-[11px] font-medium text-foreground hover:border-accent/60 cursor-pointer focus-visible:outline-2 focus-visible:outline-accent"
                   >
-                    {isImgCopied ? (
+                    {isSnippetCopied ? (
                       <>
                         <Check className="h-3 w-3 text-success" aria-hidden="true" />
-                        Tag Tersalin
+                        {isModel ? "Kode Tersalin" : "Tag Tersalin"}
                       </>
                     ) : (
                       <>
                         <Copy className="h-3 w-3 text-muted" aria-hidden="true" />
-                        Salin &lt;img&gt;
+                        {isModel ? "Salin GLB" : "Salin <img>"}
                       </>
                     )}
                   </button>

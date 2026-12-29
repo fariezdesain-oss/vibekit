@@ -109,6 +109,7 @@ export function OptionChipWithTooltip({
     });
     return () => {
       cancelAnimationFrame(frame);
+      setPosition(null);
     };
   }, [isTooltipOpen, description, label, updatePosition]);
 

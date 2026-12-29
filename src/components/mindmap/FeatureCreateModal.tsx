@@ -1,11 +1,12 @@
 "use client";
 
 import { AlertCircle, Plus, Trash2, X } from "lucide-react";
-import { useEffect, useId, useState, type FormEvent } from "react";
+import { useEffect, useId, useRef, useState, type FormEvent } from "react";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
+import { trapDialogTabKey } from "@/design/focus-helpers";
 import {
   buildNewFeatureNode,
   parseBoundaryLines,
@@ -28,6 +29,7 @@ export function FeatureCreateModal({
   onClose,
 }: FeatureCreateModalProps) {
   const headingId = useId();
+  const dialogRef = useRef<HTMLDivElement | null>(null);
   const titleInputId = useId();
 
   const hasPhase1 = existingFeatures.some((f) => f.phase === 1);
@@ -60,14 +62,25 @@ export function FeatureCreateModal({
   );
 
   useEffect(() => {
+    const prevFocused =
+      document.activeElement instanceof HTMLElement
+        ? document.activeElement
+        : null;
     const el = document.getElementById(titleInputId);
     if (el instanceof HTMLInputElement) {
       el.focus();
     }
+    return () => {
+      prevFocused?.focus();
+    };
   }, [titleInputId]);
 
   useEffect(() => {
     function handleKeyDown(e: KeyboardEvent) {
+      if (e.key === "Tab") {
+        trapDialogTabKey(dialogRef.current, e);
+        return;
+      }
       if (e.key === "Escape" && !submitting) {
         onClose();
       }
@@ -152,12 +165,14 @@ export function FeatureCreateModal({
         }
       }}
     >
-      <Card
+      <div
+        ref={dialogRef}
         role="dialog"
         aria-modal="true"
         aria-labelledby={headingId}
-        className="w-full max-w-lg max-h-[90vh] flex flex-col p-0 overflow-hidden"
+        className="w-full max-w-lg max-h-[90vh]"
       >
+        <Card className="w-full max-h-[90vh] flex flex-col p-0 overflow-hidden">
         <div className="flex items-center justify-between border-b border-border px-5 py-4">
           <div>
             <h2 id={headingId} className="text-base font-semibold text-foreground">
@@ -415,7 +430,8 @@ export function FeatureCreateModal({
             </div>
           </div>
         </form>
-      </Card>
+        </Card>
+      </div>
     </div>
   );
 }

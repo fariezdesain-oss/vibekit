@@ -485,7 +485,13 @@ export function resolveCanonicalOrigin(
           protoCandidate === "https" || protoCandidate === "http"
             ? protoCandidate
             : null;
-        if (!protocol) {
+        if (
+          isExplicitlyTrusted &&
+          !isLoopbackHostname(candidateHostname) &&
+          process.env.NODE_ENV === "production"
+        ) {
+          protocol = "https";
+        } else if (!protocol) {
           protocol =
             configuredOrigin?.protocol === "https:"
               ? "https"

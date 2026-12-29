@@ -5,6 +5,7 @@ import {
   designComments,
   oauthAuthCodes,
   oauthClients,
+  oauthConsentJtis,
   oauthTokens,
 } from "@/db/schema";
 
@@ -14,6 +15,7 @@ export interface OAuthGcSummary {
   deletedAuthCodes: number;
   deletedTokens: number;
   deletedClients: number;
+  deletedConsentJtis: number;
 }
 
 export interface CommentAttachmentGcSummary {
@@ -58,6 +60,11 @@ export async function pruneExpiredOAuthRecords(
     )
     .returning({ id: oauthTokens.id });
 
+  const deletedConsentJtis = await db
+    .delete(oauthConsentJtis)
+    .where(lt(oauthConsentJtis.expiresAt, now))
+    .returning({ jti: oauthConsentJtis.jti });
+
   const deletedClients = await db
     .delete(oauthClients)
     .where(
@@ -66,7 +73,11 @@ export async function pruneExpiredOAuthRecords(
         sql`NOT EXISTS (
           SELECT 1 FROM oauth_tokens
           WHERE oauth_tokens.client_id = ${oauthClients.clientId}
-            AND oauth_tokens.revoked_at IS NULL
+            AND (
+              oauth_tokens.revoked_at IS NULL
+              OR oauth_tokens.created_at > ${clientCutoff}
+              OR oauth_tokens.revoked_at > ${clientCutoff}
+            )
         )`,
         sql`NOT EXISTS (
           SELECT 1 FROM oauth_auth_codes
@@ -81,6 +92,7 @@ export async function pruneExpiredOAuthRecords(
     deletedAuthCodes: deletedCodes.length,
     deletedTokens: deletedTokens.length,
     deletedClients: deletedClients.length,
+    deletedConsentJtis: deletedConsentJtis.length,
   };
 }
 
@@ -96,7 +108,7 @@ export async function pruneResolvedCommentAttachments(
 
   const updated = await db
     .update(designCommentAttachments)
-    .set({ dataBase64: null })
+    .set({ dataBase64: null, sizeBytes: 0 })
     .where(
       and(
         isNotNull(designCommentAttachments.dataBase64),
@@ -106,6 +118,14 @@ export async function pruneResolvedCommentAttachments(
             AND ${designComments.status} = 'resolved'
             AND ${designComments.resolvedAt} IS NOT NULL
             AND ${designComments.resolvedAt} < ${cutoff}
+            AND (
+              ${designComments.batchId} IS NULL
+              OR NOT EXISTS (
+                SELECT 1 FROM ${designComments} sib
+                WHERE sib.batch_id = ${designComments.batchId}
+                  AND (sib.status = 'open' OR sib.resolved_at IS NULL OR sib.resolved_at >= ${cutoff})
+              )
+            )
         )`,
       ),
     )

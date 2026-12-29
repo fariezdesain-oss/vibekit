@@ -314,6 +314,21 @@ export async function readDesignKitResource(
         ],
       };
     }
+    if (att.kind !== "text" && att.dataBase64 === null) {
+      const retentionNote = `Lampiran biner "${att.filename}" (${att.mimeType}) telah dibersihkan oleh kebijakan retensi (> 30 hari setelah komentar selesai).`;
+      return {
+        contents: [
+          {
+            uri,
+            mimeType: "text/plain",
+            text:
+              att.textContent && att.textContent.trim().length > 0
+                ? `${att.textContent}\n\n[${retentionNote}]`
+                : retentionNote,
+          },
+        ],
+      };
+    }
     if (att.dataBase64 !== null) {
       if (att.dataBase64.length > MAX_MCP_INLINE_PAYLOAD_BYTES) {
         return {

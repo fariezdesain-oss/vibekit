@@ -84,7 +84,7 @@ function animateEntrance(
 
 function bootVkMotionRuntime(): void {
   if (typeof window === "undefined" || typeof document === "undefined") return;
-  if (window.__vkMotionBooted) return;
+  if (window.__vkMotionBooted === true) return;
   window.__vkMotionBooted = true;
 
   const reducedMotion =
@@ -113,10 +113,6 @@ function bootVkMotionRuntime(): void {
     try {
       const lenis = new Lenis({
         lerp: typeof profile.lenis.lerp === "number" ? profile.lenis.lerp : 0.1,
-        duration:
-          typeof profile.lenis.duration === "number"
-            ? profile.lenis.duration
-            : 1.1,
         smoothWheel: profile.lenis.smoothWheel !== false,
       });
 
@@ -172,7 +168,7 @@ function bootVkMotionRuntime(): void {
           delay: 0.08,
           clearProps: "transform,opacity,willChange",
         });
-      } else {
+      } else if (!isCanvasFrame) {
         gsap.from(words, {
           opacity: 0,
           y,
@@ -202,7 +198,7 @@ function bootVkMotionRuntime(): void {
       })
       .slice(0, 16);
 
-    if (textBlocks.length > 0) {
+    if (textBlocks.length > 0 && !isCanvasFrame) {
       animateEntrance(textBlocks, {
         enterY: Math.min(Math.abs(y), 10),
         enterScale: 1,
@@ -241,7 +237,7 @@ function bootVkMotionRuntime(): void {
       typeof window.matchMedia === "function" &&
       window.matchMedia("(hover: hover) and (pointer: fine)").matches;
 
-    if (enterY !== 0 || enterScale !== 1) {
+    if (!isCanvasFrame && (enterY !== 0 || enterScale !== 1)) {
       animateEntrance(cards, {
         enterY,
         enterScale,

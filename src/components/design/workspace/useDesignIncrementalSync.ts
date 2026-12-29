@@ -250,7 +250,13 @@ export function useDesignIncrementalSync(params: {
         }
 
         if (results.some((r) => !r.ok)) {
-          return false;
+          if (results.some((r) => !r.ok && r.unauthorized)) {
+            return false;
+          }
+          throw new AppFetchError(
+            "server",
+            "Gagal memuat pembaruan halaman desain.",
+          );
         }
 
         const anyDeleted = results.some((r) => r.ok && r.deleted);

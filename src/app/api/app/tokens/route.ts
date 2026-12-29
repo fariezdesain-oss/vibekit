@@ -63,11 +63,13 @@ export async function POST(request: Request) {
   });
 
   if (!result.ok) {
-    return apiError(
-      result.code,
-      result.message,
-      result.code === "CONFLICT" ? 409 : 404,
-    );
+    const status =
+      result.code === "CONFLICT"
+        ? 409
+        : result.code === "VALIDATION_FAILED"
+          ? 400
+          : 404;
+    return apiError(result.code, result.message, status);
   }
 
   return NextResponse.json(

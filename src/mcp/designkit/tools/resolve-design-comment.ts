@@ -50,6 +50,7 @@ export const resolveDesignCommentTool: McpToolDefinition<
       commentId: input.comment_id,
       status: "resolved",
       note: input.note,
+      allowedStatuses: ["building"],
     });
     if (!result) {
       return formatMcpError({

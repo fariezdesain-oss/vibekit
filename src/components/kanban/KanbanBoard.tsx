@@ -89,6 +89,27 @@ const COLUMNS: Array<{
     { status: "failed", label: "Gagal", dotColorClass: "bg-danger" },
   ];
 
+const KANBAN_RELEVANT_DESIGN_EVENTS = new Set([
+  "design.page_status_changed",
+  "design.status_changed",
+  "design.page_saved",
+  "design.plan_saved",
+  "design.pages_reopened",
+  "design.page_added",
+  "design.pages_added",
+]);
+
+function markKeysLater(
+  timersRef: React.MutableRefObject<Set<number>>,
+  fn: () => void,
+) {
+  const id = window.setTimeout(() => {
+    timersRef.current.delete(id);
+    fn();
+  }, 1500);
+  timersRef.current.add(id);
+}
+
 export function KanbanBoard({
   projectId,
   initialStage,
@@ -127,6 +148,17 @@ export function KanbanBoard({
   const [pendingDeletedKeys, setPendingDeletedKeys] = useState<Set<string>>(
     () => new Set(),
   );
+  const unmarkTimersRef = useRef<Set<number>>(new Set());
+
+  useEffect(() => {
+    const timers = unmarkTimersRef.current;
+    return () => {
+      for (const id of timers) {
+        window.clearTimeout(id);
+      }
+      timers.clear();
+    };
+  }, []);
 
   function markMutatingKeys(keys: readonly string[]) {
     setPendingMutatingCounts((prev) => {
@@ -192,7 +224,11 @@ export function KanbanBoard({
     onNewEvents: (data) => {
       const hasRelevantEvent =
         data.stageChanged ||
-        data.events.some((ev) => !ev.type.startsWith("design."));
+        data.events.some(
+          (ev) =>
+            !ev.type.startsWith("design.") ||
+            KANBAN_RELEVANT_DESIGN_EVENTS.has(ev.type),
+        );
       if (hasRelevantEvent) {
         router.refresh();
       }
@@ -350,6 +386,7 @@ export function KanbanBoard({
     setTasks((prev) =>
       prev.map((t) => (t.key === key ? { ...t, ...localPatch } : t)),
     );
+    let succeeded = false;
     try {
       const res = await fetchAppApi(
         `/api/app/projects/${projectId}/tasks/${key}`,
@@ -420,6 +457,7 @@ export function KanbanBoard({
       setDetailTask((prev) =>
         prev && prev.key === key ? { ...prev, ...mergedPatch } : prev,
       );
+      succeeded = true;
       router.refresh();
       return true;
     } catch (err) {
@@ -433,7 +471,11 @@ export function KanbanBoard({
       );
       return false;
     } finally {
-      unmarkMutatingKeys([key]);
+      if (succeeded) {
+        markKeysLater(unmarkTimersRef, () => unmarkMutatingKeys([key]));
+      } else {
+        unmarkMutatingKeys([key]);
+      }
     }
   }
 
@@ -452,6 +494,7 @@ export function KanbanBoard({
     );
     setSelectedKeys(new Set());
 
+    let succeeded = false;
     try {
       const res = await fetchAppApi(
         `/api/app/projects/${projectId}/tasks`,
@@ -476,6 +519,7 @@ export function KanbanBoard({
         );
         return;
       }
+      succeeded = true;
       router.refresh();
     } catch (err) {
       setTasks((prev) =>
@@ -490,13 +534,18 @@ export function KanbanBoard({
           : "Gagal terhubung ke server saat memperbarui task.",
       );
     } finally {
-      unmarkMutatingKeys(keys);
+      if (succeeded) {
+        markKeysLater(unmarkTimersRef, () => unmarkMutatingKeys(keys));
+      } else {
+        unmarkMutatingKeys(keys);
+      }
     }
   }
 
   async function handleDeleteTask(key: string) {
     setActionError(null);
     markDeletedKeys([key]);
+    let succeeded = false;
     try {
       const res = await fetchAppApi(
         `/api/app/projects/${projectId}/tasks/${key}`,
@@ -521,6 +570,7 @@ export function KanbanBoard({
         return next;
       });
       setDetailTask(null);
+      succeeded = true;
       router.refresh();
     } catch (err) {
       setActionError(
@@ -529,7 +579,11 @@ export function KanbanBoard({
           : "Gagal terhubung ke server saat menghapus task.",
       );
     } finally {
-      unmarkDeletedKeys([key]);
+      if (succeeded) {
+        markKeysLater(unmarkTimersRef, () => unmarkDeletedKeys([key]));
+      } else {
+        unmarkDeletedKeys([key]);
+      }
     }
   }
 
@@ -552,6 +606,7 @@ export function KanbanBoard({
       setDetailTask(null);
     }
 
+    let succeeded = false;
     try {
       const res = await fetchAppApi(
         `/api/app/projects/${projectId}/tasks`,
@@ -575,6 +630,7 @@ export function KanbanBoard({
         );
         return;
       }
+      succeeded = true;
       router.refresh();
     } catch (err) {
       setTasks((prev) => {
@@ -588,7 +644,11 @@ export function KanbanBoard({
           : "Gagal terhubung ke server saat menghapus task terpilih.",
       );
     } finally {
-      unmarkDeletedKeys(keys);
+      if (succeeded) {
+        markKeysLater(unmarkTimersRef, () => unmarkDeletedKeys(keys));
+      } else {
+        unmarkDeletedKeys(keys);
+      }
     }
   }
 

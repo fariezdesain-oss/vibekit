@@ -81,6 +81,15 @@ export const saveStructureTool: McpToolDefinition<typeof saveStructureSchema> =
       });
 
       if (!saved.ok) {
+        if (saved.code === "FORBIDDEN_STAGE") {
+          return formatMcpError({
+            code: "FORBIDDEN_STAGE",
+            problem:
+              saved.message ??
+              "Struktur tidak dapat ditimpa lewat MCP pada tahap proyek saat ini.",
+            fix: "Periksa status proyek melalui get_project_status.",
+          });
+        }
         if (saved.code === "CONFLICT") {
           return formatMcpError({
             code: "CONFLICT",

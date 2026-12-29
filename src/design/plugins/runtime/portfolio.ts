@@ -150,11 +150,36 @@ function bootPortfolioLightbox(): void {
     lastFocused?.focus();
   };
 
+  const getVisibleTriggers = () =>
+    triggers.filter((el) => {
+      if (el.hidden) return false;
+      let curr: HTMLElement | null = el.parentElement;
+      while (curr) {
+        if (curr.hidden) return false;
+        curr = curr.parentElement;
+      }
+      return true;
+    });
+
+  const navigateLightbox = (delta: number) => {
+    const visible = getVisibleTriggers();
+    if (visible.length === 0) return;
+    const currentEl = triggers[activeIndex];
+    const currentPos = currentEl ? visible.indexOf(currentEl) : -1;
+    const nextPos =
+      currentPos === -1
+        ? 0
+        : (currentPos + delta + visible.length) % visible.length;
+    const nextEl = visible[nextPos];
+    const origIdx = nextEl ? triggers.indexOf(nextEl) : -1;
+    if (origIdx >= 0) renderTrigger(origIdx);
+  };
+
   prevBtn.addEventListener("click", () => {
-    renderTrigger((activeIndex - 1 + triggers.length) % triggers.length);
+    navigateLightbox(-1);
   });
   nextBtn.addEventListener("click", () => {
-    renderTrigger((activeIndex + 1) % triggers.length);
+    navigateLightbox(1);
   });
   closeBtn.addEventListener("click", closeModal);
   backdrop.addEventListener("click", (ev) => {
@@ -164,10 +189,10 @@ function bootPortfolioLightbox(): void {
     if (backdrop.hidden) return;
     if (ev.key === "Escape") {
       closeModal();
-    } else if (ev.key === "ArrowLeft" && triggers.length > 1) {
-      renderTrigger((activeIndex - 1 + triggers.length) % triggers.length);
-    } else if (ev.key === "ArrowRight" && triggers.length > 1) {
-      renderTrigger((activeIndex + 1) % triggers.length);
+    } else if (ev.key === "ArrowLeft" && getVisibleTriggers().length > 1) {
+      navigateLightbox(-1);
+    } else if (ev.key === "ArrowRight" && getVisibleTriggers().length > 1) {
+      navigateLightbox(1);
     }
   });
 
@@ -261,7 +286,8 @@ function bootCompareSliders(): void {
     const range = root.querySelector<HTMLInputElement>('input[type="range"]');
     if (!overlay || !range) continue;
     const sync = () => {
-      const pct = Math.max(0, Math.min(100, Number(range.value) || 50));
+      const raw = Number(range.value);
+      const pct = Number.isFinite(raw) ? Math.max(0, Math.min(100, raw)) : 50;
       overlay.style.clipPath = `inset(0 ${100 - pct}% 0 0)`;
     };
     range.addEventListener("input", sync);
@@ -271,9 +297,15 @@ function bootCompareSliders(): void {
 
 function bootPortfolioPlugin(): void {
   if (typeof window === "undefined" || typeof document === "undefined") return;
-  window.__vkPluginsBooted = window.__vkPluginsBooted ?? {};
-  if (window.__vkPluginsBooted.portfolio) return;
-  window.__vkPluginsBooted.portfolio = true;
+  const registry =
+    window.__vkPluginsBooted &&
+    typeof window.__vkPluginsBooted === "object" &&
+    !(window.__vkPluginsBooted instanceof Node)
+      ? window.__vkPluginsBooted
+      : {};
+  window.__vkPluginsBooted = registry;
+  if (registry.portfolio === true) return;
+  registry.portfolio = true;
 
   bootPortfolioFilters();
   bootPortfolioLightbox();

@@ -69,7 +69,7 @@ function isAnswerFilled(ans: LocalQuestionAnswerState | undefined): boolean {
   if (ans.skipped) return true;
   if (typeof ans.value === "string") return ans.value.trim().length > 0;
   if (Array.isArray(ans.value) && ans.value.length > 0) return true;
-  return ans.otherText.trim().length > 0;
+  return ans.otherOpen && ans.otherText.trim().length > 0;
 }
 
 export function QuestionForm({
@@ -325,7 +325,11 @@ export function QuestionForm({
   function toggleSingleOption(key: string, option: string) {
     const current = answersRef.current[key];
     const nextValue = current?.value === option ? null : option;
-    updateAnswer(key, { value: nextValue, skipped: false }, true);
+    updateAnswer(
+      key,
+      { value: nextValue, skipped: false, otherOpen: false, otherText: "" },
+      true,
+    );
   }
 
   function toggleMultiOption(q: QuestionWithAnswerItem, option: string) {
@@ -410,7 +414,7 @@ export function QuestionForm({
       for (const q of questions) {
         if (q.type !== "multi_select") continue;
         const st = answersRef.current[q.key];
-        if (st && !st.skipped && st.otherText.trim()) {
+        if (st && !st.skipped && st.otherOpen && st.otherText.trim()) {
           const existing = Array.isArray(st.value) ? st.value : [];
           if (
             !existing.includes(st.otherText.trim()) &&
@@ -749,25 +753,46 @@ export function QuestionForm({
                         type="button"
                         disabled={state.skipped}
                         aria-pressed={state.otherOpen}
-                        onClick={() =>
-                          setAnswersMap((prev) => {
-                            const current = prev[q.key] ?? {
-                              value: null,
-                              skipped: false,
-                              otherOpen: false,
-                              otherText: "",
+                        onClick={() => {
+                          const current = answersRef.current[q.key] ?? {
+                            value: null,
+                            skipped: false,
+                            otherOpen: false,
+                            otherText: "",
+                          };
+                          const opening = !current.otherOpen;
+                          if (opening) {
+                            const next = { ...current, otherOpen: true };
+                            answersRef.current = {
+                              ...answersRef.current,
+                              [q.key]: next,
                             };
+                            setAnswersMap((prev) => ({ ...prev, [q.key]: next }));
+                            return;
+                          }
+                          const shouldClearSingleCustom =
+                            q.type === "single_select" &&
+                            typeof current.value === "string" &&
+                            !optionLabels.includes(current.value);
+                          if (shouldClearSingleCustom) {
+                            updateAnswer(
+                              q.key,
+                              { otherOpen: false, otherText: "", value: null },
+                              true,
+                            );
+                          } else {
                             const next = {
                               ...current,
-                              otherOpen: !current.otherOpen,
+                              otherOpen: false,
+                              otherText: "",
                             };
                             answersRef.current = {
                               ...answersRef.current,
                               [q.key]: next,
                             };
-                            return { ...prev, [q.key]: next };
-                          })
-                        }
+                            setAnswersMap((prev) => ({ ...prev, [q.key]: next }));
+                          }
+                        }}
                         className={cn(
                           "inline-flex items-center gap-1 rounded-full border px-2.5 py-1 text-[11px] sm:px-3.5 sm:py-1.5 sm:text-sm transition-colors cursor-pointer disabled:opacity-40",
                           state.otherOpen

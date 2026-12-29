@@ -6,7 +6,10 @@ import { listDesignMediaAssetsForProject } from "@/db/repositories/design-media-
 import { getDesignProjectSummaryForUser } from "@/db/repositories/design-projects-repo";
 import { listDesignReferencesForProject } from "@/db/repositories/design-references-repo";
 import { getProjectStructure } from "@/db/repositories/features-repo";
-import { buildDesignExportZipAsync } from "@/design/export";
+import {
+  buildDesignExportZipAsync,
+  ExportZipTooLargeError,
+} from "@/design/export";
 import { normalizeDesignPluginIds } from "@/design/plugins/registry";
 import { resolveEffectiveEffectLevel } from "@/design/styles/kit/contract";
 import { resolveDesignTokens } from "@/design/tokens";
@@ -108,39 +111,47 @@ export async function GET(
   );
   const pluginRuntimeCode =
     pluginRuntimeChunks.filter(Boolean).join("\n") || null;
-  const zipBytes = await buildDesignExportZipAsync({
-    projectTitle: summary.project.title,
-    platform: summary.design.platform,
-    foundation,
-    customPalette: summary.design.tokensOverride?.customPalette ?? null,
-    typography: summary.design.tokensOverride?.typography ?? null,
-    uiStyle: summary.design.uiStyle,
-    effectLevel,
-    radiusPreset: summary.design.tokensOverride?.radiusPreset,
-    featureNames,
-    backgroundPattern: summary.design.tokensOverride?.backgroundPattern,
-    backgroundPatternTone: summary.design.tokensOverride?.backgroundPatternTone,
-    backgroundPatternCombo:
-      summary.design.tokensOverride?.backgroundPatternCombo,
-    pageBackgroundPatterns:
-      summary.design.tokensOverride?.pageBackgroundPatterns,
-    pageSurfaceModes: summary.design.tokensOverride?.pageSurfaceModes,
-    designRead: summary.design.tokensOverride?.designRead,
-    sandboxMode: summary.design.tokensOverride?.sandboxMode,
-    sandboxDependencies: summary.design.tokensOverride?.sandboxDependencies,
-    hasPrimaryOverride: Boolean(summary.design.tokensOverride?.primary),
-    sharedCss: summary.design.tokensOverride?.sharedCss ?? null,
-    enabledPlugins,
-    pluginRuntimeCode,
-    motionRuntimeCode,
-    tokens,
-    pages: summary.pages,
-    userBrief: summary.design.userBrief,
-    references,
-    mediaAssets,
-    designNotes: summary.design.designNotes,
-    language: summary.project.language,
-  });
+  let zipBytes: Uint8Array;
+  try {
+    zipBytes = await buildDesignExportZipAsync({
+      projectTitle: summary.project.title,
+      platform: summary.design.platform,
+      foundation,
+      customPalette: summary.design.tokensOverride?.customPalette ?? null,
+      typography: summary.design.tokensOverride?.typography ?? null,
+      uiStyle: summary.design.uiStyle,
+      effectLevel,
+      radiusPreset: summary.design.tokensOverride?.radiusPreset,
+      featureNames,
+      backgroundPattern: summary.design.tokensOverride?.backgroundPattern,
+      backgroundPatternTone: summary.design.tokensOverride?.backgroundPatternTone,
+      backgroundPatternCombo:
+        summary.design.tokensOverride?.backgroundPatternCombo,
+      pageBackgroundPatterns:
+        summary.design.tokensOverride?.pageBackgroundPatterns,
+      pageSurfaceModes: summary.design.tokensOverride?.pageSurfaceModes,
+      designRead: summary.design.tokensOverride?.designRead,
+      sandboxMode: summary.design.tokensOverride?.sandboxMode,
+      sandboxDependencies: summary.design.tokensOverride?.sandboxDependencies,
+      hasPrimaryOverride: Boolean(summary.design.tokensOverride?.primary),
+      sharedCss: summary.design.tokensOverride?.sharedCss ?? null,
+      enabledPlugins,
+      pluginRuntimeCode,
+      motionRuntimeCode,
+      tokens,
+      pages: summary.pages,
+      userBrief: summary.design.userBrief,
+      references,
+      mediaAssets,
+      designNotes: summary.design.designNotes,
+      language: summary.project.language,
+    });
+  } catch (err) {
+    if (err instanceof ExportZipTooLargeError) {
+      return apiError("PAYLOAD_TOO_LARGE", err.message, 413);
+    }
+    throw err;
+  }
 
   return new Response(Buffer.from(zipBytes), {
     status: 200,

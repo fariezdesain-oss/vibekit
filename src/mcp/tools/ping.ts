@@ -16,7 +16,7 @@ export const pingTool: McpToolDefinition<typeof pingSchema> = {
       data: {
         ok: true,
         user_id: ctx.auth.userId,
-        server: "vibekit",
+        server: ctx.serverName ?? "vibekit",
       },
       nextSteps: [
         "Panggil list_projects untuk melihat project yang ada, atau start_project untuk memulai ide baru.",

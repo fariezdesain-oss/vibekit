@@ -28,7 +28,7 @@ export const OAUTH_CORS_HEADERS: Record<string, string> = {
   "Access-Control-Allow-Methods": "GET, POST, DELETE, OPTIONS",
   "Access-Control-Allow-Headers":
     "Content-Type, Authorization, Accept, MCP-Protocol-Version, Mcp-Session-Id, Last-Event-ID",
-  "Access-Control-Expose-Headers": "WWW-Authenticate",
+  "Access-Control-Expose-Headers": "WWW-Authenticate, Retry-After",
   "Cache-Control": "no-store",
 };
 

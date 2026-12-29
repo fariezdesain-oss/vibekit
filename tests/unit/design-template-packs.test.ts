@@ -17,9 +17,9 @@ import { isCuratedGoogleFont } from "@/design/typography";
 import { updateDesignSetupSchema } from "@/lib/schemas/design";
 
 describe("design template pack library & importer", () => {
-  it("provides 6 built-in starter packs with valid schema, curated fonts, readable contrast, and plugin metadata", () => {
+  it("provides 7 built-in starter packs with valid schema, curated fonts, readable contrast, and plugin metadata", () => {
     const packs = listBuiltInTemplatePacks();
-    expect(packs).toHaveLength(6);
+    expect(packs).toHaveLength(7);
     for (const pack of packs) {
       const parsed = parseAndSanitizeTemplatePackJson(pack.payload);
       expect(parsed.ok).toBe(true);
@@ -53,6 +53,11 @@ describe("design template pack library & importer", () => {
     const sandboxStarter = findBuiltInTemplatePackBySlug("3d-sandbox-showcase");
     expect(sandboxStarter?.payload.sandboxMode).toBe("open_sandbox");
     expect(sandboxStarter?.payload.sandboxDependencies?.three).toBeDefined();
+    const luxury3dStarter = findBuiltInTemplatePackBySlug("luxury-3d-scrollytelling");
+    expect(luxury3dStarter?.payload.sandboxMode).toBe("open_sandbox");
+    expect(luxury3dStarter?.payload.sandboxDependencies?.three).toBe("0.170.0");
+    expect(luxury3dStarter?.payload.sandboxDependencies?.gsap).toBeDefined();
+    expect(luxury3dStarter?.payload.sandboxDependencies?.lenis).toBeDefined();
   });
 
   it("sanitizes sharedCss and rejects invalid JSON template pack payloads", () => {

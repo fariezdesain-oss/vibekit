@@ -29,7 +29,7 @@ export async function POST(request: Request) {
   const rate = await checkRateLimit(
     `oauth-revoke:${extractClientIp(request)}`,
     { limit: 30, window: "1 m", prefix: "vibekit:oauth:revoke" },
-    { failClosedWhenConfigured: true },
+    { failClosedWhenConfigured: true, fallbackInMemory: true },
   );
   if (!rate.allowed) {
     return oauthJsonResponse(

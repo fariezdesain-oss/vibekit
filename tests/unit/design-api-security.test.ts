@@ -323,7 +323,7 @@ describe("DesignKit API CSRF, validation, export headers, and Zod limits", () =>
     const hugeStream = new ReadableStream<Uint8Array>({
       pull(controller) {
         chunksPulled += 1;
-        if (chunksPulled > 20) {
+        if (chunksPulled > 30) {
           controller.close();
           return;
         }
@@ -348,7 +348,9 @@ describe("DesignKit API CSRF, validation, export headers, and Zod limits", () =>
       params: Promise.resolve({ id: VALID_ID }),
     });
     expect(res.status).toBe(413);
-    expect(chunksPulled).toBeLessThanOrEqual(8);
+    // Route limit is MAX_DESIGN_MEDIA_GLB_BYTES (2 MB) + 256 KB = 18 chunks of 128 KB (+ stream prefetch).
+    expect(chunksPulled).toBeLessThanOrEqual(21);
+    expect(chunksPulled).toBeLessThan(30);
   });
 
   it("rejects oversized JSON body (> 256 KB) on POST /api/designkit/template-packs with 413", async () => {

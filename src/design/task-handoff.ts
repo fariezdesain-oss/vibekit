@@ -47,6 +47,14 @@ export interface DesignTaskMotionSelectors {
 }
 
 const MOTION_BLUEPRINT_RESOURCE_URI = listCraftGuideResourceUris().motion;
+const WEBGL_3D_GUIDE_RESOURCE_URI = listCraftGuideResourceUris()["webgl-3d"];
+
+export function hasWebgl3dStack(
+  deps?: Readonly<Record<string, string>> | null,
+): boolean {
+  if (!deps) return false;
+  return Object.hasOwn(deps, "three") || Object.hasOwn(deps, "@react-three/fiber");
+}
 
 export type DesignTaskMotionContract =
   | {
@@ -272,6 +280,7 @@ export function buildTaskUiImplementationRules(params: {
   surfaceMode?: DesignSurfaceMode;
   referenceCount?: number;
   kitCssResourceUri?: string | null;
+  sandboxDependencies?: Readonly<Record<string, string>> | null;
 }): string[] {
   const isEn = params.language === "en";
   const rules: string[] = [
@@ -344,6 +353,14 @@ export function buildTaskUiImplementationRules(params: {
     );
   }
 
+  if (isWeb && hasWebgl3dStack(params.sandboxDependencies)) {
+    rules.push(
+      isEn
+        ? `3D WebGL & Next.js Production Standard: read ${WEBGL_3D_GUIDE_RESOURCE_URI}. Isolate Three.js scenes inside a "use client" component loaded via next/dynamic(() => import("./Scene3D"), { ssr: false }), copy exported .glb models from assets/<slug>.glb to public/models/<slug>.glb (load via GLTFLoader), clamp pixelRatio <= 2, pause offscreen via IntersectionObserver, respect prefers-reduced-motion with a static fallback, and dispose all geometries/materials/textures/renderer on unmount.`
+        : `Standar 3D WebGL & Produksi Next.js: baca ${WEBGL_3D_GUIDE_RESOURCE_URI}. Pisahkan scene Three.js ke komponen "use client" yang dimuat via next/dynamic(() => import("./Scene3D"), { ssr: false }), salin model .glb dari assets/<slug>.glb ke public/models/<slug>.glb (muat lewat GLTFLoader), batasi pixelRatio <= 2, jeda di luar viewport dengan IntersectionObserver, hormati prefers-reduced-motion dengan fallback statis, dan panggil dispose() lengkap pada cleanup.`,
+    );
+  }
+
   if (params.htmlOmitted && params.pageKey) {
     rules.push(
       isEn
@@ -370,6 +387,7 @@ export function buildFoundationDesignRules(params: {
   hasPatternCss: boolean;
   kitCssResourceUri?: string | null;
   referenceCount?: number;
+  sandboxDependencies?: Readonly<Record<string, string>> | null;
 }): string[] {
   const isEn = params.language === "en";
   const isMobileOnly =
@@ -431,6 +449,11 @@ export function buildFoundationDesignRules(params: {
         `Inspect the ${params.referenceCount} visual/brief reference(s) via get_task_design include=["references"] while setting up theme tokens and shell primitives.`,
       );
     }
+    if (hasWebgl3dStack(params.sandboxDependencies)) {
+      out.push(
+        `Read ${WEBGL_3D_GUIDE_RESOURCE_URI} and prepare a "use client" 3D wrapper loaded via next/dynamic(() => import(...), { ssr: false }) plus public/models/ for exported .glb files.`,
+      );
+    }
     return out;
   }
 
@@ -447,6 +470,11 @@ export function buildFoundationDesignRules(params: {
   if (params.referenceCount && params.referenceCount > 0) {
     out.push(
       `Tinjau ${params.referenceCount} file referensi visual/brief lewat get_task_design include=["references"] agar token dan tata letak awal selaras dengan arahan referensi.`,
+    );
+  }
+  if (hasWebgl3dStack(params.sandboxDependencies)) {
+    out.push(
+      `Baca ${WEBGL_3D_GUIDE_RESOURCE_URI} dan siapkan pembungkus scene 3D "use client" dengan next/dynamic(() => import(...), { ssr: false }) serta folder public/models/ untuk aset .glb hasil ekspor.`,
     );
   }
   return out;

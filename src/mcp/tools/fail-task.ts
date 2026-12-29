@@ -51,6 +51,14 @@ export const failTaskTool: McpToolDefinition<typeof failTaskSchema> = {
     });
 
     if (!failed.ok) {
+      if (failed.code === "FORBIDDEN_STAGE") {
+        return formatMcpError({
+          code: "FORBIDDEN_STAGE",
+          problem:
+            "Task belum dapat ditandai gagal karena tahap eksekusi proyek belum disetujui atau belum siap.",
+          fix: "Pastikan proyek sudah berada pada tahap eksekusi yang disetujui melalui get_project_status.",
+        });
+      }
       if (failed.code === "CONFLICT") {
         return formatMcpError({
           code: "CONFLICT",

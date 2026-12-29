@@ -394,7 +394,7 @@ export function DesignTemplatePicker({
                         {isSaved ? "Milik Anda" : item.category}
                       </span>
                       {isSelected && (
-                        <span className="inline-flex items-center rounded px-1.5 py-0.5 text-[10px] font-semibold bg-accent text-white">
+                        <span className="inline-flex items-center rounded px-1.5 py-0.5 text-[10px] font-semibold bg-accent text-accent-foreground">
                           Terpasang
                         </span>
                       )}
@@ -478,7 +478,7 @@ export function DesignTemplatePicker({
                     className={cn(
                       "inline-flex min-h-[44px] sm:min-h-[30px] shrink-0 items-center rounded-[8px] border px-2.5 text-[11px] font-semibold transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-accent",
                       isSelected
-                        ? "border-accent bg-accent text-white"
+                        ? "border-accent bg-accent text-accent-foreground"
                         : "border-border bg-surface text-foreground hover:border-accent/60",
                     )}
                   >

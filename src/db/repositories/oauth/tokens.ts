@@ -241,6 +241,18 @@ export async function exchangeAuthorizationCodeTx(params: {
       if (!normalizedReqResource) {
         return consumeAndFail("invalid_target", "Parameter resource tidak valid.");
       }
+      if (
+        params.expectedOrigin &&
+        !isValidVibeKitResourceForOrigin(
+          normalizedReqResource,
+          params.expectedOrigin,
+        )
+      ) {
+        return consumeAndFail(
+          "invalid_target",
+          "Parameter resource tidak diizinkan.",
+        );
+      }
       if (row.resource) {
         if (
           !isOAuthResourceAllowedForEndpoint({
@@ -253,11 +265,6 @@ export async function exchangeAuthorizationCodeTx(params: {
             "Parameter resource tidak sesuai dengan authorization code.",
           );
         }
-      } else if (
-        params.expectedOrigin &&
-        !isValidVibeKitResourceForOrigin(normalizedReqResource, params.expectedOrigin)
-      ) {
-        return consumeAndFail("invalid_target", "Parameter resource tidak diizinkan.");
       }
     }
 

@@ -507,13 +507,18 @@ export function PageFrame({
             {getDesignPageStatusLabel(page.status)}
           </Badge>
           {page.hasSandboxCode && (
-            <Badge
-              variant="neutral"
-              className="px-1.5 py-0 text-[10px] font-semibold text-accent"
-              title="Halaman ini memiliki komponen Open Sandbox interaktif"
+            <button
+              type="button"
+              onClick={(e) => {
+                e.stopPropagation();
+                onFocus(page.key);
+              }}
+              className="inline-flex items-center gap-1 rounded-md border border-accent/50 bg-surface-elevated px-1.5 py-0.5 text-[10px] font-semibold text-foreground hover:border-accent cursor-pointer focus-visible:outline-2 focus-visible:outline-accent transition-colors"
+              title="Buka pratinjau interaktif Open Sandbox / 3D di Mode Fokus"
+              aria-label={`Buka pratinjau Live 3D untuk ${page.title}`}
             >
-              Open Sandbox
-            </Badge>
+              Live 3D
+            </button>
           )}
           {page.lint?.craftScore && (
             <Badge

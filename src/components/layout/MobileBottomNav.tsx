@@ -127,6 +127,13 @@ export function MobileBottomNav() {
       setPending(null);
     }
   }
+  useEffect(() => {
+    if (pending === null) return;
+    const timer = window.setTimeout(() => {
+      setPending(null);
+    }, 4000);
+    return () => window.clearTimeout(timer);
+  }, [pending]);
   const [marketingAnchorSlot, setMarketingAnchorSlot] = useState<0 | 1>(0);
   const publicNav = resolvePublicMobileNav({ pathname, marketingAnchorSlot });
 
@@ -350,7 +357,13 @@ export function MobileBottomNav() {
 
         <Link
           href={switcherHref}
-          onClick={() => setPending({ fromPath: pathname, slot: 1 })}
+          onClick={() => {
+            const targetPath = switcherHref.split("#")[0] ?? switcherHref;
+            const currentFull = currentSearch ? `${pathname}${currentSearch}` : pathname;
+            if (targetPath !== pathname && targetPath !== currentFull) {
+              setPending({ fromPath: pathname, slot: 1 });
+            }
+          }}
           aria-current={activeIndex === 1 ? "page" : undefined}
           aria-label={slotOneAriaLabel}
           className={cn(

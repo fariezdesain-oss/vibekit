@@ -47,8 +47,8 @@ export const designCommentStatusSchema = z.enum(["open", "resolved"]);
 export const designPluginIdSchema = z.enum(DESIGN_PLUGIN_IDS);
 export const MAX_DESIGN_PLUGINS = 10;
 export const designSandboxModeSchema = z.enum(["standard", "open_sandbox"]);
-export const MAX_SANDBOX_DEPENDENCIES = 12;
-export const MAX_SANDBOX_CODE_CHARS = 102_400;
+export const MAX_SANDBOX_DEPENDENCIES = 16;
+export const MAX_SANDBOX_CODE_CHARS = 204_800;
 
 const npmPackageNameSchema = z
   .string()
@@ -65,7 +65,7 @@ const npmPackageVersionSchema = z
   .trim()
   .min(1)
   .max(32)
-  .regex(/^[0-9A-Za-z.^~*-]{1,32}$/, "Versi paket npm tidak valid.");
+  .regex(/^[0-9A-Za-z.^~-]{1,32}$/, "Versi paket npm tidak valid.");
 
 export const designSandboxDepsSchema = z
   .record(npmPackageNameSchema, npmPackageVersionSchema)
@@ -355,7 +355,7 @@ export const saveDesignPageSchema = z.object({
   sandbox_code: z
     .string()
     .min(20, "Kode sandbox minimal 20 karakter.")
-    .max(MAX_SANDBOX_CODE_CHARS, "Kode sandbox maksimal 100 KB.")
+    .max(MAX_SANDBOX_CODE_CHARS, "Kode sandbox maksimal 200 KB.")
     .optional(),
 });
 

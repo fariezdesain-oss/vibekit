@@ -55,7 +55,7 @@ function extractIdenticalStyleBlock(
 }
 
 const FRAME_INTERACTION_BRIDGE_JS = `(function(){
-  if (window.__vkProtoBridge) return;
+  if (window.__vkProtoBridge === true) return;
   window.__vkProtoBridge = true;
   function showModal(el) {
     if (!el) return;
@@ -97,7 +97,14 @@ const FRAME_INTERACTION_BRIDGE_JS = `(function(){
     var ddOpt = raw && raw.closest ? raw.closest('.vk-dropdown-option') : null;
     if (ddOpt) {
       var dd = ddOpt.closest('.vk-dropdown');
-      if (dd) dd.removeAttribute('open');
+      if (dd) {
+        var valEl = dd.querySelector('.vk-dropdown-value');
+        if (valEl) valEl.textContent = (ddOpt.textContent || '').trim();
+        dd.querySelectorAll('.vk-dropdown-option').forEach(function(opt) {
+          opt.setAttribute('aria-selected', opt === ddOpt ? 'true' : 'false');
+        });
+        dd.removeAttribute('open');
+      }
     }
     var el = raw && raw.closest ? raw.closest('[data-link],[data-vk-target],[data-vk-modal],a[href],button,[data-vk-close]') : null;
     if (!el) return;
@@ -223,13 +230,17 @@ export function buildClientPrototypeViewerHtml(params: {
   const safeMotion =
     typeof params.motionRuntimeCode === "string" &&
     params.motionRuntimeCode.trim().length > 0
-      ? params.motionRuntimeCode.replace(/<\/script/gi, "<\\/script")
+      ? params.motionRuntimeCode
+          .replace(/<\/script/gi, "<\\/script")
+          .replace(/<!--/g, "<\\!--")
       : "";
   const hasSharedMotionRuntime = safeMotion.length > 0;
   const safePlugins =
     typeof params.pluginRuntimeCode === "string" &&
     params.pluginRuntimeCode.trim().length > 0
-      ? params.pluginRuntimeCode.replace(/<\/script/gi, "<\\/script")
+      ? params.pluginRuntimeCode
+          .replace(/<\/script/gi, "<\\/script")
+          .replace(/<!--/g, "<\\!--")
       : "";
   const hasSharedPluginRuntimes = safePlugins.length > 0;
   const rawHtmls = params.pages.map((p) => p.standaloneHtml);

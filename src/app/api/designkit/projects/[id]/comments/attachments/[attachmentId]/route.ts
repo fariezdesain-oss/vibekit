@@ -29,6 +29,14 @@ export async function GET(
     return apiError("NOT_FOUND", "Lampiran komentar tidak ditemukan.", 404);
   }
 
+  if (att.kind !== "text" && att.dataBase64 === null) {
+    return apiError(
+      "NOT_FOUND",
+      "Lampiran biner sudah dibersihkan oleh kebijakan retensi (> 30 hari setelah komentar selesai).",
+      410,
+    );
+  }
+
   const isRasterImage = att.kind === "image" && Boolean(att.dataBase64);
   const disposition = isRasterImage ? "inline" : "attachment";
   const bodyBuffer =

@@ -33,11 +33,17 @@ const optionalEnum = <T extends readonly [string, ...string[]]>(values: T) =>
     z.enum(values).optional(),
   );
 
+const optionalStringArray = (minLen: number, maxLen: number) =>
+  z.preprocess(
+    (val) => (val === null || val === undefined ? undefined : val),
+    z.array(z.string().trim().min(1).max(64)).min(minLen).max(maxLen).optional(),
+  );
+
 export const dcrRegisterSchema = z.object({
   client_name: optionalTrimmedString(120),
   redirect_uris: z.array(z.string().trim().min(1).max(1000)).min(1).max(20),
-  grant_types: z.array(z.string().trim().min(1).max(64)).min(1).max(10).optional(),
-  response_types: z.array(z.string().trim().min(1)).min(1).max(10).optional(),
+  grant_types: optionalStringArray(1, 10),
+  response_types: optionalStringArray(1, 10),
   token_endpoint_auth_method: optionalEnum(OAUTH_TOKEN_ENDPOINT_AUTH_METHODS),
   scope: optionalTrimmedString(500),
 });

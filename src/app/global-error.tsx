@@ -25,7 +25,7 @@ export default function GlobalError({
             <button
               type="button"
               onClick={() => (retry ? retry() : reset?.())}
-              className="inline-flex min-h-[44px] sm:min-h-10 items-center justify-center rounded-[8px] bg-accent px-4 text-sm font-medium text-white hover:opacity-90 cursor-pointer"
+              className="inline-flex min-h-[44px] sm:min-h-10 items-center justify-center rounded-[8px] bg-accent px-4 text-sm font-medium text-accent-foreground hover:opacity-90 cursor-pointer"
             >
               Coba lagi
             </button>

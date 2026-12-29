@@ -181,21 +181,28 @@ export default async function OAuthAuthorizePage({
   }
 
   const reqHost = reqHeaders.get("host");
+  const rawReqProto = reqHeaders
+    .get("x-forwarded-proto")
+    ?.split(",")
+    .map((part) => part.trim().toLowerCase())
+    .filter(Boolean)
+    .at(-1);
   const reqProto =
-    reqHeaders
-      .get("x-forwarded-proto")
-      ?.split(",")
-      .map((part) => part.trim())
-      .filter(Boolean)
-      .at(-1) || "https";
+    rawReqProto === "http" || rawReqProto === "https" ? rawReqProto : "https";
   const rawOriginBase =
     process.env.NEXT_PUBLIC_APP_URL?.trim() ||
     process.env.BETTER_AUTH_URL?.trim() ||
     (reqHost ? `${reqProto}://${reqHost}` : "http://localhost:3000");
 
-  const origin = resolveCanonicalOrigin(
-    new Request(rawOriginBase, { headers: reqHeaders }),
-  );
+  let originRequest: Request;
+  try {
+    originRequest = new Request(rawOriginBase, { headers: reqHeaders });
+  } catch {
+    originRequest = new Request("http://localhost:3000", {
+      headers: reqHeaders,
+    });
+  }
+  const origin = resolveCanonicalOrigin(originRequest);
 
   if (
     resource &&

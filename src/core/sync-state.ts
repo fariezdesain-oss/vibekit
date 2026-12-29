@@ -106,10 +106,16 @@ export function computeProjectSyncState(input: {
 
   const structureChangedSinceTasks =
     input.events.structureSavedId > input.events.tasksCreatedId;
+  const prdChangedSinceTasks =
+    input.prdDoneCount > 0 &&
+    input.events.prdUpdatedId > input.events.tasksCreatedId;
 
   const tasksNeedsUpdate =
     input.totalTasks > 0 &&
-    (tasksBehindAnswers || uncovered.length > 0 || structureChangedSinceTasks);
+    (tasksBehindAnswers ||
+      uncovered.length > 0 ||
+      structureChangedSinceTasks ||
+      prdChangedSinceTasks);
 
   const needsSync = answersUpdated || prdNeedsUpdate || tasksNeedsUpdate;
 

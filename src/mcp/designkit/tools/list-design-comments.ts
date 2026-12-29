@@ -71,7 +71,8 @@ export const listDesignCommentsTool: McpToolDefinition<
             mime_type: att.mimeType,
             kind: att.kind,
             size_bytes: att.sizeBytes,
-            has_image_block: att.kind === "image",
+            has_image_block:
+              att.kind === "image" && att.hasBinaryBlob !== false,
             resource_uri: `vibekit://project/${summary.project.id}/design/comment-attachments/${att.id}`,
           })),
         })),

@@ -1,10 +1,21 @@
-export const MAX_DESIGN_MEDIA_ASSETS = 12;
-export const MAX_DESIGN_MEDIA_BYTES = 512 * 1024; // 512 KB per asset
+export const MAX_DESIGN_MEDIA_ASSETS = 24;
+export const MAX_DESIGN_MEDIA_BYTES = 1024 * 1024; // 1 MB per raster image asset
+export const MAX_DESIGN_MEDIA_GLB_BYTES = 2 * 1024 * 1024; // 2 MB per .glb 3D model asset
+export const MAX_DESIGN_MEDIA_GLB_ASSETS = 3;
+export const MAX_DESIGN_MEDIA_PROJECT_BYTES = 16 * 1024 * 1024; // 16 MB total per project
 export const VK_ASSET_URI_PREFIX = "vk-asset://";
 export const SAFE_VK_ASSET_URI_RE =
   /^vk-asset:\/\/([a-z0-9]+(?:-[a-z0-9]+)*)$/;
 
-export type DesignMediaMimeType = "image/png" | "image/jpeg" | "image/webp";
+export type DesignMediaMimeType =
+  | "image/png"
+  | "image/jpeg"
+  | "image/webp"
+  | "model/gltf-binary";
+
+export function isDesignMediaModelMimeType(mimeType: string): boolean {
+  return mimeType === "model/gltf-binary";
+}
 
 export interface DesignMediaAssetMeta {
   id: string;
@@ -27,6 +38,7 @@ const MIME_MAP = new Map<string, DesignMediaMimeType>([
   ["image/jpeg", "image/jpeg"],
   ["image/jpg", "image/jpeg"],
   ["image/webp", "image/webp"],
+  ["model/gltf-binary", "model/gltf-binary"],
 ]);
 
 const EXT_MAP = new Map<string, DesignMediaMimeType>([
@@ -34,10 +46,11 @@ const EXT_MAP = new Map<string, DesignMediaMimeType>([
   [".jpg", "image/jpeg"],
   [".jpeg", "image/jpeg"],
   [".webp", "image/webp"],
+  [".glb", "model/gltf-binary"],
 ]);
 
 export const ACCEPT_DESIGN_MEDIA_ATTR =
-  "image/png,image/jpeg,image/webp,.png,.jpg,.jpeg,.webp";
+  "image/png,image/jpeg,image/webp,model/gltf-binary,.png,.jpg,.jpeg,.webp,.glb";
 
 export function mimeTypeToExtension(mimeType: DesignMediaMimeType): string {
   switch (mimeType) {
@@ -45,6 +58,8 @@ export function mimeTypeToExtension(mimeType: DesignMediaMimeType): string {
       return "png";
     case "image/webp":
       return "webp";
+    case "model/gltf-binary":
+      return "glb";
     case "image/jpeg":
     default:
       return "jpg";
@@ -92,6 +107,17 @@ function readUint24LE(bytes: Uint8Array, offset: number): number {
   return bytes[offset]! | (bytes[offset + 1]! << 8) | (bytes[offset + 2]! << 16);
 }
 
+function readUint32LE(bytes: Uint8Array, offset: number): number {
+  if (offset + 4 > bytes.length) return 0;
+  return (
+    (bytes[offset]! |
+      (bytes[offset + 1]! << 8) |
+      (bytes[offset + 2]! << 16) |
+      (bytes[offset + 3]! << 24)) >>>
+    0
+  );
+}
+
 export function extractImageDimensions(
   bytes: Uint8Array,
   mimeType: DesignMediaMimeType,
@@ -110,26 +136,34 @@ export function extractImageDimensions(
         i += 1;
         continue;
       }
-      const marker = bytes[i + 1]!;
+      while (i < bytes.length && bytes[i] === 0xff) {
+        i += 1;
+      }
+      if (i >= bytes.length) break;
+      const marker = bytes[i]!;
+      // Standalone markers without payload: TEM (0x01), RST0..RST7 (0xD0..0xD7), SOI (0xD8), EOI (0xD9)
+      if (
+        marker === 0x01 ||
+        (marker >= 0xd0 && marker <= 0xd9)
+      ) {
+        i += 1;
+        continue;
+      }
       // SOF0..SOF3, SOF5..SOF7, SOF9..SOF11, SOF13..SOF15
       const isSof =
         (marker >= 0xc0 && marker <= 0xc3) ||
         (marker >= 0xc5 && marker <= 0xc7) ||
         (marker >= 0xc9 && marker <= 0xcb) ||
         (marker >= 0xcd && marker <= 0xcf);
-      if (isSof && i + 8 < bytes.length) {
-        const height = readUint16BE(bytes, i + 5);
-        const width = readUint16BE(bytes, i + 7);
+      if (isSof && i + 7 < bytes.length) {
+        const height = readUint16BE(bytes, i + 4);
+        const width = readUint16BE(bytes, i + 6);
         return width > 0 && height > 0 ? { width, height } : null;
       }
-      if (marker === 0xd8 || marker === 0xd9 || marker === 0x01) {
-        i += 2;
-        continue;
-      }
-      if (i + 3 >= bytes.length) break;
-      const segLen = readUint16BE(bytes, i + 2);
+      if (i + 2 >= bytes.length) break;
+      const segLen = readUint16BE(bytes, i + 1);
       if (segLen < 2) break;
-      i += 2 + segLen;
+      i += 1 + segLen;
     }
     return null;
   }
@@ -211,14 +245,7 @@ export function validateAndExtractDesignMediaAsset(params: {
     return {
       ok: false,
       code: "VALIDATION_FAILED",
-      message: `File gambar "${safeName}" kosong (0 byte).`,
-    };
-  }
-  if (params.bytes.byteLength > MAX_DESIGN_MEDIA_BYTES) {
-    return {
-      ok: false,
-      code: "VALIDATION_FAILED",
-      message: `Gambar "${safeName}" melebihi batas maksimal 512 KB per aset media.`,
+      message: `File media "${safeName}" kosong (0 byte).`,
     };
   }
 
@@ -227,11 +254,39 @@ export function validateAndExtractDesignMediaAsset(params: {
     return {
       ok: false,
       code: "VALIDATION_FAILED",
-      message: `Format "${safeName}" tidak didukung. Gunakan PNG, JPEG, atau WebP.`,
+      message: `Format "${safeName}" tidak didukung. Gunakan PNG, JPEG, WebP, atau model 3D GLB.`,
     };
   }
 
-  if (mime === "image/png") {
+  const isModel = isDesignMediaModelMimeType(mime);
+  const maxBytes = isModel ? MAX_DESIGN_MEDIA_GLB_BYTES : MAX_DESIGN_MEDIA_BYTES;
+  if (params.bytes.byteLength > maxBytes) {
+    return {
+      ok: false,
+      code: "VALIDATION_FAILED",
+      message: isModel
+        ? `Model 3D "${safeName}" melebihi batas maksimal 2 MB per aset GLB.`
+        : `Gambar "${safeName}" melebihi batas maksimal 1 MB per aset media.`,
+    };
+  }
+
+  if (mime === "model/gltf-binary") {
+    const hasGlbMagic = startsWithBytes(params.bytes, [0x67, 0x6c, 0x54, 0x46]);
+    const glbVersion = readUint32LE(params.bytes, 4);
+    const glbDeclaredLength = readUint32LE(params.bytes, 8);
+    if (
+      params.bytes.byteLength < 20 ||
+      !hasGlbMagic ||
+      glbVersion !== 2 ||
+      glbDeclaredLength !== params.bytes.byteLength
+    ) {
+      return {
+        ok: false,
+        code: "VALIDATION_FAILED",
+        message: `Isi file "${safeName}" bukan model glTF 2.0 binary (.glb) yang valid.`,
+      };
+    }
+  } else if (mime === "image/png") {
     if (
       !startsWithBytes(
         params.bytes,
@@ -269,9 +324,9 @@ export function validateAndExtractDesignMediaAsset(params: {
     }
   }
 
-  const dims = extractImageDimensions(params.bytes, mime);
-  const width = dims?.width ?? 800;
-  const height = dims?.height ?? 600;
+  const dims = isModel ? null : extractImageDimensions(params.bytes, mime);
+  const width = isModel ? 0 : (dims?.width ?? 800);
+  const height = isModel ? 0 : (dims?.height ?? 600);
   const slug = normalizeMediaSlug(params.slug || safeName);
   const altText =
     params.altText?.trim().slice(0, 160) ||
@@ -328,6 +383,7 @@ export function buildMcpMediaAssetPayload(
     filename: asset.filename,
     alt_text: asset.altText,
     mime_type: asset.mimeType,
+    kind: isDesignMediaModelMimeType(asset.mimeType) ? "model" : "image",
     width: asset.width,
     height: asset.height,
     size_bytes: asset.sizeBytes,

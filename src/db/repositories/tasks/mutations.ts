@@ -368,7 +368,7 @@ export async function bulkUpdateTaskStatusTx(params: {
         { executionApproved: Boolean(project.executionApprovedAt) },
       );
 
-      await recordEventInTx(tx, params.projectId, "tasks.bulk_updated", {
+      await recordEventInTx(tx, params.projectId, "tasks.bulk_status_changed", {
         keys: updated.map((u) => u.key),
         status: params.status,
       });
@@ -558,10 +558,25 @@ export async function updateManualTaskTx(params: {
       { executionApproved: Boolean(project.executionApprovedAt) },
     );
 
-    await recordEventInTx(tx, params.projectId, "task.updated", {
-      key: updated.key,
-      status: updated.status,
-    });
+    const isDefinitionUpdate =
+      params.patch.title !== undefined ||
+      params.patch.description !== undefined ||
+      params.patch.acceptance_criteria !== undefined ||
+      params.patch.out_of_scope !== undefined ||
+      params.patch.depends_on !== undefined ||
+      params.patch.phase !== undefined ||
+      params.patch.priority !== undefined ||
+      params.patch.design_page_key !== undefined;
+
+    await recordEventInTx(
+      tx,
+      params.projectId,
+      isDefinitionUpdate ? "task.updated" : "task.status_changed",
+      {
+        key: updated.key,
+        status: updated.status,
+      },
+    );
 
     return { ok: true as const, task: updated };
     });

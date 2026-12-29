@@ -1,6 +1,9 @@
-import { and, asc, count, eq } from "drizzle-orm";
+import { and, asc, count, eq, sql } from "drizzle-orm";
 import {
+  isDesignMediaModelMimeType,
   MAX_DESIGN_MEDIA_ASSETS,
+  MAX_DESIGN_MEDIA_GLB_ASSETS,
+  MAX_DESIGN_MEDIA_PROJECT_BYTES,
   type DesignMediaAssetMeta,
   type DesignMediaAssetRecord,
   type DesignMediaMimeType,
@@ -154,17 +157,43 @@ export async function addDesignMediaAssetTx(params: {
       };
     }
 
-    const [totalRow] = await tx
-      .select({ total: count() })
+    const [statsRow] = await tx
+      .select({
+        total: count(),
+        totalBytes: sql<number>`coalesce(sum(${designMediaAssets.sizeBytes}), 0)`,
+        glbCount: sql<number>`count(*) filter (where ${designMediaAssets.mimeType} = 'model/gltf-binary')`,
+      })
       .from(designMediaAssets)
       .where(eq(designMediaAssets.projectId, params.projectId));
 
-    const currentTotal = Number(totalRow?.total ?? 0);
+    const currentTotal = Number(statsRow?.total ?? 0);
+    const currentTotalBytes = Number(statsRow?.totalBytes ?? 0);
+    const currentGlbCount = Number(statsRow?.glbCount ?? 0);
+
     if (currentTotal >= MAX_DESIGN_MEDIA_ASSETS) {
       return {
         ok: false as const,
         code: "CONFLICT" as const,
         message: `Maksimal ${MAX_DESIGN_MEDIA_ASSETS} aset media per project telah tercapai. Hapus aset lama terlebih dahulu.`,
+      };
+    }
+
+    if (
+      isDesignMediaModelMimeType(params.mimeType) &&
+      currentGlbCount >= MAX_DESIGN_MEDIA_GLB_ASSETS
+    ) {
+      return {
+        ok: false as const,
+        code: "CONFLICT" as const,
+        message: `Maksimal ${MAX_DESIGN_MEDIA_GLB_ASSETS} model 3D (.glb) per project telah tercapai. Hapus model lama terlebih dahulu.`,
+      };
+    }
+
+    if (currentTotalBytes + params.sizeBytes > MAX_DESIGN_MEDIA_PROJECT_BYTES) {
+      return {
+        ok: false as const,
+        code: "CONFLICT" as const,
+        message: `Total ukuran aset media project melebihi batas maksimal ${Math.round(MAX_DESIGN_MEDIA_PROJECT_BYTES / (1024 * 1024))} MB.`,
       };
     }
 

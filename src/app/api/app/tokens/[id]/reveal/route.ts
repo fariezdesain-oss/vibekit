@@ -10,6 +10,7 @@ export async function POST(
   const guard = await guardUuidMutation(request, context, {
     keyPrefix: "app-tokens-reveal",
     prefix: "vibekit:tokens:reveal",
+    failClosedWhenConfigured: true,
     rateLimitMessage:
       "Terlalu banyak permintaan melihat token. Tunggu sebentar lalu coba lagi.",
     invalidIdMessage: "ID token tidak valid.",
