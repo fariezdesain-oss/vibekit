@@ -3,7 +3,7 @@ import type { AuthenticatedTokenContext } from "@/db/repositories/tokens-repo";
 
 export const CIMD_CACHE_TTL_MS = 10 * 60 * 1000;
 export const CIMD_STALE_GRACE_MS = 60 * 60 * 1000;
-export const CIMD_FETCH_TIMEOUT_MS = 3_000;
+export const CIMD_FETCH_TIMEOUT_MS = 5_000;
 export const CIMD_MAX_BYTES = 32_768;
 export const LAST_USED_THROTTLE_MS = 60_000;
 

@@ -1,6 +1,6 @@
 import { lookup as dnsLookupDefault } from "node:dns/promises";
 import { request as httpsRequest } from "node:https";
-import { eq } from "drizzle-orm";
+import { eq, sql } from "drizzle-orm";
 import {
   generateOAuthSecret,
   isPrivateOrReservedIp,
@@ -25,6 +25,8 @@ function inferFriendlyClientName(uriOrId?: string): string | null {
   const lower = uriOrId.toLowerCase();
   if (lower.includes("claude.ai") || lower.includes("anthropic")) return "Claude";
   if (lower.includes("chatgpt.com") || lower.includes("openai.com")) return "ChatGPT";
+  if (lower.includes("gemini.google.com")) return "Gemini";
+  if (lower.includes("muse.ai") || lower.includes("meta.ai")) return "Meta Muse";
   try {
     return new URL(uriOrId).hostname;
   } catch {
@@ -209,6 +211,18 @@ async function fetchCimdDocumentPinned(
     });
     req.end();
   });
+}
+
+export async function countRecentDcrClients(since: Date): Promise<number> {
+  const res = await getDb().execute<{ count: number | string }>(sql`
+    SELECT COUNT(*)::int AS count
+    FROM oauth_clients
+    WHERE registration_type = 'dcr'
+      AND created_at >= ${since}
+  `);
+  const raw = res.rows[0]?.count;
+  const parsed = typeof raw === "number" ? raw : Number(raw ?? 0);
+  return Number.isFinite(parsed) && parsed > 0 ? parsed : 0;
 }
 
 export async function registerDcrClient(params: {

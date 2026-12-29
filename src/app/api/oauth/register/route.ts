@@ -1,4 +1,7 @@
-import { registerDcrClient } from "@/db/repositories/oauth-repo";
+import {
+  countRecentDcrClients,
+  registerDcrClient,
+} from "@/db/repositories/oauth-repo";
 import { readRequestTextWithLimit } from "@/mcp/http-body";
 import {
   oauthErrorResponse,
@@ -10,7 +13,7 @@ import {
   checkRateLimit,
   extractClientIp,
 } from "@/lib/ratelimit";
-import { dcrRegisterSchema } from "@/lib/schemas/oauth";
+import { dcrRegisterSchema, OAUTH_GRANT_TYPES } from "@/lib/schemas/oauth";
 
 export const runtime = "nodejs";
 
@@ -18,12 +21,15 @@ export async function OPTIONS() {
   return oauthOptionsResponse();
 }
 
+const GLOBAL_DCR_HOURLY_CAP = 60;
+const ONE_HOUR_MS = 3_600_000;
+
 export async function POST(request: Request) {
   const clientIp = extractClientIp(request);
   const rate = await checkRateLimit(
     `oauth-dcr:${clientIp}`,
     { limit: 10, window: "1 h", prefix: "vibekit:oauth:dcr" },
-    { failClosed: true },
+    { failClosedWhenConfigured: true, fallbackInMemory: true },
   );
   if (!rate.allowed) {
     return oauthJsonResponse(
@@ -71,10 +77,7 @@ export async function POST(request: Request) {
   }
 
   const responseTypes = parsed.data.response_types ?? ["code"];
-  const grantTypes = parsed.data.grant_types ?? [
-    "authorization_code",
-    "refresh_token",
-  ];
+  const rawGrantTypes = parsed.data.grant_types ?? [...OAUTH_GRANT_TYPES];
   if (responseTypes.some((rt) => rt !== "code")) {
     return oauthErrorResponse({
       error: "invalid_client_metadata",
@@ -82,7 +85,7 @@ export async function POST(request: Request) {
       status: 400,
     });
   }
-  if (!grantTypes.includes("authorization_code")) {
+  if (!rawGrantTypes.includes("authorization_code")) {
     return oauthErrorResponse({
       error: "invalid_client_metadata",
       description:
@@ -91,10 +94,37 @@ export async function POST(request: Request) {
     });
   }
 
+  const supportedGrantSet = new Set<string>(OAUTH_GRANT_TYPES);
+  const filteredGrantTypes = [
+    ...new Set(rawGrantTypes.filter((gt) => supportedGrantSet.has(gt))),
+  ];
+
+  const hasRedisConfigured =
+    Boolean(process.env.UPSTASH_REDIS_REST_URL?.trim()) &&
+    Boolean(process.env.UPSTASH_REDIS_REST_TOKEN?.trim());
+  if (!hasRedisConfigured) {
+    const recentGlobalCount = await countRecentDcrClients(
+      new Date(Date.now() - ONE_HOUR_MS),
+    );
+    if (recentGlobalCount >= GLOBAL_DCR_HOURLY_CAP) {
+      return oauthJsonResponse(
+        {
+          error: "temporarily_unavailable",
+          error_description:
+            "Batas global registrasi klien OAuth per jam tercapai. Coba lagi sebentar.",
+        },
+        {
+          status: 429,
+          headers: buildRateLimitHeaders(Date.now() + 60_000),
+        },
+      );
+    }
+  }
+
   const registered = await registerDcrClient({
     clientName: parsed.data.client_name,
     redirectUris: parsed.data.redirect_uris,
-    grantTypes: parsed.data.grant_types,
+    grantTypes: filteredGrantTypes,
     tokenEndpointAuthMethod: parsed.data.token_endpoint_auth_method,
   });
 

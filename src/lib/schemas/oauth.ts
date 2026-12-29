@@ -14,24 +14,41 @@ export const OAUTH_GRANT_TYPES = [
   "refresh_token",
 ] as const;
 
+const optionalTrimmedString = (max: number) =>
+  z.preprocess(
+    (val) => {
+      if (val === null || val === undefined) return undefined;
+      if (typeof val === "string") {
+        const trimmed = val.trim();
+        return trimmed.length === 0 ? undefined : trimmed;
+      }
+      return val;
+    },
+    z.string().min(1).max(max).optional(),
+  );
+
+const optionalEnum = <T extends readonly [string, ...string[]]>(values: T) =>
+  z.preprocess(
+    (val) => (val === null || val === undefined || val === "" ? undefined : val),
+    z.enum(values).optional(),
+  );
+
 export const dcrRegisterSchema = z.object({
-  client_name: z.string().trim().min(1).max(120).optional(),
+  client_name: optionalTrimmedString(120),
   redirect_uris: z.array(z.string().trim().min(1).max(1000)).min(1).max(20),
-  grant_types: z.array(z.enum(OAUTH_GRANT_TYPES)).min(1).max(2).optional(),
+  grant_types: z.array(z.string().trim().min(1).max(64)).min(1).max(10).optional(),
   response_types: z.array(z.string().trim().min(1)).min(1).max(10).optional(),
-  token_endpoint_auth_method: z
-    .enum(OAUTH_TOKEN_ENDPOINT_AUTH_METHODS)
-    .optional(),
-  scope: z.string().trim().max(500).optional(),
+  token_endpoint_auth_method: optionalEnum(OAUTH_TOKEN_ENDPOINT_AUTH_METHODS),
+  scope: optionalTrimmedString(500),
 });
 
 export const cimdMetadataSchema = z.object({
   client_id: z.string().trim().url().max(1000),
-  client_name: z.string().trim().min(1).max(120).optional(),
+  client_name: optionalTrimmedString(120),
   redirect_uris: z.array(z.string().trim().min(1).max(1000)).min(1).max(20),
   grant_types: z.array(z.string().trim().min(1).max(64)).max(10).optional(),
   response_types: z.array(z.string().trim().min(1).max(64)).max(10).optional(),
-  token_endpoint_auth_method: z.literal("none").optional(),
+  token_endpoint_auth_method: optionalEnum(["none"] as const),
 });
 
 export const oauthAuthorizeDecisionSchema = z.object({

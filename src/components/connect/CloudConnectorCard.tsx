@@ -154,11 +154,12 @@ export function CloudConnectorCard({
       <div className="space-y-1">
         <h2 className="flex items-center gap-1.5 sm:gap-2 text-sm sm:text-base font-semibold text-foreground">
           <Cloud className="h-3.5 w-3.5 sm:h-4 sm:w-4 text-accent shrink-0" aria-hidden="true" />
-          Khusus Claude (Web &amp; App) dan ChatGPT (Web &amp; App) via OAuth 2.1
+          Khusus Claude, ChatGPT, Gemini App, dan Meta Muse via OAuth 2.1
         </h2>
         <p className="text-[11px] sm:text-xs text-muted">
-          Hubungkan lewat konektor OAuth resmi tanpa menyalin token manual. Jalur Static Bearer
-          Token di atas tetap berjalan terpisah seperti biasa.
+          Hubungkan lewat konektor OAuth resmi tanpa menyalin token manual (tempel URL HTTPS tanpa
+          garis miring <code className="font-mono text-foreground">/</code> di akhir). Jalur Static
+          Bearer Token di atas tetap berjalan terpisah seperti biasa.
         </p>
       </div>
 
@@ -190,7 +191,7 @@ export function CloudConnectorCard({
                 URL Gabungan VibeKit + DesignKit (Cocok untuk Claude Free - 1 Konektor)
               </p>
               <p className="text-[10.5px] sm:text-[11px] text-muted">
-                Berisi seluruh 27 tool VibeKit &amp; DesignKit sekaligus dalam 1 koneksi OAuth.
+                Berisi seluruh 30 tool VibeKit &amp; DesignKit sekaligus dalam 1 koneksi OAuth.
               </p>
             </div>
             <Button
@@ -294,6 +295,24 @@ export function CloudConnectorCard({
             </li>
           </ol>
         </div>
+      </div>
+
+      <div className="rounded-[8px] sm:rounded-[10px] border border-border bg-background p-2.5 sm:p-3 space-y-1 text-[11px] sm:text-xs text-muted">
+        <p className="font-semibold text-foreground">
+          Gemini App &amp; Meta Muse (Opsional)
+        </p>
+        <p>
+          <strong className="text-foreground">Gemini App:</strong> buka{" "}
+          <strong className="text-foreground">gemini.google.com</strong> &rarr;{" "}
+          <strong className="text-foreground">Settings &rarr; Connected Apps &rarr; Custom App</strong>{" "}
+          lalu tempel URL OAuth di atas (butuh Gemini Apps Activity aktif; alternatif: Gemini CLI
+          via Static Bearer Token).
+        </p>
+        <p>
+          <strong className="text-foreground">Meta Muse:</strong> bisa memakai URL OAuth di atas
+          atau langsung via Static Bearer Token (<code className="font-mono text-foreground">/api/mcp</code>).
+          Setelah tersambung di Muse, tool VibeKit ikut bisa dipanggil lewat chat Muse di WhatsApp.
+        </p>
       </div>
 
       <div className="space-y-2 border-t border-border pt-3">

@@ -5,6 +5,7 @@ export {
   type OAuthScopedAuthResult,
 } from "@/db/repositories/oauth/types";
 export {
+  countRecentDcrClients,
   registerDcrClient,
   resolveOAuthClient,
 } from "@/db/repositories/oauth/clients";

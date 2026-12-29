@@ -1,6 +1,27 @@
 import { NextResponse } from "next/server";
-import { resolveCanonicalOrigin } from "@/core/oauth";
+import { OAUTH_MCP_ENDPOINTS, resolveCanonicalOrigin } from "@/core/oauth";
 import type { OAuthScope } from "@/lib/schemas/oauth";
+
+const ALLOWED_DISCOVERY_SUFFIXES = new Set<string>([
+  "/api/oauth",
+  ...OAUTH_MCP_ENDPOINTS,
+]);
+
+export function buildPathInsertedAuthServerMetadataResponse(
+  request: Request,
+  segments: readonly string[],
+): Response {
+  const normalizedPath = `/${segments.join("/")}`.replace(/\/+$/, "");
+  if (!ALLOWED_DISCOVERY_SUFFIXES.has(normalizedPath)) {
+    return oauthErrorResponse({
+      error: "not_found",
+      description:
+        "Metadata discovery OAuth untuk path tersebut tidak ditemukan.",
+      status: 404,
+    });
+  }
+  return buildAuthorizationServerMetadataResponse(request);
+}
 
 export const OAUTH_CORS_HEADERS: Record<string, string> = {
   "Access-Control-Allow-Origin": "*",

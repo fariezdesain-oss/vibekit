@@ -11,6 +11,7 @@ export interface RateLimitOptions {
   token?: string;
   failClosed?: boolean;
   failClosedWhenConfigured?: boolean;
+  fallbackInMemory?: boolean;
   limiterOverride?: (
     key: string,
   ) => Promise<{ success: boolean; reset?: number }>;
@@ -29,6 +30,65 @@ const MCP_POLICY: RateLimitPolicy = {
 };
 
 const cachedLimiters = new Map<string, Ratelimit>();
+const MAX_MEMORY_RATE_LIMIT_KEYS = 2_000;
+const memoryRateLimitBuckets = new Map<string, number[]>();
+
+function parseWindowDurationMs(window: Duration): number {
+  const match = /^(\d+)\s*(ms|s|m|h|d)$/i.exec(String(window).trim());
+  if (!match) return 60_000;
+  const value = Number(match[1]);
+  const unit = match[2]!.toLowerCase();
+  const factor =
+    unit === "ms"
+      ? 1
+      : unit === "s"
+        ? 1_000
+        : unit === "m"
+          ? 60_000
+          : unit === "h"
+            ? 3_600_000
+            : 86_400_000;
+  return Math.max(1_000, value * factor);
+}
+
+function checkInMemoryRateLimit(
+  bucketKey: string,
+  policy: RateLimitPolicy,
+): RateLimitResult {
+  const now = Date.now();
+  const windowMs = parseWindowDurationMs(policy.window);
+  const cutoff = now - windowMs;
+
+  if (
+    !memoryRateLimitBuckets.has(bucketKey) &&
+    memoryRateLimitBuckets.size >= MAX_MEMORY_RATE_LIMIT_KEYS
+  ) {
+    for (const [k, timestamps] of memoryRateLimitBuckets.entries()) {
+      if (timestamps.length === 0 || timestamps[timestamps.length - 1]! <= cutoff) {
+        memoryRateLimitBuckets.delete(k);
+      }
+    }
+    if (memoryRateLimitBuckets.size >= MAX_MEMORY_RATE_LIMIT_KEYS) {
+      const oldestKey = memoryRateLimitBuckets.keys().next().value;
+      if (oldestKey !== undefined) {
+        memoryRateLimitBuckets.delete(oldestKey);
+      }
+    }
+  }
+
+  const existing = memoryRateLimitBuckets.get(bucketKey) ?? [];
+  const active = existing.filter((ts) => ts > cutoff);
+  if (active.length >= policy.limit) {
+    memoryRateLimitBuckets.set(bucketKey, active);
+    return {
+      allowed: false,
+      resetAt: active[0]! + windowMs,
+    };
+  }
+  active.push(now);
+  memoryRateLimitBuckets.set(bucketKey, active);
+  return { allowed: true };
+}
 
 async function getUpstashLimiter(
   url: string,
@@ -145,6 +205,9 @@ export async function checkRateLimit(
   ).trim();
 
   if (!url || !token) {
+    if (options?.fallbackInMemory) {
+      return checkInMemoryRateLimit(`${policy.prefix}:${key}`, policy);
+    }
     if (options?.failClosed && process.env.NODE_ENV === "production") {
       return { allowed: false, unavailable: true };
     }
