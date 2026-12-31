@@ -368,3 +368,17 @@ export function syncMobileNavProjects(projectIds: readonly string[]): void {
   const current = getMobileNavMemorySnapshot();
   commitNavMemory(reconcileMobileNavProjects(current, projectIds));
 }
+
+export function clearMobileNavMemory(): void {
+  cachedNavMemory = EMPTY_NAV_MEMORY;
+  if (typeof window !== "undefined") {
+    try {
+      window.localStorage.removeItem(MOBILE_NAV_STORAGE_KEY);
+    } catch {
+      // ignore storage errors in restricted contexts
+    }
+  }
+  for (const listener of navMemoryListeners) {
+    listener();
+  }
+}

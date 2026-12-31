@@ -282,7 +282,7 @@ export const getDesignContextTool: McpToolDefinition<
           : "Opsional definisikan shared_css untuk komponen tata letak bersama (shell, topbar, sidebar, kartu khusus) & typography override di save_design_plan tanpa menghilangkan DNA asli Style Kit.",
         media_assets: buildMcpMediaAssetPayload(mediaAssets),
         media_assets_guidance:
-          "Jika media_assets tidak kosong, gunakan URL `vk-asset://<slug>` di `<img src=\"vk-asset://...\" alt=\"...\" width=\"...\" height=\"...\">` atau `url(vk-asset://...)` agar gambar proyek tampil nyata di iframe preview & ikut diekspor ke assets/ pada ZIP.",
+          "Jika media_assets tidak kosong, gunakan URL `vk-asset://<slug>` di `<img src=\"vk-asset://...\" alt=\"...\" width=\"...\" height=\"...\">` atau `url(vk-asset://...)` agar gambar proyek tampil nyata di iframe preview & ikut diekspor ke assets/ pada ZIP. Untuk aset model 3D `.glb` (`kind: \"model\"`, `width: 0`, `height: 0`), jangan pakai `<img>`; muat lewat `GLTFLoader` di `open_sandbox` sesuai `vibekit://designkit/craft-guides/webgl-3d`.",
         references: mergedReferences,
         references_guidance: isCustomStyle
           ? foundation
@@ -411,10 +411,16 @@ export const getDesignContextTool: McpToolDefinition<
               tech_stack: prdMap.get("tech_stack") ?? "",
             }
           : {
-              overview: prdMap.get("overview") ?? "",
-              requirements: prdMap.get("requirements") ?? "",
-              core_features: prdMap.get("core_features") ?? "",
-              user_flow: prdMap.get("user_flow") ?? "",
+              overview: slicePrdExcerpt(prdMap.get("overview") ?? "", 15_000),
+              requirements: slicePrdExcerpt(
+                prdMap.get("requirements") ?? "",
+                15_000,
+              ),
+              core_features: slicePrdExcerpt(
+                prdMap.get("core_features") ?? "",
+                15_000,
+              ),
+              user_flow: slicePrdExcerpt(prdMap.get("user_flow") ?? "", 15_000),
               architecture: slicePrdExcerpt(
                 prdMap.get("architecture") ?? "",
                 MAX_CONTEXT_TECH_PRD_CHARS,
@@ -423,7 +429,10 @@ export const getDesignContextTool: McpToolDefinition<
                 prdMap.get("database_schema") ?? "",
                 MAX_CONTEXT_TECH_PRD_CHARS,
               ),
-              tech_stack: prdMap.get("tech_stack") ?? "",
+              tech_stack: slicePrdExcerpt(
+                prdMap.get("tech_stack") ?? "",
+                15_000,
+              ),
             },
         structure: {
           features: structureData?.features ?? [],

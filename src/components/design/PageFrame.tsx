@@ -113,6 +113,8 @@ interface PageFrameProps {
   allowIframeMount?: boolean;
   lodOverview?: boolean;
   isLoadingFrame?: boolean;
+  hasFrameLoadError?: boolean;
+  onRetryFrameLoad?: (pageKey: string) => void;
   onInViewChange?: (pageKey: string, inView: boolean) => void;
 }
 
@@ -153,6 +155,8 @@ export function PageFrame({
   allowIframeMount = true,
   lodOverview = false,
   isLoadingFrame = false,
+  hasFrameLoadError = false,
+  onRetryFrameLoad,
   onInViewChange,
 }: PageFrameProps) {
   const containerRef = useRef<HTMLDivElement | null>(null);
@@ -255,8 +259,22 @@ export function PageFrame({
         { type: "vk-pan-reset" },
         "*",
       );
+      const el = containerRef.current;
+      if (el && typeof window !== "undefined") {
+        const rect = el.getBoundingClientRect();
+        const margin = 400;
+        const stillInView =
+          rect.bottom >= -margin &&
+          rect.top <= window.innerHeight + margin &&
+          rect.right >= -margin &&
+          rect.left <= window.innerWidth + margin;
+        if (!stillInView) {
+          setInView(false);
+          onInViewChangeRef.current?.(page.key, false);
+        }
+      }
     }
-  }, [iframePanning]);
+  }, [iframePanning, page.key]);
 
   useEffect(() => {
     const win = iframeRef.current?.contentWindow;
@@ -636,7 +654,23 @@ export function PageFrame({
               </p>
             </div>
           ) : !renderedSrcDoc ? (
-            isLoadingFrame || page.status !== "planned" ? (
+            hasFrameLoadError && !isLoadingFrame && page.status !== "planned" ? (
+              <div className="flex h-full flex-col items-center justify-center gap-2 p-4 text-center text-xs text-muted">
+                <span>Gagal memuat pratinjau halaman.</span>
+                {onRetryFrameLoad && (
+                  <button
+                    type="button"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      onRetryFrameLoad(page.key);
+                    }}
+                    className="inline-flex min-h-[36px] items-center rounded-[8px] border border-border bg-surface px-3 text-xs font-medium text-foreground hover:border-accent/60 cursor-pointer focus-visible:outline-2 focus-visible:outline-accent"
+                  >
+                    Muat ulang
+                  </button>
+                )}
+              </div>
+            ) : isLoadingFrame || page.status !== "planned" ? (
               <div className="flex h-full items-center justify-center p-4 text-center text-xs text-muted">
                 Memuat pratinjau halaman...
               </div>

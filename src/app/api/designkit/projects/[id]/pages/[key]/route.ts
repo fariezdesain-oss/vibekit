@@ -31,7 +31,7 @@ export async function GET(
   if (!session) return apiError("UNAUTHORIZED", "Silakan masuk terlebih dahulu.", 401);
 
   const rate = await checkRateLimit(`designkit-page-render:${session.user.id}`, {
-    limit: 60,
+    limit: 180,
     window: "1 m",
     prefix: "vibekit:design:page-render",
   });
@@ -81,7 +81,6 @@ export async function GET(
     getProjectStructure(session.user.id, id),
     listDesignMediaAssetsForProject(session.user.id, id),
   ]);
-  const mediaAssetMap = buildMediaAssetDataUriMap(mediaAssets);
   if (!summary || !data) {
     return apiError("NOT_FOUND", "Halaman desain tidak ditemukan.", 404);
   }
@@ -120,7 +119,9 @@ export async function GET(
             sharedCss: summary.design.tokensOverride?.sharedCss ?? null,
             sandboxDependencies:
               summary.design.tokensOverride?.sandboxDependencies ?? null,
-            mediaAssets: mediaAssetMap,
+            mediaAssets: buildMediaAssetDataUriMap(mediaAssets, {
+              includeModels: true,
+            }),
             language: summary.project.language,
             includeInspector: true,
           }).html;
@@ -148,7 +149,9 @@ export async function GET(
           ),
           hasPrimaryOverride: Boolean(summary.design.tokensOverride?.primary),
           sharedCss: summary.design.tokensOverride?.sharedCss ?? null,
-          mediaAssets: mediaAssetMap,
+          mediaAssets: buildMediaAssetDataUriMap(mediaAssets, {
+            includeModels: false,
+          }),
           language: summary.project.language,
           includeInspector: true,
           canvasMode,

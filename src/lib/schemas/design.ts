@@ -50,6 +50,12 @@ export const designSandboxModeSchema = z.enum(["standard", "open_sandbox"]);
 export const MAX_SANDBOX_DEPENDENCIES = 16;
 export const MAX_SANDBOX_CODE_CHARS = 204_800;
 
+const FORBIDDEN_SANDBOX_DEP_KEYS = new Set([
+  "__proto__",
+  "constructor",
+  "prototype",
+]);
+
 const npmPackageNameSchema = z
   .string()
   .trim()
@@ -58,6 +64,10 @@ const npmPackageNameSchema = z
   .regex(
     /^(?:@[a-z0-9-~][a-z0-9-._~]*\/)?[a-z0-9-~][a-z0-9-._~]*$/,
     "Nama paket npm tidak valid.",
+  )
+  .refine(
+    (v) => !v.includes("..") && !FORBIDDEN_SANDBOX_DEP_KEYS.has(v),
+    "Nama paket npm tidak diizinkan.",
   );
 
 const npmPackageVersionSchema = z
@@ -65,7 +75,11 @@ const npmPackageVersionSchema = z
   .trim()
   .min(1)
   .max(32)
-  .regex(/^[0-9A-Za-z.^~-]{1,32}$/, "Versi paket npm tidak valid.");
+  .regex(/^[0-9A-Za-z.^~-]{1,32}$/, "Versi paket npm tidak valid.")
+  .refine(
+    (v) => !v.includes("..") && !/^(\*|latest)$/i.test(v),
+    "Gunakan versi paket npm spesifik (bukan latest atau *).",
+  );
 
 export const designSandboxDepsSchema = z
   .record(npmPackageNameSchema, npmPackageVersionSchema)
@@ -479,7 +493,10 @@ export const reopenDesignSchema = z
     page_keys: z
       .array(kebabKeySchema)
       .min(1, "Pilih minimal satu halaman untuk direvisi.")
-      .max(50, "Maksimal 50 halaman dalam satu permintaan revisi.")
+      .max(
+        MAX_DESIGN_PAGES_BOTH,
+        `Maksimal ${MAX_DESIGN_PAGES_BOTH} halaman dalam satu permintaan revisi.`,
+      )
       .optional(),
     note: z
       .string()

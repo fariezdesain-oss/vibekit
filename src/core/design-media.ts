@@ -349,9 +349,14 @@ export function buildMediaAssetDataUriMap(
   assets: ReadonlyArray<
     Pick<DesignMediaAssetRecord, "slug" | "mimeType" | "dataBase64">
   >,
+  options?: { includeModels?: boolean },
 ): Record<string, string> {
+  const includeModels = options?.includeModels ?? true;
   const map = Object.create(null) as Record<string, string>;
   for (const asset of assets) {
+    if (!includeModels && isDesignMediaModelMimeType(asset.mimeType)) {
+      continue;
+    }
     if (asset.slug && asset.dataBase64) {
       map[asset.slug] = `data:${asset.mimeType};base64,${asset.dataBase64}`;
     }
@@ -365,7 +370,7 @@ export function resolveVkAssetUrisInHtml(
 ): string {
   if (!html || !mediaAssetsMap) return html;
   return html.replace(
-    /vk-asset:\/\/([a-z0-9]+(?:-[a-z0-9]+)*)/gi,
+    /vk-asset:\/\/([a-z0-9]+(?:-[a-z0-9]+)*)(?:\.(?:glb|png|jpe?g|webp))?/gi,
     (full, slug: string) => {
       const key = slug.toLowerCase();
       return Object.hasOwn(mediaAssetsMap, key) ? mediaAssetsMap[key]! : full;

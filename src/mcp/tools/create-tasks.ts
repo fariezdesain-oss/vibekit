@@ -82,11 +82,18 @@ export const createTasksTool: McpToolDefinition<typeof createTasksSchema> = {
           fix: "Periksa project_id melalui list_projects.",
         });
       }
+      if (saved.code === "FORBIDDEN_STAGE") {
+        return formatMcpError({
+          code: "FORBIDDEN_STAGE",
+          problem: saved.errors.join(" "),
+          fix: "Pastikan PRD sudah lengkap dan disetujui user sebelum memanggil create_tasks.",
+        });
+      }
       if (saved.code === "CONFLICT" || saved.code === "QUOTA_EXCEEDED") {
         return formatMcpError({
           code: "CONFLICT",
           problem: saved.errors.join(" "),
-          fix: "Gunakan mode 'append' dengan key task baru, atau selesaikan/kurangi task agar tidak melebihi 500 task.",
+          fix: `Gunakan mode 'append' dengan key task baru, atau selesaikan/kurangi task agar tidak melebihi ${1_000} task.`,
         });
       }
       return formatMcpError({

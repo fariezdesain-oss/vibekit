@@ -3,6 +3,7 @@ import { kebabKeySchema } from "./design";
 import { featurePrioritySchema, MAX_PROJECT_PHASES } from "./structure";
 
 export const TASK_KEY_REGEX = /^T-\d{3,4}$/;
+export const MAX_TASKS_PER_PROJECT = 1_000;
 export const SYSTEM_FOUNDATION_FEATURE_KEY = "_foundation" as const;
 export const SYSTEM_FOUNDATION_FEATURE_LABEL = "Fondasi & Setup" as const;
 export const TASK_DESCRIPTION_MAX_LENGTH = 4_000;
@@ -84,11 +85,18 @@ export const createTasksSchema = z.object({
 export const listTasksSchema = z.object({
   project_id: z.string().uuid("project_id harus berupa UUID yang valid."),
   status: taskStatusSchema.optional(),
+  phase: z.number().int().min(1).max(MAX_PROJECT_PHASES).optional(),
+  feature_key: z.string().trim().min(1).max(60).optional(),
+  limit: z.number().int().min(1).max(200).optional(),
+  offset: z.number().int().min(0).optional(),
 });
 
 export const completeTaskSchema = z.object({
   project_id: z.string().uuid("project_id harus berupa UUID yang valid."),
-  task_key: z.string().trim().regex(TASK_KEY_REGEX, "Format task_key harus T-001."),
+  task_key: z
+    .string()
+    .trim()
+    .regex(TASK_KEY_REGEX, "Format task_key harus T-001 sampai T-9999."),
   summary: z
     .string()
     .trim()
@@ -103,7 +111,10 @@ export const completeTaskSchema = z.object({
 
 export const failTaskSchema = z.object({
   project_id: z.string().uuid("project_id harus berupa UUID yang valid."),
-  task_key: z.string().trim().regex(TASK_KEY_REGEX, "Format task_key harus T-001."),
+  task_key: z
+    .string()
+    .trim()
+    .regex(TASK_KEY_REGEX, "Format task_key harus T-001 sampai T-9999."),
   reason: z
     .string()
     .trim()
@@ -140,7 +151,10 @@ export const dashboardUpdateTaskSchema = z
   );
 
 export const dashboardBulkDeleteTasksSchema = z.object({
-  keys: z.array(z.string().trim().regex(TASK_KEY_REGEX)).min(1).max(100),
+  keys: z
+    .array(z.string().trim().regex(TASK_KEY_REGEX))
+    .min(1)
+    .max(MAX_TASKS_PER_PROJECT),
 });
 
 export const dashboardBulkTasksSchema = dashboardBulkDeleteTasksSchema.extend({

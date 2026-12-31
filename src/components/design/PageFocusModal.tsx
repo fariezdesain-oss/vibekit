@@ -636,11 +636,14 @@ export function PageFocusModal({
                   );
                 })()}
                 {splitDesktopMobile && platform !== "mobile" ? (
+                  (() => {
+                    const desktopDims = DEVICE_DIMENSIONS.desktop;
+                    return (
                   <div className="mx-auto flex min-w-max items-start justify-center gap-4">
                     <div className="overflow-hidden rounded-[12px] border border-border bg-surface shadow">
                       <div className="flex items-center justify-between border-b border-border bg-surface-elevated px-3 py-1 text-[10px] font-mono text-foreground">
                         <span>Desktop</span>
-                        <span>{dims.width}px</span>
+                        <span>{desktopDims.width}px</span>
                       </div>
                       {versionQuery.data?.sandboxError && (
                         <div
@@ -657,8 +660,8 @@ export function PageFocusModal({
                         <div
                           className="flex items-center justify-center p-4 text-center text-xs text-muted"
                           style={{
-                            width: `${dims.width}px`,
-                            height: `${dims.height}px`,
+                            width: `${desktopDims.width}px`,
+                            height: `${desktopDims.height}px`,
                             maxWidth: "100%",
                           }}
                         >
@@ -670,8 +673,8 @@ export function PageFocusModal({
                           title={`Mode fokus ${page.title}`}
                           sandbox="allow-scripts"
                           srcDoc={enhancedRenderedHtml ?? activeRenderedHtml}
-                          width={dims.width}
-                          height={dims.height}
+                          width={desktopDims.width}
+                          height={desktopDims.height}
                           onLoad={() => {
                             focusIframeRef.current?.contentWindow?.postMessage(
                               {
@@ -684,8 +687,8 @@ export function PageFocusModal({
                             );
                           }}
                           style={{
-                            width: `${dims.width}px`,
-                            height: `${dims.height}px`,
+                            width: `${desktopDims.width}px`,
+                            height: `${desktopDims.height}px`,
                             border: 0,
                           }}
                         />
@@ -705,7 +708,7 @@ export function PageFocusModal({
                           className="flex items-center justify-center p-4 text-center text-xs text-muted"
                           style={{
                             width: "390px",
-                            height: `${Math.min(dims.height, 844)}px`,
+                            height: `${Math.min(desktopDims.height, 844)}px`,
                           }}
                         >
                           Menyiapkan pratinjau mobile...
@@ -717,7 +720,7 @@ export function PageFocusModal({
                           sandbox="allow-scripts"
                           srcDoc={enhancedRenderedHtml ?? activeRenderedHtml}
                           width={390}
-                          height={Math.min(dims.height, 844)}
+                          height={Math.min(desktopDims.height, 844)}
                           onLoad={() => {
                             mobileFocusIframeRef.current?.contentWindow?.postMessage(
                               {
@@ -731,13 +734,15 @@ export function PageFocusModal({
                           }}
                           style={{
                             width: "390px",
-                            height: `${Math.min(dims.height, 844)}px`,
+                            height: `${Math.min(desktopDims.height, 844)}px`,
                             border: 0,
                           }}
                         />
                       )}
                     </div>
                   </div>
+                    );
+                  })()
                 ) : (
                   <div className="mx-auto w-fit max-w-full overflow-auto rounded-[12px] border border-border bg-surface shadow">
                     {versionQuery.data?.sandboxError && (

@@ -94,7 +94,7 @@ export function compareKanbanTaskOrder(
   if (a.position !== b.position) {
     return a.position - b.position;
   }
-  return a.key.localeCompare(b.key);
+  return a.key.localeCompare(b.key, undefined, { numeric: true });
 }
 
 export function compareTaskOrder(a: TaskCandidate, b: TaskCandidate): number {

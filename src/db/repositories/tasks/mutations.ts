@@ -207,10 +207,10 @@ export async function createManualTaskTx(params: {
         const num = Number.parseInt(row.key.replace(/^T-/, ""), 10);
         if (!Number.isNaN(num)) maxNum = Math.max(maxNum, num);
       }
-      if (maxNum < 999) {
+      if (maxNum < 9999) {
         nextKey = `T-${String(maxNum + 1).padStart(3, "0")}`;
       } else {
-        for (let n = 1; n <= 999; n += 1) {
+        for (let n = 1; n <= 9999; n += 1) {
           const candidate = `T-${String(n).padStart(3, "0")}`;
           if (!existingKeys.has(candidate)) {
             nextKey = candidate;

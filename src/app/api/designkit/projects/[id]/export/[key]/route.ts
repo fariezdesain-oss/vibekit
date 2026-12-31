@@ -62,7 +62,9 @@ export async function GET(
     getProjectStructure(session.user.id, id),
     listDesignMediaAssetsForProject(session.user.id, id),
   ]);
-  const mediaAssetMap = buildMediaAssetDataUriMap(mediaAssets);
+  const mediaAssetMap = buildMediaAssetDataUriMap(mediaAssets, {
+    includeModels: false,
+  });
 
   if (!summary || !summary.design || !pageData) {
     return apiError("NOT_FOUND", "Halaman desain tidak ditemukan.", 404);

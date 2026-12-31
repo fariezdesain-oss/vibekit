@@ -109,7 +109,7 @@ export function renderStandalonePageHtml(params: {
   }).html;
 }
 
-const MAX_EXPORT_ZIP_UNCOMPRESSED_BYTES = 64 * 1024 * 1024;
+const MAX_EXPORT_ZIP_UNCOMPRESSED_BYTES = 128 * 1024 * 1024;
 
 export interface BuildDesignExportZipParams {
   projectTitle: string;
@@ -283,7 +283,9 @@ function buildDesignExportZipFiles(
       }).html;
 
   const mediaRecords = params.mediaAssets ?? [];
-  const mediaDataUriMap = buildMediaAssetDataUriMap(mediaRecords);
+  const mediaDataUriMap = buildMediaAssetDataUriMap(mediaRecords, {
+    includeModels: false,
+  });
   const mediaRelativeUrlMap: Record<string, string> = {};
   for (const asset of mediaRecords) {
     mediaRelativeUrlMap[asset.slug] = `../assets/${asset.slug}.${mimeTypeToExtension(asset.mimeType)}`;

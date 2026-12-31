@@ -2,7 +2,6 @@ import { assertAllowedDesignStage } from "@/core/design-state";
 import { saveDesignPageTx } from "@/db/repositories/design-pages-repo";
 import { getDesignProjectSummaryForUser } from "@/db/repositories/design-projects-repo";
 import { auditPrototypeAndCrudLinks } from "@/design/prototype-audit";
-import { sanitizeDesignHtml } from "@/design/sanitize";
 import { saveDesignPageSchema } from "@/lib/schemas/design";
 import { formatMcpError, formatMcpSuccess } from "@/mcp/format";
 import type { McpToolDefinition } from "@/mcp/types";
@@ -116,9 +115,8 @@ export const saveDesignPageTool: McpToolDefinition<
     }
 
     const warnCount = saved.lint.warnings.length;
-    const sanitizedForAudit = sanitizeDesignHtml(input.html);
     const prototypeAudit = auditPrototypeAndCrudLinks(
-      sanitizedForAudit.html,
+      saved.page.html ?? "",
       summary.pages,
     );
     const nextSteps: string[] = [];

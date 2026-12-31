@@ -223,8 +223,11 @@ export const getTaskDesignTool: McpToolDefinition<typeof getTaskDesignSchema> =
               },
               language: summary.project.language,
             });
+            const isTargetPage = Boolean(targetPage && p.key === targetPage.key);
             const pagePatternCss =
-              include.has("motion") && pPat.source === "page"
+              include.has("motion") &&
+              pPat.source === "page" &&
+              (!targetPage || isTargetPage)
                 ? buildDesignPatternCssForPage({
                     uiStyle: uiStyleSelection,
                     tokensOverride: summary.design!.tokensOverride,

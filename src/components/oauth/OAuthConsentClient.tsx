@@ -2,7 +2,6 @@
 
 import { CheckCircle2, KeyRound, ShieldCheck, XCircle } from "lucide-react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState, useSyncExternalStore, type FormEvent } from "react";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
@@ -61,7 +60,6 @@ export function OAuthConsentClient({
   resource,
   scopes,
 }: OAuthConsentClientProps) {
-  const router = useRouter();
   const currentAuthorizePath = useSyncExternalStore(
     () => () => {},
     () => `${window.location.pathname}${window.location.search}`,
@@ -92,6 +90,7 @@ export function OAuthConsentClient({
     }
 
     setLoading(true);
+    let reloading = false;
     try {
       const res = await authClient.signIn.email({
         email: parsed.data.email,
@@ -101,11 +100,19 @@ export function OAuthConsentClient({
         setError(res.error.message ?? "Email atau kata sandi salah.");
         return;
       }
-      router.refresh();
+      reloading = true;
+      if (navTimerRef.current) clearTimeout(navTimerRef.current);
+      navTimerRef.current = setTimeout(() => {
+        navTimerRef.current = null;
+        setLoading(false);
+      }, 10_000);
+      window.location.reload();
     } catch {
       setError("Gagal terhubung ke server.");
     } finally {
-      setLoading(false);
+      if (!reloading) {
+        setLoading(false);
+      }
     }
   }
 

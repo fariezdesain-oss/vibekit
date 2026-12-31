@@ -181,16 +181,29 @@ export async function readVibeKitResource(
   if (!tasksData) {
     throw new McpResourceUserError("Project tidak ditemukan.");
   }
+  const isLargeTaskList = tasksData.tasks.length > 200;
+  const serializedTasks = isLargeTaskList
+    ? tasksData.tasks.map((t) => ({
+        key: t.key,
+        title: t.title,
+        featureKey: t.featureKey,
+        phase: t.phase,
+        priority: t.priority,
+        status: t.status,
+        dependsOn: t.dependsOn,
+        designPageKey: t.designPageKey,
+        description:
+          t.description.length > 500
+            ? `${t.description.slice(0, 500)}...`
+            : t.description,
+      }))
+    : tasksData.tasks;
   return {
     contents: [
       {
         uri,
         mimeType: "application/json",
-        text: JSON.stringify(
-          { counts: tasksData.counts, tasks: tasksData.tasks },
-          null,
-          2,
-        ),
+        text: JSON.stringify({ counts: tasksData.counts, tasks: serializedTasks }),
       },
     ],
   };

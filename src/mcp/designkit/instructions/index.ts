@@ -110,7 +110,7 @@ export function getPlanDesignNextSteps(language?: string): string[] {
     return [
       "Read the PRD (user_flow, core_features, requirements, database_schema, architecture) and feature structure. Define pages/screens for the main user flows and match form fields/tables/statuses to database_schema.",
       "One page = one clear purpose. Every Phase 1 feature MUST be covered by at least one page.",
-      'Limits: Web 1-30 pages, Mobile 1-25 screens, Both (Web + Mobile) 1-50 total (max 30 Web + 25 Mobile; specify platform: "web" | "mobile" per page on "both"). For large plans, save core pages via save_design_plan and append additional waves via add_design_pages (1-20/call).',
+      'Limits: Web 1-60 pages, Mobile 1-40 screens, Both (Web + Mobile) 1-80 total (max 60 Web + 40 Mobile; specify platform: "web" | "mobile" per page on "both"). For large plans, save core pages via save_design_plan and append additional waves via add_design_pages (1-20/call).',
       "For Figma-grade cross-page consistency (Custom Mode & Preset Styles): optionally include typography (display/body/mono from curated_fonts) and shared_css (project Master Component CSS for navbar/sidebar/cards/buttons/tables), plus custom_palette when extracting colors in Custom Mode.",
       "Call save_design_plan. DO NOT draft pages before the user approves the plan.",
     ];
@@ -118,7 +118,7 @@ export function getPlanDesignNextSteps(language?: string): string[] {
   return [
     "Baca PRD (user_flow, core_features, requirements, database_schema, architecture) dan struktur fitur. Tentukan halaman/layar yang membentuk alur utama pengguna serta sesuaikan field form/tabel/status dengan database_schema.",
     "Satu halaman = satu tujuan jelas. Semua fitur Fase 1 WAJIB tercakup minimal satu halaman.",
-    'Batas kapasitas: Web 1-30 halaman, Mobile 1-25 layar, Both (Web + Mobile) 1-50 total (maks 30 Web + 25 Mobile; cantumkan platform: "web" | "mobile" per halaman pada mode both). Untuk puluhan halaman, simpan halaman inti dulu lewat save_design_plan lalu tambahkan gelombang lanjutan via add_design_pages (1-20/panggilan).',
+    'Batas kapasitas: Web 1-60 halaman, Mobile 1-40 layar, Both (Web + Mobile) 1-80 total (maks 60 Web + 40 Mobile; cantumkan platform: "web" | "mobile" per halaman pada mode both). Untuk puluhan halaman, simpan halaman inti dulu lewat save_design_plan lalu tambahkan gelombang lanjutan via add_design_pages (1-20/panggilan).',
     "Agar konsistensi lintas layer menyamai Master Components Figma (Mode Bebas maupun 6 Gaya Preset): opsional sertakan typography (display/body/mono dari curated_fonts) dan shared_css (CSS komponen bersama proyek: navbar/sidebar/kartu/tombol/tabel), serta custom_palette jika mengekstrak palet referensi di Mode Bebas.",
     "Panggil save_design_plan. Jangan membuat halaman sebelum user menyetujui rencana.",
   ];
@@ -242,12 +242,12 @@ export function buildUncoveredLaterPhaseStep(
   const isDone = options?.designStatus === "done";
   if (language === "en") {
     return isDone
-      ? `Note: ${uncoveredLaterPhase.length} Phase 2-4 structure feature(s) do not have DesignKit pages yet (${labelList}). Confirm with the user whether to defer them, or ask them to click "Lanjutkan revisi" first so status returns to "building" before calling add_design_pages.`
-      : `Note: ${uncoveredLaterPhase.length} Phase 2-4 structure feature(s) do not have DesignKit pages yet (${labelList}). Confirm with the user whether to defer them or add pages now via add_design_pages.`;
+      ? `Note: ${uncoveredLaterPhase.length} Phase 2-6 structure feature(s) do not have DesignKit pages yet (${labelList}). Confirm with the user whether to defer them, or ask them to click "Lanjutkan revisi" first so status returns to "building" before calling add_design_pages.`
+      : `Note: ${uncoveredLaterPhase.length} Phase 2-6 structure feature(s) do not have DesignKit pages yet (${labelList}). Confirm with the user whether to defer them or add pages now via add_design_pages.`;
   }
   return isDone
-    ? `Catatan: ${uncoveredLaterPhase.length} fitur Fase 2-4 di Struktur belum punya halaman DesignKit (${labelList}). Konfirmasi ke user apakah ditunda, atau minta user menekan "Lanjutkan revisi" dulu agar status kembali "building" sebelum menambah halaman via add_design_pages.`
-    : `Catatan: ${uncoveredLaterPhase.length} fitur Fase 2-4 di Struktur belum punya halaman DesignKit (${labelList}). Konfirmasi ke user apakah ditunda atau perlu ditambahkan lewat add_design_pages.`;
+    ? `Catatan: ${uncoveredLaterPhase.length} fitur Fase 2-6 di Struktur belum punya halaman DesignKit (${labelList}). Konfirmasi ke user apakah ditunda, atau minta user menekan "Lanjutkan revisi" dulu agar status kembali "building" sebelum menambah halaman via add_design_pages.`
+    : `Catatan: ${uncoveredLaterPhase.length} fitur Fase 2-6 di Struktur belum punya halaman DesignKit (${labelList}). Konfirmasi ke user apakah ditunda atau perlu ditambahkan lewat add_design_pages.`;
 }
 
 export function buildDesignSyncStep(params: {

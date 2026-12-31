@@ -578,10 +578,13 @@ export function getFrameInspectorScript(): string {
     } else if (ev.data.type === 'vk-highlight-targets' && Array.isArray(ev.data.vk_ids)) {
       paintSelectedTargets(ev.data.vk_ids);
     } else if (ev.data.type === 'vk-pan-reset') {
+      var wasPanActive = panActive;
       panCandidate = null;
       touchPanCandidate = null;
       panActive = false;
-      suppressNextClick = false;
+      if (suppressClickResetTimer === null || wasPanActive) {
+        suppressNextClick = false;
+      }
       document.body.style.cursor = commentMode ? 'crosshair' : '';
     } else if (ev.data.type === 'vk-preview-pattern') {
       if (!patternStyleEl) {
@@ -831,7 +834,17 @@ export function getFrameInspectorScript(): string {
           suppressClickResetTimer = null;
           suppressNextClick = false;
         }, typeof resetDelayMs === 'number' ? resetDelayMs : 0);
+      } else {
+        if (suppressClickResetTimer !== null) {
+          clearTimeout(suppressClickResetTimer);
+          suppressClickResetTimer = null;
+        }
+        suppressNextClick = false;
       }
+    } else if (!shouldResetSuppress && suppressClickResetTimer !== null) {
+      clearTimeout(suppressClickResetTimer);
+      suppressClickResetTimer = null;
+      suppressNextClick = false;
     }
     panCandidate = null;
     touchPanCandidate = null;
@@ -898,9 +911,13 @@ export function getFrameInspectorScript(): string {
     }
 
     if (!commentMode) {
-      if (prototypeMode) {
+      if (prototypeMode && !isOpenSandboxFrame()) {
         var protoTrigger = resolveInteractiveTrigger(ev.target);
-        if (protoTrigger && !(protoTrigger.classList && protoTrigger.classList.contains('vk-modal-backdrop'))) {
+        if (
+          protoTrigger &&
+          !isPluginInteractiveControl(protoTrigger) &&
+          !(protoTrigger.classList && protoTrigger.classList.contains('vk-modal-backdrop'))
+        ) {
           setOutlineTheme('prototype');
           var protoTarget = readTriggerTarget(protoTrigger);
           var protoLabel = protoTarget
@@ -961,6 +978,10 @@ export function getFrameInspectorScript(): string {
         var protoTouch = ev.touches[0];
         if (!protoTouch) return;
         panActive = false;
+        if (suppressClickResetTimer !== null) {
+          clearTimeout(suppressClickResetTimer);
+          suppressClickResetTimer = null;
+        }
         suppressNextClick = false;
         touchPanCandidate = {
           startX: protoTouch.clientX || 0,
@@ -977,6 +998,11 @@ export function getFrameInspectorScript(): string {
     }
     clearLongPressTimer();
     longPressTriggered = false;
+    if (suppressClickResetTimer !== null) {
+      clearTimeout(suppressClickResetTimer);
+      suppressClickResetTimer = null;
+    }
+    suppressNextClick = false;
     var touch = ev.touches[0];
     if (!touch) return;
     var startX = touch.clientX || 0;
@@ -989,13 +1015,6 @@ export function getFrameInspectorScript(): string {
       longPressOrigin = null;
       longPressTriggered = true;
       suppressNextClick = true;
-      if (suppressClickResetTimer !== null) {
-        clearTimeout(suppressClickResetTimer);
-      }
-      suppressClickResetTimer = setTimeout(function() {
-        suppressClickResetTimer = null;
-        suppressNextClick = false;
-      }, 500);
       var targetEl = resolveAreaTarget(originTarget);
       if (targetEl) {
         try {
@@ -1075,6 +1094,13 @@ export function getFrameInspectorScript(): string {
       ev.preventDefault();
       ev.stopPropagation();
       longPressTriggered = false;
+      if (suppressClickResetTimer !== null) {
+        clearTimeout(suppressClickResetTimer);
+      }
+      suppressClickResetTimer = setTimeout(function() {
+        suppressClickResetTimer = null;
+        suppressNextClick = false;
+      }, 350);
     }
     if (panActive) {
       ev.preventDefault();
@@ -1131,6 +1157,7 @@ export function getFrameInspectorScript(): string {
   }, true);
 
   document.addEventListener('auxclick', function(ev) {
+    if (!commentMode && isOpenSandboxFrame()) return;
     var trigger = resolveInteractiveTrigger(ev.target);
     if (trigger) {
       ev.preventDefault();

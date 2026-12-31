@@ -91,7 +91,7 @@ export function SessionExpiredModal({
     setCheckError(null);
     try {
       const res = await fetchWithTimeout(
-        "/api/auth/get-session",
+        "/api/auth/get-session?disableCookieCache=true",
         { cache: "no-store" },
         10_000,
       );

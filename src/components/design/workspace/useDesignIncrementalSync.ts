@@ -78,6 +78,9 @@ export function useDesignIncrementalSync(params: {
   const [loadingFrameKeys, setLoadingFrameKeys] = useState<Set<string>>(
     () => new Set(),
   );
+  const [failedFrameKeys, setFailedFrameKeys] = useState<Set<string>>(
+    () => new Set(),
+  );
   const syncAbortRef = useRef<AbortController | null>(null);
   const inFlightFrameFetchesRef = useRef<Set<string>>(new Set());
   const loadedFrameKeysRef = useRef<Set<string>>(
@@ -91,6 +94,7 @@ export function useDesignIncrementalSync(params: {
   if (renderedFrames !== prevFramesProp) {
     setPrevFramesProp(renderedFrames);
     setLocalRenderedFrames(renderedFrames);
+    setFailedFrameKeys(new Set());
   }
 
   useEffect(() => {
@@ -115,12 +119,27 @@ export function useDesignIncrementalSync(params: {
       }
 
       inFlightFrameFetchesRef.current.add(pageKey);
+      setFailedFrameKeys((prev) => {
+        if (!prev.has(pageKey)) return prev;
+        const next = new Set(prev);
+        next.delete(pageKey);
+        return next;
+      });
       setLoadingFrameKeys((prev) => {
         if (prev.has(pageKey)) return prev;
         const next = new Set(prev);
         next.add(pageKey);
         return next;
       });
+
+      const markFailed = () => {
+        setFailedFrameKeys((prev) => {
+          if (prev.has(pageKey)) return prev;
+          const next = new Set(prev);
+          next.add(pageKey);
+          return next;
+        });
+      };
 
       try {
         const res = await fetchWithTimeout(
@@ -130,9 +149,11 @@ export function useDesignIncrementalSync(params: {
         );
         if (res.status === 401) {
           notifySessionExpired();
+          markFailed();
           return;
         }
         if (!res.ok) {
+          markFailed();
           return;
         }
         const json = await readJsonSafe<{ renderedHtml?: string | null }>(res);
@@ -142,9 +163,11 @@ export function useDesignIncrementalSync(params: {
             ...prev,
             [pageKey]: json.renderedHtml!,
           }));
+        } else {
+          markFailed();
         }
       } catch {
-        // Ignore transient lazy-fetch failures; frame can retry on next viewport entry.
+        markFailed();
       } finally {
         inFlightFrameFetchesRef.current.delete(pageKey);
         setLoadingFrameKeys((prev) => {
@@ -510,6 +533,7 @@ export function useDesignIncrementalSync(params: {
     localPages,
     localRenderedFrames,
     loadingFrameKeys,
+    failedFrameKeys,
     ensureFrameLoaded,
     openCommentCount,
     isDisconnected,

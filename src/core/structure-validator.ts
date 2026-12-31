@@ -38,7 +38,8 @@ export function slugifyFeatureKey(text: string): string {
     .toLowerCase()
     .replace(/[^a-z0-9]+/g, "-")
     .replace(/^-+|-+$/g, "")
-    .slice(0, 60);
+    .slice(0, 60)
+    .replace(/-+$/g, "");
 }
 
 export function generateUniqueKey(

@@ -59,6 +59,13 @@ export const getNextTaskTool: McpToolDefinition<typeof projectIdInputSchema> = {
 
     const claimed = await claimNextTaskTx(ctx.auth.userId, project.id);
     if (!claimed.ok) {
+      if (claimed.code === "FORBIDDEN_STAGE") {
+        return formatMcpError({
+          code: "FORBIDDEN_STAGE",
+          problem: "Tahap project saat ini belum mengizinkan pengambilan task.",
+          fix: "Pastikan PRD dan eksekusi task sudah disetujui user terlebih dahulu.",
+        });
+      }
       return formatMcpError({
         code: "NOT_FOUND",
         problem: `Project "${input.project_id}" tidak ditemukan.`,
@@ -121,6 +128,7 @@ export const getNextTaskTool: McpToolDefinition<typeof projectIdInputSchema> = {
           motionPackages: d.motion_stack.packages,
           pageKey: d.page.key,
           htmlOmitted: d.page.html_omitted,
+          sandboxCodeOmitted: d.page.sandbox_code_omitted,
           surfaceMode: d.page.surface_mode,
           referenceCount: d.reference_count,
           kitCssResourceUri: d.kit_css_resource_uri,

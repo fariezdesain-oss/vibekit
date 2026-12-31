@@ -80,6 +80,7 @@ function mapAttachmentRowToRecord(row: {
 }
 
 export const MAX_OPEN_COMMENTS_PER_PAGE = 50;
+const MAX_OPEN_COMMENTS_PER_PROJECT = 4_000; // 80 max pages * 50 open comments/page
 
 export async function listDesignCommentsForProject(params: {
   userId: string;
@@ -136,11 +137,11 @@ export async function listDesignCommentsForProject(params: {
 
   const rawRows =
     params.status === "open"
-      ? await queryComments("open", 600)
+      ? await queryComments("open", MAX_OPEN_COMMENTS_PER_PROJECT)
       : params.status === "resolved"
         ? await queryComments("resolved", safeResolvedLimit)
         : await Promise.all([
-            queryComments("open", 600),
+            queryComments("open", MAX_OPEN_COMMENTS_PER_PROJECT),
             queryComments("resolved", safeResolvedLimit),
           ]).then(([openRows, resolvedRows]) => [...openRows, ...resolvedRows]);
 

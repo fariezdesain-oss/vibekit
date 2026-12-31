@@ -160,6 +160,27 @@ export function validateSingleAdditionalDesignPage(
     }>;
   },
 ): DesignPlanValidationResult {
+  if (ctx.platform === "both" && !ctx.existingPages) {
+    const maxTotal = getMaxDesignPagesForPlatform(ctx.platform);
+    const nextTotal = ctx.existingKeys.size + 1;
+    if (ctx.existingKeys.has(page.key)) {
+      return {
+        valid: false,
+        errors: [`pages[0].key: key "${page.key}" sudah ada pada rencana desain.`],
+      };
+    }
+    const baseErrors = validatePageEntriesCommon([page], {
+      platform: ctx.platform,
+      validFeatureKeys: ctx.validFeatureKeys,
+      prefixLabel: "pages",
+    });
+    if (nextTotal > maxTotal) {
+      baseErrors.push(
+        `Total halaman untuk platform ${ctx.platform} melebihi batas maksimal ${maxTotal} halaman (akan menjadi: ${nextTotal}).`,
+      );
+    }
+    return baseErrors.length > 0 ? { valid: false, errors: baseErrors } : { valid: true };
+  }
   const existingPages =
     ctx.existingPages ??
     [...ctx.existingKeys].map((key) => ({
@@ -184,7 +205,7 @@ export function validateDesignPlan(
   const errors: string[] = [];
   const maxPages = getMaxDesignPagesForPlatform(ctx.platform);
 
-  if (pages.length < MIN_DESIGN_PAGES || pages.length > maxPages) {
+  if (pages.length < MIN_DESIGN_PAGES) {
     errors.push(
       `Jumlah halaman untuk platform ${ctx.platform} harus antara ${MIN_DESIGN_PAGES} dan ${maxPages} (diterima: ${pages.length}).`,
     );

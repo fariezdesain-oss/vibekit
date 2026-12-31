@@ -1,7 +1,6 @@
 "use client";
 
 import Link from "next/link";
-import { useRouter } from "next/navigation";
 import { useEffect, useState, type FormEvent } from "react";
 import {
   AuthSubmitButton,
@@ -16,7 +15,6 @@ import { startNavigation } from "@/lib/navigation-progress";
 import { registerSchema } from "@/lib/schemas/auth";
 
 export function RegisterForm({ nextUrl = "/app" }: { nextUrl?: string }) {
-  const router = useRouter();
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -66,7 +64,7 @@ export function RegisterForm({ nextUrl = "/app" }: { nextUrl?: string }) {
       navigating = true;
       setPhase("redirecting");
       startNavigation(safeNext);
-      router.push(safeNext);
+      window.location.replace(safeNext);
     } catch {
       setError("Gagal terhubung ke server. Coba lagi sesaat.");
     } finally {

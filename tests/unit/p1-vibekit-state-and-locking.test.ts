@@ -281,7 +281,7 @@ describe("P1-6 / P1-7 / P1-8: VibeKit row locks, gate prerequisites, PRD stage t
     expect(projectPatches[0]).toMatchObject({ stage: "prd" });
   });
 
-  it("createManualTaskTx validates feature_key and design_page_key, persists designVersion, avoids T-1000, and advances stage", async () => {
+  it("createManualTaskTx validates feature_key and design_page_key, persists designVersion, supports T-1000, and advances stage", async () => {
     const insertedTaskValues: Array<Record<string, unknown>> = [];
     const projectUpdates: Array<Record<string, unknown>> = [];
 
@@ -399,7 +399,7 @@ describe("P1-6 / P1-7 / P1-8: VibeKit row locks, gate prerequisites, PRD stage t
     });
 
     expect(created.ok).toBe(true);
-    expect(insertedTaskValues[0]?.key).toMatch(/^T-\d{3}$/);
+    expect(insertedTaskValues[0]?.key).toMatch(/^T-\d{3,4}$/);
     expect(insertedTaskValues[0]).toMatchObject({
       designPageKey: "layar-kasir",
       designVersion: 3,

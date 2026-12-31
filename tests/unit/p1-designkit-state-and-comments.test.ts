@@ -985,7 +985,7 @@ describe("P1-11 / P1-12: DesignKit state transitions, row locking, and comment l
     });
     expect(approveNoDesign).toMatchObject({ ok: false, code: "NOT_FOUND" });
 
-    // listDesignCommentsForProject queries open & resolved separately with 600 open limit
+    // listDesignCommentsForProject queries open & resolved separately with 4000 open limit
     const recordedLimits: number[] = [];
     mockSelect.mockImplementation(() => ({
       from: (table: unknown) => {
@@ -1003,7 +1003,7 @@ describe("P1-11 / P1-12: DesignKit state transitions, row locking, and comment l
               orderBy: () => ({
                 limit: async (limitVal: number) => {
                   recordedLimits.push(limitVal);
-                  return limitVal === 600
+                  return limitVal === 4000
                     ? Array.from({ length: 120 }, (_, i) => ({
                         id: `open-${i}`,
                         status: "open",
@@ -1021,7 +1021,7 @@ describe("P1-11 / P1-12: DesignKit state transitions, row locking, and comment l
       userId: "u-1",
       projectId: "proj-1",
     });
-    expect(recordedLimits).toEqual([600, 100]);
+    expect(recordedLimits).toEqual([4000, 100]);
     expect(listed).toHaveLength(121);
   });
 });

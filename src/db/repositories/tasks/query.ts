@@ -66,6 +66,7 @@ export async function listTasksForProject(
       asc(tasks.phase),
       sql`CASE ${tasks.priority} WHEN 'high' THEN 3 WHEN 'medium' THEN 2 ELSE 1 END DESC`,
       asc(tasks.position),
+      sql`length(${tasks.key}) asc`,
       asc(tasks.key),
     );
 

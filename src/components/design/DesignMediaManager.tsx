@@ -95,6 +95,7 @@ export function DesignMediaManager({
     if (!files || files.length === 0) return;
     setError(null);
     setUploading(true);
+    let hadError = false;
     try {
       for (const file of Array.from(files)) {
         const formData = new FormData();
@@ -114,6 +115,7 @@ export function DesignMediaManager({
           DEFAULT_MUTATION_TIMEOUT_MS,
         );
         if (!res.ok) {
+          hadError = true;
           setError(
             res.status === 401
               ? "Sesi login Anda telah berakhir. Silakan masuk kembali."
@@ -123,13 +125,16 @@ export function DesignMediaManager({
         }
         const json = await readJsonSafe<{ asset?: DesignMediaAssetMeta }>(res);
         if (!json?.asset) {
+          hadError = true;
           setError(`Respons unggahan ${file.name} tidak valid.`);
           break;
         }
         setAssets((prev) => [...prev, json.asset!]);
       }
-      setSlugInput("");
-      setAltInput("");
+      if (!hadError) {
+        setSlugInput("");
+        setAltInput("");
+      }
     } catch (err) {
       setError(
         err instanceof AppFetchError && err.kind === "timeout"

@@ -51,7 +51,7 @@ export async function PUT(
     return apiError("VALIDATION_FAILED", "ID project tidak valid.", 400);
   }
 
-  const bodyResult = await parseJsonBody(request);
+  const bodyResult = await parseJsonBody(request, 524_288);
   if (!bodyResult.ok) {
     return bodyResult.response;
   }

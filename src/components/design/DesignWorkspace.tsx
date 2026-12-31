@@ -265,6 +265,7 @@ export function DesignWorkspace({
 
   const handleSetPlatformFilterAll = useCallback(() => {
     setPlatformFilter("all");
+    setStatusFilter("all");
   }, []);
 
   const handleEscape = useCallback(() => {
@@ -810,6 +811,7 @@ export function DesignWorkspace({
             visiblePages={visiblePages}
             localRenderedFrames={sync.localRenderedFrames}
             loadingFrameKeys={sync.loadingFrameKeys}
+            failedFrameKeys={sync.failedFrameKeys}
             onRequestFrameHtml={sync.ensureFrameLoaded}
             statusFilter={statusFilter}
             onStatusFilterChange={setStatusFilter}

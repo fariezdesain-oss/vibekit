@@ -2,7 +2,6 @@
 
 import { AlertTriangle } from "lucide-react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
 import { useEffect, useState, type FormEvent } from "react";
 import {
   AuthSubmitButton,
@@ -23,7 +22,6 @@ export function LoginForm({
   nextUrl: string;
   reason?: string;
 }) {
-  const router = useRouter();
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [error, setError] = useState<string | null>(null);
@@ -72,7 +70,7 @@ export function LoginForm({
       setPhase("redirecting");
       const safeNext = sanitizePostLoginRedirect(nextUrl);
       startNavigation(safeNext);
-      router.push(safeNext);
+      window.location.replace(safeNext);
     } catch {
       setError("Gagal terhubung ke server. Coba lagi sesaat.");
     } finally {

@@ -86,6 +86,7 @@ interface DesignCanvasStageProps {
   visiblePages: DesignPageViewItem[];
   localRenderedFrames: Record<string, string>;
   loadingFrameKeys: ReadonlySet<string>;
+  failedFrameKeys: ReadonlySet<string>;
   onRequestFrameHtml: (pageKey: string) => void;
   statusFilter: "all" | "approved" | "drafted" | "revising" | "planned";
   onStatusFilterChange: (
@@ -175,6 +176,7 @@ export function DesignCanvasStage({
   visiblePages,
   localRenderedFrames,
   loadingFrameKeys,
+  failedFrameKeys,
   onRequestFrameHtml,
   statusFilter,
   onStatusFilterChange,
@@ -262,17 +264,39 @@ export function DesignCanvasStage({
     onRequestFrameHtmlRef.current = onRequestFrameHtml;
   }, [onRequestFrameHtml]);
 
+  const activeIframeKeys = useMemo(
+    () =>
+      selectActiveIframeKeys({
+        visibleKeys: visiblePages.map((p) => p.key),
+        inViewKeys,
+        selectedPageKey,
+        recentOrder: recentInViewOrder,
+        maxActive: MAX_ACTIVE_CANVAS_IFRAMES,
+      }),
+    [visiblePages, inViewKeys, selectedPageKey, recentInViewOrder],
+  );
+
   useEffect(() => {
+    if (isLodOverview) return;
     for (const page of visiblePages) {
       if (
         inViewKeys.has(page.key) &&
+        activeIframeKeys.has(page.key) &&
         page.status !== "planned" &&
-        !localRenderedFrames[page.key]
+        !localRenderedFrames[page.key] &&
+        !failedFrameKeys.has(page.key)
       ) {
         onRequestFrameHtmlRef.current(page.key);
       }
     }
-  }, [inViewKeys, localRenderedFrames, visiblePages]);
+  }, [
+    activeIframeKeys,
+    failedFrameKeys,
+    inViewKeys,
+    isLodOverview,
+    localRenderedFrames,
+    visiblePages,
+  ]);
 
   const handleFrameInViewChange = useCallback(
     (pageKey: string, inView: boolean) => {
@@ -290,24 +314,9 @@ export function DesignCanvasStage({
           without.push(pageKey);
           return without.slice(-MAX_ACTIVE_CANVAS_IFRAMES * 4);
         });
-        if (!localRenderedFramesRef.current[pageKey]) {
-          onRequestFrameHtmlRef.current(pageKey);
-        }
       }
     },
     [],
-  );
-
-  const activeIframeKeys = useMemo(
-    () =>
-      selectActiveIframeKeys({
-        visibleKeys: visiblePages.map((p) => p.key),
-        inViewKeys,
-        selectedPageKey,
-        recentOrder: recentInViewOrder,
-        maxActive: MAX_ACTIVE_CANVAS_IFRAMES,
-      }),
-    [visiblePages, inViewKeys, selectedPageKey, recentInViewOrder],
   );
 
   useEffect(() => {
@@ -589,6 +598,7 @@ export function DesignCanvasStage({
                 onClick={() => {
                   onPlatformFilterChange("all");
                   onStatusFilterChange("all");
+                  setIsLodOverview(false);
                 }}
               >
                 Reset filter
@@ -601,6 +611,10 @@ export function DesignCanvasStage({
               minScale={CANVAS_MIN_SCALE}
               maxScale={CANVAS_MAX_SCALE}
               limitToBounds={false}
+              onInit={(ref) => {
+                const nextLod = shouldUseCanvasLod(ref.state.scale);
+                setIsLodOverview((prev) => (prev === nextLod ? prev : nextLod));
+              }}
               wheel={{ disabled: true }}
               trackPadPanning={{ disabled: true }}
               doubleClick={{ disabled: true }}
@@ -955,6 +969,8 @@ export function DesignCanvasStage({
                             allowIframeMount={activeIframeKeys.has(page.key)}
                             lodOverview={isLodOverview}
                             isLoadingFrame={loadingFrameKeys.has(page.key)}
+                            hasFrameLoadError={failedFrameKeys.has(page.key)}
+                            onRetryFrameLoad={onRequestFrameHtml}
                             onInViewChange={handleFrameInViewChange}
                             platform={pagePlatform}
                             viewport={pageViewport}

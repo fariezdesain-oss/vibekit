@@ -1,7 +1,12 @@
 import { assertAllowedDesignStage } from "@/core/design-state";
 import { saveDesignPlanTx } from "@/db/repositories/design-pages-repo";
 import { getDesignProjectSummaryForUser } from "@/db/repositories/design-projects-repo";
-import { saveDesignPlanSchema } from "@/lib/schemas/design";
+import {
+  MAX_DESIGN_PAGES_BOTH,
+  MAX_DESIGN_PAGES_MOBILE,
+  MAX_DESIGN_PAGES_WEB,
+  saveDesignPlanSchema,
+} from "@/lib/schemas/design";
 import { buildUncoveredLaterPhaseStep } from "@/mcp/designkit/instructions";
 import { formatMcpError, formatMcpSuccess } from "@/mcp/format";
 import type { McpToolDefinition } from "@/mcp/types";
@@ -11,10 +16,10 @@ export const saveDesignPlanTool: McpToolDefinition<
 > = {
   name: "save_design_plan",
   description:
-    "Menyimpan rencana daftar halaman/layar (1-30 Web, 1-25 Mobile, 1-50 Both Web+Mobile) yang mencakup seluruh fitur Fase 1, serta opsional menyimpan custom_palette, pasangan font typography (display/body/mono), dan shared_css Master Components lintas halaman.",
+    `Menyimpan rencana daftar halaman/layar (1-${MAX_DESIGN_PAGES_WEB} Web, 1-${MAX_DESIGN_PAGES_MOBILE} Mobile, 1-${MAX_DESIGN_PAGES_BOTH} Both Web+Mobile) yang mencakup seluruh fitur Fase 1, serta opsional menyimpan custom_palette, pasangan font typography (display/body/mono), dan shared_css Master Components lintas halaman.`,
   inputSchema: saveDesignPlanSchema,
   fixHint:
-    'Pastikan 1-30 halaman Web, 1-25 Mobile, atau 1-50 Both (sertakan platform: "web" | "mobile" per halaman pada mode both), key kebab-case unik, semua feature_keys valid, dan semua fitur Fase 1 tercakup.',
+    `Pastikan 1-${MAX_DESIGN_PAGES_WEB} halaman Web, 1-${MAX_DESIGN_PAGES_MOBILE} Mobile, atau 1-${MAX_DESIGN_PAGES_BOTH} Both (sertakan platform: "web" | "mobile" per halaman pada mode both), key kebab-case unik, semua feature_keys valid, dan semua fitur Fase 1 tercakup.`,
   example: {
     project_id: "<uuid>",
     pages: [

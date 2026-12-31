@@ -18,7 +18,7 @@ export async function PUT(
   });
   if (!guard.ok) return guard.response;
 
-  const bodyResult = await parseJsonBody(request);
+  const bodyResult = await parseJsonBody(request, 524_288);
   if (!bodyResult.ok) return bodyResult.response;
 
   const parsed = dashboardSaveDesignPlanSchema.safeParse(bodyResult.data);

@@ -207,12 +207,12 @@ export function MindMapCanvas({
   const [mobileListOpen, setMobileListOpen] = useState(false);
   const isMobile = useIsMobileViewport();
   const rfInstanceRef = useRef<MindMapFlowInstance | null>(null);
-  const canvasMinZoom = isMobile ? MOBILE_MIN_ZOOM : 0.5;
+  const canvasMinZoom = isMobile ? MOBILE_MIN_ZOOM : 0.15;
   const canvasFitViewOptions = useMemo(
     () =>
       isMobile
         ? { padding: 0.08, minZoom: MOBILE_MIN_ZOOM }
-        : { padding: 0.2 },
+        : { padding: 0.2, minZoom: 0.15 },
     [isMobile],
   );
 

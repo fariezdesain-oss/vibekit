@@ -518,9 +518,10 @@ export function buildClientPrototypeViewerHtml(params: {
           });
         }
         if (sharedAssets && typeof sharedAssets === "object") {
-          htmlDoc = htmlDoc.replace(/vk-asset:\/\/([a-z0-9][a-z0-9-]*)/gi, function (matched, slug) {
-            return Object.prototype.hasOwnProperty.call(sharedAssets, slug)
-              ? sharedAssets[slug]
+          htmlDoc = htmlDoc.replace(/vk-asset:\/\/([a-z0-9]+(?:-[a-z0-9]+)*)(?:\.(?:glb|png|jpe?g|webp))?/gi, function (matched, slug) {
+            var key = String(slug || "").toLowerCase();
+            return Object.prototype.hasOwnProperty.call(sharedAssets, key)
+              ? sharedAssets[key]
               : matched;
           });
         }

@@ -362,7 +362,7 @@ export const BUILTIN_TEMPLATE_PACKS: readonly BuiltInTemplatePackItem[] = [
         { key: "atelier", title: "Kisah Atelier", route: "/atelier", surfaceMode: "read" },
       ],
       userBrief:
-        "Baca panduan vibekit://designkit/craft-guides/webgl-3d sebelum menulis halaman. Gunakan Mode Open Sandbox Dual-Output: simpan html snapshot editorial lengkap (memakai [data-vk-pin], [data-vk-scrub], dan [data-vk-carousel] untuk galeri varian) sekaligus sandbox_code TSX interaktif berbasis Three.js (LatheGeometry / MeshPhysicalMaterial / RoomEnvironment atau GLTFLoader vk-asset://<slug>.glb) yang dikendalikan GSAP ScrollTrigger + Lenis. Hormati prefers-reduced-motion, batasi pixel ratio <= 2, dan bersihkan seluruh resource WebGL via dispose().",
+        "Baca panduan vibekit://designkit/craft-guides/webgl-3d sebelum menulis halaman. Gunakan Mode Open Sandbox Dual-Output: simpan html snapshot editorial lengkap (memakai [data-vk-pin], [data-vk-scrub], dan [data-vk-carousel] untuk galeri varian) sekaligus sandbox_code TSX interaktif berbasis Three.js (LatheGeometry / MeshPhysicalMaterial / RoomEnvironment atau GLTFLoader vk-asset://<slug>) yang dikendalikan GSAP ScrollTrigger + Lenis. Hormati prefers-reduced-motion, batasi pixel ratio <= 2, dan bersihkan seluruh resource WebGL via dispose().",
     },
   },
 ];

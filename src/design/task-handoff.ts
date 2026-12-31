@@ -277,6 +277,7 @@ export function buildTaskUiImplementationRules(params: {
   motionPackages: readonly string[];
   pageKey?: string;
   htmlOmitted?: boolean;
+  sandboxCodeOmitted?: boolean;
   surfaceMode?: DesignSurfaceMode;
   referenceCount?: number;
   kitCssResourceUri?: string | null;
@@ -366,6 +367,14 @@ export function buildTaskUiImplementationRules(params: {
       isEn
         ? `HTML for page "${params.pageKey}" exceeds 40 KB and was omitted. Call get_task_design with page_key="${params.pageKey}" to read the full HTML.`
         : `HTML halaman "${params.pageKey}" > 40 KB sehingga tidak disisipkan langsung. Panggil get_task_design dengan page_key="${params.pageKey}" untuk membaca HTML lengkapnya.`,
+    );
+  }
+
+  if (params.sandboxCodeOmitted && params.pageKey) {
+    rules.push(
+      isEn
+        ? `sandbox_code for page "${params.pageKey}" exceeds 40 KB and was omitted. Call get_task_design with page_key="${params.pageKey}" and include=["html"] to read the full Open Sandbox code.`
+        : `sandbox_code halaman "${params.pageKey}" > 40 KB sehingga tidak disisipkan langsung. Panggil get_task_design dengan page_key="${params.pageKey}" dan include=["html"] untuk membaca kode Open Sandbox lengkapnya.`,
     );
   }
 

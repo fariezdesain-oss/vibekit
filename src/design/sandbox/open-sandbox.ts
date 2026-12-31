@@ -85,22 +85,6 @@ export function validateAndCompileOpenSandboxCode(rawCode: string):
     };
   }
 
-  const externalUrlMatches = rawCode.matchAll(
-    /(?:import\s+[^'"]*?from\s*|import\s+|import\s*\(\s*|fetch\s*\(\s*)['"`](https?:\/\/[^'"`\s)]+|\/\/[^'"`\s)]+)['"`]/gi,
-  );
-  for (const match of externalUrlMatches) {
-    const targetUrl = match[1] ?? "";
-    const normalizedUrl = targetUrl.startsWith("//")
-      ? `https:${targetUrl}`
-      : targetUrl;
-    if (!isTrustedSandboxCdnUrl(normalizedUrl)) {
-      return {
-        ok: false,
-        message: `URL eksternal tidak diizinkan (${targetUrl}). Open Sandbox hanya mengizinkan CDN esm.sh dan cdn.jsdelivr.net.`,
-      };
-    }
-  }
-
   try {
     const result = transform(rawCode, {
       transforms: ["typescript", "jsx"],
@@ -112,6 +96,24 @@ export function validateAndCompileOpenSandboxCode(rawCode: string):
         ok: false,
         message: "Output kompilasi mengandung urutan </script tidak aman.",
       };
+    }
+    const codeWithoutComments = maskCommentsAndStrings(result.code, {
+      keepStrings: true,
+    });
+    const externalUrlMatches = codeWithoutComments.matchAll(
+      /(?:import\s+[^'"]*?from\s*|import\s+|import\s*\(\s*|fetch\s*\(\s*)['"`](https?:\/\/[^'"`\s)]+|\/\/[^'"`\s)]+)['"`]/gi,
+    );
+    for (const match of externalUrlMatches) {
+      const targetUrl = match[1] ?? "";
+      const normalizedUrl = targetUrl.startsWith("//")
+        ? `https:${targetUrl}`
+        : targetUrl;
+      if (!isTrustedSandboxCdnUrl(normalizedUrl)) {
+        return {
+          ok: false,
+          message: `URL eksternal tidak diizinkan (${targetUrl}). Open Sandbox hanya mengizinkan CDN esm.sh dan cdn.jsdelivr.net.`,
+        };
+      }
     }
     const maskedCompiled = maskCommentsAndStrings(result.code);
     for (const rule of FORBIDDEN_SANDBOX_PATTERNS) {
@@ -186,8 +188,12 @@ export function buildOpenSandboxImportMap(
       pkg === "recharts" ||
       pkg === "framer-motion" ||
       pkg === "motion";
+    const threeDep =
+      pkg.startsWith("@react-three/") && resolved.three
+        ? `,three@${resolved.three}`
+        : "";
     const depSuffix = isReactEcosystem
-      ? `?deps=react@${reactVer},react-dom@${reactDomVer}`
+      ? `?deps=react@${reactVer},react-dom@${reactDomVer}${threeDep}`
       : "";
     imports[pkg] = `https://esm.sh/${pkg}@${ver}${depSuffix}`;
     imports[`${pkg}/`] = `https://esm.sh/${pkg}@${ver}/`;
@@ -229,7 +235,11 @@ const REGEX_PREFIX_KEYWORDS = new Set([
   "default",
 ]);
 
-function maskCommentsAndStrings(code: string): string {
+function maskCommentsAndStrings(
+  code: string,
+  options?: { keepStrings?: boolean },
+): string {
+  const keepStrings = options?.keepStrings ?? false;
   const out: string[] = [];
   const templateBraceDepths: number[] = [];
   let inTemplateText = false;
@@ -240,9 +250,11 @@ function maskCommentsAndStrings(code: string): string {
     while (i < code.length) {
       const c = code[i]!;
       if (c === "\\") {
-        out.push(" ");
+        out.push(keepStrings ? c : " ");
         if (i + 1 < code.length) {
-          out.push(code[i + 1] === "\n" ? "\n" : " ");
+          out.push(
+            keepStrings ? code[i + 1]! : code[i + 1] === "\n" ? "\n" : " ",
+          );
           i += 2;
         } else {
           i += 1;
@@ -250,14 +262,14 @@ function maskCommentsAndStrings(code: string): string {
         continue;
       }
       if (c === "$" && code[i + 1] === "{") {
-        out.push(" ", " ");
+        out.push(keepStrings ? "$" : " ", keepStrings ? "{" : " ");
         i += 2;
         inTemplateText = false;
         templateBraceDepths.push(0);
         canStartRegex = true;
         return;
       }
-      out.push(c === "\n" ? "\n" : " ");
+      out.push(keepStrings ? c : c === "\n" ? "\n" : " ");
       i += 1;
       if (c === "`") {
         inTemplateText = false;
@@ -303,21 +315,23 @@ function maskCommentsAndStrings(code: string): string {
 
     if (ch === "'" || ch === '"') {
       const quote = ch;
-      out.push(" ");
+      out.push(keepStrings ? ch : " ");
       i += 1;
       while (i < code.length) {
         const c = code[i]!;
         if (c === "\\") {
-          out.push(" ");
+          out.push(keepStrings ? c : " ");
           if (i + 1 < code.length) {
-            out.push(code[i + 1] === "\n" ? "\n" : " ");
+            out.push(
+              keepStrings ? code[i + 1]! : code[i + 1] === "\n" ? "\n" : " ",
+            );
             i += 2;
           } else {
             i += 1;
           }
           continue;
         }
-        out.push(c === "\n" ? "\n" : " ");
+        out.push(keepStrings ? c : c === "\n" ? "\n" : " ");
         i += 1;
         if (c === quote) break;
       }
@@ -326,7 +340,7 @@ function maskCommentsAndStrings(code: string): string {
     }
 
     if (ch === "`") {
-      out.push(" ");
+      out.push(keepStrings ? ch : " ");
       i += 1;
       inTemplateText = true;
       consumeTemplateBody();
@@ -381,7 +395,7 @@ function maskCommentsAndStrings(code: string): string {
       const top = templateBraceDepths[templateBraceDepths.length - 1]!;
       if (top === 0) {
         templateBraceDepths.pop();
-        out.push(" ");
+        out.push(keepStrings ? ch : " ");
         i += 1;
         inTemplateText = true;
         consumeTemplateBody();
@@ -454,11 +468,10 @@ function rewriteSandboxDefaultExport(compiledJs: string): string {
   if (namedFnMatch && namedFnMatch.index !== undefined) {
     const fnName = namedFnMatch[1]!;
     const idx = namedFnMatch.index;
-    const stripped =
-      compiledJs.slice(0, idx) +
-      compiledJs
-        .slice(idx)
-        .replace(/\bexport\s+default\s+((?:async\s+)?function\s+)/, "$1");
+    const endIdx = idx + namedFnMatch[0].length;
+    const prefixMatch = /\bexport\s+default\s+/.exec(masked.slice(idx, endIdx));
+    const cutEnd = prefixMatch ? idx + prefixMatch[0].length : idx;
+    const stripped = `${compiledJs.slice(0, idx)}${compiledJs.slice(cutEnd)}`;
     return `${stripped}\nconst __VK_SANDBOX_APP__ = ${fnName};`;
   }
 
@@ -469,9 +482,10 @@ function rewriteSandboxDefaultExport(compiledJs: string): string {
   if (namedClassMatch && namedClassMatch.index !== undefined) {
     const className = namedClassMatch[1]!;
     const idx = namedClassMatch.index;
-    const stripped =
-      compiledJs.slice(0, idx) +
-      compiledJs.slice(idx).replace(/\bexport\s+default\s+class\s+/, "class ");
+    const endIdx = idx + namedClassMatch[0].length;
+    const prefixMatch = /\bexport\s+default\s+/.exec(masked.slice(idx, endIdx));
+    const cutEnd = prefixMatch ? idx + prefixMatch[0].length : idx;
+    const stripped = `${compiledJs.slice(0, idx)}${compiledJs.slice(cutEnd)}`;
     return `${stripped}\nconst __VK_SANDBOX_APP__ = ${className};`;
   }
 
@@ -490,10 +504,8 @@ function rewriteSandboxDefaultExport(compiledJs: string): string {
   const exprMatch = /\bexport\s+default\s+/.exec(masked);
   if (exprMatch && exprMatch.index !== undefined) {
     const idx = exprMatch.index;
-    return (
-      compiledJs.slice(0, idx) +
-      compiledJs.slice(idx).replace(/\bexport\s+default\s+/, "const __VK_SANDBOX_APP__ = ")
-    );
+    const endIdx = idx + exprMatch[0].length;
+    return `${compiledJs.slice(0, idx)}const __VK_SANDBOX_APP__ = ${compiledJs.slice(endIdx)}`;
   }
 
   return `${compiledJs}\nconst __VK_SANDBOX_APP__ = typeof App !== "undefined" ? App : null;`;
@@ -575,15 +587,14 @@ export function renderOpenSandboxFrameHtml(params: {
   const sharedCss = params.mediaAssets
     ? resolveVkAssetUrisInHtml(rawSharedCss, params.mediaAssets)
     : rawSharedCss;
-  const resolvedJs = params.mediaAssets
-    ? resolveVkAssetUrisInHtml(params.compiledJs, params.mediaAssets)
-    : params.compiledJs;
+  const mountCodeRaw = buildSandboxMountCode(params.compiledJs);
+  const mountCodeResolved = params.mediaAssets
+    ? resolveVkAssetUrisInHtml(mountCodeRaw, params.mediaAssets)
+    : mountCodeRaw;
   const importMapJson = JSON.stringify(
     buildOpenSandboxImportMap(params.sandboxDependencies),
   ).replace(/</g, "\\u003c");
-  const mountModuleCode = escapeInlineScriptCode(
-    buildSandboxMountCode(resolvedJs),
-  );
+  const mountModuleCode = escapeInlineScriptCode(mountCodeResolved);
 
   const csp = [
     "default-src 'none'",

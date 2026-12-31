@@ -196,7 +196,7 @@ describe("DesignKit MCP Structure & PRD alignment (4 gap fixes)", () => {
     expect(statusStructured.data?.uncovered_later_phase_features).toMatchObject([
       { key: "laporan-bulanan" },
     ]);
-    expect(statusStructured.next_steps?.join("\n")).toContain("Fase 2-4");
+    expect(statusStructured.next_steps?.join("\n")).toContain("Fase 2-6");
   });
 
   it("injects linked_features (with sub_features) & relevant_prd into get_next_design_work for both draft and revise", async () => {

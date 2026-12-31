@@ -487,6 +487,7 @@ export async function claimNextTaskTx(userId: string, projectId: string) {
                t.phase ASC,
                CASE t.priority WHEN 'high' THEN 3 WHEN 'medium' THEN 2 ELSE 1 END DESC,
                t.position ASC,
+               length(t.key) ASC,
                t.key ASC
       LIMIT 1
       FOR UPDATE OF t SKIP LOCKED

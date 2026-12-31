@@ -1,7 +1,6 @@
 "use client";
 
 import { LogOut, Trash2 } from "lucide-react";
-import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
@@ -13,6 +12,7 @@ import {
   fetchAppApi,
   readApiErrorMessage,
 } from "@/lib/http-client";
+import { clearMobileNavMemory } from "@/lib/mobile-nav-memory";
 import { startNavigation } from "@/lib/navigation-progress";
 
 interface SettingsPanelProps {
@@ -21,7 +21,6 @@ interface SettingsPanelProps {
 }
 
 export function SettingsPanel({ name, email }: SettingsPanelProps) {
-  const router = useRouter();
   const [confirmText, setConfirmText] = useState("");
   const [signingOut, setSigningOut] = useState(false);
   const [deleting, setDeleting] = useState(false);
@@ -53,9 +52,9 @@ export function SettingsPanel({ name, email }: SettingsPanelProps) {
         navTimerRef.current = null;
         setSigningOut(false);
       }, 10_000);
+      clearMobileNavMemory();
       startNavigation("/login");
-      router.push("/login");
-      router.refresh();
+      window.location.replace("/login");
     } catch {
       setError("Terjadi kesalahan jaringan saat keluar dari akun.");
     } finally {
@@ -102,9 +101,9 @@ export function SettingsPanel({ name, email }: SettingsPanelProps) {
         navTimerRef.current = null;
         setDeleting(false);
       }, 10_000);
+      clearMobileNavMemory();
       startNavigation("/");
-      router.push("/");
-      router.refresh();
+      window.location.replace("/");
     } catch (err) {
       setError(
         err instanceof AppFetchError && err.kind === "timeout"

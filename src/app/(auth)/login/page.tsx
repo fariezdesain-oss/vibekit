@@ -14,11 +14,9 @@ export default async function LoginPage({
   const reason = typeof params.reason === "string" ? params.reason : undefined;
   const safeNext = sanitizePostLoginRedirect(nextUrl);
 
-  if (reason !== "session_expired") {
-    const session = await getOptionalSession();
-    if (session?.user) {
-      redirect(safeNext);
-    }
+  const session = await getOptionalSession({ disableCookieCache: true });
+  if (session?.user) {
+    redirect(safeNext);
   }
 
   return (

@@ -124,7 +124,9 @@ export default async function DesignKitProjectPage({
     getLatestEventId(session.user.id, summary.project.id),
     listDesignMediaAssetsForProject(session.user.id, summary.project.id),
   ]);
-  const mediaAssetMap = buildMediaAssetDataUriMap(mediaAssets);
+  const mediaAssetMap = buildMediaAssetDataUriMap(mediaAssets, {
+    includeModels: false,
+  });
 
   const activeFoundation = design.foundationSlug
     ? (foundation ?? foundations.find((f) => f.slug === design.foundationSlug) ?? null)
