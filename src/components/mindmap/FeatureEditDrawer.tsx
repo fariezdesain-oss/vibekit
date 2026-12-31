@@ -17,7 +17,10 @@ import {
 } from "@/design/focus-helpers";
 import { FeatureBoundariesFields } from "./FeatureBoundariesFields";
 import type { FeatureTreeNode } from "@/db/repositories/features-repo";
-import type { FeaturePriority } from "@/lib/schemas/structure";
+import {
+  MAX_SUB_FEATURES_PER_FEATURE,
+  type FeaturePriority,
+} from "@/lib/schemas/structure";
 
 interface FeatureEditDrawerProps {
   feature: FeatureTreeNode;
@@ -126,7 +129,7 @@ export function FeatureEditDrawer({
   }
 
   function addSubFeature() {
-    if (feature.sub_features.length >= 8) return;
+    if (feature.sub_features.length >= MAX_SUB_FEATURES_PER_FEATURE) return;
     const usedKeys = new Set([
       feature.key,
       ...feature.sub_features.map((sub) => sub.key),
@@ -267,6 +270,8 @@ export function FeatureEditDrawer({
               <option value={2}>Fase 2 (Inti)</option>
               <option value={3}>Fase 3 (Nilai Tambah)</option>
               <option value={4}>Fase 4 (Polesan)</option>
+              <option value={5}>Fase 5 (Ekspansi)</option>
+              <option value={6}>Fase 6 (Skala Lanjut)</option>
             </select>
           </div>
 
@@ -344,7 +349,9 @@ export function FeatureEditDrawer({
             <Button
               variant="secondary"
               size="sm"
-              disabled={feature.sub_features.length >= 8}
+              disabled={
+                feature.sub_features.length >= MAX_SUB_FEATURES_PER_FEATURE
+              }
               onClick={addSubFeature}
             >
               <Plus className="h-3.5 w-3.5" aria-hidden="true" />

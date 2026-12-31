@@ -1,7 +1,7 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import {
   computeDesignProgressHealth,
   formatElapsedDuration,
@@ -75,7 +75,14 @@ export function useDesignIncrementalSync(params: {
   const [prevFramesProp, setPrevFramesProp] = useState(renderedFrames);
   const [localRenderedFrames, setLocalRenderedFrames] =
     useState<Record<string, string>>(renderedFrames);
+  const [loadingFrameKeys, setLoadingFrameKeys] = useState<Set<string>>(
+    () => new Set(),
+  );
   const syncAbortRef = useRef<AbortController | null>(null);
+  const inFlightFrameFetchesRef = useRef<Set<string>>(new Set());
+  const loadedFrameKeysRef = useRef<Set<string>>(
+    new Set(Object.keys(renderedFrames)),
+  );
 
   if (pages !== prevPagesProp) {
     setPrevPagesProp(pages);
@@ -89,6 +96,67 @@ export function useDesignIncrementalSync(params: {
   useEffect(() => {
     localPagesRef.current = localPages;
   }, [localPages]);
+
+  useLayoutEffect(() => {
+    loadedFrameKeysRef.current = new Set(Object.keys(localRenderedFrames));
+  }, [localRenderedFrames]);
+
+  const ensureFrameLoaded = useCallback(
+    async (pageKey: string) => {
+      if (
+        loadedFrameKeysRef.current.has(pageKey) ||
+        inFlightFrameFetchesRef.current.has(pageKey)
+      ) {
+        return;
+      }
+      const targetPage = localPagesRef.current.find((p) => p.key === pageKey);
+      if (targetPage && targetPage.status === "planned") {
+        return;
+      }
+
+      inFlightFrameFetchesRef.current.add(pageKey);
+      setLoadingFrameKeys((prev) => {
+        if (prev.has(pageKey)) return prev;
+        const next = new Set(prev);
+        next.add(pageKey);
+        return next;
+      });
+
+      try {
+        const res = await fetchWithTimeout(
+          `/api/designkit/projects/${projectId}/pages/${encodeURIComponent(pageKey)}?canvasMode=1`,
+          { cache: "no-store" },
+          DEFAULT_POLL_TIMEOUT_MS,
+        );
+        if (res.status === 401) {
+          notifySessionExpired();
+          return;
+        }
+        if (!res.ok) {
+          return;
+        }
+        const json = await readJsonSafe<{ renderedHtml?: string | null }>(res);
+        if (typeof json?.renderedHtml === "string") {
+          loadedFrameKeysRef.current.add(pageKey);
+          setLocalRenderedFrames((prev) => ({
+            ...prev,
+            [pageKey]: json.renderedHtml!,
+          }));
+        }
+      } catch {
+        // Ignore transient lazy-fetch failures; frame can retry on next viewport entry.
+      } finally {
+        inFlightFrameFetchesRef.current.delete(pageKey);
+        setLoadingFrameKeys((prev) => {
+          if (!prev.has(pageKey)) return prev;
+          const next = new Set(prev);
+          next.delete(pageKey);
+          return next;
+        });
+      }
+    },
+    [projectId],
+  );
 
   useEffect(() => {
     return () => {
@@ -441,6 +509,8 @@ export function useDesignIncrementalSync(params: {
   return {
     localPages,
     localRenderedFrames,
+    loadingFrameKeys,
+    ensureFrameLoaded,
     openCommentCount,
     isDisconnected,
     connectionState,

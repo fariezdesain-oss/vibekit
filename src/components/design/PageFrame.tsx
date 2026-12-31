@@ -109,6 +109,10 @@ interface PageFrameProps {
   claimElapsedLabel?: string | null;
   isStalled?: boolean;
   enabledPlugins?: readonly DesignPluginId[];
+  allowIframeMount?: boolean;
+  lodOverview?: boolean;
+  isLoadingFrame?: boolean;
+  onInViewChange?: (pageKey: string, inView: boolean) => void;
 }
 
 export function PageFrame({
@@ -145,13 +149,22 @@ export function PageFrame({
   claimElapsedLabel = null,
   isStalled = false,
   enabledPlugins = [],
+  allowIframeMount = true,
+  lodOverview = false,
+  isLoadingFrame = false,
+  onInViewChange,
 }: PageFrameProps) {
   const containerRef = useRef<HTMLDivElement | null>(null);
   const iframeRef = useRef<HTMLIFrameElement | null>(null);
+  const onInViewChangeRef = useRef(onInViewChange);
   const [inView, setInView] = useState(true);
   const [pageActionBusy, setPageActionBusy] = useState(false);
   const prevIframePanningRef = useRef(false);
   const iframePanningRef = useRef(iframePanning);
+
+  useEffect(() => {
+    onInViewChangeRef.current = onInViewChange;
+  }, [onInViewChange]);
   const isCoarsePointer = useSyncExternalStore(
     subscribeCoarsePointer,
     getCoarsePointerSnapshot,
@@ -176,20 +189,27 @@ export function PageFrame({
 
   useEffect(() => {
     const el = containerRef.current;
-    if (!el || typeof IntersectionObserver === "undefined") return;
+    if (!el || typeof IntersectionObserver === "undefined") {
+      onInViewChangeRef.current?.(page.key, true);
+      return () => onInViewChangeRef.current?.(page.key, false);
+    }
     const observer = new IntersectionObserver(
       (entries) => {
         if (entries[0]) {
           const nextInView = entries[0].isIntersecting;
           if (!nextInView && iframePanningRef.current) return;
           setInView(nextInView);
+          onInViewChangeRef.current?.(page.key, nextInView);
         }
       },
       { rootMargin: "400px" },
     );
     observer.observe(el);
-    return () => observer.disconnect();
-  }, []);
+    return () => {
+      observer.disconnect();
+      onInViewChangeRef.current?.(page.key, false);
+    };
+  }, [page.key]);
 
   useEffect(() => {
     iframeRef.current?.contentWindow?.postMessage(
@@ -587,7 +607,34 @@ export function PageFrame({
           style={{ width: `${scaledWidth}px`, height: `${scaledHeight}px` }}
         >
 
-          {!renderedSrcDoc ? (
+          {lodOverview ? (
+            <div className="flex h-full flex-col items-center justify-center gap-3 bg-surface-elevated/60 p-6 text-center">
+              <div className="space-y-1">
+                <p className="text-base font-bold text-foreground line-clamp-2">
+                  {page.title}
+                </p>
+                <p className="font-mono text-xs text-muted">{page.route}</p>
+              </div>
+              <div className="flex flex-wrap items-center justify-center gap-2">
+                <span className="rounded-md border border-border bg-surface px-2.5 py-1 text-xs font-medium text-foreground">
+                  {getDesignPageStatusLabel(page.status)}
+                </span>
+                {page.lint?.craftScore && (
+                  <span className="rounded-md border border-accent/40 bg-surface px-2.5 py-1 text-xs font-semibold text-foreground">
+                    Craft {page.lint.craftScore.grade}
+                  </span>
+                )}
+              </div>
+              <p className="text-xs text-muted">
+                Zoom masuk atau klik untuk pratinjau
+              </p>
+            </div>
+          ) : !renderedSrcDoc ? (
+            isLoadingFrame || page.status !== "planned" ? (
+              <div className="flex h-full items-center justify-center p-4 text-center text-xs text-muted">
+                Memuat pratinjau halaman...
+              </div>
+            ) : (
             <div className="flex h-full flex-col items-center justify-center gap-2 p-4 text-center text-xs text-muted">
               {connectionState !== "connected" ? (
                 <span>
@@ -625,6 +672,7 @@ export function PageFrame({
                 </span>
               )}
             </div>
+            )
           ) : !motionRuntimeReady || !pluginsReady ? (
             <div className="flex h-full items-center justify-center p-4 text-center text-xs text-muted">
               Menyiapkan pratinjau...
@@ -632,6 +680,10 @@ export function PageFrame({
           ) : !inView ? (
             <div className="flex h-full items-center justify-center p-4 text-center text-xs text-muted">
               Pratinjau dijeda di luar viewport...
+            </div>
+          ) : !allowIframeMount ? (
+            <div className="flex h-full items-center justify-center p-4 text-center text-xs text-muted">
+              Pratinjau dijeda untuk hemat memori. Klik layar ini untuk mengaktifkan.
             </div>
           ) : (
             <iframe

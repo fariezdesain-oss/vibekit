@@ -5,7 +5,7 @@ import type { AppDatabase, DbTransaction } from "@/db/client";
 import { deleteTaskEventsInTx } from "@/db/repositories/events-repo";
 import { features, projects, tasks } from "@/db/schema";
 
-export const MAX_TASKS_PER_PROJECT = 500;
+export const MAX_TASKS_PER_PROJECT = 1_000;
 
 export interface TaskCounts {
   todo: number;

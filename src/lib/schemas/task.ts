@@ -1,8 +1,8 @@
 import { z } from "zod";
 import { kebabKeySchema } from "./design";
-import { featurePrioritySchema } from "./structure";
+import { featurePrioritySchema, MAX_PROJECT_PHASES } from "./structure";
 
-export const TASK_KEY_REGEX = /^T-\d{3}$/;
+export const TASK_KEY_REGEX = /^T-\d{3,4}$/;
 export const SYSTEM_FOUNDATION_FEATURE_KEY = "_foundation" as const;
 export const SYSTEM_FOUNDATION_FEATURE_LABEL = "Fondasi & Setup" as const;
 export const TASK_DESCRIPTION_MAX_LENGTH = 4_000;
@@ -28,7 +28,10 @@ export const taskItemInputSchema = z.object({
   key: z
     .string()
     .trim()
-    .regex(TASK_KEY_REGEX, "Key task harus berformat T-001 (T- diikuti 3 digit)."),
+    .regex(
+      TASK_KEY_REGEX,
+      "Key task harus berformat T-001 sampai T-9999.",
+    ),
   title: z
     .string()
     .trim()
@@ -44,7 +47,7 @@ export const taskItemInputSchema = z.object({
     ),
   feature_key: z.string().trim().min(1, "feature_key wajib diisi."),
   sub_feature_key: z.string().trim().min(1).nullable().optional(),
-  phase: z.number().int().min(1).max(4),
+  phase: z.number().int().min(1).max(MAX_PROJECT_PHASES),
   priority: featurePrioritySchema.default("medium"),
   acceptance_criteria: z
     .array(
@@ -118,7 +121,7 @@ export const dashboardUpdateTaskSchema = z
     title: z.string().trim().min(5).max(120).optional(),
     description: z.string().trim().min(10).max(TASK_DESCRIPTION_MAX_LENGTH).optional(),
     status: taskStatusSchema.optional(),
-    phase: z.number().int().min(1).max(4).optional(),
+    phase: z.number().int().min(1).max(MAX_PROJECT_PHASES).optional(),
     priority: featurePrioritySchema.optional(),
     acceptance_criteria: z
       .array(z.string().trim().min(5).max(200))

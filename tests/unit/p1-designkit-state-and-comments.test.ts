@@ -406,8 +406,8 @@ describe("P1-11 / P1-12: DesignKit state transitions, row locking, and comment l
     });
   });
 
-  it("updateDesignSetupTx blocks shrinking web->mobile when pages exceed 25, and startDesignProjectTx maps 23505 to CONFLICT", async () => {
-    const pages26 = Array.from({ length: 26 }, (_, i) => ({
+  it("updateDesignSetupTx blocks shrinking web->mobile when pages exceed 40, and startDesignProjectTx maps 23505 to CONFLICT", async () => {
+    const pages41 = Array.from({ length: 41 }, (_, i) => ({
       key: `p-${i}`,
       status: "planned",
     }));
@@ -420,7 +420,7 @@ describe("P1-11 / P1-12: DesignKit state transitions, row locking, and comment l
               { id: "dp-1", projectId: "proj-1", platform: "web" },
             ]);
           }
-          if (table === designPages) return makeWhereResult(pages26);
+          if (table === designPages) return makeWhereResult(pages41);
           return makeWhereResult([]);
         },
       }),

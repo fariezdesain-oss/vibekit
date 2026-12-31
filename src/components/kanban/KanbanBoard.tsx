@@ -125,6 +125,8 @@ export function KanbanBoard({
   const [prevInitialTasks, setPrevInitialTasks] = useState(initialTasks);
   const [tasks, setTasks] = useState<KanbanTaskItem[]>(initialTasks);
   const [featureFilter, setFeatureFilter] = useState<string>("all");
+  const [phaseFilter, setPhaseFilter] = useState<string>("all");
+  const [searchQuery, setSearchQuery] = useState<string>("");
   const [selectedKeys, setSelectedKeys] = useState<Set<string>>(new Set());
   const [detailTask, setDetailTask] = useState<KanbanTaskItem | null>(null);
   const [showCreateModal, setShowCreateModal] = useState(false);
@@ -315,9 +317,27 @@ export function KanbanBoard({
   }, [features]);
 
   const filteredTasks = useMemo(() => {
-    if (featureFilter === "all") return tasks;
-    return tasks.filter((t) => t.featureKey === featureFilter);
-  }, [tasks, featureFilter]);
+    const query = searchQuery.trim().toLowerCase();
+    return tasks.filter((t) => {
+      if (featureFilter !== "all" && t.featureKey !== featureFilter) {
+        return false;
+      }
+      if (phaseFilter !== "all" && t.phase !== Number(phaseFilter)) {
+        return false;
+      }
+      if (query) {
+        const featureTitle = (
+          featureTitleMap.get(t.featureKey) ?? t.featureKey
+        ).toLowerCase();
+        const matches =
+          t.key.toLowerCase().includes(query) ||
+          t.title.toLowerCase().includes(query) ||
+          featureTitle.includes(query);
+        if (!matches) return false;
+      }
+      return true;
+    });
+  }, [tasks, featureFilter, phaseFilter, searchQuery, featureTitleMap]);
 
   const doneCount = useMemo(
     () => tasks.filter((t) => t.status === "done").length,
@@ -326,6 +346,55 @@ export function KanbanBoard({
 
   const progressPct =
     tasks.length > 0 ? Math.round((doneCount / tasks.length) * 100) : 0;
+
+  function matchesTaskFilters(
+    task: KanbanTaskItem,
+    nextFeature: string,
+    nextPhase: string,
+    nextSearch: string,
+  ): boolean {
+    if (nextFeature !== "all" && task.featureKey !== nextFeature) {
+      return false;
+    }
+    if (nextPhase !== "all" && task.phase !== Number(nextPhase)) {
+      return false;
+    }
+    const query = nextSearch.trim().toLowerCase();
+    if (query) {
+      const featureTitle = (
+        featureTitleMap.get(task.featureKey) ?? task.featureKey
+      ).toLowerCase();
+      return (
+        task.key.toLowerCase().includes(query) ||
+        task.title.toLowerCase().includes(query) ||
+        featureTitle.includes(query)
+      );
+    }
+    return true;
+  }
+
+  function pruneSelectionForFilters(
+    nextFeature: string,
+    nextPhase: string,
+    nextSearch: string,
+  ) {
+    if (nextFeature === "all" && nextPhase === "all" && !nextSearch.trim()) {
+      return;
+    }
+    const visibleKeys = new Set(
+      tasks
+        .filter((t) => matchesTaskFilters(t, nextFeature, nextPhase, nextSearch))
+        .map((t) => t.key),
+    );
+    setSelectedKeys((prev) => {
+      if (prev.size === 0) return prev;
+      const next = new Set<string>();
+      for (const key of prev) {
+        if (visibleKeys.has(key)) next.add(key);
+      }
+      return next.size === prev.size ? prev : next;
+    });
+  }
 
   function toggleSelect(key: string) {
     setSelectedKeys((prev) => {
@@ -862,20 +931,7 @@ export function KanbanBoard({
             onChange={(e) => {
               const nextFilter = e.target.value;
               setFeatureFilter(nextFilter);
-              if (nextFilter !== "all") {
-                const visibleKeys = new Set(
-                  tasks
-                    .filter((t) => t.featureKey === nextFilter)
-                    .map((t) => t.key),
-                );
-                setSelectedKeys((prev) => {
-                  const next = new Set<string>();
-                  for (const key of prev) {
-                    if (visibleKeys.has(key)) next.add(key);
-                  }
-                  return next;
-                });
-              }
+              pruneSelectionForFilters(nextFilter, phaseFilter, searchQuery);
             }}
             className="h-8 sm:h-9 rounded-[8px] sm:rounded-[10px] border border-border bg-surface px-2.5 sm:px-3 text-[11px] sm:text-xs text-foreground"
           >
@@ -889,6 +945,38 @@ export function KanbanBoard({
               </option>
             ))}
           </select>
+
+          <select
+            aria-label="Filter berdasarkan fase"
+            value={phaseFilter}
+            onChange={(e) => {
+              const nextPhase = e.target.value;
+              setPhaseFilter(nextPhase);
+              pruneSelectionForFilters(featureFilter, nextPhase, searchQuery);
+            }}
+            className="h-8 sm:h-9 rounded-[8px] sm:rounded-[10px] border border-border bg-surface px-2.5 text-[11px] sm:text-xs text-foreground focus-visible:outline-2 focus-visible:outline-accent"
+          >
+            <option value="all">Semua fase</option>
+            <option value="1">Fase 1</option>
+            <option value="2">Fase 2</option>
+            <option value="3">Fase 3</option>
+            <option value="4">Fase 4</option>
+            <option value="5">Fase 5</option>
+            <option value="6">Fase 6</option>
+          </select>
+
+          <input
+            type="search"
+            aria-label="Cari task berdasarkan judul atau kode"
+            value={searchQuery}
+            onChange={(e) => {
+              const nextSearch = e.target.value;
+              setSearchQuery(nextSearch);
+              pruneSelectionForFilters(featureFilter, phaseFilter, nextSearch);
+            }}
+            placeholder="Cari task atau T-001..."
+            className="h-8 sm:h-9 w-40 sm:w-48 rounded-[8px] sm:rounded-[10px] border border-border bg-surface px-2.5 text-[11px] sm:text-xs text-foreground placeholder:text-muted focus-visible:outline-2 focus-visible:outline-accent"
+          />
 
           <Button variant="secondary" size="sm" onClick={toggleSelectAll}>
             <CheckSquare className="h-3 w-3 sm:h-3.5 sm:w-3.5" />
@@ -957,6 +1045,7 @@ export function KanbanBoard({
               label={col.label}
               dotColorClass={col.dotColorClass}
               tasks={filteredTasks.filter((t) => t.status === col.status)}
+              initialVisibleLimit={col.status === "done" ? 25 : 40}
               featureTitleMap={featureTitleMap}
               selectedKeys={selectedKeys}
               onToggleSelect={toggleSelect}

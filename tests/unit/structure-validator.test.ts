@@ -33,7 +33,7 @@ function makeFeature(idx: number, phase = 1) {
 }
 
 describe("Structure Zod schema and validator", () => {
-  it("accepts valid 3..12 features with phase 1 present and unique kebab-case keys", () => {
+  it("accepts valid 3..24 features with phase 1 present and unique kebab-case keys", () => {
     const input = {
       project_id: VALID_UUID,
       summary: "Ringkasan arsitektur fitur kasir",
@@ -91,7 +91,7 @@ describe("Structure Zod schema and validator", () => {
 
     const badPhase = saveStructureSchema.safeParse({
       project_id: VALID_UUID,
-      features: [makeFeature(1, 5), makeFeature(2, 1), makeFeature(3, 2)],
+      features: [makeFeature(1, 7), makeFeature(2, 1), makeFeature(3, 2)],
     });
     expect(badPhase.success).toBe(false);
   });

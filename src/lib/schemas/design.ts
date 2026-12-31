@@ -89,11 +89,11 @@ export const kebabKeySchema = z
   .regex(/^[a-z0-9]+(-[a-z0-9]+)*$/, "Key harus berformat kebab-case unik.");
 
 export const MAX_DESIGN_PATTERN_COMBO = 6;
-export const MAX_DESIGN_PAGE_PATTERNS = 50;
+export const MAX_DESIGN_PAGE_PATTERNS = 80;
 export const MIN_DESIGN_PAGES = 1;
-export const MAX_DESIGN_PAGES_WEB = 30;
-export const MAX_DESIGN_PAGES_MOBILE = 25;
-export const MAX_DESIGN_PAGES_BOTH = 50;
+export const MAX_DESIGN_PAGES_WEB = 60;
+export const MAX_DESIGN_PAGES_MOBILE = 40;
+export const MAX_DESIGN_PAGES_BOTH = 80;
 export const MAX_ADD_DESIGN_PAGES_BATCH = 20;
 
 const patternSlugSchema = z
@@ -514,7 +514,10 @@ export const linkTasksToDesignSchema = z.object({
   links: z
     .array(
       z.object({
-        task_key: z.string().trim().regex(/^T-\d{3}$/, "task_key harus berformat T-001.."),
+        task_key: z
+          .string()
+          .trim()
+          .regex(/^T-\d{3,4}$/, "task_key harus berformat T-001 sampai T-9999."),
         design_page_key: kebabKeySchema,
       }),
     )

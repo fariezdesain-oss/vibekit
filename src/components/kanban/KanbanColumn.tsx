@@ -1,6 +1,7 @@
 "use client";
 
 import { useDroppable } from "@dnd-kit/core";
+import { useState } from "react";
 import type { TaskStatus } from "@/lib/schemas/task";
 import { cn } from "@/lib/utils";
 import { TaskCard, type KanbanTaskItem } from "./TaskCard";
@@ -14,6 +15,7 @@ interface KanbanColumnProps {
   selectedKeys: Set<string>;
   onToggleSelect: (key: string) => void;
   onOpenDetail: (task: KanbanTaskItem) => void;
+  initialVisibleLimit?: number;
 }
 
 export function KanbanColumn({
@@ -25,10 +27,16 @@ export function KanbanColumn({
   selectedKeys,
   onToggleSelect,
   onOpenDetail,
+  initialVisibleLimit = 40,
 }: KanbanColumnProps) {
   const { setNodeRef, isOver } = useDroppable({
     id: status,
   });
+  const [visibleLimit, setVisibleLimit] = useState(initialVisibleLimit);
+  const effectiveLimit =
+    tasks.length <= initialVisibleLimit ? initialVisibleLimit : visibleLimit;
+  const visibleTasks = tasks.slice(0, effectiveLimit);
+  const remainingCount = Math.max(0, tasks.length - visibleTasks.length);
 
   return (
     <section
@@ -53,18 +61,29 @@ export function KanbanColumn({
             Kosong
           </div>
         ) : (
-          tasks.map((task) => (
-            <TaskCard
-              key={task.key}
-              task={task}
-              featureTitle={
-                featureTitleMap.get(task.featureKey) ?? task.featureKey
-              }
-              selected={selectedKeys.has(task.key)}
-              onToggleSelect={onToggleSelect}
-              onOpenDetail={onOpenDetail}
-            />
-          ))
+          <>
+            {visibleTasks.map((task) => (
+              <TaskCard
+                key={task.key}
+                task={task}
+                featureTitle={
+                  featureTitleMap.get(task.featureKey) ?? task.featureKey
+                }
+                selected={selectedKeys.has(task.key)}
+                onToggleSelect={onToggleSelect}
+                onOpenDetail={onOpenDetail}
+              />
+            ))}
+            {remainingCount > 0 && (
+              <button
+                type="button"
+                onClick={() => setVisibleLimit((prev) => prev + 25)}
+                className="mt-1 inline-flex min-h-[36px] w-full items-center justify-center rounded-[8px] border border-border bg-background px-2.5 text-[11px] font-medium text-foreground hover:border-accent/60 cursor-pointer focus-visible:outline-2 focus-visible:outline-accent transition-colors"
+              >
+                Muat {Math.min(25, remainingCount)} lagi ({visibleTasks.length}/{tasks.length})
+              </button>
+            )}
+          </>
         )}
       </div>
     </section>

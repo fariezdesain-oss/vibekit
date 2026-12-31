@@ -39,7 +39,7 @@ export const ID_INSTRUCTIONS: InstructionPack = {
     options?.hasAttachments
       ? "Baca idea, seluruh lampiran Ide (idea_attachments & blok gambar pada get_answers), dan seluruh jawaban user (untuk jawaban yang dilewati, gunakan fakta dari lampiran atau asumsi paling masuk akal)."
       : "Baca idea dan seluruh jawaban user (untuk jawaban yang dilewati, gunakan asumsi paling masuk akal).",
-    "Susun 4-8 fitur utama (masing-masing 2-5 sub-fitur) dengan fase 1-4: Fase 1 = fondasi agar produk bisa dipakai pertama kali; Fase 2 = pelengkap fitur inti; Fase 3 = laporan/keamanan/nilai tambah; Fase 4 = penyesuaian & polesan.",
+    "Susun 4-8 fitur utama (dapat hingga 24 fitur, masing-masing 1-12 sub-fitur) dengan fase 1-6 (umumnya 1-4; fase 5-6 untuk ekspansi proyek besar): Fase 1 = fondasi agar produk bisa dipakai pertama kali; Fase 2 = pelengkap fitur inti; Fase 3 = laporan/keamanan/nilai tambah; Fase 4 = penyesuaian & polesan; Fase 5-6 = ekspansi & skala lanjut.",
     "Judul fitur singkat (maks 4 kata), deskripsi satu kalimat, key kebab-case unik. Untuk setiap fitur (WAJIB untuk seluruh fitur Fase 1), isi minimal 1 butir constraints (batasan aturan bisnis/teknis) dan minimal 1 butir non_goals (hal yang DILARANG dibuat di fitur ini). Jangan menambah fitur yang tidak didukung ide, lampiran, atau jawaban user.",
     ...(options?.authEnforced
       ? [

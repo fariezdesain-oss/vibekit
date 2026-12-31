@@ -15,7 +15,10 @@ import {
 } from "@/core/structure-validator";
 import { FeatureBoundariesFields } from "./FeatureBoundariesFields";
 import type { FeatureTreeNode } from "@/db/repositories/features-repo";
-import type { FeaturePriority } from "@/lib/schemas/structure";
+import {
+  MAX_SUB_FEATURES_PER_FEATURE,
+  type FeaturePriority,
+} from "@/lib/schemas/structure";
 
 interface FeatureCreateModalProps {
   existingFeatures: FeatureTreeNode[];
@@ -94,7 +97,7 @@ export function FeatureCreateModal({
   }
 
   function addSubRow() {
-    if (subFeatures.length >= 8) return;
+    if (subFeatures.length >= MAX_SUB_FEATURES_PER_FEATURE) return;
     setSubFeatures((prev) => [...prev, { title: "", description: "" }]);
   }
 
@@ -265,6 +268,8 @@ export function FeatureCreateModal({
                 <option value={2}>Fase 2 (Inti)</option>
                 <option value={3}>Fase 3 (Nilai Tambah)</option>
                 <option value={4}>Fase 4 (Polesan)</option>
+                <option value={5}>Fase 5 (Ekspansi)</option>
+                <option value={6}>Fase 6 (Skala Lanjut)</option>
               </select>
             </div>
 
@@ -298,7 +303,10 @@ export function FeatureCreateModal({
                 type="button"
                 variant="secondary"
                 size="sm"
-                disabled={subFeatures.length >= 8 || submitting}
+                disabled={
+                  subFeatures.length >= MAX_SUB_FEATURES_PER_FEATURE ||
+                  submitting
+                }
                 onClick={addSubRow}
               >
                 <Plus className="h-3.5 w-3.5" aria-hidden="true" />

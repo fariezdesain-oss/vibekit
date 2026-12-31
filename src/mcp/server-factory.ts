@@ -52,7 +52,7 @@ export function createMcpServerFromRegistry(
   ctx: McpToolExecutionContext,
 ): Server {
   const server = new Server(
-    { name: config.serverName, version: config.version ?? "0.2.0" },
+    { name: config.serverName, version: config.version ?? "1.0.0" },
     {
       capabilities: {
         tools: {},

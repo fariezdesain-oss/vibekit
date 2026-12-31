@@ -1,6 +1,10 @@
 import { z } from "zod";
 import { KEBAB_KEY_REGEX } from "./questions";
 
+export const MAX_PROJECT_PHASES = 6;
+export const MAX_MAIN_FEATURES = 24;
+export const MAX_SUB_FEATURES_PER_FEATURE = 12;
+
 export const featurePrioritySchema = z.enum(["high", "medium", "low"]);
 
 export const boundaryItemSchema = z
@@ -49,7 +53,7 @@ export const featureInputSchema = z.object({
     .number()
     .int("Fase harus bilangan bulat.")
     .min(1, "Fase minimal 1.")
-    .max(4, "Fase maksimal 4."),
+    .max(MAX_PROJECT_PHASES, `Fase maksimal ${MAX_PROJECT_PHASES}.`),
   priority: featurePrioritySchema.default("medium"),
   constraints: z
     .array(boundaryItemSchema)
@@ -64,7 +68,10 @@ export const featureInputSchema = z.object({
   sub_features: z
     .array(subFeatureInputSchema)
     .min(1, "Setiap fitur minimal memiliki 1 sub-fitur.")
-    .max(8, "Setiap fitur maksimal memiliki 8 sub-fitur."),
+    .max(
+      MAX_SUB_FEATURES_PER_FEATURE,
+      `Setiap fitur maksimal memiliki ${MAX_SUB_FEATURES_PER_FEATURE} sub-fitur.`,
+    ),
 });
 
 export const saveStructureSchema = z
@@ -78,7 +85,7 @@ export const saveStructureSchema = z
     features: z
       .array(featureInputSchema)
       .min(3, "Minimal harus ada 3 fitur utama.")
-      .max(12, "Maksimal 12 fitur utama."),
+      .max(MAX_MAIN_FEATURES, `Maksimal ${MAX_MAIN_FEATURES} fitur utama.`),
   })
   .superRefine((val, ctx) => {
     val.features.forEach((feature, idx) => {
@@ -106,7 +113,7 @@ export const dashboardStructureSchema = z.object({
   features: z
     .array(featureInputSchema)
     .min(1, "Minimal harus ada 1 fitur utama.")
-    .max(20, "Maksimal 20 fitur utama."),
+    .max(MAX_MAIN_FEATURES, `Maksimal ${MAX_MAIN_FEATURES} fitur utama.`),
 });
 
 export type FeaturePriority = z.infer<typeof featurePrioritySchema>;

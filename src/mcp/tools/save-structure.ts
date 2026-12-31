@@ -11,10 +11,10 @@ export const saveStructureTool: McpToolDefinition<typeof saveStructureSchema> =
   {
     name: "save_structure",
     description:
-      "Menyimpan peta fitur utama (3-12) beserta sub-fitur, fase (1-4), batasan (constraints), dan hal yang dilarang dibuat (non_goals). Mengganti seluruh struktur sebelumnya jika belum ada task.",
+      "Menyimpan peta fitur utama (3-24) beserta sub-fitur (1-12), fase (1-6), batasan (constraints), dan hal yang dilarang dibuat (non_goals). Mengganti seluruh struktur sebelumnya jika belum ada task.",
     inputSchema: saveStructureSchema,
     fixHint:
-      "Koreksi daftar fitur (3..12 fitur, 1..8 sub_features, minimal 1 fitur Fase 1, key kebab-case unik, dan wajib minimal 1 constraints + 1 non_goals untuk setiap fitur Fase 1) lalu panggil ulang save_structure.",
+      "Koreksi daftar fitur (3..24 fitur, 1..12 sub_features, minimal 1 fitur Fase 1, key kebab-case unik, dan wajib minimal 1 constraints + 1 non_goals untuk setiap fitur Fase 1) lalu panggil ulang save_structure.",
     example: {
       project_id: "<uuid>",
       features: [

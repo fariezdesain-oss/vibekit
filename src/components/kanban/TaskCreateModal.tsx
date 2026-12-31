@@ -215,6 +215,8 @@ export function TaskCreateModal({
                 <option value={2}>Fase 2</option>
                 <option value={3}>Fase 3</option>
                 <option value={4}>Fase 4</option>
+                <option value={5}>Fase 5</option>
+                <option value={6}>Fase 6</option>
               </select>
             </div>
             <div>

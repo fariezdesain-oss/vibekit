@@ -1,4 +1,9 @@
-import type { FeatureInput, FeaturePriority } from "@/lib/schemas/structure";
+import {
+  MAX_PROJECT_PHASES,
+  MAX_SUB_FEATURES_PER_FEATURE,
+  type FeatureInput,
+  type FeaturePriority,
+} from "@/lib/schemas/structure";
 
 export type StructureValidationResult =
   | { valid: true }
@@ -75,14 +80,18 @@ export function validateFeatureForm(
     errors.description = "Deskripsi fitur maksimal 300 karakter.";
   }
 
-  if (!Number.isInteger(input.phase) || input.phase < 1 || input.phase > 4) {
-    errors.phase = "Fase harus bernilai 1 sampai 4.";
+  if (
+    !Number.isInteger(input.phase) ||
+    input.phase < 1 ||
+    input.phase > MAX_PROJECT_PHASES
+  ) {
+    errors.phase = `Fase harus bernilai 1 sampai ${MAX_PROJECT_PHASES}.`;
   }
 
   if (input.sub_features.length < 1) {
     errors.general = "Minimal harus ada 1 sub-fitur.";
-  } else if (input.sub_features.length > 8) {
-    errors.general = "Maksimal 8 sub-fitur per fitur.";
+  } else if (input.sub_features.length > MAX_SUB_FEATURES_PER_FEATURE) {
+    errors.general = `Maksimal ${MAX_SUB_FEATURES_PER_FEATURE} sub-fitur per fitur.`;
   } else {
     const subErrors: Record<number, string> = {};
     input.sub_features.forEach((sub, idx) => {

@@ -39,7 +39,7 @@ export const EN_INSTRUCTIONS: InstructionPack = {
     options?.hasAttachments
       ? "Read the idea, all attached Idea files (idea_attachments & image blocks in get_answers), and all user answers (for skipped items, rely on attachment facts or the simplest reasonable assumption)."
       : "Read the idea and all answers (for skipped items, pick the simplest reasonable assumption).",
-    "Organize 4-8 main features (2-5 sub-features each) across phases 1-4 (Phase 1 = minimum usable foundation).",
+    "Organize 4-8 main features (up to 24 features, 1-12 sub-features each) across phases 1-6 (typically 1-4; phases 5-6 for large-scale expansion; Phase 1 = minimum usable foundation).",
     "Keep feature titles short (max 4 words), one-sentence descriptions, unique kebab-case keys. For every feature (MANDATORY on all Phase 1 features), fill at least 1 item in constraints (business/technical limits) and at least 1 item in non_goals (what is FORBIDDEN to build). Do not invent unsupported features.",
     ...(options?.authEnforced
       ? [

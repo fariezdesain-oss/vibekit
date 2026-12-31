@@ -50,6 +50,11 @@ import {
   type DesignProgressHealth,
   type RevisionPopoverPosition,
 } from "@/design/canvas-flow";
+import {
+  MAX_ACTIVE_CANVAS_IFRAMES,
+  selectActiveIframeKeys,
+  shouldUseCanvasLod,
+} from "@/design/canvas-scale";
 import { CANVAS_MAX_SCALE, CANVAS_MIN_SCALE } from "@/design/canvas-transform";
 import { isElementCommentVkId } from "@/design/comment-api";
 import {
@@ -80,6 +85,12 @@ interface DesignCanvasStageProps {
   localPages: DesignPageViewItem[];
   visiblePages: DesignPageViewItem[];
   localRenderedFrames: Record<string, string>;
+  loadingFrameKeys: ReadonlySet<string>;
+  onRequestFrameHtml: (pageKey: string) => void;
+  statusFilter: "all" | "approved" | "drafted" | "revising" | "planned";
+  onStatusFilterChange: (
+    next: "all" | "approved" | "drafted" | "revising" | "planned",
+  ) => void;
   comments: DesignCommentViewItem[];
   openCommentCount: number;
   connectionState: PollingConnectionState;
@@ -163,6 +174,10 @@ export function DesignCanvasStage({
   localPages,
   visiblePages,
   localRenderedFrames,
+  loadingFrameKeys,
+  onRequestFrameHtml,
+  statusFilter,
+  onStatusFilterChange,
   comments,
   openCommentCount,
   connectionState,
@@ -232,7 +247,68 @@ export function DesignCanvasStage({
   const [pulseTargetKey, setPulseTargetKey] = useState<string | null>(null);
   const [copiedQueuePrompt, setCopiedQueuePrompt] = useState(false);
   const [queueAddedNotice, setQueueAddedNotice] = useState(false);
+  const [isLodOverview, setIsLodOverview] = useState(false);
+  const [inViewKeys, setInViewKeys] = useState<Set<string>>(() => new Set());
+  const [recentInViewOrder, setRecentInViewOrder] = useState<string[]>([]);
+  const localRenderedFramesRef = useRef(localRenderedFrames);
+  const onRequestFrameHtmlRef = useRef(onRequestFrameHtml);
   const copiedQueueTimerRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    localRenderedFramesRef.current = localRenderedFrames;
+  }, [localRenderedFrames]);
+
+  useEffect(() => {
+    onRequestFrameHtmlRef.current = onRequestFrameHtml;
+  }, [onRequestFrameHtml]);
+
+  useEffect(() => {
+    for (const page of visiblePages) {
+      if (
+        inViewKeys.has(page.key) &&
+        page.status !== "planned" &&
+        !localRenderedFrames[page.key]
+      ) {
+        onRequestFrameHtmlRef.current(page.key);
+      }
+    }
+  }, [inViewKeys, localRenderedFrames, visiblePages]);
+
+  const handleFrameInViewChange = useCallback(
+    (pageKey: string, inView: boolean) => {
+      setInViewKeys((prev) => {
+        if (inView && prev.has(pageKey)) return prev;
+        if (!inView && !prev.has(pageKey)) return prev;
+        const next = new Set(prev);
+        if (inView) next.add(pageKey);
+        else next.delete(pageKey);
+        return next;
+      });
+      if (inView) {
+        setRecentInViewOrder((prev) => {
+          const without = prev.filter((k) => k !== pageKey);
+          without.push(pageKey);
+          return without.slice(-MAX_ACTIVE_CANVAS_IFRAMES * 4);
+        });
+        if (!localRenderedFramesRef.current[pageKey]) {
+          onRequestFrameHtmlRef.current(pageKey);
+        }
+      }
+    },
+    [],
+  );
+
+  const activeIframeKeys = useMemo(
+    () =>
+      selectActiveIframeKeys({
+        visibleKeys: visiblePages.map((p) => p.key),
+        inViewKeys,
+        selectedPageKey,
+        recentOrder: recentInViewOrder,
+        maxActive: MAX_ACTIVE_CANVAS_IFRAMES,
+      }),
+    [visiblePages, inViewKeys, selectedPageKey, recentInViewOrder],
+  );
 
   useEffect(() => {
     return () => {
@@ -505,12 +581,15 @@ export function DesignCanvasStage({
           ) : visiblePages.length === 0 ? (
             <div className="flex h-[460px] sm:h-[600px] flex-col items-center justify-center gap-2.5 p-6 text-center">
               <p className="text-sm text-muted">
-                Tidak ada halaman yang cocok dengan filter platform saat ini.
+                Tidak ada halaman yang cocok dengan filter saat ini.
               </p>
               <Button
                 variant="secondary"
                 size="compact"
-                onClick={() => onPlatformFilterChange("all")}
+                onClick={() => {
+                  onPlatformFilterChange("all");
+                  onStatusFilterChange("all");
+                }}
               >
                 Reset filter
               </Button>
@@ -538,8 +617,16 @@ export function DesignCanvasStage({
                 };
               }}
               onPanning={() => onSchedulePromptAnchorUpdate()}
-              onZoom={() => onSchedulePromptAnchorUpdate()}
-              onTransform={() => onSchedulePromptAnchorUpdate()}
+              onZoom={(ref) => {
+                const nextLod = shouldUseCanvasLod(ref.state.scale);
+                setIsLodOverview((prev) => (prev === nextLod ? prev : nextLod));
+                onSchedulePromptAnchorUpdate();
+              }}
+              onTransform={(ref) => {
+                const nextLod = shouldUseCanvasLod(ref.state.scale);
+                setIsLodOverview((prev) => (prev === nextLod ? prev : nextLod));
+                onSchedulePromptAnchorUpdate();
+              }}
               onPanningStop={(ref) => {
                 const start = panStartPosRef.current;
                 panStartPosRef.current = null;
@@ -582,6 +669,28 @@ export function DesignCanvasStage({
                         <span>Komentar ({openCommentCount})</span>
                       </button>
                     )}
+
+                    <select
+                      aria-label="Filter status halaman"
+                      value={statusFilter}
+                      onChange={(e) =>
+                        onStatusFilterChange(
+                          e.target.value as
+                            | "all"
+                            | "approved"
+                            | "drafted"
+                            | "revising"
+                            | "planned",
+                        )
+                      }
+                      className="min-h-[44px] sm:min-h-0 sm:h-7 rounded-[7px] border border-border bg-surface/95 px-2 text-[11px] font-medium text-foreground shadow-md focus-visible:outline-2 focus-visible:outline-accent"
+                    >
+                      <option value="all">Semua status</option>
+                      <option value="approved">Disetujui</option>
+                      <option value="drafted">Draft</option>
+                      <option value="revising">Revisi</option>
+                      <option value="planned">Direncanakan</option>
+                    </select>
 
                     <div className="flex items-center gap-0.5 rounded-[8px] border border-border bg-surface/95 p-0.5 shadow-md">
                       <Button
@@ -833,6 +942,10 @@ export function DesignCanvasStage({
                             renderedSrcDoc={
                               localRenderedFrames[page.key] ?? null
                             }
+                            allowIframeMount={activeIframeKeys.has(page.key)}
+                            lodOverview={isLodOverview}
+                            isLoadingFrame={loadingFrameKeys.has(page.key)}
+                            onInViewChange={handleFrameInViewChange}
                             platform={pagePlatform}
                             viewport={pageViewport}
                             connectionState={connectionState}

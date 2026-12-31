@@ -107,6 +107,9 @@ export function DesignWorkspace({
   const [platformFilter, setPlatformFilter] = useState<"all" | "web" | "mobile">(
     "all",
   );
+  const [statusFilter, setStatusFilter] = useState<
+    "all" | "approved" | "drafted" | "revising" | "planned"
+  >("all");
   const [selectedPageKey, setSelectedPageKey] = useState<string | null>(null);
   const [focusedPageKey, setFocusedPageKey] = useState<string | null>(null);
   const [activeDummyAction, setActiveDummyAction] = useState<{
@@ -230,13 +233,20 @@ export function DesignWorkspace({
   const effectivePlatformFilter = platform === "both" ? platformFilter : "all";
 
   const visiblePages = useMemo(() => {
-    if (effectivePlatformFilter === "all") return sync.localPages;
-    return sync.localPages.filter(
-      (p) =>
-        resolveDesignPagePlatform(p.platform, platform) ===
-        effectivePlatformFilter,
-    );
-  }, [sync.localPages, platform, effectivePlatformFilter]);
+    return sync.localPages.filter((p) => {
+      if (
+        effectivePlatformFilter !== "all" &&
+        resolveDesignPagePlatform(p.platform, platform) !==
+          effectivePlatformFilter
+      ) {
+        return false;
+      }
+      if (statusFilter !== "all" && p.status !== statusFilter) {
+        return false;
+      }
+      return true;
+    });
+  }, [sync.localPages, platform, effectivePlatformFilter, statusFilter]);
 
   const canvasActive = tab === "canvas" && visiblePages.length > 0;
 
@@ -799,6 +809,10 @@ export function DesignWorkspace({
             localPages={sync.localPages}
             visiblePages={visiblePages}
             localRenderedFrames={sync.localRenderedFrames}
+            loadingFrameKeys={sync.loadingFrameKeys}
+            onRequestFrameHtml={sync.ensureFrameLoaded}
+            statusFilter={statusFilter}
+            onStatusFilterChange={setStatusFilter}
             comments={comments}
             openCommentCount={sync.openCommentCount}
             connectionState={sync.connectionState}

@@ -25,6 +25,7 @@ import {
 import { getLatestEventId } from "@/db/repositories/events-repo";
 import { getProjectStructure } from "@/db/repositories/features-repo";
 import { hasUserConnectedScope } from "@/db/repositories/tokens-repo";
+import { INITIAL_SSR_PRE_RENDERED_FRAMES } from "@/design/canvas-scale";
 import { renderFrameHtml } from "@/design/render";
 import { buildResolvedDesignArtifacts } from "@/design/resolved-artifacts";
 import {
@@ -154,8 +155,10 @@ export default async function DesignKitProjectPage({
   });
 
   const renderedFrames: Record<string, string> = {};
+  let preRenderedCount = 0;
   for (const page of summary.pages) {
-    if (page.html) {
+    if (page.html && preRenderedCount < INITIAL_SSR_PRE_RENDERED_FRAMES) {
+      preRenderedCount += 1;
       const effectivePagePattern = resolveEffectivePagePattern({
         uiStyle: uiStyleSelection,
         tokensOverride: design.tokensOverride,
