@@ -52,6 +52,19 @@ export function TaskCreateModal({
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const dialogRef = useRef<HTMLDivElement | null>(null);
+  const submittingRef = useRef(false);
+
+  useEffect(() => {
+    submittingRef.current = submitting;
+  }, [submitting]);
+
+  useEffect(() => {
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    return () => {
+      document.body.style.overflow = prevOverflow;
+    };
+  }, []);
 
   useEffect(() => {
     const prevFocus =
@@ -74,7 +87,7 @@ export function TaskCreateModal({
         trapDialogTabKey(dialogRef.current, e);
         return;
       }
-      if (e.key === "Escape") {
+      if (e.key === "Escape" && !submittingRef.current) {
         onClose();
       }
     }
@@ -140,177 +153,225 @@ export function TaskCreateModal({
       role="dialog"
       aria-modal="true"
       aria-labelledby="task-create-modal-title"
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4"
+      onClick={(e) => {
+        if (e.target === e.currentTarget && !submittingRef.current) {
+          onClose();
+        }
+      }}
+      className="fixed inset-0 z-50 flex items-end justify-center bg-black/60 pt-[max(0.75rem,env(safe-area-inset-top))] sm:items-center sm:p-4 focus:outline-none"
     >
-      <Card className="w-full max-w-lg p-5">
-        <div className="mb-4 flex items-center justify-between">
-          <h2 id="task-create-modal-title" className="text-base font-semibold">
+      <Card className="flex w-full max-w-lg max-h-[calc(100dvh-env(safe-area-inset-top)-0.75rem)] sm:max-h-[min(90dvh,760px)] flex-col overflow-hidden rounded-t-[16px] rounded-b-none sm:rounded-[16px] p-0 sm:p-0">
+        <div className="flex shrink-0 items-center justify-between gap-3 border-b border-border px-4 py-3 sm:px-5 sm:py-4">
+          <h2
+            id="task-create-modal-title"
+            className="text-base font-semibold text-foreground"
+          >
             Tambah Task Manual
           </h2>
           <button
             type="button"
             onClick={onClose}
+            disabled={submitting}
             aria-label="Tutup modal"
-            className="rounded-lg p-1 text-muted hover:text-foreground cursor-pointer"
+            className="inline-flex min-h-[44px] min-w-[44px] sm:min-h-9 sm:min-w-9 shrink-0 items-center justify-center rounded-lg text-muted hover:bg-surface-elevated hover:text-foreground cursor-pointer focus-visible:outline-2 focus-visible:outline-accent disabled:opacity-50"
           >
-            <X className="h-4 w-4" />
+            <X className="h-4 w-4" aria-hidden="true" />
           </button>
         </div>
 
-        <form onSubmit={handleSubmit} className="space-y-3.5">
-          <div>
-            <label className="mb-1 block text-xs font-medium text-muted">
-              Judul Task (5-120 karakter)
-            </label>
-            <Input
-              value={title}
-              onChange={(e) => setTitle(e.target.value)}
-              placeholder="Contoh: Tambah validasi form login"
-              required
-            />
-          </div>
-
-          <div>
-            <label className="mb-1 block text-xs font-medium text-muted">
-              Deskripsi (10-4000 karakter)
-            </label>
-            <Textarea
-              value={description}
-              onChange={(e) => setDescription(e.target.value)}
-              placeholder="Jelaskan apa yang harus dibuat..."
-              required
-            />
-          </div>
-
-          <div className="grid grid-cols-3 gap-2">
-            <div>
-              <label className="mb-1 block text-xs font-medium text-muted">
-                Fitur
-              </label>
-              <select
-                value={featureKey}
-                onChange={(e) => setFeatureKey(e.target.value)}
-                className="h-10 w-full rounded-[12px] border border-border bg-background px-2 text-xs text-foreground"
-              >
-                <option value={SYSTEM_FOUNDATION_FEATURE_KEY}>
-                  {SYSTEM_FOUNDATION_FEATURE_LABEL}
-                </option>
-                {features.map((f) => (
-                  <option key={f.key} value={f.key}>
-                    {f.title}
-                  </option>
-                ))}
-              </select>
-            </div>
-            <div>
-              <label className="mb-1 block text-xs font-medium text-muted">
-                Fase
-              </label>
-              <select
-                value={phase}
-                onChange={(e) => setPhase(Number(e.target.value))}
-                className="h-10 w-full rounded-[12px] border border-border bg-background px-2 text-xs text-foreground"
-              >
-                <option value={1}>Fase 1</option>
-                <option value={2}>Fase 2</option>
-                <option value={3}>Fase 3</option>
-                <option value={4}>Fase 4</option>
-                <option value={5}>Fase 5</option>
-                <option value={6}>Fase 6</option>
-              </select>
-            </div>
-            <div>
-              <label className="mb-1 block text-xs font-medium text-muted">
-                Prioritas
-              </label>
-              <select
-                value={priority}
-                onChange={(e) =>
-                  setPriority(e.target.value as FeaturePriority)
-                }
-                className="h-10 w-full rounded-[12px] border border-border bg-background px-2 text-xs text-foreground"
-              >
-                <option value="high">Utama</option>
-                <option value="medium">Penting</option>
-                <option value="low">Opsional</option>
-              </select>
-            </div>
-          </div>
-
-          {designPages.length > 0 && (
+        <form
+          onSubmit={handleSubmit}
+          className="flex min-h-0 flex-1 flex-col overflow-hidden"
+        >
+          <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 py-3.5 sm:px-5 sm:py-4 space-y-3.5">
             <div>
               <label
-                htmlFor="manual-task-design-page"
+                htmlFor="manual-task-title"
                 className="mb-1 block text-xs font-medium text-muted"
               >
-                Tautan Halaman DesignKit (Opsional)
+                Judul Task (5-120 karakter)
               </label>
-              <select
-                id="manual-task-design-page"
-                value={designPageKey}
-                onChange={(e) => setDesignPageKey(e.target.value)}
-                className="h-10 w-full rounded-[12px] border border-border bg-background px-2.5 text-xs text-foreground"
-              >
-                <option value="">Tanpa tautan UI (non-UI task)</option>
-                {designPages.map((page) => (
-                  <option key={page.key} value={page.key}>
-                    {page.title} ({page.key})
-                  </option>
-                ))}
-              </select>
+              <Input
+                id="manual-task-title"
+                value={title}
+                onChange={(e) => setTitle(e.target.value)}
+                placeholder="Contoh: Tambah validasi form login"
+                required
+              />
             </div>
-          )}
 
-          <div>
-            <label
-              htmlFor="manual-task-criteria"
-              className="mb-1 block text-xs font-medium text-muted"
-            >
-              Acceptance Criteria (satu per baris)
-            </label>
-            <Textarea
-              id="manual-task-criteria"
-              value={criteria}
-              onChange={(e) => setCriteria(e.target.value)}
-              rows={3}
-              className="min-h-[70px]"
-            />
+            <div>
+              <label
+                htmlFor="manual-task-description"
+                className="mb-1 block text-xs font-medium text-muted"
+              >
+                Deskripsi (10-4000 karakter)
+              </label>
+              <Textarea
+                id="manual-task-description"
+                value={description}
+                onChange={(e) => setDescription(e.target.value)}
+                placeholder="Jelaskan apa yang harus dibuat..."
+                className="min-h-[84px]"
+                required
+              />
+            </div>
+
+            <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3 sm:gap-2">
+              <div className="col-span-2 sm:col-span-1">
+                <label
+                  htmlFor="manual-task-feature"
+                  className="mb-1 block text-xs font-medium text-muted"
+                >
+                  Fitur
+                </label>
+                <select
+                  id="manual-task-feature"
+                  value={featureKey}
+                  onChange={(e) => setFeatureKey(e.target.value)}
+                  className="min-h-[44px] sm:h-10 w-full rounded-[12px] border border-border bg-background px-2.5 text-xs text-foreground cursor-pointer focus-visible:outline-2 focus-visible:outline-accent"
+                >
+                  <option value={SYSTEM_FOUNDATION_FEATURE_KEY}>
+                    {SYSTEM_FOUNDATION_FEATURE_LABEL}
+                  </option>
+                  {features.map((f) => (
+                    <option key={f.key} value={f.key}>
+                      {f.title}
+                    </option>
+                  ))}
+                </select>
+              </div>
+              <div>
+                <label
+                  htmlFor="manual-task-phase"
+                  className="mb-1 block text-xs font-medium text-muted"
+                >
+                  Fase
+                </label>
+                <select
+                  id="manual-task-phase"
+                  value={phase}
+                  onChange={(e) => setPhase(Number(e.target.value))}
+                  className="min-h-[44px] sm:h-10 w-full rounded-[12px] border border-border bg-background px-2.5 text-xs text-foreground cursor-pointer focus-visible:outline-2 focus-visible:outline-accent"
+                >
+                  <option value={1}>Fase 1</option>
+                  <option value={2}>Fase 2</option>
+                  <option value={3}>Fase 3</option>
+                  <option value={4}>Fase 4</option>
+                  <option value={5}>Fase 5</option>
+                  <option value={6}>Fase 6</option>
+                </select>
+              </div>
+              <div>
+                <label
+                  htmlFor="manual-task-priority"
+                  className="mb-1 block text-xs font-medium text-muted"
+                >
+                  Prioritas
+                </label>
+                <select
+                  id="manual-task-priority"
+                  value={priority}
+                  onChange={(e) =>
+                    setPriority(e.target.value as FeaturePriority)
+                  }
+                  className="min-h-[44px] sm:h-10 w-full rounded-[12px] border border-border bg-background px-2.5 text-xs text-foreground cursor-pointer focus-visible:outline-2 focus-visible:outline-accent"
+                >
+                  <option value="high">Utama</option>
+                  <option value="medium">Penting</option>
+                  <option value="low">Opsional</option>
+                </select>
+              </div>
+            </div>
+
+            {designPages.length > 0 && (
+              <div>
+                <label
+                  htmlFor="manual-task-design-page"
+                  className="mb-1 block text-xs font-medium text-muted"
+                >
+                  Tautan Halaman DesignKit (Opsional)
+                </label>
+                <select
+                  id="manual-task-design-page"
+                  value={designPageKey}
+                  onChange={(e) => setDesignPageKey(e.target.value)}
+                  className="min-h-[44px] sm:h-10 w-full rounded-[12px] border border-border bg-background px-2.5 text-xs text-foreground cursor-pointer focus-visible:outline-2 focus-visible:outline-accent"
+                >
+                  <option value="">Tanpa tautan UI (non-UI task)</option>
+                  {designPages.map((page) => (
+                    <option key={page.key} value={page.key}>
+                      {page.title} ({page.key})
+                    </option>
+                  ))}
+                </select>
+              </div>
+            )}
+
+            <div>
+              <label
+                htmlFor="manual-task-criteria"
+                className="mb-1 block text-xs font-medium text-muted"
+              >
+                Acceptance Criteria (satu per baris)
+              </label>
+              <Textarea
+                id="manual-task-criteria"
+                value={criteria}
+                onChange={(e) => setCriteria(e.target.value)}
+                rows={3}
+                className="min-h-[70px]"
+              />
+            </div>
+
+            <div>
+              <label
+                htmlFor="manual-task-out-of-scope"
+                className="mb-1 block text-xs font-medium text-muted"
+              >
+                Di Luar Lingkup Task / Out-of-Scope (Opsional, satu per baris)
+              </label>
+              <Textarea
+                id="manual-task-out-of-scope"
+                value={outOfScopeText}
+                onChange={(e) => setOutOfScopeText(e.target.value)}
+                rows={2}
+                className="min-h-[56px]"
+                placeholder={"Contoh:\nJangan ubah endpoint pembayaran yang sudah ada"}
+              />
+            </div>
+
+            {features.length === 0 && (
+              <p className="text-xs text-muted">
+                Belum ada fitur bisnis di Struktur; task dapat dibuat di kategori Fondasi &amp; Setup.
+              </p>
+            )}
           </div>
 
-          <div>
-            <label
-              htmlFor="manual-task-out-of-scope"
-              className="mb-1 block text-xs font-medium text-muted"
-            >
-              Di Luar Lingkup Task / Out-of-Scope (Opsional, satu per baris)
-            </label>
-            <Textarea
-              id="manual-task-out-of-scope"
-              value={outOfScopeText}
-              onChange={(e) => setOutOfScopeText(e.target.value)}
-              rows={2}
-              className="min-h-[56px]"
-              placeholder={"Contoh:\nJangan ubah endpoint pembayaran yang sudah ada"}
-            />
-          </div>
-
-          {features.length === 0 && (
-            <p className="text-xs text-muted">
-              Belum ada fitur bisnis di Struktur; task dapat dibuat di kategori Fondasi &amp; Setup.
-            </p>
-          )}
-          {error && <p className="text-xs text-danger">{error}</p>}
-
-          <div className="flex justify-end gap-2 pt-2">
-            <Button type="button" variant="ghost" onClick={onClose}>
-              Batal
-            </Button>
-            <Button
-              type="submit"
-              disabled={submitting || !featureKey}
-            >
-              {submitting ? "Menyimpan..." : "Tambah Task"}
-            </Button>
+          <div className="shrink-0 space-y-2 border-t border-border bg-surface px-4 py-3 pb-[calc(0.75rem+env(safe-area-inset-bottom))] sm:px-5 sm:py-3.5">
+            {error && (
+              <p role="alert" className="text-xs text-danger">
+                {error}
+              </p>
+            )}
+            <div className="flex items-center justify-end gap-2">
+              <Button
+                type="button"
+                variant="ghost"
+                disabled={submitting}
+                onClick={onClose}
+                className="min-h-[44px] sm:min-h-9"
+              >
+                Batal
+              </Button>
+              <Button
+                type="submit"
+                disabled={submitting || !featureKey}
+                className="min-h-[44px] sm:min-h-9"
+              >
+                {submitting ? "Menyimpan..." : "Tambah Task"}
+              </Button>
+            </div>
           </div>
         </form>
       </Card>

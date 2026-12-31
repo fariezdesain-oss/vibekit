@@ -65,6 +65,14 @@ export function FeatureCreateModal({
   );
 
   useEffect(() => {
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    return () => {
+      document.body.style.overflow = prevOverflow;
+    };
+  }, []);
+
+  useEffect(() => {
     const prevFocused =
       document.activeElement instanceof HTMLElement
         ? document.activeElement
@@ -160,7 +168,7 @@ export function FeatureCreateModal({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4 overflow-y-auto"
+      className="fixed inset-0 z-50 flex items-end justify-center bg-black/60 pt-[max(0.75rem,env(safe-area-inset-top))] sm:items-center sm:p-4"
       role="presentation"
       onClick={(e) => {
         if (e.target === e.currentTarget && !submitting) {
@@ -173,11 +181,11 @@ export function FeatureCreateModal({
         role="dialog"
         aria-modal="true"
         aria-labelledby={headingId}
-        className="w-full max-w-lg max-h-[90vh]"
+        className="w-full max-w-lg"
       >
-        <Card className="w-full max-h-[90vh] flex flex-col p-0 overflow-hidden">
-        <div className="flex items-center justify-between border-b border-border px-5 py-4">
-          <div>
+        <Card className="flex w-full max-h-[calc(100dvh-env(safe-area-inset-top)-0.75rem)] sm:max-h-[min(90dvh,780px)] flex-col overflow-hidden rounded-t-[16px] rounded-b-none sm:rounded-[16px] p-0 sm:p-0">
+        <div className="flex shrink-0 items-center justify-between gap-3 border-b border-border px-4 py-3 sm:px-5 sm:py-4">
+          <div className="min-w-0">
             <h2 id={headingId} className="text-base font-semibold text-foreground">
               Tambah Fitur Baru
             </h2>
@@ -190,7 +198,7 @@ export function FeatureCreateModal({
             onClick={onClose}
             disabled={submitting}
             aria-label="Tutup form tambah fitur"
-            className="min-h-[44px] min-w-[44px] inline-flex items-center justify-center rounded-lg text-muted hover:text-foreground hover:bg-surface-elevated"
+            className="inline-flex min-h-[44px] min-w-[44px] sm:min-h-9 sm:min-w-9 shrink-0 items-center justify-center rounded-lg text-muted hover:text-foreground hover:bg-surface-elevated cursor-pointer focus-visible:outline-2 focus-visible:outline-accent disabled:opacity-50"
           >
             <X className="h-4 w-4" aria-hidden="true" />
           </button>
@@ -199,8 +207,9 @@ export function FeatureCreateModal({
         <form
           onSubmit={handleSubmit}
           noValidate
-          className="flex-1 overflow-y-auto px-5 py-4 space-y-4"
+          className="flex min-h-0 flex-1 flex-col overflow-hidden"
         >
+          <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 py-3.5 sm:px-5 sm:py-4 space-y-4">
           <div>
             <label
               htmlFor={titleInputId}
@@ -296,7 +305,7 @@ export function FeatureCreateModal({
           <div className="border-t border-border pt-4 space-y-3">
             <div className="flex items-center justify-between gap-2">
               <span className="text-xs font-semibold text-foreground">
-                Sub-Fitur Wajib ({subFeatures.length}/8){" "}
+                Sub-Fitur Wajib ({subFeatures.length}/{MAX_SUB_FEATURES_PER_FEATURE}){" "}
                 <span className="text-danger">*</span>
               </span>
               <Button
@@ -395,46 +404,51 @@ export function FeatureCreateModal({
             onNonGoalsChange={setNonGoalsText}
             disabled={submitting}
           />
+          </div>
 
-          {submitError && (
-            <div
-              role="alert"
-              className="rounded-[10px] border border-danger/40 bg-danger/10 px-3 py-2 text-xs text-danger flex items-start gap-2"
-            >
-              <AlertCircle className="h-4 w-4 shrink-0 mt-0.5" aria-hidden="true" />
-              <span>{submitError}</span>
-            </div>
-          )}
-
-          <div className="border-t border-border pt-3 flex flex-wrap items-center justify-between gap-2">
-            {!validation.valid ? (
-              <p className="text-[11px] text-muted">
-                Lengkapi judul, deskripsi, dan minimal 1 sub-fitur.
-              </p>
-            ) : (
-              <p className="text-[11px] text-accent font-medium">
-                Siap ditambahkan dan disimpan ke struktur proyek.
-              </p>
+          <div className="shrink-0 space-y-2.5 border-t border-border bg-surface px-4 py-3 pb-[calc(0.75rem+env(safe-area-inset-bottom))] sm:px-5 sm:py-3.5">
+            {submitError && (
+              <div
+                role="alert"
+                className="rounded-[10px] border border-danger/40 bg-danger/10 px-3 py-2 text-xs text-danger flex items-start gap-2"
+              >
+                <AlertCircle className="h-4 w-4 shrink-0 mt-0.5" aria-hidden="true" />
+                <span>{submitError}</span>
+              </div>
             )}
 
-            <div className="flex items-center gap-2 ml-auto">
-              <Button
-                type="button"
-                variant="secondary"
-                size="sm"
-                disabled={submitting}
-                onClick={onClose}
-              >
-                Batal
-              </Button>
-              <Button
-                type="submit"
-                variant="primary"
-                size="sm"
-                disabled={!validation.valid || submitting}
-              >
-                {submitting ? "Menyimpan..." : "Tambahkan Fitur"}
-              </Button>
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              {!validation.valid ? (
+                <p className="text-[11px] text-muted">
+                  Lengkapi judul, deskripsi, dan minimal 1 sub-fitur.
+                </p>
+              ) : (
+                <p className="text-[11px] text-accent font-medium">
+                  Siap ditambahkan dan disimpan ke struktur proyek.
+                </p>
+              )}
+
+              <div className="flex items-center gap-2 ml-auto">
+                <Button
+                  type="button"
+                  variant="secondary"
+                  size="sm"
+                  disabled={submitting}
+                  onClick={onClose}
+                  className="min-h-[44px] sm:min-h-9"
+                >
+                  Batal
+                </Button>
+                <Button
+                  type="submit"
+                  variant="primary"
+                  size="sm"
+                  disabled={!validation.valid || submitting}
+                  className="min-h-[44px] sm:min-h-9"
+                >
+                  {submitting ? "Menyimpan..." : "Tambahkan Fitur"}
+                </Button>
+              </div>
             </div>
           </div>
         </form>
