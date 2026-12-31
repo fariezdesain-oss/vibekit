@@ -579,6 +579,7 @@ export function getFrameInspectorScript(): string {
       paintSelectedTargets(ev.data.vk_ids);
     } else if (ev.data.type === 'vk-pan-reset') {
       panCandidate = null;
+      touchPanCandidate = null;
       panActive = false;
       suppressNextClick = false;
       document.body.style.cursor = commentMode ? 'crosshair' : '';
@@ -773,9 +774,11 @@ export function getFrameInspectorScript(): string {
   }, { passive: false, capture: true });
 
   var panCandidate = null;
+  var touchPanCandidate = null;
   var panActive = false;
   var suppressNextClick = false;
   var DRAG_PAN_THRESHOLD_PX = 5;
+  var TOUCH_PAN_THRESHOLD_PX = 10;
   var LONG_PRESS_MS = 450;
   var LONG_PRESS_MOVE_TOLERANCE_PX = 10;
   var longPressTimer = null;
@@ -817,14 +820,21 @@ export function getFrameInspectorScript(): string {
     return t === 'input' || t === 'textarea' || t === 'select' || t === 'option';
   }
 
-  function finishIframePan(shouldResetSuppress) {
+  function finishIframePan(shouldResetSuppress, resetDelayMs) {
     if (panActive) {
       window.parent.postMessage({ type: 'vk-pan-end' }, '*');
       if (shouldResetSuppress) {
-        setTimeout(function() { suppressNextClick = false; }, 0);
+        if (suppressClickResetTimer !== null) {
+          clearTimeout(suppressClickResetTimer);
+        }
+        suppressClickResetTimer = setTimeout(function() {
+          suppressClickResetTimer = null;
+          suppressNextClick = false;
+        }, typeof resetDelayMs === 'number' ? resetDelayMs : 0);
       }
     }
     panCandidate = null;
+    touchPanCandidate = null;
     panActive = false;
     document.body.style.cursor = commentMode ? 'crosshair' : '';
   }
@@ -942,7 +952,25 @@ export function getFrameInspectorScript(): string {
   }, true);
 
   document.addEventListener('touchstart', function(ev) {
-    if (!commentMode) return;
+    if (!commentMode) {
+      if (prototypeMode && forwardWheel) {
+        if (!ev.touches || ev.touches.length !== 1 || isEditableFormControl(ev.target)) {
+          touchPanCandidate = null;
+          return;
+        }
+        var protoTouch = ev.touches[0];
+        if (!protoTouch) return;
+        panActive = false;
+        suppressNextClick = false;
+        touchPanCandidate = {
+          startX: protoTouch.clientX || 0,
+          startY: protoTouch.clientY || 0,
+          startScreenX: protoTouch.screenX || 0,
+          startScreenY: protoTouch.screenY || 0
+        };
+      }
+      return;
+    }
     if (!ev.touches || ev.touches.length !== 1) {
       clearLongPressTimer();
       return;
@@ -983,6 +1011,51 @@ export function getFrameInspectorScript(): string {
   }, { passive: true, capture: true });
 
   document.addEventListener('touchmove', function(ev) {
+    if (!commentMode && prototypeMode && forwardWheel && touchPanCandidate) {
+      if (!ev.touches || ev.touches.length !== 1) {
+        finishIframePan(true);
+        return;
+      }
+      var protoMoveTouch = ev.touches[0];
+      if (!protoMoveTouch) return;
+      var tcx = protoMoveTouch.clientX || 0;
+      var tcy = protoMoveTouch.clientY || 0;
+      var tsx = protoMoveTouch.screenX || 0;
+      var tsy = protoMoveTouch.screenY || 0;
+      if (!panActive) {
+        var tDist = Math.hypot(tcx - touchPanCandidate.startX, tcy - touchPanCandidate.startY);
+        if (tDist > TOUCH_PAN_THRESHOLD_PX) {
+          panActive = true;
+          suppressNextClick = true;
+          paintBox(outlineBox, outlineLabel, null);
+          ev.preventDefault();
+          window.parent.postMessage({
+            type: 'vk-pan-start',
+            clientX: touchPanCandidate.startX,
+            clientY: touchPanCandidate.startY,
+            screenX: touchPanCandidate.startScreenX,
+            screenY: touchPanCandidate.startScreenY
+          }, '*');
+          window.parent.postMessage({
+            type: 'vk-pan-move',
+            clientX: tcx,
+            clientY: tcy,
+            screenX: tsx,
+            screenY: tsy
+          }, '*');
+        }
+        return;
+      }
+      ev.preventDefault();
+      window.parent.postMessage({
+        type: 'vk-pan-move',
+        clientX: tcx,
+        clientY: tcy,
+        screenX: tsx,
+        screenY: tsy
+      }, '*');
+      return;
+    }
     if (!longPressOrigin) return;
     if (!ev.touches || ev.touches.length !== 1) {
       clearLongPressTimer();
@@ -994,7 +1067,7 @@ export function getFrameInspectorScript(): string {
     if (dist > LONG_PRESS_MOVE_TOLERANCE_PX) {
       clearLongPressTimer();
     }
-  }, { passive: true, capture: true });
+  }, { passive: false, capture: true });
 
   document.addEventListener('touchend', function(ev) {
     clearLongPressTimer();
@@ -1003,11 +1076,24 @@ export function getFrameInspectorScript(): string {
       ev.stopPropagation();
       longPressTriggered = false;
     }
+    if (panActive) {
+      ev.preventDefault();
+      ev.stopPropagation();
+      finishIframePan(true, 350);
+    } else if (touchPanCandidate) {
+      finishIframePan(false);
+    }
+    if (!commentMode && prototypeMode) {
+      paintBox(outlineBox, outlineLabel, null);
+    }
   }, { passive: false, capture: true });
 
   document.addEventListener('touchcancel', function() {
     clearLongPressTimer();
     longPressTriggered = false;
+    if (touchPanCandidate || panActive) {
+      finishIframePan(false);
+    }
   }, true);
 
   document.addEventListener('mouseleave', function() {
@@ -1119,6 +1205,7 @@ export function getFrameInspectorScript(): string {
     if (!commentMode) {
       if (trigger) {
         ev.stopPropagation();
+        paintBox(outlineBox, outlineLabel, null);
         if (trigger.classList) {
           trigger.classList.add('vk-btn-pressed');
           setTimeout(function() {

@@ -652,7 +652,7 @@ export function DesignCanvasStage({
 
                   <div
                     data-canvas-overlay="true"
-                    className="absolute right-2 top-11 sm:right-3 sm:top-3 z-20 flex items-center gap-1.5"
+                    className="absolute right-2 top-[62px] sm:right-3 sm:top-3 z-20 flex max-w-[calc(100%-1rem)] flex-wrap items-center justify-end gap-1.5"
                   >
                     {commentsMinimized && (
                       <button
@@ -825,15 +825,25 @@ export function DesignCanvasStage({
                   )}
 
                   {!hasBottomOverlay && openCommentCount === 0 && (
-                    <p className="pointer-events-none absolute bottom-3 left-3 z-20 hidden rounded-[8px] border border-border bg-surface/95 px-2.5 py-1 text-[11px] text-muted shadow-sm sm:block">
-                      {spacePanning
-                        ? "Tarik kanvas bebas · Scroll: geser atas/bawah · Shift+Scroll: zoom"
-                        : activeTool === "prototype"
-                          ? "Mode Prototipe: klik tombol UI untuk melompat atau seret untuk geser kanvas · Shift+Scroll: zoom"
-                          : activeTool === "comment"
-                            ? "Mode Area & Komen: klik pilih area · Ctrl/⌘+Klik (desktop) atau tekan lama (mobile) untuk pilih banyak area"
-                            : "Klik layar untuk memilih atau seret untuk geser kanvas · V/C/P: ganti alat · Shift+1: Fit · Shift+Scroll: zoom"}
-                    </p>
+                    <>
+                      <p className="pointer-events-none absolute bottom-3 left-3 z-20 hidden rounded-[8px] border border-border bg-surface/95 px-2.5 py-1 text-[11px] text-muted shadow-sm sm:block">
+                        {spacePanning
+                          ? "Tarik kanvas bebas · Scroll: geser atas/bawah · Shift+Scroll: zoom"
+                          : activeTool === "prototype"
+                            ? "Mode Prototipe: klik tombol UI untuk melompat atau seret untuk geser kanvas · Shift+Scroll: zoom"
+                            : activeTool === "comment"
+                              ? "Mode Area & Komen: klik pilih area · Ctrl/⌘+Klik (desktop) atau tekan lama (mobile) untuk pilih banyak area"
+                              : "Klik layar untuk memilih atau seret untuk geser kanvas · V/C/P: ganti alat · Shift+1: Fit · Shift+Scroll: zoom"}
+                      </p>
+                      {activeTool === "prototype" && (
+                        <p
+                          role="status"
+                          className="pointer-events-none absolute bottom-3 left-1/2 z-20 max-w-[calc(100%-1.5rem)] -translate-x-1/2 truncate rounded-full border border-accent/40 bg-surface/95 px-3 py-1 text-center text-[11px] font-medium text-foreground shadow-sm sm:hidden"
+                        >
+                          Mode Prototipe: ketuk tombol UI untuk pindah layar
+                        </p>
+                      )}
+                    </>
                   )}
 
                   {showPromptBar && (

@@ -21,6 +21,7 @@ import type { DesignPluginId } from "@/design/plugins/registry";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { getFrameBoxMetrics } from "@/design/canvas-flow";
+import { shouldDisableCanvasIframePointer } from "@/design/canvas-scale";
 import {
   computeScaledPinPosition,
   getDesignPageStatusLabel,
@@ -392,8 +393,13 @@ export function PageFrame({
   ]);
 
   const warnCount = page.lint?.warnings.length ?? 0;
-  const disableIframePointer =
-    spacePanning || iframePanning || (isCoarsePointer && !commentMode);
+  const disableIframePointer = shouldDisableCanvasIframePointer({
+    spacePanning,
+    iframePanning,
+    isCoarsePointer,
+    commentMode,
+    prototypeMode,
+  });
 
   async function runPageAction(kind: "approve" | "request-revision") {
     if (pageActionBusy) return;
@@ -742,6 +748,7 @@ export function PageFrame({
             inView &&
             isCoarsePointer &&
             !commentMode &&
+            !prototypeMode &&
             !spacePanning &&
             !iframePanning && (
               <button

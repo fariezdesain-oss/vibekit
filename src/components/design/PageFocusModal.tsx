@@ -591,7 +591,7 @@ export function PageFocusModal({
                   return (
                     <div
                       role="status"
-                      className="mx-auto flex w-full max-w-4xl flex-wrap items-center justify-between gap-3 rounded-[10px] border border-accent/50 bg-surface px-3.5 py-2.5 text-xs shadow-sm"
+                      className="sticky top-0 z-10 mx-auto flex w-full max-w-4xl flex-wrap items-center justify-between gap-3 rounded-[10px] border border-accent/50 bg-surface px-3.5 py-2.5 text-xs shadow-sm"
                     >
                       <div className="min-w-0 flex-1 space-y-0.5">
                         <p className="flex items-center gap-1.5 font-semibold text-foreground">

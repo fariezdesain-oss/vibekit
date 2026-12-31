@@ -186,10 +186,14 @@ export function useDesignCanvasTransform(params: {
     const onUp = () => endIframePan();
     window.addEventListener("mousemove", onMove);
     window.addEventListener("mouseup", onUp);
+    window.addEventListener("touchend", onUp);
+    window.addEventListener("touchcancel", onUp);
     window.addEventListener("blur", onUp);
     return () => {
       window.removeEventListener("mousemove", onMove);
       window.removeEventListener("mouseup", onUp);
+      window.removeEventListener("touchend", onUp);
+      window.removeEventListener("touchcancel", onUp);
       window.removeEventListener("blur", onUp);
     };
   }, [iframePanning, applyIframePanPoint, endIframePan]);

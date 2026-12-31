@@ -6,6 +6,20 @@ export function shouldUseCanvasLod(scale: number): boolean {
   return Number.isFinite(scale) && scale < CANVAS_LOD_ZOOM_THRESHOLD;
 }
 
+export function shouldDisableCanvasIframePointer(params: {
+  spacePanning: boolean;
+  iframePanning: boolean;
+  isCoarsePointer: boolean;
+  commentMode: boolean;
+  prototypeMode: boolean;
+}): boolean {
+  return (
+    params.spacePanning ||
+    params.iframePanning ||
+    (params.isCoarsePointer && !params.commentMode && !params.prototypeMode)
+  );
+}
+
 export function selectActiveIframeKeys(params: {
   visibleKeys: readonly string[];
   inViewKeys: ReadonlySet<string>;
