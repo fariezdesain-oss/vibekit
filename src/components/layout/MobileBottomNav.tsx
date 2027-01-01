@@ -136,6 +136,24 @@ export function MobileBottomNav() {
   }, [pending]);
   const [marketingAnchorSlot, setMarketingAnchorSlot] = useState<0 | 1>(0);
   const publicNav = resolvePublicMobileNav({ pathname, marketingAnchorSlot });
+  let authQuerySuffix = "";
+  if (pathname === "/login" || pathname === "/register") {
+    const params = new URLSearchParams(currentSearch);
+    const oauthReturn = params.get("oauth_return");
+    const nextParam = params.get("next");
+    if (oauthReturn === "1") {
+      authQuerySuffix = "?oauth_return=1";
+    } else if (
+      nextParam &&
+      nextParam.startsWith("/") &&
+      !nextParam.startsWith("//") &&
+      nextParam.length <= 256
+    ) {
+      authQuerySuffix = `?next=${encodeURIComponent(nextParam)}`;
+    }
+  }
+  const loginHref = `${publicNav.loginHref}${authQuerySuffix}`;
+  const registerHref = `${publicNav.registerHref}${authQuerySuffix}`;
 
   if (!publicNav.visible && !isAppOrDesignKit) {
     return null;
@@ -254,7 +272,7 @@ export function MobileBottomNav() {
           {centerLogoThemeButton}
 
           <Link
-            href={publicNav.loginHref}
+            href={loginHref}
             onClick={() => {
               if (pathname !== "/login") {
                 setPending({ fromPath: pathname, slot: 3 });
@@ -273,7 +291,7 @@ export function MobileBottomNav() {
           </Link>
 
           <Link
-            href={publicNav.registerHref}
+            href={registerHref}
             onClick={() => {
               if (pathname !== "/register") {
                 setPending({ fromPath: pathname, slot: 4 });

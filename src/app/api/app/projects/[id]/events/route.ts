@@ -17,11 +17,15 @@ export async function GET(
     return apiError("UNAUTHORIZED", "Silakan masuk terlebih dahulu.", 401);
   }
 
-  const rate = await checkRateLimit(`project-events:${session.user.id}`, {
-    limit: 120,
-    window: "1 m",
-    prefix: "vibekit:events",
-  });
+  const rate = await checkRateLimit(
+    `project-events:${session.user.id}`,
+    {
+      limit: 120,
+      window: "1 m",
+      prefix: "vibekit:events",
+    },
+    { fallbackInMemory: true },
+  );
   if (!rate.allowed) {
     return NextResponse.json(
       {

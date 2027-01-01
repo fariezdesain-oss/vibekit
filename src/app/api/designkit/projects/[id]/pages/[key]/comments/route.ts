@@ -22,6 +22,7 @@ import {
 } from "@/lib/schemas/design";
 
 export const runtime = "nodejs";
+export const maxDuration = 60;
 
 export async function GET(
   _request: Request,

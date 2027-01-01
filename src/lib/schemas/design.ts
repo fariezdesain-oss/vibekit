@@ -81,11 +81,40 @@ const npmPackageVersionSchema = z
     "Gunakan versi paket npm spesifik (bukan latest atau *).",
   );
 
+const sandboxDependencyItemSchema = z.object({
+  name: npmPackageNameSchema,
+  version: npmPackageVersionSchema,
+});
+
 export const designSandboxDepsSchema = z
-  .record(npmPackageNameSchema, npmPackageVersionSchema)
-  .refine(
-    (v) => Object.keys(v).length <= MAX_SANDBOX_DEPENDENCIES,
-    `Maksimal ${MAX_SANDBOX_DEPENDENCIES} paket dependensi Open Sandbox.`,
+  .preprocess(
+    (val) => {
+      if (val && typeof val === "object" && !Array.isArray(val)) {
+        return Object.entries(val as Record<string, unknown>).map(
+          ([name, version]) => ({ name, version }),
+        );
+      }
+      return val;
+    },
+    z
+      .array(sandboxDependencyItemSchema)
+      .max(
+        MAX_SANDBOX_DEPENDENCIES,
+        `Maksimal ${MAX_SANDBOX_DEPENDENCIES} paket dependensi Open Sandbox.`,
+      ),
+  )
+  .transform((items) => {
+    const out: Record<string, string> = Object.create(null) as Record<
+      string,
+      string
+    >;
+    for (const item of items) {
+      out[item.name] = item.version;
+    }
+    return out;
+  })
+  .describe(
+    'Daftar dependensi npm Open Sandbox sebagai array [{ name, version }] (juga menerima objek legacy { "<pkg>": "<semver>" }).',
   );
 
 export const designSurfaceModeSchema = z.enum([
@@ -376,13 +405,15 @@ export const saveDesignPageSchema = z.object({
 export const getDesignPageSchema = z.object({
   project_id: z.string().uuid("project_id harus berupa UUID yang valid."),
   page_key: kebabKeySchema,
-  version: z.number().int().positive().optional(),
+  version: z.number().int().min(1).max(10_000).optional(),
 });
 
 export const listDesignCommentsSchema = z.object({
   project_id: z.string().uuid("project_id harus berupa UUID yang valid."),
   page_key: kebabKeySchema.optional(),
   status: designCommentStatusSchema.optional(),
+  limit: z.number().int().min(1).max(200).optional(),
+  offset: z.number().int().min(0).max(4_000).optional(),
 });
 
 export const resolveDesignCommentSchema = z.object({

@@ -1,4 +1,5 @@
 import { and, isNotNull, isNull, lt, or, sql } from "drizzle-orm";
+import { sessions, verifications } from "@/db/auth-schema";
 import { getDb } from "@/db/client";
 import {
   designCommentAttachments,
@@ -16,6 +17,8 @@ export interface OAuthGcSummary {
   deletedTokens: number;
   deletedClients: number;
   deletedConsentJtis: number;
+  deletedSessions: number;
+  deletedVerifications: number;
 }
 
 export interface CommentAttachmentGcSummary {
@@ -65,6 +68,16 @@ export async function pruneExpiredOAuthRecords(
     .where(lt(oauthConsentJtis.expiresAt, now))
     .returning({ jti: oauthConsentJtis.jti });
 
+  const deletedSessions = await db
+    .delete(sessions)
+    .where(lt(sessions.expiresAt, codeCutoff))
+    .returning({ id: sessions.id });
+
+  const deletedVerifications = await db
+    .delete(verifications)
+    .where(lt(verifications.expiresAt, codeCutoff))
+    .returning({ id: verifications.id });
+
   const deletedClients = await db
     .delete(oauthClients)
     .where(
@@ -93,6 +106,8 @@ export async function pruneExpiredOAuthRecords(
     deletedTokens: deletedTokens.length,
     deletedClients: deletedClients.length,
     deletedConsentJtis: deletedConsentJtis.length,
+    deletedSessions: deletedSessions.length,
+    deletedVerifications: deletedVerifications.length,
   };
 }
 

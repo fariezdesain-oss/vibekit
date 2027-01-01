@@ -168,8 +168,8 @@ export function CommentSidebar({
   return (
     <aside
       className={cn(
-        "flex w-full flex-col gap-2.5 sm:gap-3 rounded-[10px] sm:rounded-[12px] border border-border bg-surface p-3 sm:p-4 lg:w-80 lg:shrink-0 overflow-y-auto",
-        isFullscreen ? "max-h-[42dvh] lg:max-h-full" : "max-h-[55vh] lg:max-h-[75vh]",
+        "flex w-full flex-col gap-2.5 sm:gap-3 rounded-[10px] sm:rounded-[12px] border border-border bg-surface p-3 sm:p-4 lg:w-80 lg:shrink-0 overflow-y-auto overscroll-contain",
+        isFullscreen ? "max-h-[42dvh] lg:max-h-full" : "max-h-[55dvh] lg:max-h-[75dvh]",
       )}
     >
       <div className="flex items-center justify-between gap-2">

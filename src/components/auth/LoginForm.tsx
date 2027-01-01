@@ -2,7 +2,7 @@
 
 import { AlertTriangle } from "lucide-react";
 import Link from "next/link";
-import { useEffect, useState, type FormEvent } from "react";
+import { useEffect, useState, useSyncExternalStore, type FormEvent } from "react";
 import {
   AuthSubmitButton,
   type AuthSubmitPhase,
@@ -26,7 +26,22 @@ export function LoginForm({
   const [password, setPassword] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [phase, setPhase] = useState<AuthSubmitPhase>("idle");
-  const safeNext = sanitizePostLoginRedirect(nextUrl);
+  const storedOAuthReturn = useSyncExternalStore(
+    () => () => {},
+    () => {
+      try {
+        const sp = new URLSearchParams(window.location.search);
+        if (sp.get("oauth_return") === "1") {
+          return window.sessionStorage.getItem("vk:oauth-return-path");
+        }
+      } catch {
+        // ignore storage errors
+      }
+      return null;
+    },
+    () => null,
+  );
+  const safeNext = sanitizePostLoginRedirect(storedOAuthReturn ?? nextUrl);
 
   useEffect(() => {
     if (phase !== "redirecting") return;
@@ -36,9 +51,11 @@ export function LoginForm({
     return () => window.clearTimeout(timer);
   }, [phase]);
   const registerHref =
-    safeNext && safeNext !== "/app"
-      ? `/register?next=${encodeURIComponent(safeNext)}`
-      : "/register";
+    storedOAuthReturn
+      ? "/register?oauth_return=1"
+      : safeNext && safeNext !== "/app"
+        ? `/register?next=${encodeURIComponent(safeNext)}`
+        : "/register";
 
   async function handleSubmit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
@@ -68,7 +85,11 @@ export function LoginForm({
 
       navigating = true;
       setPhase("redirecting");
-      const safeNext = sanitizePostLoginRedirect(nextUrl);
+      try {
+        window.sessionStorage.removeItem("vk:oauth-return-path");
+      } catch {
+        // ignore storage errors
+      }
       startNavigation(safeNext);
       window.location.replace(safeNext);
     } catch {
@@ -154,7 +175,11 @@ export function LoginForm({
 
       <p className="mt-4 sm:mt-5 text-center text-xs sm:text-sm text-muted">
         Belum punya akun?{" "}
-        <Link href={registerHref} className="text-accent hover:underline">
+        <Link
+          href={registerHref}
+          prefetch={safeNext === "/app"}
+          className="text-accent hover:underline"
+        >
           Daftar sekarang
         </Link>
       </p>

@@ -65,9 +65,25 @@ export function OAuthConsentClient({
     () => `${window.location.pathname}${window.location.search}`,
     () => "",
   );
-  const registerHref = currentAuthorizePath
-    ? `/register?next=${encodeURIComponent(currentAuthorizePath)}`
-    : "/register";
+  const OAUTH_RETURN_STORAGE_KEY = "vk:oauth-return-path";
+  const isLongAuthorizePath = currentAuthorizePath.length > 1024;
+  const registerHref = !currentAuthorizePath
+    ? "/register"
+    : isLongAuthorizePath
+      ? "/register?oauth_return=1"
+      : `/register?next=${encodeURIComponent(currentAuthorizePath)}`;
+
+  function persistLongAuthorizePath() {
+    if (!isLongAuthorizePath || typeof window === "undefined") return;
+    try {
+      window.sessionStorage.setItem(
+        OAUTH_RETURN_STORAGE_KEY,
+        currentAuthorizePath,
+      );
+    } catch {
+      // ignore storage errors in restricted WebViews
+    }
+  }
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [error, setError] = useState<string | null>(null);
@@ -82,6 +98,7 @@ export function OAuthConsentClient({
 
   async function handleInlineLogin(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
+    if (loading) return;
     setError(null);
     const parsed = loginSchema.safeParse({ email, password });
     if (!parsed.success) {
@@ -117,6 +134,7 @@ export function OAuthConsentClient({
   }
 
   async function handleDecision(decision: "approve" | "deny") {
+    if (loading) return;
     setError(null);
     setLoading(true);
     let redirecting = false;
@@ -181,12 +199,13 @@ export function OAuthConsentClient({
             <KeyRound className="h-3 w-3 sm:h-3.5 sm:w-3.5" aria-hidden="true" />
             Otorisasi MCP OAuth 2.1
           </div>
-          <h1 className="text-lg sm:text-xl font-bold text-foreground">
+          <h1 className="text-lg sm:text-xl font-bold text-foreground break-words">
             Masuk untuk menghubungkan {clientName}
           </h1>
-          <p className="text-[11px] sm:text-xs text-muted">
+          <p className="text-[11px] sm:text-xs text-muted break-words">
             Masuk ke akun VibeKit Anda agar bisa meninjau dan menyetujui akses untuk{" "}
-            <strong className="text-foreground">{clientName}</strong> ({redirectOrigin}).
+            <strong className="text-foreground break-words">{clientName}</strong> (
+            <span className="break-all">{redirectOrigin}</span>).
           </p>
         </div>
 
@@ -236,7 +255,12 @@ export function OAuthConsentClient({
 
         <p className="text-center text-[11px] sm:text-xs text-muted">
           Belum punya akun?{" "}
-          <Link href={registerHref} className="text-accent hover:underline">
+          <Link
+            href={registerHref}
+            prefetch={false}
+            onClick={persistLongAuthorizePath}
+            className="text-accent hover:underline"
+          >
             Daftar akun VibeKit
           </Link>
         </p>
@@ -251,13 +275,13 @@ export function OAuthConsentClient({
           <ShieldCheck className="h-3 w-3 sm:h-3.5 sm:w-3.5" aria-hidden="true" />
           Persetujuan Koneksi MCP OAuth 2.1
         </div>
-        <h1 className="text-lg sm:text-xl font-bold text-foreground">
+        <h1 className="text-lg sm:text-xl font-bold text-foreground break-words">
           Izinkan {clientName} mengakses VibeKit?
         </h1>
-        <p className="text-[11px] sm:text-xs text-muted">
-          Masuk sebagai <strong className="text-foreground">{userEmail}</strong>. Setelah
+        <p className="text-[11px] sm:text-xs text-muted break-words">
+          Masuk sebagai <strong className="text-foreground break-all">{userEmail}</strong>. Setelah
           disetujui, browser akan kembali ke{" "}
-          <code className="font-mono text-foreground">{redirectOrigin}</code>.
+          <code className="font-mono text-foreground break-all">{redirectOrigin}</code>.
         </p>
       </div>
 

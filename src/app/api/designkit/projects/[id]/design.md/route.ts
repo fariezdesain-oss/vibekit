@@ -15,11 +15,15 @@ export async function GET(
   const session = await requireSession({ disableCookieCache: true });
   if (!session) return apiError("UNAUTHORIZED", "Silakan masuk terlebih dahulu.", 401);
 
-  const rate = await checkRateLimit(`designkit-design-md:${session.user.id}`, {
-    limit: 30,
-    window: "1 m",
-    prefix: "vibekit:design:design-md",
-  });
+  const rate = await checkRateLimit(
+    `designkit-design-md:${session.user.id}`,
+    {
+      limit: 30,
+      window: "1 m",
+      prefix: "vibekit:design:design-md",
+    },
+    { fallbackInMemory: true },
+  );
   if (!rate.allowed) {
     return NextResponse.json(
       {

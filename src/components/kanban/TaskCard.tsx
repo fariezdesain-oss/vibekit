@@ -95,7 +95,7 @@ export function TaskCard({
             aria-label={`Seret ${task.key}`}
             {...listeners}
             {...attributes}
-            className="text-muted/60 hover:text-foreground cursor-grab active:cursor-grabbing"
+            className="touch-none inline-flex min-h-[36px] min-w-[28px] sm:min-h-0 sm:min-w-0 items-center justify-center rounded text-muted/60 hover:text-foreground cursor-grab active:cursor-grabbing"
           >
             <GripVertical className="h-3.5 w-3.5" />
           </button>

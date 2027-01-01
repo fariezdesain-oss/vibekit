@@ -50,16 +50,43 @@ export async function readRequestTextWithLimit(
 export function normalizeAcceptHeaderForJsonTransport(
   request: Request,
 ): Request {
-  const accept = request.headers.get("accept")?.toLowerCase().trim() ?? "";
-  const alreadyValid =
-    accept.includes("application/json") && accept.includes("text/event-stream");
-  if (alreadyValid) {
+  const rawAccept = request.headers.get("accept")?.trim() ?? "";
+  const lower = rawAccept.toLowerCase();
+  const isZeroQuality = (part: string) =>
+    /;\s*q\s*=\s*0(?:\.0+)?\s*$/.test(part);
+  const alreadyValidCaseSensitive =
+    rawAccept.includes("application/json") &&
+    rawAccept.includes("text/event-stream") &&
+    !lower.split(",").some((p) => {
+      const trimmed = p.trim();
+      return (
+        (trimmed.startsWith("application/json") ||
+          trimmed.startsWith("text/event-stream")) &&
+        isZeroQuality(trimmed)
+      );
+    });
+  if (alreadyValidCaseSensitive) {
     return request;
   }
-  const compatibleWithJson =
-    accept.length === 0 ||
-    accept.includes("application/json") ||
-    accept.includes("*/*");
+
+  let compatibleWithJson = lower.length === 0;
+  if (!compatibleWithJson) {
+    const parts = lower.split(",").map((p) => p.trim()).filter(Boolean);
+    for (const part of parts) {
+      const mediaType = part.split(";")[0]?.trim() ?? "";
+      if (isZeroQuality(part)) {
+        continue;
+      }
+      if (
+        mediaType === "application/json" ||
+        mediaType === "application/*" ||
+        mediaType === "*/*"
+      ) {
+        compatibleWithJson = true;
+        break;
+      }
+    }
+  }
   if (!compatibleWithJson) {
     return request;
   }

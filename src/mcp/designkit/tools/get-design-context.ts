@@ -105,7 +105,9 @@ export const getDesignContextTool: McpToolDefinition<
         design.foundationSlug
           ? resolveDesignFoundationBySlug(design.foundationSlug)
           : Promise.resolve(null),
-        listPrdForProject(ctx.auth.userId, summary.project.id),
+        listPrdForProject(ctx.auth.userId, summary.project.id, {
+          includeRevisions: false,
+        }),
         getProjectStructure(ctx.auth.userId, summary.project.id),
         listDesignReferencesForProject(ctx.auth.userId, summary.project.id),
         listProjectAttachmentsForProject(ctx.auth.userId, summary.project.id),

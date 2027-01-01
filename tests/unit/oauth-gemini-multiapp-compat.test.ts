@@ -10,6 +10,8 @@ import {
   dcrRegisterSchema,
   oauthAuthorizeDecisionSchema,
 } from "@/lib/schemas/oauth";
+import { designSandboxDepsSchema } from "@/lib/schemas/design";
+import { normalizeAcceptHeaderForJsonTransport } from "@/mcp/http-body";
 
 const mockState = vi.hoisted(() => ({
   createdClients: [] as Array<Record<string, unknown>>,
@@ -74,6 +76,39 @@ function hasObjectAdditionalProperties(node: unknown): boolean {
     if (hasObjectAdditionalProperties(v)) return true;
   }
   return false;
+}
+
+function hasEmptyObjectWithoutProperties(node: unknown): boolean {
+  if (Array.isArray(node)) {
+    return node.some((item) => hasEmptyObjectWithoutProperties(item));
+  }
+  if (!node || typeof node !== "object") {
+    return false;
+  }
+  const rec = node as Record<string, unknown>;
+  if (
+    rec.type === "object" &&
+    (!rec.properties ||
+      typeof rec.properties !== "object" ||
+      Object.keys(rec.properties as Record<string, unknown>).length === 0)
+  ) {
+    return true;
+  }
+  return Object.values(rec).some((v) => hasEmptyObjectWithoutProperties(v));
+}
+
+function hasNullTypeOrDefault(node: unknown): boolean {
+  if (Array.isArray(node)) {
+    return node.some((item) => hasNullTypeOrDefault(item));
+  }
+  if (!node || typeof node !== "object") {
+    return false;
+  }
+  const rec = node as Record<string, unknown>;
+  if (rec.type === "null") return true;
+  if (Array.isArray(rec.type) && rec.type.includes("null")) return true;
+  if ("default" in rec && rec.default === null) return true;
+  return Object.values(rec).some((v) => hasNullTypeOrDefault(v));
 }
 
 describe("Gemini & multi-app MCP OAuth 2.1 compatibility", () => {
@@ -235,8 +270,72 @@ describe("Gemini & multi-app MCP OAuth 2.1 compatibility", () => {
       expect(tool.inputSchema.properties).toBeDefined();
       expect(hasForbiddenKey(tool.inputSchema, "$schema")).toBe(false);
       expect(hasForbiddenKey(tool.inputSchema, "propertyNames")).toBe(false);
+      expect(hasForbiddenKey(tool.inputSchema, "additionalProperties")).toBe(false);
+      expect(hasForbiddenKey(tool.inputSchema, "exclusiveMinimum")).toBe(false);
       expect(hasObjectAdditionalProperties(tool.inputSchema)).toBe(false);
+      expect(hasNullTypeOrDefault(tool.inputSchema)).toBe(false);
+      const props = tool.inputSchema.properties ?? {};
+      for (const propVal of Object.values(props)) {
+        if (
+          propVal &&
+          typeof propVal === "object" &&
+          (propVal as Record<string, unknown>).format === "uuid"
+        ) {
+          throw new Error(`Tool ${tool.name} still emits format: "uuid"`);
+        }
+        expect(hasEmptyObjectWithoutProperties(propVal)).toBe(false);
+      }
+      const toolWithAnn = tool as {
+        annotations?: { readOnlyHint?: boolean };
+      };
+      expect(toolWithAnn.annotations).toBeDefined();
+      if (
+        tool.name === "ping" ||
+        tool.name.startsWith("get_") ||
+        tool.name.startsWith("list_")
+      ) {
+        expect(toolWithAnn.annotations?.readOnlyHint).toBe(true);
+      }
     }
+
+    expect(
+      designSandboxDepsSchema.safeParse({ three: "0.170.0" }).success,
+    ).toBe(true);
+    const arrParsed = designSandboxDepsSchema.safeParse([
+      { name: "three", version: "0.170.0" },
+    ]);
+    expect(arrParsed.success).toBe(true);
+    if (arrParsed.success) {
+      expect(arrParsed.data.three).toBe("0.170.0");
+    }
+
+    const upperReq = normalizeAcceptHeaderForJsonTransport(
+      new Request("https://vibekit.example.com/api/oauth/all/mcp", {
+        method: "POST",
+        headers: { accept: "APPLICATION/JSON, TEXT/EVENT-STREAM" },
+      }),
+    );
+    expect(upperReq.headers.get("accept")).toBe(
+      "application/json, text/event-stream",
+    );
+
+    const appWildcardReq = normalizeAcceptHeaderForJsonTransport(
+      new Request("https://vibekit.example.com/api/oauth/all/mcp", {
+        method: "POST",
+        headers: { accept: "application/*" },
+      }),
+    );
+    expect(appWildcardReq.headers.get("accept")).toBe(
+      "application/json, text/event-stream",
+    );
+
+    const qZeroReq = normalizeAcceptHeaderForJsonTransport(
+      new Request("https://vibekit.example.com/api/oauth/all/mcp", {
+        method: "POST",
+        headers: { accept: "application/json;q=0" },
+      }),
+    );
+    expect(qZeroReq.headers.get("accept")).toBe("application/json;q=0");
   });
 
   it("accepts Accept: application/json and */* on JSON MCP transport while rejecting text/plain with 406", async () => {

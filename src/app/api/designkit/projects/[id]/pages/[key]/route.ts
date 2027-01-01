@@ -23,6 +23,9 @@ import { guardUuidMutation } from "@/lib/mutation-guard";
 import { buildRateLimitHeaders, checkRateLimit } from "@/lib/ratelimit";
 import { kebabKeySchema } from "@/lib/schemas/design";
 
+export const runtime = "nodejs";
+export const maxDuration = 60;
+
 export async function GET(
   request: Request,
   context: { params: Promise<{ id: string; key: string }> },
@@ -30,11 +33,15 @@ export async function GET(
   const session = await requireSession({ disableCookieCache: true });
   if (!session) return apiError("UNAUTHORIZED", "Silakan masuk terlebih dahulu.", 401);
 
-  const rate = await checkRateLimit(`designkit-page-render:${session.user.id}`, {
-    limit: 180,
-    window: "1 m",
-    prefix: "vibekit:design:page-render",
-  });
+  const rate = await checkRateLimit(
+    `designkit-page-render:${session.user.id}`,
+    {
+      limit: 180,
+      window: "1 m",
+      prefix: "vibekit:design:page-render",
+    },
+    { fallbackInMemory: true },
+  );
   if (!rate.allowed) {
     return NextResponse.json(
       {
@@ -79,7 +86,9 @@ export async function GET(
     getDesignRenderContextForUser(session.user.id, id),
     getDesignPageWithVersions(session.user.id, id, parsedKey.data, version),
     getProjectStructure(session.user.id, id),
-    listDesignMediaAssetsForProject(session.user.id, id),
+    listDesignMediaAssetsForProject(session.user.id, id, {
+      includeModels: sandboxLive,
+    }),
   ]);
   if (!summary || !data) {
     return apiError("NOT_FOUND", "Halaman desain tidak ditemukan.", 404);
@@ -160,9 +169,24 @@ export async function GET(
     }
   }
 
+  const { html: _pageHtml, sandboxCode: _pageSandboxCode, ...pageMeta } =
+    data.page;
+  void _pageHtml;
+  void _pageSandboxCode;
+
   return NextResponse.json(
     {
       ...data,
+      page: pageMeta,
+      html: canvasMode ? null : data.html,
+      sandboxCode: canvasMode ? null : data.sandboxCode,
+      versions: data.versions.map((v) => ({
+        id: v.id,
+        version: v.version,
+        summary: v.summary,
+        createdAt: v.createdAt,
+        lint: v.lint,
+      })),
       hasSandboxCode: Boolean(data.sandboxCode),
       sandboxError,
       openComments:

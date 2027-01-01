@@ -20,8 +20,8 @@ describe("Rate limiting and payload size limits", () => {
     expect(res.allowed).toBe(false);
   });
 
-  it("rejects /api/mcp requests exceeding 1 MB body limit", async () => {
-    const bigBody = "a".repeat(1_048_577);
+  it("rejects /api/mcp requests exceeding 2 MB body limit", async () => {
+    const bigBody = "a".repeat(2_097_153);
     const req = new Request("http://localhost:3000/api/mcp", {
       method: "POST",
       headers: {

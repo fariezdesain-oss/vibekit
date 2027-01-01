@@ -227,6 +227,8 @@ export function PageFocusModal({
   });
 
   useEffect(() => {
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
     const previouslyFocused =
       document.activeElement instanceof HTMLElement
         ? document.activeElement
@@ -244,6 +246,7 @@ export function PageFocusModal({
     }
     window.addEventListener("keydown", handleKeyDown);
     return () => {
+      document.body.style.overflow = prevOverflow;
       window.removeEventListener("keydown", handleKeyDown);
       previouslyFocused?.focus();
     };
@@ -402,7 +405,7 @@ export function PageFocusModal({
         role="dialog"
         aria-modal="true"
         aria-labelledby="focus-modal-title"
-        className="flex max-h-[92vh] w-full max-w-6xl flex-col overflow-hidden rounded-[14px] border border-border bg-surface shadow-2xl"
+        className="flex max-h-[92dvh] w-full max-w-6xl flex-col overflow-hidden rounded-[14px] border border-border bg-surface shadow-2xl"
       >
         <header className="flex shrink-0 flex-wrap items-center justify-between gap-2 sm:gap-3 border-b border-border px-3 py-2 sm:px-5 sm:py-3">
           <div className="min-w-0">
@@ -538,7 +541,7 @@ export function PageFocusModal({
               type="button"
               onClick={() => onCloseRef.current()}
               aria-label="Tutup mode fokus"
-              className="inline-flex h-8 w-8 sm:h-9 sm:w-9 items-center justify-center rounded-[8px] sm:rounded-[10px] text-foreground hover:bg-surface-elevated focus-visible:outline-2 focus-visible:outline-accent cursor-pointer"
+              className="inline-flex min-h-[44px] min-w-[44px] sm:min-h-9 sm:min-w-9 shrink-0 items-center justify-center rounded-[8px] sm:rounded-[10px] text-foreground hover:bg-surface-elevated focus-visible:outline-2 focus-visible:outline-accent cursor-pointer"
             >
               <X className="h-4 w-4" aria-hidden="true" />
             </button>
@@ -554,8 +557,8 @@ export function PageFocusModal({
           </div>
         )}
 
-        <div className="flex flex-1 flex-col overflow-y-auto lg:flex-row lg:overflow-hidden">
-          <div className="min-h-[260px] sm:min-h-[300px] flex-1 overflow-auto bg-background p-3 sm:p-6">
+        <div className="flex flex-1 flex-col overflow-y-auto overscroll-contain lg:flex-row lg:overflow-hidden">
+          <div className="min-h-[260px] sm:min-h-[300px] flex-1 overflow-auto overscroll-contain bg-background p-3 sm:p-6">
             {!activeRenderedHtml ? (
               <div className="flex h-72 items-center justify-center rounded-[12px] border border-dashed border-border p-6 text-center text-sm text-muted">
                 {versionQuery.isLoading ? (
@@ -806,7 +809,7 @@ export function PageFocusModal({
             )}
           </div>
 
-          <aside className="w-full shrink-0 overflow-y-auto border-t border-border bg-surface p-4 space-y-5 lg:w-80 lg:border-l lg:border-t-0">
+          <aside className="w-full shrink-0 overflow-y-auto overscroll-contain border-t border-border bg-surface p-4 pb-[calc(1rem+env(safe-area-inset-bottom))] space-y-5 lg:w-80 lg:border-l lg:border-t-0">
             {uiStyle &&
               !isCustomDesignUiStyle(uiStyle) &&
               onChangePagePatternOverride && (

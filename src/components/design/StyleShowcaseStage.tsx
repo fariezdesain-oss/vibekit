@@ -382,6 +382,8 @@ export function StyleShowcaseStage({
 
   useEffect(() => {
     if (!isFullscreen) return;
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
     function handleFullscreenKeyDown(ev: KeyboardEvent) {
       if (ev.key === "Tab") {
         ev.stopPropagation();
@@ -400,6 +402,7 @@ export function StyleShowcaseStage({
     }
     window.addEventListener("keydown", handleFullscreenKeyDown, true);
     return () => {
+      document.body.style.overflow = prevOverflow;
       window.removeEventListener("keydown", handleFullscreenKeyDown, true);
     };
   }, [isFullscreen, styleMenuOpen, handleToggleFullscreen]);
@@ -787,7 +790,7 @@ export function StyleShowcaseStage({
                 </button>
 
                 {styleMenuOpen && (
-                  <div className="absolute right-0 top-[calc(100%+6px)] z-30 flex w-[min(320px,calc(100vw-24px))] flex-col gap-1.5 rounded-[10px] border border-border bg-surface p-2 shadow-xl">
+                  <div className="absolute left-0 sm:left-auto sm:right-0 top-[calc(100%+6px)] z-30 flex w-[min(320px,calc(100vw-24px))] flex-col gap-1.5 rounded-[10px] border border-border bg-surface p-2 shadow-xl">
                     <div className="relative">
                       <Search
                         className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted"
@@ -1025,7 +1028,7 @@ export function StyleShowcaseStage({
             role="dialog"
             aria-modal="true"
             aria-label={`Layar penuh katalog ${styleDef.name}`}
-            className="fixed inset-0 z-[120] flex flex-col gap-2.5 bg-surface p-3 sm:p-4 overflow-hidden focus:outline-none"
+            className="fixed inset-0 z-[120] flex flex-col gap-2.5 bg-surface px-3 pt-[calc(0.75rem+env(safe-area-inset-top))] pb-[calc(0.75rem+env(safe-area-inset-bottom))] sm:p-4 overflow-hidden focus:outline-none"
           >
             {stageContent}
           </div>,

@@ -1,10 +1,11 @@
-import { NextResponse } from "next/server";
 import { formatContentDisposition } from "@/core/design-references";
 import { getDesignCommentAttachmentById } from "@/db/repositories/design-comments-repo";
 import { apiError, isValidUuid } from "@/lib/api-response";
 import { requireSession } from "@/lib/auth";
+import { createChunkedByteStream } from "@/lib/stream-response";
 
 export const runtime = "nodejs";
+export const maxDuration = 60;
 
 export async function GET(
   _request: Request,
@@ -44,7 +45,7 @@ export async function GET(
       ? Buffer.from(att.dataBase64, "base64")
       : Buffer.from(att.textContent ?? "", "utf8");
 
-  return new NextResponse(bodyBuffer, {
+  return new Response(createChunkedByteStream(bodyBuffer), {
     status: 200,
     headers: {
       "Content-Type":

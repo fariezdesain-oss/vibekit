@@ -1,4 +1,4 @@
-import { eq } from "drizzle-orm";
+import { eq, inArray, sql } from "drizzle-orm";
 import { deriveStageAfterTaskChange, type ProjectStage } from "@/core/state-machine";
 import { removeDeletedKeysFromDependsOn } from "@/core/task-validator";
 import type { AppDatabase, DbTransaction } from "@/db/client";
@@ -60,16 +60,39 @@ export async function cleanupDeletedTaskReferencesTx(
     .from(tasks)
     .where(eq(tasks.projectId, projectId));
 
+  const updates: Array<{ id: string; dependsOn: string[] }> = [];
   for (const row of remainingTasks) {
     if (!row.dependsOn.some((depKey) => deletedSet.has(depKey))) {
       continue;
     }
+    updates.push({
+      id: row.id,
+      dependsOn: removeDeletedKeysFromDependsOn(row.dependsOn, deletedSet),
+    });
+  }
+
+  if (updates.length === 1) {
+    await tx
+      .update(tasks)
+      .set({ dependsOn: updates[0]!.dependsOn })
+      .where(eq(tasks.id, updates[0]!.id));
+  } else if (updates.length > 1) {
     await tx
       .update(tasks)
       .set({
-        dependsOn: removeDeletedKeysFromDependsOn(row.dependsOn, deletedSet),
+        dependsOn: sql<string[]>`CASE ${sql.join(
+          updates.map(
+            (u) => sql`WHEN ${tasks.id} = ${u.id} THEN ${JSON.stringify(u.dependsOn)}::jsonb`,
+          ),
+          sql` `,
+        )} ELSE ${tasks.dependsOn} END`,
       })
-      .where(eq(tasks.id, row.id));
+      .where(
+        inArray(
+          tasks.id,
+          updates.map((u) => u.id),
+        ),
+      );
   }
 
   await deleteTaskEventsInTx(tx, projectId, deletedTaskKeys);

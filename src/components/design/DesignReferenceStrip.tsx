@@ -54,6 +54,8 @@ export function DesignReferenceStrip({
 
   useEffect(() => {
     if (!previewRef) return;
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
     window.requestAnimationFrame(() => {
       const dialogEl = previewDialogRef.current;
       if (!dialogEl) return;
@@ -77,7 +79,10 @@ export function DesignReferenceStrip({
       }
     }
     window.addEventListener("keydown", handleKeyDown);
-    return () => window.removeEventListener("keydown", handleKeyDown);
+    return () => {
+      document.body.style.overflow = prevOverflow;
+      window.removeEventListener("keydown", handleKeyDown);
+    };
   }, [previewRef]);
 
   if (references.length === 0 && uploadingCount === 0) {
@@ -228,14 +233,14 @@ export function DesignReferenceStrip({
               </button>
             </div>
 
-            <div className="flex max-h-[72vh] items-center justify-center overflow-auto rounded-[10px] border border-border bg-background p-2">
+            <div className="flex max-h-[72dvh] items-center justify-center overflow-auto overscroll-contain rounded-[10px] border border-border bg-background p-2">
               {/* eslint-disable-next-line @next/next/no-img-element */}
               <img
                 src={`/api/designkit/projects/${projectId}/references/${previewRef.id}`}
                 alt={previewRef.filename}
                 width={1200}
                 height={800}
-                className="max-h-[68vh] w-auto max-w-full rounded-[6px] object-contain"
+                className="max-h-[68dvh] w-auto max-w-full rounded-[6px] object-contain"
               />
             </div>
           </div>

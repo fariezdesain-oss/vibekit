@@ -16,6 +16,7 @@ export interface McpSuccessInput<T = unknown> {
   data: T;
   nextSteps: string[];
   extraContent?: CallToolResult["content"];
+  omittedImagesHint?: string;
 }
 
 export interface McpErrorInput {
@@ -37,6 +38,7 @@ export class McpResourceUserError extends Error {
 function fitExtraContentToBudget(
   extraContent: CallToolResult["content"] | undefined,
   textBytes: number,
+  omittedImagesHint?: string,
 ): NonNullable<CallToolResult["content"]> {
   if (!extraContent || extraContent.length === 0) return [];
   // `data` appears twice across content[0].text and structuredContent.data over JSON-RPC.
@@ -55,6 +57,17 @@ function fitExtraContentToBudget(
         kept.push(item);
         usedBytes += len;
       } else {
+        const last = kept.at(-1);
+        if (
+          last &&
+          last.type === "text" &&
+          typeof last.text === "string" &&
+          (last.text.startsWith("Lampiran ") ||
+            last.text.startsWith("Referensi "))
+        ) {
+          usedBytes = Math.max(0, usedBytes - Buffer.byteLength(last.text, "utf8"));
+          kept.pop();
+        }
         omittedImages += 1;
       }
       continue;
@@ -68,7 +81,9 @@ function fitExtraContentToBudget(
   if (omittedImages > 0) {
     kept.push({
       type: "text",
-      text: `[Catatan server: ${omittedImages} blok gambar inline dilewati agar respons tetap di bawah batas payload server; gunakan get_project_attachments per attachment_id atau URL preview jika membutuhkan gambar penuh.]`,
+      text:
+        omittedImagesHint ??
+        `[Catatan server: ${omittedImages} blok gambar inline dilewati agar respons tetap di bawah batas payload server; gunakan resource URI terkait atau URL preview jika membutuhkan gambar penuh.]`,
     });
   }
   return kept;
@@ -79,6 +94,7 @@ export function formatMcpSuccess<T = unknown>({
   data,
   nextSteps,
   extraContent,
+  omittedImagesHint,
 }: McpSuccessInput<T>): CallToolResult {
   const numberedSteps = nextSteps
     .map((step, index) => `${index + 1}. ${step}`)
@@ -96,6 +112,7 @@ export function formatMcpSuccess<T = unknown>({
   const boundedExtra = fitExtraContentToBudget(
     extraContent,
     Buffer.byteLength(text, "utf8"),
+    omittedImagesHint,
   );
 
   const structuredContent: Record<string, unknown> = {

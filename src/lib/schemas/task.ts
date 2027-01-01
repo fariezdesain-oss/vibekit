@@ -88,7 +88,7 @@ export const listTasksSchema = z.object({
   phase: z.number().int().min(1).max(MAX_PROJECT_PHASES).optional(),
   feature_key: z.string().trim().min(1).max(60).optional(),
   limit: z.number().int().min(1).max(200).optional(),
-  offset: z.number().int().min(0).optional(),
+  offset: z.number().int().min(0).max(10_000).optional(),
 });
 
 export const completeTaskSchema = z.object({

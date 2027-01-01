@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useState, type FormEvent } from "react";
+import { useEffect, useState, useSyncExternalStore, type FormEvent } from "react";
 import {
   AuthSubmitButton,
   type AuthSubmitPhase,
@@ -20,7 +20,22 @@ export function RegisterForm({ nextUrl = "/app" }: { nextUrl?: string }) {
   const [password, setPassword] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [phase, setPhase] = useState<AuthSubmitPhase>("idle");
-  const safeNext = sanitizePostLoginRedirect(nextUrl);
+  const storedOAuthReturn = useSyncExternalStore(
+    () => () => {},
+    () => {
+      try {
+        const sp = new URLSearchParams(window.location.search);
+        if (sp.get("oauth_return") === "1") {
+          return window.sessionStorage.getItem("vk:oauth-return-path");
+        }
+      } catch {
+        // ignore storage errors
+      }
+      return null;
+    },
+    () => null,
+  );
+  const safeNext = sanitizePostLoginRedirect(storedOAuthReturn ?? nextUrl);
 
   useEffect(() => {
     if (phase !== "redirecting") return;
@@ -30,9 +45,11 @@ export function RegisterForm({ nextUrl = "/app" }: { nextUrl?: string }) {
     return () => window.clearTimeout(timer);
   }, [phase]);
   const loginHref =
-    safeNext && safeNext !== "/app"
-      ? `/login?next=${encodeURIComponent(safeNext)}`
-      : "/login";
+    storedOAuthReturn
+      ? "/login?oauth_return=1"
+      : safeNext && safeNext !== "/app"
+        ? `/login?next=${encodeURIComponent(safeNext)}`
+        : "/login";
 
   async function handleSubmit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
@@ -63,6 +80,11 @@ export function RegisterForm({ nextUrl = "/app" }: { nextUrl?: string }) {
 
       navigating = true;
       setPhase("redirecting");
+      try {
+        window.sessionStorage.removeItem("vk:oauth-return-path");
+      } catch {
+        // ignore storage errors
+      }
       startNavigation(safeNext);
       window.location.replace(safeNext);
     } catch {
@@ -147,7 +169,11 @@ export function RegisterForm({ nextUrl = "/app" }: { nextUrl?: string }) {
 
       <p className="mt-4 sm:mt-5 text-center text-xs sm:text-sm text-muted">
         Sudah punya akun?{" "}
-        <Link href={loginHref} className="text-accent hover:underline">
+        <Link
+          href={loginHref}
+          prefetch={safeNext === "/app"}
+          className="text-accent hover:underline"
+        >
           Masuk
         </Link>
       </p>

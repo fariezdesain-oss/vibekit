@@ -1,4 +1,4 @@
-import { and, asc, count, eq, inArray, isNull } from "drizzle-orm";
+import { and, asc, count, eq, inArray, isNull, or, sql } from "drizzle-orm";
 import { diffRemovedStructureKeys } from "@/core/structure-validator";
 import { getDb, withTransaction } from "@/db/client";
 import { awaitForUpdate, isPgUniqueViolation } from "@/db/tx-helpers";
@@ -297,19 +297,45 @@ export async function replaceProjectStructureTx(params: {
         .from(designPages)
         .where(eq(designPages.projectId, params.projectId));
 
+      const pageUpdates: Array<{ id: string; featureKeys: string[] }> = [];
       for (const pageRow of pageRows) {
         if (!pageRow.featureKeys.some((fk) => removedFeatureSet.has(fk))) {
           continue;
         }
+        pageUpdates.push({
+          id: pageRow.id,
+          featureKeys: pageRow.featureKeys.filter(
+            (fk) => !removedFeatureSet.has(fk),
+          ),
+        });
+      }
+
+      if (pageUpdates.length === 1) {
         await tx
           .update(designPages)
           .set({
-            featureKeys: pageRow.featureKeys.filter(
-              (fk) => !removedFeatureSet.has(fk),
-            ),
+            featureKeys: pageUpdates[0]!.featureKeys,
             updatedAt: now,
           })
-          .where(eq(designPages.id, pageRow.id));
+          .where(eq(designPages.id, pageUpdates[0]!.id));
+      } else if (pageUpdates.length > 1) {
+        await tx
+          .update(designPages)
+          .set({
+            featureKeys: sql<string[]>`CASE ${sql.join(
+              pageUpdates.map(
+                (p) => sql`WHEN ${designPages.id} = ${p.id} THEN ${JSON.stringify(p.featureKeys)}::jsonb`,
+              ),
+              sql` `,
+            )} ELSE ${designPages.featureKeys} END`,
+            updatedAt: now,
+          })
+          .where(
+            inArray(
+              designPages.id,
+              pageUpdates.map((p) => p.id),
+            ),
+          );
       }
 
       if (deletedTaskKeys.length > 0) {
@@ -324,7 +350,8 @@ export async function replaceProjectStructureTx(params: {
       }
     }
 
-    for (const link of removedSubFeatureLinks) {
+    if (removedSubFeatureLinks.length === 1) {
+      const link = removedSubFeatureLinks[0]!;
       await tx
         .update(tasks)
         .set({ subFeatureKey: null })
@@ -333,6 +360,23 @@ export async function replaceProjectStructureTx(params: {
             eq(tasks.projectId, params.projectId),
             eq(tasks.featureKey, link.featureKey),
             eq(tasks.subFeatureKey, link.subFeatureKey),
+          ),
+        );
+    } else if (removedSubFeatureLinks.length > 1) {
+      await tx
+        .update(tasks)
+        .set({ subFeatureKey: null })
+        .where(
+          and(
+            eq(tasks.projectId, params.projectId),
+            or(
+              ...removedSubFeatureLinks.map((link) =>
+                and(
+                  eq(tasks.featureKey, link.featureKey),
+                  eq(tasks.subFeatureKey, link.subFeatureKey),
+                ),
+              ),
+            ),
           ),
         );
     }

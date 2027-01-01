@@ -2,7 +2,7 @@
 
 import { Moon, Sun } from "lucide-react";
 import { useSyncExternalStore } from "react";
-import { THEME_STORAGE_KEY } from "@/components/layout/ThemeScript";
+import { THEME_STORAGE_KEY, syncThemeColorMeta } from "@/components/layout/ThemeScript";
 
 function subscribeDarkClass(callback: () => void) {
   if (typeof document === "undefined") {
@@ -37,6 +37,7 @@ export function useThemeToggle() {
   function toggleTheme() {
     const nextDark = !isDark;
     document.documentElement.classList.toggle("dark", nextDark);
+    syncThemeColorMeta(nextDark);
     try {
       window.localStorage.setItem(THEME_STORAGE_KEY, nextDark ? "dark" : "light");
     } catch {

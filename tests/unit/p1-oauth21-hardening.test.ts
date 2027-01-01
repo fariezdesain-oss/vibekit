@@ -160,9 +160,10 @@ describe("P1-1 / P1-2 / P1-3: OAuth 2.1 reuse detection, resource validation, co
     }
   });
 
-  it("refreshOAuthTokenTx revokes entire token family on replayed revoked refresh token", async () => {
+  it("refreshOAuthTokenTx revokes entire token family on replayed revoked refresh token after grace window and protects parallel retries within grace window", async () => {
     const { oauthTokens } = await import("@/db/schema");
     const updatedTokens: Array<{ whereArg: unknown; patch: unknown }> = [];
+    let currentRevokedAt = new Date(Date.now() - 60_000);
 
     vi.doMock("@/db/client", () => {
       const dbMock = {
@@ -177,14 +178,27 @@ describe("P1-1 / P1-2 / P1-3: OAuth 2.1 reuse detection, resource validation, co
               scopes: ["vibekit", "offline_access"],
               resource: "https://vibekit.app/api/oauth/mcp",
               refresh_expires_at: new Date(Date.now() + 60_000),
-              revoked_at: new Date(Date.now() - 1_000),
+              revoked_at: currentRevokedAt,
             },
           ],
         }),
         select: () => ({
           from: () => ({
             where: () => ({
-              limit: async () => [],
+              limit: async () => [
+                {
+                  id: "c-1",
+                  clientId: "vkcl_1",
+                  registrationType: "dcr",
+                  clientName: "Claude",
+                  clientSecretHash: null,
+                  redirectUris: ["https://claude.ai/cb"],
+                  grantTypes: ["authorization_code", "refresh_token"],
+                  tokenEndpointAuthMethod: "none",
+                  metadataFetchedAt: null,
+                  createdAt: new Date(),
+                },
+              ],
             }),
           }),
         }),
@@ -210,6 +224,15 @@ describe("P1-1 / P1-2 / P1-3: OAuth 2.1 reuse detection, resource validation, co
       const { refreshOAuthTokenTx } = await import(
         "@/db/repositories/oauth-repo"
       );
+      currentRevokedAt = new Date(Date.now() - 1_000);
+      const graceRes = await refreshOAuthTokenTx({
+        refreshToken: "vkr_replayed_token",
+        clientId: "vkcl_1",
+      });
+      expect(graceRes.ok).toBe(false);
+      expect(updatedTokens).toHaveLength(0);
+
+      currentRevokedAt = new Date(Date.now() - 60_000);
       const res = await refreshOAuthTokenTx({
         refreshToken: "vkr_replayed_token",
         clientId: "vkcl_1",

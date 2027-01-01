@@ -431,37 +431,47 @@ export function DesignSetup({
 
     setUploadingCount((prev) => prev + candidates.length);
     try {
-      const formData = new FormData();
+      const added: DesignReferenceMeta[] = [];
+      let failedMessage: string | null = null;
       for (const file of candidates) {
+        const formData = new FormData();
         formData.append("files", file);
-      }
 
-      const res = await fetchAppApi(
-        `/api/designkit/projects/${projectId}/references`,
-        {
-          method: "POST",
-          body: formData,
-        },
-        DEFAULT_MUTATION_TIMEOUT_MS,
-      );
-
-      if (!res.ok) {
-        setError(
-          res.status === 401
-            ? "Sesi login Anda telah berakhir. Silakan masuk kembali."
-            : await readApiErrorMessage(res, "Gagal mengunggah file referensi."),
+        const res = await fetchAppApi(
+          `/api/designkit/projects/${projectId}/references`,
+          {
+            method: "POST",
+            body: formData,
+          },
+          DEFAULT_MUTATION_TIMEOUT_MS,
         );
-        return;
+
+        if (!res.ok) {
+          failedMessage =
+            res.status === 401
+              ? "Sesi login Anda telah berakhir. Silakan masuk kembali."
+              : await readApiErrorMessage(
+                  res,
+                  `Gagal mengunggah "${file.name}".`,
+                );
+          break;
+        }
+
+        const json = await readJsonSafe<{
+          references?: DesignReferenceMeta[];
+        }>(res);
+        if (json?.references && json.references.length > 0) {
+          added.push(...json.references);
+        }
       }
 
-      const json = await readJsonSafe<{
-        references?: DesignReferenceMeta[];
-      }>(res);
-      if (json?.references && json.references.length > 0) {
-        setReferences((prev) => [...prev, ...json.references!]);
+      if (added.length > 0) {
+        setReferences((prev) => [...prev, ...added]);
       }
 
-      if (ignoredOverflow) {
+      if (failedMessage) {
+        setError(failedMessage);
+      } else if (ignoredOverflow) {
         setError(
           `Sebagian file dilewati karena batas maksimal ${MAX_DESIGN_REFERENCES} lampiran per project.`,
         );
@@ -844,7 +854,7 @@ export function DesignSetup({
           <button
             type="button"
             onClick={() => setPickerMode("customize")}
-            className="inline-flex min-h-[44px] sm:min-h-[32px] items-center gap-2 rounded-full border border-border bg-surface-elevated px-2.5 py-1 text-[11px] text-foreground hover:border-accent/50 focus-visible:outline-2 focus-visible:outline-accent"
+            className="inline-flex max-w-full min-w-0 min-h-[44px] sm:min-h-[32px] items-center gap-2 rounded-full border border-border bg-surface-elevated px-2.5 py-1 text-[11px] text-foreground hover:border-accent/50 focus-visible:outline-2 focus-visible:outline-accent"
             title="Lihat pratinjau paduan atau ubah palet warna, sudut, dan pola latar"
           >
             <span className="inline-flex items-center gap-0.5" aria-hidden="true">

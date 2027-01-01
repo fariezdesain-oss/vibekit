@@ -120,7 +120,9 @@ export async function readVibeKitResource(
   }
 
   if (kind === "prd") {
-    const data = await listPrdForProject(auth.userId, projectId);
+    const data = await listPrdForProject(auth.userId, projectId, {
+      includeRevisions: false,
+    });
     if (!data) {
       throw new McpResourceUserError("Project tidak ditemukan.");
     }
@@ -182,22 +184,33 @@ export async function readVibeKitResource(
     throw new McpResourceUserError("Project tidak ditemukan.");
   }
   const isLargeTaskList = tasksData.tasks.length > 200;
-  const serializedTasks = isLargeTaskList
-    ? tasksData.tasks.map((t) => ({
-        key: t.key,
-        title: t.title,
-        featureKey: t.featureKey,
-        phase: t.phase,
-        priority: t.priority,
-        status: t.status,
-        dependsOn: t.dependsOn,
-        designPageKey: t.designPageKey,
-        description:
-          t.description.length > 500
-            ? `${t.description.slice(0, 500)}...`
-            : t.description,
-      }))
-    : tasksData.tasks;
+  const maxDescChars = isLargeTaskList ? 500 : 1_500;
+  const serializedTasks = tasksData.tasks.map((t) => ({
+    key: t.key,
+    title: t.title,
+    featureKey: t.featureKey,
+    subFeatureKey: t.subFeatureKey ?? null,
+    phase: t.phase,
+    priority: t.priority,
+    status: t.status,
+    dependsOn: t.dependsOn,
+    designPageKey: t.designPageKey,
+    designVersion: t.designVersion ?? null,
+    designStale: Boolean(t.designStale),
+    outOfScope: t.outOfScope ?? [],
+    description:
+      t.description.length > maxDescChars
+        ? `${t.description.slice(0, maxDescChars)}...`
+        : t.description,
+    ...(isLargeTaskList
+      ? {}
+      : {
+          acceptanceCriteria: t.acceptanceCriteria ?? [],
+          failReason: t.failReason ?? null,
+          retryable: t.retryable,
+          attempts: t.attempts,
+        }),
+  }));
   return {
     contents: [
       {

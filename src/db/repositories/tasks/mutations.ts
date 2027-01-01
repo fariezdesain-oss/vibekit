@@ -48,7 +48,11 @@ export async function linkTasksToDesignTx(params: {
     const taskByKey = new Map(taskRows.map((t) => [t.key, t.id]));
     const pageVerByKey = new Map(pageRows.map((p) => [p.key, p.version]));
 
-    let linkedCount = 0;
+    const validLinks: Array<{
+      taskId: string;
+      designPageKey: string;
+      pageVersion: number;
+    }> = [];
     const failed: Array<{ task_key: string; design_page_key: string; reason: string }> = [];
     const seenTaskKeys = new Set<string>();
 
@@ -74,16 +78,46 @@ export async function linkTasksToDesignTx(params: {
         });
         continue;
       }
+      validLinks.push({
+        taskId,
+        designPageKey: link.design_page_key,
+        pageVersion,
+      });
+    }
+
+    if (validLinks.length === 1) {
+      const link = validLinks[0]!;
       await tx
         .update(tasks)
         .set({
-          designPageKey: link.design_page_key,
-          designVersion: pageVersion,
+          designPageKey: link.designPageKey,
+          designVersion: link.pageVersion,
           designStale: false,
         })
-        .where(eq(tasks.id, taskId));
-      linkedCount += 1;
+        .where(eq(tasks.id, link.taskId));
+    } else if (validLinks.length > 1) {
+      await tx
+        .update(tasks)
+        .set({
+          designPageKey: sql<string>`CASE ${sql.join(
+            validLinks.map((l) => sql`WHEN ${tasks.id} = ${l.taskId} THEN ${l.designPageKey}`),
+            sql` `,
+          )} ELSE ${tasks.designPageKey} END`,
+          designVersion: sql<number>`CASE ${sql.join(
+            validLinks.map((l) => sql`WHEN ${tasks.id} = ${l.taskId} THEN ${l.pageVersion}`),
+            sql` `,
+          )} ELSE ${tasks.designVersion} END`,
+          designStale: false,
+        })
+        .where(
+          inArray(
+            tasks.id,
+            validLinks.map((l) => l.taskId),
+          ),
+        );
     }
+
+    const linkedCount = validLinks.length;
 
     if (linkedCount > 0) {
       await tx

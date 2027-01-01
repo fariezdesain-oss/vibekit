@@ -83,12 +83,18 @@ export default async function OAuthAuthorizePage({
       <InvalidAuthorizeCard message="redirect_uri tidak memenuhi standar keamanan HTTPS / loopback OAuth 2.1." />
     );
   }
+  if (state && state.length > 8_192) {
+    return (
+      <InvalidAuthorizeCard message="Parameter state melebihi batas maksimal 8192 karakter." />
+    );
+  }
 
   const reqHeaders = await headers();
   const clientIp = extractClientIp(reqHeaders);
   const rate = await checkRateLimit(
     `oauth-authorize:${clientIp}`,
     { limit: 30, window: "1 m", prefix: "vibekit:oauth:authorize" },
+    { failClosedWhenConfigured: true, fallbackInMemory: true },
   );
   if (!rate.allowed) {
     return (

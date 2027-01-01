@@ -42,6 +42,8 @@ export function TaskPreviewDrawer({
   });
 
   useEffect(() => {
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
     const prevFocus =
       document.activeElement instanceof HTMLElement
         ? document.activeElement
@@ -68,6 +70,7 @@ export function TaskPreviewDrawer({
     }
     window.addEventListener("keydown", handleKeyDown);
     return () => {
+      document.body.style.overflow = prevOverflow;
       window.cancelAnimationFrame(rafId);
       window.removeEventListener("keydown", handleKeyDown);
       prevFocus?.focus();
@@ -75,33 +78,42 @@ export function TaskPreviewDrawer({
   }, []);
 
   return (
-    <aside
-      ref={dialogRef}
-      tabIndex={-1}
-      role="dialog"
-      aria-modal="true"
-      aria-label={`Preview task ${task.key}`}
-      className="fixed inset-y-0 right-0 z-50 flex w-full max-w-md flex-col border-l border-border bg-surface shadow-2xl"
+    <div
+      role="presentation"
+      onClick={(e) => {
+        if (e.target === e.currentTarget) {
+          onClose();
+        }
+      }}
+      className="fixed inset-0 z-50 flex justify-end bg-black/45"
     >
-      <div className="flex items-center justify-between border-b border-border px-3.5 py-2.5 sm:px-5 sm:py-4">
-        <div className="flex flex-wrap items-center gap-1.5 sm:gap-2">
-          <span className="font-mono text-xs sm:text-sm font-bold text-accent">
-            {task.key}
-          </span>
-          <Badge variant={statusInfo.variant}>{statusInfo.label}</Badge>
-          <Badge variant="neutral">Fase {task.phase}</Badge>
+      <aside
+        ref={dialogRef}
+        tabIndex={-1}
+        role="dialog"
+        aria-modal="true"
+        aria-label={`Preview task ${task.key}`}
+        className="flex h-full w-full max-w-md flex-col border-l border-border bg-surface shadow-2xl"
+      >
+        <div className="flex shrink-0 items-center justify-between border-b border-border px-3.5 py-2.5 sm:px-5 sm:py-4">
+          <div className="flex flex-wrap items-center gap-1.5 sm:gap-2">
+            <span className="font-mono text-xs sm:text-sm font-bold text-accent">
+              {task.key}
+            </span>
+            <Badge variant={statusInfo.variant}>{statusInfo.label}</Badge>
+            <Badge variant="neutral">Fase {task.phase}</Badge>
+          </div>
+          <button
+            type="button"
+            onClick={onClose}
+            aria-label="Tutup preview task"
+            className="inline-flex min-h-[44px] min-w-[44px] sm:min-h-8 sm:min-w-8 shrink-0 items-center justify-center rounded-lg p-1.5 text-muted hover:text-foreground hover:bg-surface-elevated cursor-pointer"
+          >
+            <X className="h-4 w-4" />
+          </button>
         </div>
-        <button
-          type="button"
-          onClick={onClose}
-          aria-label="Tutup preview task"
-          className="rounded-lg p-1.5 text-muted hover:text-foreground hover:bg-surface-elevated cursor-pointer"
-        >
-          <X className="h-4 w-4" />
-        </button>
-      </div>
 
-      <div className="flex-1 overflow-y-auto p-3.5 sm:p-5 space-y-3.5 sm:space-y-5">
+        <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain p-3.5 sm:p-5 space-y-3.5 sm:space-y-5">
         <div className="space-y-1 sm:space-y-1.5">
           <p className="text-[11px] sm:text-xs font-medium text-muted">
             Fitur: <span className="text-foreground">{featureTitle}</span>
@@ -150,7 +162,7 @@ export function TaskPreviewDrawer({
         )}
       </div>
 
-      <div className="flex items-center justify-between border-t border-border px-3.5 pt-2.5 pb-[calc(0.625rem+env(safe-area-inset-bottom))] sm:px-5 sm:py-3.5">
+      <div className="flex shrink-0 items-center justify-between border-t border-border bg-surface px-3.5 pt-2.5 pb-[calc(0.625rem+env(safe-area-inset-bottom))] sm:px-5 sm:py-3.5">
         <button
           type="button"
           onClick={onClose}
@@ -166,6 +178,7 @@ export function TaskPreviewDrawer({
           <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
         </Link>
       </div>
-    </aside>
+      </aside>
+    </div>
   );
 }

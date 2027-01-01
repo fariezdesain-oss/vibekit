@@ -27,7 +27,9 @@ export async function GET(
     return apiError("VALIDATION_FAILED", "ID project tidak valid.", 400);
   }
 
-  const summary = await getDesignProjectSummaryForUser(session.user.id, id);
+  const summary = await getDesignProjectSummaryForUser(session.user.id, id, {
+    includeHtml: false,
+  });
   if (!summary) {
     return apiError("NOT_FOUND", "Project tidak ditemukan.", 404);
   }

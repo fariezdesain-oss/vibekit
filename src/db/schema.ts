@@ -358,6 +358,11 @@ export const tasks = pgTable(
   (table) => [
     uniqueIndex("tasks_project_key_uq").on(table.projectId, table.key),
     index("tasks_project_status_idx").on(table.projectId, table.status),
+    index("tasks_project_design_page_idx").on(
+      table.projectId,
+      table.designPageKey,
+    ),
+    index("tasks_project_feature_idx").on(table.projectId, table.featureKey),
   ],
 );
 
@@ -604,6 +609,11 @@ export const designComments = pgTable(
   },
   (table) => [
     index("design_comments_page_status_idx").on(table.pageId, table.status),
+    index("design_comments_page_status_created_idx").on(
+      table.pageId,
+      table.status,
+      table.createdAt,
+    ),
     index("design_comments_batch_id_idx").on(table.batchId),
   ],
 );
@@ -738,5 +748,6 @@ export const oauthTokens = pgTable(
     index("oauth_tokens_client_id_idx").on(table.clientId),
     index("oauth_tokens_revoked_at_idx").on(table.revokedAt),
     index("oauth_tokens_refresh_expires_idx").on(table.refreshExpiresAt),
+    index("oauth_tokens_access_expires_idx").on(table.accessExpiresAt),
   ],
 );

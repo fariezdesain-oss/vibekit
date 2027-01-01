@@ -16,6 +16,10 @@ import { resolveDesignTokens } from "@/design/tokens";
 import { apiError, isValidUuid } from "@/lib/api-response";
 import { requireSession } from "@/lib/auth";
 import { buildRateLimitHeaders, checkRateLimit } from "@/lib/ratelimit";
+import { createChunkedByteStream } from "@/lib/stream-response";
+
+export const runtime = "nodejs";
+export const maxDuration = 60;
 
 export async function GET(
   _request: Request,
@@ -31,7 +35,7 @@ export async function GET(
       window: "1 m",
       prefix: "vibekit:design:export",
     },
-    { failClosedWhenConfigured: true },
+    { failClosedWhenConfigured: true, fallbackInMemory: true },
   );
   if (!rate.allowed) {
     return NextResponse.json(
@@ -153,7 +157,7 @@ export async function GET(
     throw err;
   }
 
-  return new Response(Buffer.from(zipBytes), {
+  return new Response(createChunkedByteStream(zipBytes), {
     status: 200,
     headers: {
       "Content-Type": "application/zip",

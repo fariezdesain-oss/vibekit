@@ -122,7 +122,9 @@ export default async function DesignKitProjectPage({
     }),
     getProjectStructure(session.user.id, summary.project.id),
     getLatestEventId(session.user.id, summary.project.id),
-    listDesignMediaAssetsForProject(session.user.id, summary.project.id),
+    listDesignMediaAssetsForProject(session.user.id, summary.project.id, {
+      includeModels: false,
+    }),
   ]);
   const mediaAssetMap = buildMediaAssetDataUriMap(mediaAssets, {
     includeModels: false,

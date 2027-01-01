@@ -48,13 +48,13 @@ export async function DELETE(request?: Request) {
     );
   }
 
+  await getDb().delete(users).where(eq(users.id, session.user.id));
+
   try {
     await getAuth().api.signOut({ headers: reqHeaders });
   } catch {
-    // Proceed with account deletion even if session cookie cleanup fails.
+    // User row and sessions are already cascade-deleted; ignore cookie cleanup error.
   }
-
-  await getDb().delete(users).where(eq(users.id, session.user.id));
 
   return NextResponse.json(
     { deleted: true },

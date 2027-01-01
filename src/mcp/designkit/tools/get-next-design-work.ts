@@ -93,7 +93,9 @@ export const getNextDesignWorkTool: McpToolDefinition<
           ? resolveDesignFoundationBySlug(summary.design.foundationSlug)
           : Promise.resolve(null),
         getProjectStructure(ctx.auth.userId, summary.project.id),
-        listPrdForProject(ctx.auth.userId, summary.project.id),
+        listPrdForProject(ctx.auth.userId, summary.project.id, {
+          includeRevisions: false,
+        }),
         listDesignReferencesForProject(ctx.auth.userId, summary.project.id),
         listProjectAttachmentsForProject(ctx.auth.userId, summary.project.id),
         listDesignMediaAssetMetaForProject(ctx.auth.userId, summary.project.id),

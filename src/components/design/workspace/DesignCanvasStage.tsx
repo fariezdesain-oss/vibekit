@@ -476,7 +476,7 @@ export function DesignCanvasStage({
         ref={canvasStageRef}
         className={cn(
           canvasFullscreen
-            ? "fixed inset-0 z-50 flex h-dvh w-dvw flex-col gap-3 bg-background p-2 sm:p-3 lg:flex-row"
+            ? "fixed inset-0 z-50 flex h-dvh w-dvw flex-col gap-3 bg-background px-2 pt-[calc(0.5rem+env(safe-area-inset-top))] pb-[calc(0.5rem+env(safe-area-inset-bottom))] sm:p-3 lg:flex-row"
             : "flex flex-col gap-3 sm:gap-4 lg:flex-row",
         )}
       >
@@ -496,7 +496,7 @@ export function DesignCanvasStage({
               role="status"
               data-canvas-overlay="true"
               className={cn(
-                "pointer-events-auto absolute left-1/2 top-14 sm:top-3 z-30 flex w-[min(36rem,calc(100%-1.5rem))] -translate-x-1/2 flex-wrap items-center justify-between gap-2 rounded-[10px] border px-3 py-1.5 text-[11px] shadow-lg",
+                "pointer-events-auto absolute left-1/2 top-[116px] sm:top-3 z-30 flex w-[min(36rem,calc(100%-1.5rem))] -translate-x-1/2 flex-wrap items-center justify-between gap-2 rounded-[10px] border px-3 py-1.5 text-[11px] shadow-lg",
                 connectionState !== "connected" ||
                   progressHealth.level === "stalled"
                   ? "border-warning/50 bg-surface/95 text-warning"

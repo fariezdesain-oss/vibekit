@@ -520,35 +520,40 @@ export function PersistedProjectAttachmentPanel({
 
     if (toUpload.length === 0) return;
 
-    const formData = new FormData();
-    for (const file of toUpload) {
-      formData.append("files", file);
-    }
-
     setUploading(true);
     try {
-      const res = await fetchAppApi(
-        `/api/app/projects/${projectId}/attachments`,
-        { method: "POST", body: formData },
-        DEFAULT_MUTATION_TIMEOUT_MS,
-      );
-      const json = await readJsonSafe<{
-        attachments?: ProjectAttachmentMeta[];
-        error?: { message?: string };
-      }>(res);
-      if (!res.ok) {
-        setErrorMessage(
-          res.status === 401
-            ? "Sesi login Anda telah berakhir. Silakan masuk kembali."
-            : (json?.error?.message ?? "Gagal mengunggah lampiran."),
+      const added: ProjectAttachmentMeta[] = [];
+      let failedMessage: string | null = null;
+      for (const file of toUpload) {
+        const formData = new FormData();
+        formData.append("files", file);
+        const res = await fetchAppApi(
+          `/api/app/projects/${projectId}/attachments`,
+          { method: "POST", body: formData },
+          DEFAULT_MUTATION_TIMEOUT_MS,
         );
-        return;
+        const json = await readJsonSafe<{
+          attachments?: ProjectAttachmentMeta[];
+          error?: { message?: string };
+        }>(res);
+        if (!res.ok) {
+          failedMessage =
+            res.status === 401
+              ? "Sesi login Anda telah berakhir. Silakan masuk kembali."
+              : (json?.error?.message ?? `Gagal mengunggah "${file.name}".`);
+          break;
+        }
+        if (json?.attachments && json.attachments.length > 0) {
+          added.push(...json.attachments);
+        }
       }
 
-      const added = json?.attachments ?? [];
       if (added.length > 0) {
         setAttachments((prev) => [...prev, ...added]);
         setStatusMessage(`${added.length} lampiran berhasil ditambahkan.`);
+      }
+      if (failedMessage) {
+        setErrorMessage(failedMessage);
       }
     } catch (err) {
       setErrorMessage(

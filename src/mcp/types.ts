@@ -36,12 +36,21 @@ export interface McpToolExecutionContext {
   serverName?: string;
 }
 
+export interface McpToolAnnotations {
+  title?: string;
+  readOnlyHint?: boolean;
+  destructiveHint?: boolean;
+  idempotentHint?: boolean;
+  openWorldHint?: boolean;
+}
+
 export interface McpToolDefinition<
   TSchema extends z.ZodObject<z.ZodRawShape> = z.ZodObject<z.ZodRawShape>,
 > {
   name: string;
   description: string;
   inputSchema: TSchema;
+  annotations?: McpToolAnnotations;
   fixHint: string;
   example: Record<string, unknown>;
   execute: (

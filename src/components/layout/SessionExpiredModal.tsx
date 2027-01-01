@@ -46,6 +46,8 @@ export function SessionExpiredModal({
 
   useEffect(() => {
     if (!isOpen || dismissedToBar) return;
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
     const prevFocus =
       document.activeElement instanceof HTMLElement
         ? document.activeElement
@@ -72,6 +74,7 @@ export function SessionExpiredModal({
     }
     window.addEventListener("keydown", onKeyDown);
     return () => {
+      document.body.style.overflow = prevOverflow;
       window.cancelAnimationFrame(rafId);
       window.removeEventListener("keydown", onKeyDown);
       prevFocus?.focus();
@@ -168,7 +171,7 @@ export function SessionExpiredModal({
       aria-labelledby="vk-session-expired-title"
       className="fixed inset-0 z-[60] flex items-center justify-center bg-black/70 p-4 focus:outline-none"
     >
-      <Card className="w-full max-w-md space-y-4 border-warning/50 bg-surface p-5 shadow-2xl">
+      <Card className="w-full max-w-md max-h-[90dvh] overflow-y-auto overscroll-contain space-y-4 border-warning/50 bg-surface p-5 shadow-2xl">
         <div className="flex items-start justify-between gap-3">
           <div className="flex items-start gap-2.5">
             <span className="mt-0.5 inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-warning/40 bg-warning/10 text-warning">

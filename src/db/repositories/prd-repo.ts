@@ -38,7 +38,12 @@ export async function getPrdCompletenessForProject(
   return computePrdCompleteness(rows.map((r) => r.section));
 }
 
-export async function listPrdForProject(userId: string, projectId: string) {
+export async function listPrdForProject(
+  userId: string,
+  projectId: string,
+  options?: { includeRevisions?: boolean },
+) {
+  const includeRevisions = options?.includeRevisions ?? true;
   const [project] = await getDb()
     .select()
     .from(projects)
@@ -61,18 +66,20 @@ export async function listPrdForProject(userId: string, projectId: string) {
     .from(prdSections)
     .where(eq(prdSections.projectId, projectId));
 
-  const revisions = await getDb()
-    .select({
-      id: prdRevisions.id,
-      section: prdRevisions.section,
-      content: prdRevisions.content,
-      version: prdRevisions.version,
-      createdBy: prdRevisions.createdBy,
-      createdAt: prdRevisions.createdAt,
-    })
-    .from(prdRevisions)
-    .where(eq(prdRevisions.projectId, projectId))
-    .orderBy(desc(prdRevisions.version));
+  const revisions = includeRevisions
+    ? await getDb()
+        .select({
+          id: prdRevisions.id,
+          section: prdRevisions.section,
+          content: prdRevisions.content,
+          version: prdRevisions.version,
+          createdBy: prdRevisions.createdBy,
+          createdAt: prdRevisions.createdAt,
+        })
+        .from(prdRevisions)
+        .where(eq(prdRevisions.projectId, projectId))
+        .orderBy(desc(prdRevisions.version))
+    : [];
 
   const completeness = computePrdCompleteness(rows.map((r) => r.section));
 

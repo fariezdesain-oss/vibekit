@@ -66,7 +66,7 @@ export function DesignDummyActionCard({
       role="region"
       data-canvas-overlay="true"
       aria-label="Simulasi interaksi tombol UI"
-      className="absolute bottom-3 left-1/2 z-20 w-[min(34rem,calc(100%-1.5rem))] -translate-x-1/2 rounded-[14px] border border-accent/50 bg-surface/95 p-3.5 text-xs shadow-xl space-y-2.5"
+      className="absolute bottom-3 left-1/2 z-20 max-h-[calc(100%-7.5rem)] w-[min(34rem,calc(100%-1.5rem))] -translate-x-1/2 overflow-y-auto overscroll-contain rounded-[14px] border border-accent/50 bg-surface/95 p-3.5 text-xs shadow-xl space-y-2.5"
     >
       <div className="flex items-start justify-between gap-2">
         <div className="min-w-0 space-y-0.5">

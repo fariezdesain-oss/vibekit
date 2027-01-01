@@ -161,7 +161,7 @@ describe("P1-4 / P1-5: Scoped token isolation, strict UUID validation, and strea
     }
   });
 
-  it("aborts chunked MCP request > 1 MB during streaming without reading full body", async () => {
+  it("aborts chunked MCP request > 2 MB during streaming without reading full body", async () => {
     let chunksPulled = 0;
     const hugeStream = new ReadableStream<Uint8Array>({
       pull(controller) {
@@ -196,6 +196,6 @@ describe("P1-4 / P1-5: Scoped token isolation, strict UUID validation, and strea
     });
 
     expect(res.status).toBe(413);
-    expect(chunksPulled).toBeLessThanOrEqual(6);
+    expect(chunksPulled).toBeLessThanOrEqual(10);
   });
 });

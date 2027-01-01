@@ -385,37 +385,41 @@ export function IdeaHomeClient({
 
       if (stagedAttachments.length > 0) {
         setUploadingAttachments(true);
-        const formData = new FormData();
-        for (const item of stagedAttachments) {
+        const remaining = [...stagedAttachments];
+        while (remaining.length > 0) {
+          const item = remaining[0]!;
+          const formData = new FormData();
           formData.append("files", item.file);
-        }
 
-        const uploadRes = await fetchAppApi(
-          `/api/app/projects/${projectId}/attachments`,
-          { method: "POST", body: formData },
-          DEFAULT_MUTATION_TIMEOUT_MS,
-        );
-        const uploadJson = await readJsonSafe<{
-          error?: { message?: string };
-        }>(uploadRes);
-
-        if (!uploadRes.ok) {
-          const uploadErrMsg =
-            uploadRes.status === 401
-              ? "Sesi login Anda telah berakhir. Silakan masuk kembali."
-              : (uploadJson?.error?.message ??
-                "Project sudah dibuat, tetapi gagal mengunggah file lampiran.");
-          setAttachmentError(uploadErrMsg);
-          setError(
-            "Project berhasil dibuat, namun unggahan lampiran gagal. Hapus atau perbaiki file bermasalah lalu coba lagi, atau lanjutkan ke halaman pertanyaan.",
+          const uploadRes = await fetchAppApi(
+            `/api/app/projects/${projectId}/attachments`,
+            { method: "POST", body: formData },
+            DEFAULT_MUTATION_TIMEOUT_MS,
           );
-          return;
-        }
+          const uploadJson = await readJsonSafe<{
+            error?: { message?: string };
+          }>(uploadRes);
 
-        for (const item of stagedAttachments) {
+          if (!uploadRes.ok) {
+            if (remaining.length < stagedAttachments.length) {
+              setStagedAttachments(remaining);
+            }
+            const uploadErrMsg =
+              uploadRes.status === 401
+                ? "Sesi login Anda telah berakhir. Silakan masuk kembali."
+                : (uploadJson?.error?.message ??
+                  `Gagal mengunggah "${item.file.name}".`);
+            setAttachmentError(uploadErrMsg);
+            setError(
+              "Project berhasil dibuat, namun unggahan lampiran gagal. Hapus atau perbaiki file bermasalah lalu coba lagi, atau lanjutkan ke halaman pertanyaan.",
+            );
+            return;
+          }
+
           if (item.previewUrl?.startsWith("blob:")) {
             URL.revokeObjectURL(item.previewUrl);
           }
+          remaining.shift();
         }
         setStagedAttachments([]);
       }

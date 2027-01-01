@@ -16,6 +16,7 @@ import { readFormDataWithLimit } from "@/lib/multipart-limit";
 import { guardUuidMutation } from "@/lib/mutation-guard";
 
 export const runtime = "nodejs";
+export const maxDuration = 60;
 
 export async function GET(
   _request: Request,

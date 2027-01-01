@@ -44,7 +44,7 @@ describe("DesignPickerModal layout regression guard", () => {
     expect(html).toMatch(/<div[^>]*role="tablist"[^>]*class="[^"]*\bshrink-0\b[^"]*"/);
     expect(html).toMatch(/<div[^>]*role="tablist"[^>]*class="[^"]*\bsm:overflow-visible\b[^"]*"/);
     expect(html).toMatch(/<div[^>]*class="[^"]*\bmin-h-0\b[^"]*\bflex-1\b[^"]*\boverflow-y-auto\b[^"]*"/);
-    expect(html).toMatch(/<div[^>]*class="[^"]*\bshrink-0\b[^"]*border-t border-border pt-3"/);
+    expect(html).toMatch(/<div[^>]*class="[^"]*\bshrink-0\b[^"]*border-t border-border pt-3\b[^"]*"/);
   });
 });
 

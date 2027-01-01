@@ -147,6 +147,8 @@ export function DesignPickerModal({
   const dialogRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
     const prevFocus =
       document.activeElement instanceof HTMLElement
         ? document.activeElement
@@ -173,6 +175,7 @@ export function DesignPickerModal({
     }
     window.addEventListener("keydown", handleKeyDown);
     return () => {
+      document.body.style.overflow = prevOverflow;
       window.cancelAnimationFrame(rafId);
       window.removeEventListener("keydown", handleKeyDown);
       prevFocus?.focus();
@@ -238,7 +241,7 @@ export function DesignPickerModal({
       }}
       className="fixed inset-0 z-50 flex items-center justify-center bg-black/65 p-3 sm:p-4"
     >
-      <Card className="flex w-full max-w-6xl max-h-[90vh] flex-col overflow-hidden p-3.5 sm:p-6">
+      <Card className="flex w-full max-w-6xl max-h-[90dvh] flex-col overflow-hidden p-3.5 sm:p-6">
         <div className="flex shrink-0 items-start justify-between gap-3 border-b border-border pb-3">
           <div className="min-w-0">
             <h2
@@ -304,7 +307,7 @@ export function DesignPickerModal({
           })}
         </div>
 
-        <div className="mt-3.5 min-h-0 flex-1 overflow-y-auto overflow-x-hidden pr-0.5 space-y-4">
+        <div className="mt-3.5 min-h-0 flex-1 overflow-y-auto overscroll-contain overflow-x-hidden pr-0.5 space-y-4">
           {mode === "foundation" && (
             <div className="space-y-3">
               <button
@@ -610,7 +613,7 @@ export function DesignPickerModal({
           )}
         </div>
 
-        <div className="mt-4 flex shrink-0 flex-wrap items-center justify-between gap-2 border-t border-border pt-3">
+        <div className="mt-4 flex shrink-0 flex-wrap items-center justify-between gap-2 border-t border-border pt-3 pb-[env(safe-area-inset-bottom)] sm:pb-0">
           <span className="text-xs text-muted">
             {styleLabel} · {paletteLabel} ({fontDisplayLabel})
             {!isCustomStyle && (

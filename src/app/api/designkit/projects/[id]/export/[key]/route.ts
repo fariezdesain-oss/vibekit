@@ -26,11 +26,15 @@ export async function GET(
   const session = await requireSession({ disableCookieCache: true });
   if (!session) return apiError("UNAUTHORIZED", "Silakan masuk terlebih dahulu.", 401);
 
-  const rate = await checkRateLimit(`designkit-export-html:${session.user.id}`, {
-    limit: 30,
-    window: "1 m",
-    prefix: "vibekit:design:export-html",
-  });
+  const rate = await checkRateLimit(
+    `designkit-export-html:${session.user.id}`,
+    {
+      limit: 30,
+      window: "1 m",
+      prefix: "vibekit:design:export-html",
+    },
+    { fallbackInMemory: true },
+  );
   if (!rate.allowed) {
     return NextResponse.json(
       {
@@ -60,7 +64,9 @@ export async function GET(
     getDesignProjectSummaryForUser(session.user.id, id, { includeHtml: false }),
     getDesignPageWithVersions(session.user.id, id, cleanKey),
     getProjectStructure(session.user.id, id),
-    listDesignMediaAssetsForProject(session.user.id, id),
+    listDesignMediaAssetsForProject(session.user.id, id, {
+      includeModels: false,
+    }),
   ]);
   const mediaAssetMap = buildMediaAssetDataUriMap(mediaAssets, {
     includeModels: false,

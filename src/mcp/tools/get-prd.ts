@@ -15,7 +15,9 @@ export const getPrdTool: McpToolDefinition<typeof getPrdSchema> = {
   fixHint: "Berikan project_id UUID dan opsional section yang valid.",
   example: { project_id: "<uuid>", section: "requirements" },
   async execute(input, ctx) {
-    const data = await listPrdForProject(ctx.auth.userId, input.project_id);
+    const data = await listPrdForProject(ctx.auth.userId, input.project_id, {
+      includeRevisions: false,
+    });
     if (!data) {
       return formatMcpError({
         code: "NOT_FOUND",

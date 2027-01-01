@@ -1,4 +1,4 @@
-import { and, asc, count, eq, sql } from "drizzle-orm";
+import { and, asc, count, eq, ne, sql } from "drizzle-orm";
 import {
   isDesignMediaModelMimeType,
   MAX_DESIGN_MEDIA_ASSETS,
@@ -65,7 +65,13 @@ export async function listDesignMediaAssetMetaForProject(
 export async function listDesignMediaAssetsForProject(
   userId: string,
   projectId: string,
+  options?: { includeModels?: boolean },
 ): Promise<DesignMediaAssetRecord[]> {
+  const includeModels = options?.includeModels ?? true;
+  const conditions = [eq(projects.id, projectId), eq(projects.userId, userId)];
+  if (!includeModels) {
+    conditions.push(ne(designMediaAssets.mimeType, "model/gltf-binary"));
+  }
   const rows = await getDb()
     .select({
       id: designMediaAssets.id,
@@ -81,7 +87,7 @@ export async function listDesignMediaAssetsForProject(
     })
     .from(designMediaAssets)
     .innerJoin(projects, eq(designMediaAssets.projectId, projects.id))
-    .where(and(eq(projects.id, projectId), eq(projects.userId, userId)))
+    .where(and(...conditions))
     .orderBy(asc(designMediaAssets.createdAt))
     .limit(MAX_DESIGN_MEDIA_ASSETS);
 

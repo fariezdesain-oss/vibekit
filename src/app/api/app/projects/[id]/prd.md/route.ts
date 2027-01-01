@@ -16,11 +16,15 @@ export async function GET(
     return apiError("UNAUTHORIZED", "Silakan masuk terlebih dahulu.", 401);
   }
 
-  const rate = await checkRateLimit(`prd-export:${session.user.id}`, {
-    limit: 30,
-    window: "1 m",
-    prefix: "vibekit:prd:export",
-  });
+  const rate = await checkRateLimit(
+    `prd-export:${session.user.id}`,
+    {
+      limit: 30,
+      window: "1 m",
+      prefix: "vibekit:prd:export",
+    },
+    { fallbackInMemory: true },
+  );
   if (!rate.allowed) {
     return NextResponse.json(
       {

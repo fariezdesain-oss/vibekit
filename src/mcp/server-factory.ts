@@ -23,7 +23,11 @@ import {
   formatZodMcpError,
   McpResourceUserError,
 } from "@/mcp/format";
-import type { McpToolDefinition, McpToolExecutionContext } from "@/mcp/types";
+import type {
+  McpToolAnnotations,
+  McpToolDefinition,
+  McpToolExecutionContext,
+} from "@/mcp/types";
 
 export interface McpServerRegistryConfig {
   serverName: "vibekit" | "designkit" | "vibekit-all";
@@ -43,6 +47,15 @@ export interface McpServerRegistryConfig {
   };
 }
 
+function isNullSchemaBranch(node: unknown): boolean {
+  return (
+    Boolean(node) &&
+    typeof node === "object" &&
+    !Array.isArray(node) &&
+    (node as Record<string, unknown>).type === "null"
+  );
+}
+
 function sanitizeSchemaNode(node: unknown): unknown {
   if (Array.isArray(node)) {
     return node.map((item) => sanitizeSchemaNode(item));
@@ -50,21 +63,84 @@ function sanitizeSchemaNode(node: unknown): unknown {
   if (!node || typeof node !== "object") {
     return node;
   }
+  const record = node as Record<string, unknown>;
+  if (Array.isArray(record.anyOf) && record.anyOf.length === 2) {
+    const nonNull = record.anyOf.filter((branch) => !isNullSchemaBranch(branch));
+    if (nonNull.length === 1) {
+      const unwrapped = sanitizeSchemaNode(nonNull[0]);
+      if (unwrapped && typeof unwrapped === "object" && !Array.isArray(unwrapped)) {
+        const merged: Record<string, unknown> = {
+          ...(unwrapped as Record<string, unknown>),
+        };
+        if (
+          typeof record.description === "string" &&
+          typeof merged.description !== "string"
+        ) {
+          merged.description = record.description;
+        }
+        return merged;
+      }
+      return unwrapped;
+    }
+  }
   const out: Record<string, unknown> = {};
-  for (const [key, value] of Object.entries(node as Record<string, unknown>)) {
-    if (key === "$schema" || key === "propertyNames") {
+  for (const [key, value] of Object.entries(record)) {
+    if (
+      key === "$schema" ||
+      key === "propertyNames" ||
+      key === "additionalProperties"
+    ) {
       continue;
     }
-    if (
-      key === "additionalProperties" &&
-      value !== null &&
-      typeof value === "object"
-    ) {
+    if (key === "default" && value === null) {
       continue;
     }
     out[key] = sanitizeSchemaNode(value);
   }
+  if (out.format === "uuid") {
+    delete out.format;
+    if (
+      typeof out.pattern === "string" &&
+      out.pattern.includes("[0-9a-fA-F]{8}")
+    ) {
+      delete out.pattern;
+    }
+    if (typeof out.description !== "string") {
+      out.description = "UUID";
+    }
+  }
+  if (out.type === "integer" && typeof out.exclusiveMinimum === "number") {
+    out.minimum = out.exclusiveMinimum + 1;
+    delete out.exclusiveMinimum;
+  }
+  if (out.maximum === 9007199254740991) {
+    delete out.maximum;
+  }
   return out;
+}
+
+function resolveToolAnnotations(tool: McpToolDefinition): McpToolAnnotations {
+  if (tool.annotations) {
+    return tool.annotations;
+  }
+  const isReadOnly =
+    tool.name === "ping" ||
+    tool.name.startsWith("get_") ||
+    tool.name.startsWith("list_");
+  if (isReadOnly) {
+    return {
+      readOnlyHint: true,
+      destructiveHint: false,
+      idempotentHint: true,
+      openWorldHint: false,
+    };
+  }
+  return {
+    readOnlyHint: false,
+    destructiveHint: false,
+    idempotentHint: false,
+    openWorldHint: false,
+  };
 }
 
 function sanitizeToolInputSchemaForClients(raw: unknown): {
@@ -115,6 +191,7 @@ export function createMcpServerFromRegistry(
     tools: config.tools.map((tool) => ({
       name: tool.name,
       description: tool.description,
+      annotations: resolveToolAnnotations(tool),
       inputSchema: sanitizeToolInputSchemaForClients(
         toJsonSchemaCompat(tool.inputSchema as unknown as AnyObjectSchema, {
           strictUnions: true,

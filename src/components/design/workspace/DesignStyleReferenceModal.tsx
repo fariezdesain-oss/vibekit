@@ -68,6 +68,8 @@ export function DesignStyleReferenceModal({
 
   useEffect(() => {
     if (!open) return;
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
     returnFocusRef.current =
       returnFocusTo ??
       (document.activeElement instanceof HTMLElement
@@ -93,7 +95,10 @@ export function DesignStyleReferenceModal({
       }
     }
     window.addEventListener("keydown", onKeyDown);
-    return () => window.removeEventListener("keydown", onKeyDown);
+    return () => {
+      document.body.style.overflow = prevOverflow;
+      window.removeEventListener("keydown", onKeyDown);
+    };
   }, [handleClose, open, returnFocusTo]);
 
   if (!open) return null;
@@ -112,7 +117,7 @@ export function DesignStyleReferenceModal({
       }}
       className="fixed inset-0 z-50 flex items-center justify-center bg-black/65 p-3 sm:p-5 focus:outline-none"
     >
-      <Card className="flex w-full max-w-5xl max-h-[90vh] flex-col overflow-hidden p-3.5 sm:p-5">
+      <Card className="flex w-full max-w-5xl max-h-[90dvh] flex-col overflow-hidden p-3.5 sm:p-5">
         <div className="flex items-center justify-between gap-3 border-b border-border pb-3">
           <div className="min-w-0">
             <h2
@@ -134,7 +139,7 @@ export function DesignStyleReferenceModal({
             <X className="h-4 w-4" aria-hidden="true" />
           </button>
         </div>
-        <div className="mt-3 flex-1 overflow-y-auto">
+        <div className="mt-3 flex-1 overflow-y-auto overscroll-contain pb-[env(safe-area-inset-bottom)]">
           {isCustomStyle || isCustomDesignUiStyle(uiStyle) ? (
             <div className="space-y-4 rounded-[12px] border border-border bg-background p-4 sm:p-5">
               <div className="space-y-1">

@@ -27,7 +27,7 @@ import {
 } from "@/mcp/http-body";
 import type { McpRuntimeDeps, McpToolExecutionContext } from "@/mcp/types";
 
-const MAX_MCP_BODY_BYTES = 1_048_576;
+const MAX_MCP_BODY_BYTES = 2_097_152;
 
 const defaultOAuthDeps: McpRuntimeDeps = {
   authenticate: async () => null,
@@ -96,12 +96,14 @@ export async function handleOAuthMcpHttpRequest(
     return NextResponse.json(
       {
         error: {
-          code: "RATE_LIMITED",
-          message: "Terlalu banyak permintaan ke endpoint MCP. Tunggu sebentar lalu coba lagi.",
+          code: preAuthRate.unavailable ? "INTERNAL_ERROR" : "RATE_LIMITED",
+          message: preAuthRate.unavailable
+            ? "Layanan pembatasan laju sedang tidak tersedia. Coba lagi sebentar."
+            : "Terlalu banyak permintaan ke endpoint MCP. Tunggu sebentar lalu coba lagi.",
         },
       },
       {
-        status: 429,
+        status: preAuthRate.unavailable ? 503 : 429,
         headers: {
           ...OAUTH_CORS_HEADERS,
           ...buildRateLimitHeaders(preAuthRate.resetAt),
@@ -116,7 +118,7 @@ export async function handleOAuthMcpHttpRequest(
       {
         error: {
           code: "PAYLOAD_TOO_LARGE",
-          message: "Ukuran body request MCP melebihi batas 1 MB.",
+          message: "Ukuran body request MCP melebihi batas 2 MB.",
         },
       },
       { status: 413, headers: OAUTH_CORS_HEADERS },
@@ -203,12 +205,14 @@ export async function handleOAuthMcpHttpRequest(
     return NextResponse.json(
       {
         error: {
-          code: "RATE_LIMITED",
-          message: "Batas 60 request per menit terlampaui. Tunggu sebentar lalu coba lagi.",
+          code: rateLimit.unavailable ? "INTERNAL_ERROR" : "RATE_LIMITED",
+          message: rateLimit.unavailable
+            ? "Layanan pembatasan laju sedang tidak tersedia. Coba lagi sebentar."
+            : "Batas 60 request per menit terlampaui. Tunggu sebentar lalu coba lagi.",
         },
       },
       {
-        status: 429,
+        status: rateLimit.unavailable ? 503 : 429,
         headers: {
           ...OAUTH_CORS_HEADERS,
           ...buildRateLimitHeaders(rateLimit.resetAt),
@@ -224,7 +228,7 @@ export async function handleOAuthMcpHttpRequest(
       {
         error: {
           code: "PAYLOAD_TOO_LARGE",
-          message: "Ukuran body request MCP melebihi batas 1 MB.",
+          message: "Ukuran body request MCP melebihi batas 2 MB.",
         },
       },
       { status: 413, headers: OAUTH_CORS_HEADERS },

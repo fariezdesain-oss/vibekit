@@ -204,6 +204,13 @@
       "when": 1798562465870,
       "tag": "0028_oauth_hardening_and_consent_jti",
       "breakpoints": true
+    },
+    {
+      "idx": 29,
+      "version": "7",
+      "when": 1798819978267,
+      "tag": "0029_scale_indexes_and_auth_gc",
+      "breakpoints": true
     }
   ]
 }

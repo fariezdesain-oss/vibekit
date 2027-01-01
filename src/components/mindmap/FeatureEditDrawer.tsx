@@ -86,6 +86,8 @@ export function FeatureEditDrawer({
   );
 
   useEffect(() => {
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
     const prevFocus =
       document.activeElement instanceof HTMLElement
         ? document.activeElement
@@ -112,6 +114,7 @@ export function FeatureEditDrawer({
     }
     window.addEventListener("keydown", handleKeyDown);
     return () => {
+      document.body.style.overflow = prevOverflow;
       window.cancelAnimationFrame(rafId);
       window.removeEventListener("keydown", handleKeyDown);
       prevFocus?.focus();
@@ -178,31 +181,40 @@ export function FeatureEditDrawer({
   }
 
   return (
-    <aside
-      ref={dialogRef}
-      tabIndex={-1}
-      role="dialog"
-      aria-modal="true"
-      aria-label="Edit fitur"
-      className="fixed inset-y-0 right-0 z-50 w-full max-w-md border-l border-border bg-surface shadow-2xl flex flex-col"
+    <div
+      role="presentation"
+      onClick={(e) => {
+        if (e.target === e.currentTarget && !deleting && !busy) {
+          onClose();
+        }
+      }}
+      className="fixed inset-0 z-50 flex justify-end bg-black/45"
     >
-      <div className="flex items-center justify-between border-b border-border px-3.5 py-2.5 sm:px-5 sm:py-4">
-        <div>
-          <h2 className="text-sm sm:text-base font-semibold">Edit Fitur</h2>
-          <p className="font-mono text-[11px] sm:text-xs text-muted">{feature.key}</p>
+      <aside
+        ref={dialogRef}
+        tabIndex={-1}
+        role="dialog"
+        aria-modal="true"
+        aria-label="Edit fitur"
+        className="h-full w-full max-w-md border-l border-border bg-surface shadow-2xl flex flex-col"
+      >
+        <div className="flex shrink-0 items-center justify-between border-b border-border px-3.5 py-2.5 sm:px-5 sm:py-4">
+          <div>
+            <h2 className="text-sm sm:text-base font-semibold">Edit Fitur</h2>
+            <p className="font-mono text-[11px] sm:text-xs text-muted">{feature.key}</p>
+          </div>
+          <button
+            type="button"
+            onClick={onClose}
+            disabled={deleting || busy}
+            aria-label="Tutup panel edit"
+            className="inline-flex min-h-[44px] min-w-[44px] sm:min-h-8 sm:min-w-8 shrink-0 items-center justify-center rounded-lg text-muted hover:text-foreground hover:bg-surface-elevated disabled:opacity-50 cursor-pointer"
+          >
+            <X className="h-4 w-4" aria-hidden="true" />
+          </button>
         </div>
-        <button
-          type="button"
-          onClick={onClose}
-          disabled={deleting}
-          aria-label="Tutup panel edit"
-          className="h-8 w-8 sm:h-9 sm:w-9 inline-flex items-center justify-center rounded-lg text-muted hover:text-foreground hover:bg-surface-elevated cursor-pointer"
-        >
-          <X className="h-4 w-4" aria-hidden="true" />
-        </button>
-      </div>
 
-      <div className="flex-1 overflow-y-auto p-3.5 sm:p-5 space-y-3.5 sm:space-y-5">
+        <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain p-3.5 sm:p-5 space-y-3.5 sm:space-y-5">
         <div>
           <label
             htmlFor="edit-feature-title"
@@ -344,7 +356,7 @@ export function FeatureEditDrawer({
         <div className="border-t border-border pt-4 space-y-3">
           <div className="flex items-center justify-between">
             <h3 className="text-sm font-semibold">
-              Sub-Fitur ({feature.sub_features.length}/8)
+              Sub-Fitur ({feature.sub_features.length}/{MAX_SUB_FEATURES_PER_FEATURE})
             </h3>
             <Button
               variant="secondary"
@@ -445,7 +457,7 @@ export function FeatureEditDrawer({
       </div>
 
       {onSave && (
-        <div className="flex items-center justify-end gap-2 border-t border-border px-5 pt-3 pb-[calc(0.75rem+env(safe-area-inset-bottom))] sm:py-3">
+        <div className="flex shrink-0 items-center justify-end gap-2 border-t border-border bg-surface px-5 pt-3 pb-[calc(0.75rem+env(safe-area-inset-bottom))] sm:py-3">
           <Button
             variant="primary"
             size="sm"
@@ -458,7 +470,8 @@ export function FeatureEditDrawer({
           </Button>
         </div>
       )}
-    </aside>
+      </aside>
+    </div>
   );
 }
 

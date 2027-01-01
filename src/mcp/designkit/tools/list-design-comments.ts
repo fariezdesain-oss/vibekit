@@ -10,10 +10,11 @@ export const listDesignCommentsTool: McpToolDefinition<
 > = {
   name: "list_design_comments",
   description:
-    "Menampilkan daftar komentar elemen pada halaman desain (maks 100), dapat difilter berdasarkan page_key dan status open/resolved.",
+    "Menampilkan daftar komentar elemen pada halaman desain (filter opsional page_key, status open/resolved, dan paginasi limit/offset default 100 maks 200).",
   inputSchema: listDesignCommentsSchema,
-  fixHint: "Berikan project_id UUID, opsional page_key dan status.",
-  example: { project_id: "<uuid>", status: "open" },
+  fixHint:
+    "Berikan project_id UUID, opsional page_key, status, limit (1..200), dan offset (0..4000).",
+  example: { project_id: "<uuid>", status: "open", limit: 100 },
   async execute(input, ctx) {
     const summary = await getDesignProjectSummaryForUser(
       ctx.auth.userId,
@@ -54,10 +55,30 @@ export const listDesignCommentsTool: McpToolDefinition<
       });
     }
 
+    const shouldPaginate =
+      input.limit !== undefined ||
+      input.offset !== undefined ||
+      rows.length > 100;
+    const offset = input.offset ?? 0;
+    const limit = input.limit ?? 100;
+    const pageRows = shouldPaginate ? rows.slice(offset, offset + limit) : rows;
+    const hasMore = shouldPaginate && offset + pageRows.length < rows.length;
+
     return formatMcpSuccess({
-      summary: `Ditemukan ${rows.length} komentar desain.`,
+      summary: shouldPaginate
+        ? `Menampilkan ${pageRows.length} dari ${rows.length} komentar desain (offset ${offset}).`
+        : `Ditemukan ${pageRows.length} komentar desain.`,
       data: {
-        comments: rows.map((c) => ({
+        ...(shouldPaginate
+          ? {
+              total: rows.length,
+              offset,
+              limit,
+              has_more: hasMore,
+              next_offset: hasMore ? offset + pageRows.length : null,
+            }
+          : {}),
+        comments: pageRows.map((c) => ({
           id: c.id,
           page_key: c.pageKey,
           element: { vk_id: c.vkId, tag: c.tag, text: c.textSnippet },
@@ -78,6 +99,11 @@ export const listDesignCommentsTool: McpToolDefinition<
         })),
       },
       nextSteps: [
+        ...(hasMore
+          ? [
+              `Masih ada komentar lain; panggil list_design_comments dengan offset=${offset + pageRows.length} atau filter page_key/status.`,
+            ]
+          : []),
         "Untuk mengerjakan revisi komentar terbuka secara berurutan, panggil get_next_design_work.",
       ],
     });

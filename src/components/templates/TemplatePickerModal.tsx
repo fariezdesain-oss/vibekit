@@ -103,6 +103,8 @@ export function TemplatePickerModal({
   const dialogRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
     const prevFocus =
       document.activeElement instanceof HTMLElement
         ? document.activeElement
@@ -127,6 +129,7 @@ export function TemplatePickerModal({
     }
     window.addEventListener("keydown", handleKeyDown);
     return () => {
+      document.body.style.overflow = prevOverflow;
       window.cancelAnimationFrame(rafId);
       window.removeEventListener("keydown", handleKeyDown);
       prevFocus?.focus();
@@ -153,10 +156,15 @@ export function TemplatePickerModal({
       role="dialog"
       aria-modal="true"
       aria-label="Pilih template starter"
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/65 p-4"
+      onClick={(e) => {
+        if (e.target === e.currentTarget) {
+          onClose();
+        }
+      }}
+      className="fixed inset-0 z-50 flex items-center justify-center bg-black/65 p-3 sm:p-4"
     >
-      <Card className="w-full max-w-3xl max-h-[85vh] overflow-y-auto p-6 space-y-5">
-        <div className="flex items-start justify-between gap-4">
+      <Card className="flex w-full max-w-3xl max-h-[90dvh] flex-col overflow-hidden p-0 sm:p-0">
+        <div className="flex shrink-0 items-start justify-between gap-4 border-b border-border px-4 py-3 sm:px-6 sm:py-4">
           <div>
             <h2 className="flex items-center gap-2 text-lg font-bold">
               <Box className="h-5 w-5 text-accent" />
@@ -171,11 +179,13 @@ export function TemplatePickerModal({
             type="button"
             onClick={onClose}
             aria-label="Tutup modal template"
-            className="rounded-lg p-1.5 text-muted hover:text-foreground hover:bg-surface-elevated cursor-pointer"
+            className="inline-flex min-h-[44px] min-w-[44px] sm:min-h-9 sm:min-w-9 shrink-0 items-center justify-center rounded-lg p-1.5 text-muted hover:text-foreground hover:bg-surface-elevated cursor-pointer"
           >
             <X className="h-4 w-4" />
           </button>
         </div>
+
+        <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain p-4 sm:p-6 pb-[calc(1rem+env(safe-area-inset-bottom))] space-y-5">
 
         {isFiltered && (
           <div className="flex flex-wrap items-center justify-between gap-2 rounded-[10px] border border-border bg-surface-elevated px-3 py-2 text-xs">
@@ -284,6 +294,7 @@ export function TemplatePickerModal({
             </div>
           </div>
         )}
+        </div>
       </Card>
     </div>
   );

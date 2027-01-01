@@ -28,6 +28,8 @@ import { oauthAuthCodes, oauthClients, oauthTokens } from "@/db/schema";
 import type { OAuthScope } from "@/lib/schemas/oauth";
 import type { TokenScope } from "@/lib/schemas/token";
 
+const REFRESH_ROTATION_GRACE_MS = 15_000;
+
 export async function createAuthorizationCode(params: {
   clientId: string;
   userId: string;
@@ -398,46 +400,11 @@ export async function refreshOAuthTokenTx(params: {
       };
     }
 
-    if (row.revoked_at !== null) {
-      if (row.family_id) {
-        await tx
-          .update(oauthTokens)
-          .set({ revokedAt: now })
-          .where(
-            and(
-              eq(oauthTokens.familyId, row.family_id),
-              isNull(oauthTokens.revokedAt),
-            ),
-          );
-      }
-      return {
-        ok: false as const,
-        error: "invalid_grant" as const,
-        description: "Refresh token tidak valid atau sudah dicabut.",
-      };
-    }
-
     if (!params.clientId || row.client_id !== params.clientId) {
       return {
         ok: false as const,
         error: "invalid_client" as const,
         description: "client_id tidak cocok dengan refresh_token.",
-      };
-    }
-
-    if (!row.scopes.includes("offline_access")) {
-      return {
-        ok: false as const,
-        error: "invalid_grant" as const,
-        description: "Token ini tidak memiliki izin offline_access untuk refresh.",
-      };
-    }
-
-    if (!row.refresh_expires_at || new Date(row.refresh_expires_at) <= now) {
-      return {
-        ok: false as const,
-        error: "invalid_grant" as const,
-        description: "Refresh token sudah kedaluwarsa. Silakan hubungkan ulang.",
       };
     }
 
@@ -466,6 +433,53 @@ export async function refreshOAuthTokenTx(params: {
         ok: false as const,
         error: "invalid_client" as const,
         description: "Kredensial klien OAuth tidak valid.",
+      };
+    }
+
+    if (row.revoked_at !== null) {
+      const revokedAtMs = new Date(row.revoked_at).getTime();
+      const withinGraceWindow =
+        Number.isFinite(revokedAtMs) &&
+        now.getTime() - revokedAtMs <= REFRESH_ROTATION_GRACE_MS;
+      if (withinGraceWindow) {
+        return {
+          ok: false as const,
+          error: "invalid_grant" as const,
+          description:
+            "Refresh token baru saja dirotasi. Gunakan token terbaru.",
+        };
+      }
+      if (row.family_id) {
+        await tx
+          .update(oauthTokens)
+          .set({ revokedAt: now })
+          .where(
+            and(
+              eq(oauthTokens.familyId, row.family_id),
+              isNull(oauthTokens.revokedAt),
+            ),
+          );
+      }
+      return {
+        ok: false as const,
+        error: "invalid_grant" as const,
+        description: "Refresh token tidak valid atau sudah dicabut.",
+      };
+    }
+
+    if (!row.scopes.includes("offline_access")) {
+      return {
+        ok: false as const,
+        error: "invalid_grant" as const,
+        description: "Token ini tidak memiliki izin offline_access untuk refresh.",
+      };
+    }
+
+    if (!row.refresh_expires_at || new Date(row.refresh_expires_at) <= now) {
+      return {
+        ok: false as const,
+        error: "invalid_grant" as const,
+        description: "Refresh token sudah kedaluwarsa. Silakan hubungkan ulang.",
       };
     }
 

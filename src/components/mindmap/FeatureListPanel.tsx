@@ -1,10 +1,14 @@
 "use client";
 
 import { AlertCircle, Trash2, X } from "lucide-react";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { canDeleteFeature } from "@/core/structure-validator";
+import {
+  getDialogFocusableElements,
+  trapDialogTabKey,
+} from "@/design/focus-helpers";
 import type { FeatureTreeNode } from "@/db/repositories/features-repo";
 import { cn } from "@/lib/utils";
 
@@ -38,6 +42,40 @@ export function FeatureListPanel({
   const [confirmDeleteKey, setConfirmDeleteKey] = useState<string | null>(null);
   const [deletingKey, setDeletingKey] = useState<string | null>(null);
   const [localError, setLocalError] = useState<string | null>(null);
+  const panelRef = useRef<HTMLElement | null>(null);
+
+  useEffect(() => {
+    if (!mobileOpen) return;
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    const prevFocus =
+      document.activeElement instanceof HTMLElement
+        ? document.activeElement
+        : null;
+    const rafId = window.requestAnimationFrame(() => {
+      const el = panelRef.current;
+      if (!el) return;
+      const focusables = getDialogFocusableElements(el);
+      if (focusables.length > 0) {
+        focusables[0]!.focus();
+      } else {
+        el.focus();
+      }
+    });
+
+    function handleMobileTrap(e: KeyboardEvent) {
+      if (e.key === "Tab" && window.innerWidth < 768) {
+        trapDialogTabKey(panelRef.current, e);
+      }
+    }
+    window.addEventListener("keydown", handleMobileTrap);
+    return () => {
+      document.body.style.overflow = prevOverflow;
+      window.cancelAnimationFrame(rafId);
+      window.removeEventListener("keydown", handleMobileTrap);
+      prevFocus?.focus();
+    };
+  }, [mobileOpen]);
 
   useEffect(() => {
     function handleKeyDown(e: KeyboardEvent) {
@@ -105,6 +143,8 @@ export function FeatureListPanel({
         />
       )}
       <aside
+        ref={panelRef}
+        tabIndex={-1}
         aria-label="Daftar fitur struktur proyek"
         className={cn(
           "fixed inset-y-0 left-0 z-50 w-[85vw] max-w-xs flex-col border-r border-border bg-surface shadow-xl md:static md:inset-auto md:z-auto md:w-72 md:shrink-0 md:shadow-none",
@@ -127,7 +167,7 @@ export function FeatureListPanel({
             type="button"
             onClick={onCloseMobile}
             aria-label="Tutup daftar fitur"
-            className="inline-flex h-8 w-8 items-center justify-center rounded-lg text-muted hover:text-foreground hover:bg-surface-elevated md:hidden"
+            className="inline-flex min-h-[44px] min-w-[44px] shrink-0 items-center justify-center rounded-lg text-muted hover:text-foreground hover:bg-surface-elevated md:hidden"
           >
             <X className="h-4 w-4" aria-hidden="true" />
           </button>
@@ -143,7 +183,7 @@ export function FeatureListPanel({
           </div>
         )}
 
-        <div className="flex-1 overflow-y-auto p-2.5 space-y-1.5">
+        <div className="flex-1 overflow-y-auto overscroll-contain p-2.5 pb-[calc(0.625rem+env(safe-area-inset-bottom))] space-y-1.5">
           {features.length === 0 ? (
             <p className="px-2 py-6 text-center text-xs text-muted">
               Belum ada fitur. Klik Tambah Fitur untuk mulai menyusun struktur.
