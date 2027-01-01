@@ -78,10 +78,10 @@ export async function POST(request: Request) {
 
   const responseTypes = parsed.data.response_types ?? ["code"];
   const rawGrantTypes = parsed.data.grant_types ?? [...OAUTH_GRANT_TYPES];
-  if (responseTypes.some((rt) => rt !== "code")) {
+  if (!responseTypes.includes("code")) {
     return oauthErrorResponse({
       error: "invalid_client_metadata",
-      description: 'Hanya response_types ["code"] yang didukung.',
+      description: 'response_types wajib menyertakan "code" untuk aliran OAuth 2.1.',
       status: 400,
     });
   }

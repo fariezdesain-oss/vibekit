@@ -41,3 +41,33 @@ export async function readRequestTextWithLimit(
   };
 }
 
+/**
+ * Normalizes Accept headers for stateless JSON-only Streamable HTTP transports
+ * (`enableJsonResponse: true`) so clients sending `application/json`, wildcard,
+ * or no Accept header are not rejected with 406 by the MCP SDK. Incompatible
+ * types (e.g. `text/plain`) remain untouched and return 406.
+ */
+export function normalizeAcceptHeaderForJsonTransport(
+  request: Request,
+): Request {
+  const accept = request.headers.get("accept")?.toLowerCase().trim() ?? "";
+  const alreadyValid =
+    accept.includes("application/json") && accept.includes("text/event-stream");
+  if (alreadyValid) {
+    return request;
+  }
+  const compatibleWithJson =
+    accept.length === 0 ||
+    accept.includes("application/json") ||
+    accept.includes("*/*");
+  if (!compatibleWithJson) {
+    return request;
+  }
+  const headers = new Headers(request.headers);
+  headers.set("accept", "application/json, text/event-stream");
+  return new Request(request.url, {
+    method: request.method,
+    headers,
+  });
+}
+

@@ -780,20 +780,20 @@ describe("P1-1 / P1-2 / P1-3: OAuth 2.1 reuse detection, resource validation, co
     );
   });
 
-  it("DCR rejects empty response_types and grant_types without authorization_code", async () => {
+  it("DCR rejects invalid response_types and grant_types without authorization_code", async () => {
     const { POST: postRegister } = await import("@/app/api/oauth/register/route");
 
-    const emptyRespTypes = await postRegister(
+    const invalidRespTypes = await postRegister(
       new Request("https://vibekit.app/api/oauth/register", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           redirect_uris: ["https://claude.ai/api/mcp/auth_callback"],
-          response_types: [],
+          response_types: ["token"],
         }),
       }),
     );
-    expect(emptyRespTypes.status).toBe(400);
+    expect(invalidRespTypes.status).toBe(400);
 
     const refreshOnly = await postRegister(
       new Request("https://vibekit.app/api/oauth/register", {

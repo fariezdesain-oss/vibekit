@@ -607,7 +607,10 @@ function canonicalConsentPayload(
     cc: binding.codeChallenge,
     s: [...new Set(binding.scopes)].sort(),
     res: normalizeOAuthResourceUri(binding.resource) ?? null,
-    st: binding.state ?? null,
+    stHash:
+      binding.state !== undefined && binding.state !== null
+        ? hashOAuthValue(binding.state)
+        : null,
     exp,
     j: jti,
   });

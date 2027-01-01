@@ -21,7 +21,10 @@ import {
 } from "@/lib/ratelimit";
 import { OAUTH_CORS_HEADERS, oauthOptionsResponse } from "@/lib/oauth-metadata";
 import type { TokenScope } from "@/lib/schemas/token";
-import { readRequestTextWithLimit } from "@/mcp/http-body";
+import {
+  normalizeAcceptHeaderForJsonTransport,
+  readRequestTextWithLimit,
+} from "@/mcp/http-body";
 import type { McpRuntimeDeps, McpToolExecutionContext } from "@/mcp/types";
 
 const MAX_MCP_BODY_BYTES = 1_048_576;
@@ -255,7 +258,10 @@ export async function handleOAuthMcpHttpRequest(
   await server.connect(transport);
 
   try {
-    const response = await transport.handleRequest(request, { parsedBody });
+    const normalizedRequest = normalizeAcceptHeaderForJsonTransport(request);
+    const response = await transport.handleRequest(normalizedRequest, {
+      parsedBody,
+    });
     return withCorsHeaders(response);
   } finally {
     await server.close();

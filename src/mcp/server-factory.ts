@@ -43,6 +43,51 @@ export interface McpServerRegistryConfig {
   };
 }
 
+function sanitizeSchemaNode(node: unknown): unknown {
+  if (Array.isArray(node)) {
+    return node.map((item) => sanitizeSchemaNode(item));
+  }
+  if (!node || typeof node !== "object") {
+    return node;
+  }
+  const out: Record<string, unknown> = {};
+  for (const [key, value] of Object.entries(node as Record<string, unknown>)) {
+    if (key === "$schema" || key === "propertyNames") {
+      continue;
+    }
+    if (
+      key === "additionalProperties" &&
+      value !== null &&
+      typeof value === "object"
+    ) {
+      continue;
+    }
+    out[key] = sanitizeSchemaNode(value);
+  }
+  return out;
+}
+
+function sanitizeToolInputSchemaForClients(raw: unknown): {
+  type: "object";
+  properties?: Record<string, object>;
+  required?: string[];
+} {
+  const sanitized = sanitizeSchemaNode(raw);
+  const obj =
+    sanitized && typeof sanitized === "object" && !Array.isArray(sanitized)
+      ? ({ ...(sanitized as Record<string, unknown>) } as Record<string, unknown>)
+      : {};
+  obj.type = "object";
+  if (!obj.properties || typeof obj.properties !== "object") {
+    obj.properties = {};
+  }
+  return obj as {
+    type: "object";
+    properties?: Record<string, object>;
+    required?: string[];
+  };
+}
+
 /**
  * Shared factory that wires MCP tools, resources, prompts, input validation,
  * project-scope enforcement, and structured internal error handling uniformly.
@@ -70,14 +115,12 @@ export function createMcpServerFromRegistry(
     tools: config.tools.map((tool) => ({
       name: tool.name,
       description: tool.description,
-      inputSchema: toJsonSchemaCompat(
-        tool.inputSchema as unknown as AnyObjectSchema,
-        { strictUnions: true, pipeStrategy: "input" },
-      ) as {
-        type: "object";
-        properties?: Record<string, object>;
-        required?: string[];
-      },
+      inputSchema: sanitizeToolInputSchemaForClients(
+        toJsonSchemaCompat(tool.inputSchema as unknown as AnyObjectSchema, {
+          strictUnions: true,
+          pipeStrategy: "input",
+        }),
+      ),
     })),
   }));
 

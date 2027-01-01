@@ -26,6 +26,7 @@ function inferFriendlyClientName(uriOrId?: string): string | null {
   if (lower.includes("claude.ai") || lower.includes("anthropic")) return "Claude";
   if (lower.includes("chatgpt.com") || lower.includes("openai.com")) return "ChatGPT";
   if (lower.includes("gemini.google.com")) return "Gemini";
+  if (lower.includes("googleusercontent.com")) return "Google Gemini";
   if (lower.includes("muse.ai") || lower.includes("meta.ai")) return "Meta Muse";
   try {
     return new URL(uriOrId).hostname;

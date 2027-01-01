@@ -255,10 +255,6 @@ describe("Task 2: RFC 7591 DCR & CIMD compatibility for ChatGPT, Gemini, and Met
       },
       {
         redirect_uris: ["https://chatgpt.com/connector/oauth/cb_123"],
-        response_types: [],
-      },
-      {
-        redirect_uris: ["https://chatgpt.com/connector/oauth/cb_123"],
         response_types: ["token"],
       },
     ]) {

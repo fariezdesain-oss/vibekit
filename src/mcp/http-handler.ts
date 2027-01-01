@@ -20,7 +20,10 @@ import {
   extractClientIp,
 } from "@/lib/ratelimit";
 import type { TokenScope } from "@/lib/schemas/token";
-import { readRequestTextWithLimit } from "@/mcp/http-body";
+import {
+  normalizeAcceptHeaderForJsonTransport,
+  readRequestTextWithLimit,
+} from "@/mcp/http-body";
 import { createVibeKitMcpServer } from "@/mcp/server";
 import type { McpRuntimeDeps, McpToolExecutionContext } from "@/mcp/types";
 
@@ -303,7 +306,10 @@ export async function handleScopedMcpHttpRequest(
   await server.connect(transport);
 
   try {
-    const response = await transport.handleRequest(request, { parsedBody });
+    const normalizedRequest = normalizeAcceptHeaderForJsonTransport(request);
+    const response = await transport.handleRequest(normalizedRequest, {
+      parsedBody,
+    });
     const headers = new Headers(response.headers);
     if (!headers.has("Cache-Control")) {
       headers.set("Cache-Control", "no-store");
