@@ -143,10 +143,15 @@ export function PrdViewer({
     [sections],
   );
   const navTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const contentCardRef = useRef<HTMLDivElement | null>(null);
+  const scrollRafRef = useRef<number | null>(null);
 
   useEffect(() => {
     return () => {
       if (navTimerRef.current) clearTimeout(navTimerRef.current);
+      if (scrollRafRef.current !== null) {
+        window.cancelAnimationFrame(scrollRafRef.current);
+      }
     };
   }, []);
   const doneSet = useMemo(
@@ -211,6 +216,23 @@ export function PrdViewer({
     return isEditing && draftContent !== (currentRecord?.content ?? "");
   }
 
+  function scrollToSectionTop() {
+    if (scrollRafRef.current !== null) {
+      window.cancelAnimationFrame(scrollRafRef.current);
+    }
+    scrollRafRef.current = window.requestAnimationFrame(() => {
+      scrollRafRef.current = null;
+      if (window.innerWidth < 768 && contentCardRef.current) {
+        contentCardRef.current.scrollIntoView({
+          behavior: "auto",
+          block: "start",
+        });
+        return;
+      }
+      window.scrollTo({ top: 0, left: 0, behavior: "auto" });
+    });
+  }
+
   function handleSelectSection(section: PrdSectionName) {
     if (
       section !== activeSection &&
@@ -224,6 +246,7 @@ export function PrdViewer({
     setActiveSection(section);
     setIsEditing(false);
     setError(null);
+    scrollToSectionTop();
   }
 
   function startEditing(prefill?: string) {
@@ -460,6 +483,10 @@ export function PrdViewer({
           </div>
         </aside>
 
+        <div
+          ref={contentCardRef}
+          className="min-w-0 scroll-mt-16 sm:scroll-mt-20"
+        >
         <Card className="min-h-[320px] sm:min-h-[480px] p-3.5 sm:p-6">
           <div className="mb-3.5 sm:mb-5 flex flex-wrap items-center justify-between gap-2.5 sm:gap-3 border-b border-border pb-3 sm:pb-4">
             <div>
@@ -607,6 +634,7 @@ export function PrdViewer({
             </div>
           )}
         </Card>
+        </div>
       </div>
 
       {showHistory && (
